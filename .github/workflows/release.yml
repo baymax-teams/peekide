@@ -1,0 +1,53 @@
+name: SlimStudio Release
+
+# 推送 v 开头的标签后构建安装包，并建立一份草稿发布，确认无误后再手动公开。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            args: --bundles nsis
+          - name: macOS universal
+            os: macos-latest
+            args: --target universal-apple-darwin --bundles dmg
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: matrix.targets
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      # macOS 默认只做临时签名。要正式签名和公证，在仓库 Secrets 里配置
+      # APPLE_CERTIFICATE 等变量，并在下面的 env 中传入。
+      - uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: SlimStudio ${{ github.ref_name }}
+          releaseBody: |
+            SlimStudio (formerly GitLoom) is a lightweight companion IDE: read, review, run and ship the code AI writes.
+            Settings, changelists and shelved changes from GitLoom are copied over on first launch. Uninstall GitLoom afterwards.
+
+            SlimStudio（原名 GitLoom）是一款轻量开发工具：看、审、跑、合 AI 写的代码。
+            首次启动会自动带上 GitLoom 里的设置、变更列表和搁置的改动，之后可以卸载 GitLoom。
+          releaseDraft: true
+          args: ${{ matrix.args }}
