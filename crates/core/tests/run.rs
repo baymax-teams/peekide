@@ -386,3 +386,23 @@ async fn missing_dependencies_are_installed_on_request() {
     assert!(plain(&r.text(&s).await).trim().ends_with("true"));
 }
 
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a JDK and Maven"]
+async fn maven_modules_and_dependency_tree() {
+    let _one = MAVEN.lock().await;
+    let r = R::new().await;
+    java_project(&r);
+    let v = r.env.ok("maven.projects", json!({"project": r.id})).await;
+    let m: Vec<(&str, Option<&str>)> = v["modules"].as_array().unwrap().iter().map(|m| (m["dir"].as_str().unwrap(), m["parent"].as_str())).collect();
+    assert_eq!(m, [("", None), ("app", Some("")), ("core", Some(""))]);
+    let t = Instant::now();
+    // core 没有安装过，仍能解析出来。
+    let d = r.env.ok("maven.dependencies", json!({"project": r.id, "dir": "app"})).await;
+    println!("{:?} {d}", t.elapsed());
+    assert_eq!((&d[0]["artifact"], &d[0]["scope"]), (&json!("core"), &json!("compile")));
+    let pom = std::fs::read_to_string(r.dir.join("app/pom.xml")).unwrap();
+    r.write("app/pom.xml", &pom.replace("</dependencies>", "<dependency><groupId>no.such</groupId><artifactId>thing</artifactId><version>1</version></dependency></dependencies>"));
+    let e = r.env.rpc("maven.dependencies", json!({"project": r.id, "dir": "app", "offline": true})).await.unwrap_err();
+    assert!(e.code == "mavenFailed" && e.message.contains("no.such"), "{e:?}");
+}

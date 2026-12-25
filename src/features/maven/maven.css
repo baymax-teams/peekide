@@ -1,0 +1,61 @@
+.mvn {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.mvn > .toolbar {
+  flex: none;
+  padding: 2px 8px;
+}
+
+.mvn-options {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  padding: 4px 14px 8px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.mvn-tree {
+  flex: 1;
+  min-height: 0;
+  padding-top: 4px;
+}
+
+.mvn-deps {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.mvn-deps-bar {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 16px;
+}
+
+.mvn-deps > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.mvn-error {
+  margin: 0;
+  padding: 12px 16px;
+  overflow: auto;
+  color: var(--fg-error);
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.mvn-wait {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+}

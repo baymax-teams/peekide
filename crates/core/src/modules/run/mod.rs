@@ -4,6 +4,7 @@ pub mod config;
 pub mod discover;
 mod import;
 pub mod java;
+pub mod maven;
 pub mod session;
 mod trust;
 pub mod vars;

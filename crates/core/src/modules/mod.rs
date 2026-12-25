@@ -46,6 +46,7 @@ pub async fn route(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
         "sync" => Box::pin(sync::dispatch(eng, cmd, args)).await,
         "merge" | "rebase" | "pick" | "revert" | "rewrite" => Box::pin(rewrite::dispatch(eng, cmd, args)).await,
         "conflict" => Box::pin(conflict::dispatch(eng, cmd, args)).await,
+        "maven" => Box::pin(run::maven::dispatch(eng, cmd, args)).await,
         "run" | "ports" => Box::pin(run::dispatch(eng, cmd, args)).await,
         "sdk" => Box::pin(sdk::dispatch(eng, cmd, args)).await,
         "search" => Box::pin(search::dispatch(eng, cmd, args)).await,
