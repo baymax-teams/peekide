@@ -1,0 +1,234 @@
+/* ── 编辑器 ── */
+
+.dbg-gutter {
+  cursor: pointer;
+}
+
+.dbg-muted .dbg-point {
+  opacity: 0.4;
+}
+
+.dbg-line {
+  background: var(--dbg-line);
+
+  --dbg-line: rgb(53 116 240 / 22%);
+}
+
+.dbg-caller {
+  --dbg-line: rgb(32 138 60 / 14%);
+}
+
+.dbg-inline {
+  margin-left: 24px;
+  color: var(--fg-secondary);
+  font-size: 0.92em;
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.dbg-hover {
+  max-width: 560px;
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dbg-name {
+  color: var(--syn-property);
+}
+
+.dbg-value {
+  color: var(--fg);
+}
+
+.dbg-changed {
+  color: var(--fg-link);
+}
+
+.dbg-type {
+  color: var(--fg-secondary);
+}
+
+/* ── 调试窗口 ── */
+
+.dbg {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.dbg-bar {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--separator);
+  white-space: nowrap;
+}
+
+.dbg-bar > .toolbar {
+  flex: none;
+}
+
+.dbg-bad {
+  color: var(--fg-error);
+}
+
+.dbg-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.dbg-body[hidden] {
+  display: none;
+}
+
+.dbg-body > .splitter {
+  height: 100%;
+}
+
+.dbg-frames,
+.dbg-vars {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  padding-top: 6px;
+}
+
+.dbg-frames > .select,
+.dbg-frames > button {
+  flex: none;
+  max-width: calc(100% - 16px);
+  margin: 0 8px 4px;
+}
+
+.dbg-vars > :first-child {
+  box-sizing: border-box;
+  flex: none;
+  padding: 0 8px 4px;
+}
+
+.dbg-list,
+.dbg-tree {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  outline: none;
+}
+
+.dbg-tree {
+  overflow: hidden;
+}
+
+.dbg-frame {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  margin: 0 8px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.dbg-frame:hover {
+  background: var(--hover-bg);
+}
+
+.dbg-frame[aria-selected='true'] {
+  background: var(--sel-bg-inactive);
+}
+
+.dbg-list:focus .dbg-frame[aria-selected='true'] {
+  background: var(--sel-bg);
+  color: var(--sel-fg);
+}
+
+.dbg-frame > :last-child {
+  flex: none;
+}
+
+.dbg-frame > .ellipsis {
+  flex: 0 1 auto;
+}
+
+.dbg-log {
+  height: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  overflow: auto;
+  font-family: var(--font-mono);
+}
+
+.dbg-text {
+  max-height: 50vh;
+  margin: 0;
+  overflow: auto;
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ── 对话框 ── */
+
+.dbg-all {
+  height: 100%;
+}
+
+.dbg-detail {
+  height: 100%;
+  padding: 14px 18px;
+  overflow: auto;
+}
+
+.dbg-where {
+  margin-bottom: 10px;
+  word-break: break-all;
+}
+
+.dbg-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dbg-form > label {
+  margin-top: 4px;
+}
+
+.dbg-attach {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+}
+
+.dbg-attach > .btn {
+  align-self: flex-start;
+}
+
+.dbg-jvms {
+  max-height: 220px;
+  overflow: auto;
+}
+
+.dbg-jvm {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 32px;
+}
+
+.dbg-jvm > .ellipsis {
+  flex: 1;
+}
+
+.dbg-address {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}

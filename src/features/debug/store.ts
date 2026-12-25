@@ -1,0 +1,233 @@
+/** 断点与调试会话的前端镜像，以及控制命令。 */
+import { create } from 'zustand';
+import { on, rpc, toRpcError } from '@/api/client';
+import type { BreakpointState, DebugAt, DebugFrame, DebugSession, ExceptionPoint, FileId, RunConfig } from '@/api/contract';
+import { tr } from '@/i18n';
+import { services } from '@/services';
+import { fileKey } from '@/state/changes';
+import { activateToolWindow } from '@/state/layout';
+import { notify, notifyError } from '@/state/notifications';
+import { currentProject, useProject } from '@/state/project';
+import { confirm } from '@/ui';
+
+interface State {
+  breakpoints: BreakpointState[];
+  exceptions: ExceptionPoint[];
+  muted: boolean;
+  watches: string[];
+  sessions: DebugSession[];
+  /** 正在看的会话、线程与帧。 */
+  current: string | null;
+  thread: string | null;
+  frames: DebugFrame[];
+  total: number;
+  frame: number;
+  /** 递增以要求变量窗口重新读取：改了值、求值有了副作用。 */
+  version: number;
+}
+const EMPTY: State = { breakpoints: [], exceptions: [], muted: false, watches: [], sessions: [], current: null, thread: null, frames: [], total: 0, frame: 0, version: 0 };
+export const useDebug = create<State>(() => EMPTY);
+
+const isLive = (s: DebugSession) => s.phase !== 'ended';
+export const currentSession = (s: State = useDebug.getState()) => s.sessions.find((x) => x.id === s.current) ?? null;
+/** 停下时正在看的位置；程序在运行时为 null。 */
+export function at(s: State = useDebug.getState()): DebugAt | null {
+  const x = currentSession(s);
+  return x?.stop && s.thread ? { session: x.id, stop: x.stop.seq, thread: s.thread, frame: s.frame } : null;
+}
+export const currentFrame = (s: State = useDebug.getState()): DebugFrame | null => (currentSession(s)?.stop ? (s.frames[s.frame] ?? null) : null);
+
+/** 程序已经恢复时，迟到的请求不算错误。 */
+export const quiet = (e: unknown) => ['resumed', 'debuggeeGone', 'notFound'].includes(toRpcError(e).code);
+const fail = (title: string) => (e: unknown) => void (quiet(e) || notifyError(title, e));
+
+// ── 断点 ──
+
+async function loadPoints() {
+  const project = useProject.getState().project?.id;
+  if (!project) return;
+  const r = await rpc('debug.points', { project }).catch(() => null);
+  if (r && useProject.getState().project?.id === project) useDebug.setState(r);
+}
+
+/** 能打断点的文件。 */
+export const DEBUGGABLE = /\.(java|kt|groovy|scala)$/i;
+
+export async function toggleBreakpoint(file: FileId, line: number) {
+  const project = currentProject().id;
+  const old = useDebug.getState().breakpoints.find((b) => fileKey(b.file) === fileKey(file) && b.line === line);
+  try {
+    if (old) await rpc('debug.removeBreakpoints', { project, ids: [old.id] });
+    else await rpc('debug.setBreakpoint', { project, breakpoint: { file: { root: file.root, path: file.path }, line, enabled: true } });
+  } catch (e) {
+    fail(tr('Cannot Set the Breakpoint', '无法设置断点'))(e);
+  }
+}
+export function saveBreakpoint(b: BreakpointState) {
+  const { bound: _b, actual: _a, ...breakpoint } = b;
+  return rpc('debug.setBreakpoint', { project: currentProject().id, breakpoint });
+}
+export const removePoints = (ids: string[]) => rpc('debug.removeBreakpoints', { project: currentProject().id, ids }).catch(fail(tr('Cannot Remove the Breakpoint', '无法删除断点')));
+export const setMuted = (muted: boolean) => rpc('debug.setMuted', { project: currentProject().id, muted }).catch(fail(tr('Breakpoints', '断点')));
+export function setWatches(watches: string[]) {
+  useDebug.setState((s) => ({ watches, version: s.version + 1 }));
+  void rpc('debug.setWatches', { project: currentProject().id, watches }).catch(() => {});
+}
+
+export const describeBreakpoint = (b: BreakpointState) => `${b.file.path.split('/').pop()}:${b.line + 1}`;
+
+// ── 会话 ──
+
+let loading = 0;
+async function loadSessions() {
+  const project = useProject.getState().project?.id;
+  if (!project) return;
+  const turn = ++loading;
+  const sessions = await rpc('debug.sessions', { project }).catch(() => null);
+  if (!sessions || turn !== loading || useProject.getState().project?.id !== project) return;
+  const old = useDebug.getState();
+  // 刚停下的会话要给用户看，其余情况保持原来看的那个。
+  const fresh = sessions.find((s) => s.stop && old.sessions.find((x) => x.id === s.id)?.stop?.seq !== s.stop.seq);
+  const kept = sessions.find((s) => s.id === old.current);
+  const current = fresh ?? (kept && isLive(kept) ? kept : (sessions.filter(isLive).pop() ?? kept ?? sessions[sessions.length - 1] ?? null));
+  useDebug.setState({ sessions, current: current?.id ?? null, ...(current?.stop ? null : { frames: [], total: 0, thread: null, frame: 0 }) });
+  for (const s of sessions) {
+    const before = old.sessions.find((x) => x.id === s.id);
+    if (s.error && before && !before.error) notify({ type: 'error', title: tr(`Cannot Debug “${s.title}”`, `无法调试“${s.title}”`), content: sessionError(s.error) });
+  }
+  if (fresh?.stop) {
+    if (fresh.stop.reason.kind === 'breakpoint' && fresh.stop.reason.error) notify({ type: 'warning', key: 'debug.condition', title: tr('Breakpoint Condition Failed', '断点条件出错'), content: fresh.stop.reason.error });
+    await showThread(fresh.stop.thread, true);
+    activateDebug();
+  }
+}
+export function sessionError(e: { code: string; message: string }): string {
+  if (e.code === 'noHandshake') return tr('The port does not answer as a Java debug port, or another debugger is already attached', '这个端口不是 Java 调试端口，或者已经有别的调试器连着');
+  if (e.code === 'noConnection') return tr(`Nothing is listening there. ${e.message}`, `没有程序在监听这个端口。${e.message}`);
+  return e.message;
+}
+
+/** 停下时打开调试窗口，但焦点留在编辑器里，方便接着按单步键。 */
+function activateDebug() {
+  const focused = document.activeElement as HTMLElement | null;
+  activateToolWindow('debug');
+  if (focused?.closest('[data-editor-area]')) requestAnimationFrame(() => requestAnimationFrame(() => focused.isConnected && focused.focus()));
+}
+
+export async function showThread(thread: string, navigate: boolean) {
+  const s = currentSession();
+  if (!s?.stop) return;
+  const { seq } = s.stop;
+  try {
+    const { frames, total } = await rpc('debug.frames', { session: s.id, stop: seq, thread });
+    if (currentSession()?.stop?.seq !== seq) return;
+    // 停在库代码里时先给看自己的代码；异常抛出处、单步的位置除外。
+    const own = frames.findIndex((f) => f.file);
+    const frame = s.stop.reason.kind === 'pause' && own > 0 ? own : 0;
+    useDebug.setState((x) => ({ thread, frames, total, frame, version: x.version + 1 }));
+    if (navigate) openFrame(frames[frame] ?? null);
+  } catch (e) {
+    fail(tr('Cannot Read the Call Stack', '无法读取调用栈'))(e);
+  }
+}
+export async function moreFrames() {
+  const a = at();
+  if (!a) return;
+  const { frames } = useDebug.getState();
+  const r = await rpc('debug.frames', { ...a, start: frames.length, count: 200 }).catch(() => null);
+  if (r && at()?.stop === a.stop) useDebug.setState({ frames: [...frames, ...r.frames] });
+}
+export function selectFrame(index: number) {
+  useDebug.setState((s) => ({ frame: index, version: s.version + 1 }));
+  openFrame(useDebug.getState().frames[index]);
+}
+export function selectSession(id: string) {
+  useDebug.setState({ current: id, frames: [], total: 0, thread: null, frame: 0 });
+  const s = currentSession();
+  if (s?.stop) void showThread(s.stop.thread, true);
+}
+function openFrame(f: DebugFrame | null) {
+  if (f?.file && f.line !== undefined) services.openFile({ ref: { kind: 'worktree', ...f.file }, line: f.line });
+}
+
+const act = (title: string, run: (session: string) => Promise<unknown>) => async () => {
+  const s = currentSession();
+  if (s && isLive(s)) await run(s.id).catch(fail(title));
+};
+const step = (kind: 'into' | 'over' | 'out') => act(tr('Cannot Step', '无法单步'), (session) => rpc('debug.step', { session, kind }));
+export const control = {
+  resume: act(tr('Cannot Resume', '无法继续'), (session) => rpc('debug.resume', { session })),
+  pause: act(tr('Cannot Pause', '无法暂停'), (session) => rpc('debug.pause', { session })),
+  over: step('over'),
+  into: step('into'),
+  out: step('out'),
+  detach: act(tr('Cannot Disconnect', '无法断开'), (session) => rpc('debug.detach', { session })),
+  runTo: (file: FileId, line: number) =>
+    act(tr('Run to Cursor', '运行到光标处'), (session) =>
+      rpc('debug.runTo', { session, file: { root: file.root, path: file.path }, line }).catch((e) => {
+        if (toRpcError(e).code !== 'noCode') throw e;
+        notify({ type: 'warning', key: 'debug.runTo', content: tr('There is no executable code on this line, or its class is not loaded yet', '这一行没有可执行的代码，或者所在的类还没有加载') });
+      }),
+    )(),
+  popFrame: async (frame: number) => {
+    const s = currentSession();
+    if (!s?.stop) return;
+    await rpc('debug.popFrame', { session: s.id, frame }).catch(fail(tr('Cannot Drop the Frame', '无法丢弃这一帧')));
+  },
+  hotSwap: async () => {
+    const s = currentSession();
+    if (!s) return;
+    try {
+      const { classes } = await rpc('debug.hotSwap', { session: s.id, build: true });
+      notify({ key: 'debug.swap', content: classes.length ? tr(`Replaced ${classes.length} classes: ${classes.slice(0, 5).join(', ')}`, `已替换 ${classes.length} 个类：${classes.slice(0, 5).join('、')}`) : tr('No class has changed', '没有变化的类') });
+    } catch (e) {
+      const err = toRpcError(e);
+      if (err.code === 'buildFailed') return notifyError(tr('Compilation Failed', '编译失败'), err);
+      const again = await confirm({ title: tr('Cannot Replace the Classes', '无法替换类'), message: `${swapReason(err.message)}\n\n${tr('Restart the program to apply the changes.', '需要重新启动程序才能生效。')}`, type: 'warning', okText: s.run ? tr('Restart', '重新启动') : tr('OK', '确定') });
+      if (again && s.run) void restartRun(s.run);
+    }
+  },
+};
+const SWAP: Record<string, () => string> = {
+  'Methods cannot be added while running': () => tr('Methods were added', '新增了方法'),
+  'Methods cannot be deleted while running': () => tr('Methods were removed', '删除了方法'),
+  'Fields cannot be changed while running': () => tr('Fields were added, removed or changed', '增删或修改了字段'),
+  'The superclass or interfaces cannot be changed while running': () => tr('The superclass or interfaces were changed', '改变了父类或接口'),
+  'Method modifiers cannot be changed while running': () => tr('Method modifiers were changed', '改变了方法的修饰符'),
+  'Class modifiers cannot be changed while running': () => tr('Class modifiers were changed', '改变了类的修饰符'),
+};
+/** 标准 JVM 只允许改方法体。 */
+const swapReason = (m: string) => (SWAP[m] ? tr(`${SWAP[m]()}. Java can only replace method bodies while running.`, `${SWAP[m]()}。Java 运行时只能替换方法体里的代码。`) : m);
+
+let restartRun: (id: string) => Promise<unknown> = async () => {};
+export const onRestart = (f: typeof restartRun) => void (restartRun = f);
+
+/** 可以断点调试的配置，与后端的判断一致。 */
+export function canDebug(c: Omit<RunConfig, 'id'>): boolean {
+  if (c.type === 'java' || c.type === 'jar') return true;
+  if (c.type === 'maven') return ((c.goals ?? []) as string[]).some((g) => ['test', 'package', 'verify', 'install', 'integration-test', 'surefire:test'].includes(g) || g.endsWith('spring-boot:run'));
+  if (c.type === 'gradle') return ((c.tasks ?? []) as string[]).some((t) => ['test', 'run', 'bootRun'].includes(t.split(':').pop()!));
+  return false;
+}
+
+export function initDebug() {
+  const mine = (e: { project: string }) => e.project === useProject.getState().project?.id;
+  on('debug.changed', (e) => {
+    if (!mine(e)) return;
+    void loadSessions();
+    // 类陆续加载，断点陆续生效。
+    void loadPoints();
+  });
+  on('debug.breakpoints', (e) => mine(e) && void loadPoints());
+  let last: string | undefined;
+  const follow = () => {
+    const id = useProject.getState().project?.id;
+    if (id === last) return;
+    last = id;
+    useDebug.setState(EMPTY);
+    void loadPoints();
+    void loadSessions();
+  };
+  useProject.subscribe(follow);
+  follow();
+}

@@ -118,6 +118,9 @@ pub struct FrameInfo {
     pub line: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<String>,
+    /// 所在方法的第一行（0 起），用来决定行尾的变量值从哪里开始显示。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<i32>,
     /// 项目里的源文件；库里的代码为空。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<FileId>,
@@ -590,7 +593,8 @@ impl Session {
             st.phase = Phase::Running;
             s
         };
-        for id in std::mem::take(&mut *self.pins.lock()) {
+        let pins = std::mem::take(&mut *self.pins.lock());
+        for id in pins {
             jvm.unpin(id).await;
         }
         let r = if stop.whole { jvm.resume().await } else { jvm.resume_thread(stop.thread).await };
@@ -762,7 +766,7 @@ impl Session {
             let (source, file) = self.source_of(&jvm, f.at.class).await;
             let methods = jvm.methods(f.at.class).await?;
             let method = methods.iter().find(|m| m.id == f.at.method).map(|m| m.name.clone()).unwrap_or_default();
-            v.push(FrameInfo { index: start + i, class: short(&readable(&jvm.signature(f.at.class).await?)), method, line: jvm.line_of(&f.at).await.map(|l| l - 1), source, file });
+            v.push(FrameInfo { index: start + i, class: short(&readable(&jvm.signature(f.at.class).await?)), method, line: jvm.line_of(&f.at).await.map(|l| l - 1), from: jvm.lines(f.at.class, f.at.method).await?.iter().map(|x| x.1 - 1).min(), source, file });
         }
         Ok(json!({"frames": v, "total": total}))
     }

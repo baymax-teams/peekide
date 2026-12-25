@@ -173,7 +173,8 @@ impl Cx<'_> {
                 return Ok(Shown { type_, text: format!("size = {n}"), reference: Some(if n > 0 { format!("{kind}:{id}") } else { format!("raw:{id}") }), ..Default::default() });
             }
         }
-        if is_plain(sig) || is("Ljava/util/Map$Entry;") && jdk {
+        // record 的 toString 由编译器生成，只读取各个分量。
+        if is_plain(sig) || is("Ljava/util/Map$Entry;") && jdk || is("Ljava/lang/Record;") {
             if let Ok(t) = self.to_string(id, class.id).await {
                 return Ok(Shown { type_, text: t, reference, ..Default::default() });
             }
@@ -344,7 +345,9 @@ impl Cx<'_> {
         match self.jvm.locals(f.at.class, f.at.method).await? {
             None => out.push(Var { name: "noLocals".into(), kind: "note", ..Default::default() }),
             Some(l) => {
-                let seen: Vec<_> = l.list.iter().filter(|v| v.start <= f.at.index && f.at.index < v.start + u64::from(v.length) && v.name != "this").collect();
+                let mut seen: Vec<_> = l.list.iter().filter(|v| v.start <= f.at.index && f.at.index < v.start + u64::from(v.length) && v.name != "this").collect();
+                // 槽位的次序就是声明的次序。
+                seen.sort_by_key(|v| v.slot);
                 let slots: Vec<(i32, u8)> = seen.iter().map(|v| (v.slot, v.signature.as_bytes()[0])).collect();
                 // 显示时可能调用方法，之后帧编号会变，所以一次把值都取出来。
                 let values = self.jvm.frame_values(self.thread, f.id, &slots).await?;

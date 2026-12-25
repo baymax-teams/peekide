@@ -13,6 +13,7 @@ import type { CodeEditorHandle } from '@/ui/editor';
 import { Tree, TreeState } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
 import { rpc } from '@/api/client';
+import { canDebug } from '@/features/debug/store';
 import { TerminalHost } from '@/features/terminal/TerminalHost';
 import { TerminalPane } from '@/features/terminal/pane';
 import { RunConsole } from './console';
@@ -52,10 +53,11 @@ export function RunView() {
     const c = n.item ?? n.session?.config ?? n.suggestion!;
     const s = n.session;
     const run = { id: 'run', title: s && isLive(s) ? tr('Rerun', '重新运行') : tr('Run', '运行'), icon: s && isLive(s) ? 'rerun' : 'run', onClick: () => void launch(n) };
+    const debug = canDebug(c) ? [{ id: 'debug', title: tr('Debug', '调试'), icon: 'debug', onClick: () => void launch(n, true) }] : [];
     return {
       icon: <span className="run-icons"><Icon name={stateIcon(s)} /><Icon name={typeIcon(c.type)} /></span>,
       text: [{ text: c.name, main: true }, ...(s && (isLive(s) || s.phase === 'exited') ? [{ text: `  ${[s.port && isLive(s) && `:${s.port}`, phaseText(s)].filter(Boolean).join('  ')}`, gray: true }] : [{ text: `  ${n.suggestion ? n.suggestion.source : summary(c)}`, gray: true }])],
-      actions: s && isLive(s) ? [run, { id: 'stop', title: tr('Stop', '停止'), icon: 'stopSquare', onClick: () => void stop([s]) }] : [run],
+      actions: s && isLive(s) ? [run, ...debug, { id: 'stop', title: tr('Stop', '停止'), icon: 'stopSquare', onClick: () => void stop([s]) }] : [run, ...debug],
       tooltip: summary(c),
     };
   }, []);
@@ -90,6 +92,7 @@ export function RunView() {
     const s = n.session;
     return [
       { text: tr('Run', '运行'), icon: 'run', run: () => nodes.forEach((x) => void launch(x)) },
+      canDebug(n.item ?? n.session?.config ?? n.suggestion!) && { text: tr('Debug', '调试'), icon: 'debug', run: () => void launch(n, true) },
       { text: tr('Stop', '停止'), icon: 'stopSquare', disabled: !live.length, run: () => stop(live) },
       '-',
       n.item && { text: tr('Edit…', '编辑…'), icon: 'edit', run: () => editConfig(n.item!.id) },
@@ -157,14 +160,14 @@ const configOf = (n: Node) => {
   return { ...c, id: '' };
 };
 
-function launch(n: Node) {
+function launch(n: Node, debug = false) {
   if (n.item) {
     chooseConfig(n.item);
-    return start({ id: n.item.id });
+    return start({ id: n.item.id }, { debug });
   }
-  if (n.session) return restart(n.session);
+  if (n.session) return restart(n.session, { debug });
   const target: Target = { config: configOf(n) };
-  return start(target);
+  return start(target, { debug });
 }
 
 function buildTree(configs: RunItem[], sessions: RunSession[], suggestions: RunSuggestion[] | null): Node[] {
@@ -214,6 +217,12 @@ function Consoles({ sessions, current, visible }: { sessions: RunSession[]; curr
       })}
     </div>
   );
+}
+
+/** 单个会话的控制台，供调试窗口使用。 */
+export function SessionConsole({ session, visible }: { session: RunSession; visible: boolean }) {
+  const Pane = session.config.terminal ? TerminalPaneView : SessionPane;
+  return <Pane session={session} visible={visible} hidden={false} />;
 }
 
 function Idle({ node }: { node?: Node }) {

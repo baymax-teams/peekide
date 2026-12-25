@@ -36,3 +36,9 @@ pub async fn rpc(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
 pub fn present<'de, D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Option<Option<String>>, D::Error> {
     serde::Deserialize::deserialize(d).map(Some)
 }
+
+/// 命令在独立的任务里执行，其中的 future 必须能跨线程；拿着锁等待会在这里编译不过，而不是等到打包时。
+#[allow(dead_code)]
+fn must_be_send<'a>(eng: &'a Arc<Engine>, cmd: &'a str) -> impl std::future::Future<Output = RpcResult> + Send + 'a {
+    rpc(eng, cmd, Value::Null)
+}

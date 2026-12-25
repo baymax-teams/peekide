@@ -107,7 +107,11 @@ export async function start(target: Target, options: StartOptions = {}): Promise
       const { sessions } = await rpc('run.start', { project, ...args, options });
       await reloadRuns();
       const first = useRuns.getState().sessions.find((s) => sessions.includes(s.id));
-      if (first) showSession(first);
+      if (first) {
+        useRuns.setState({ selected: first.configId });
+        // 调试时看调试窗口；停下时它会自己打开。
+        activateToolWindow(options.debug ? 'debug' : 'run');
+      }
       return true;
     } catch (e) {
       const err = toRpcError(e);
@@ -137,6 +141,7 @@ export async function start(target: Target, options: StartOptions = {}): Promise
         if (!r) return false;
         options = { ...options, ...(r === 'extra' ? { ignoreDependencies: true } : { install: true }) };
       } else {
+        if (err.code === 'debugPortBusy') err.message = tr('Port 5005, which Gradle always uses for debugging, is already in use', 'Gradle 固定用 5005 端口调试，而它已被占用');
         notifyError(tr('Cannot Start', '无法启动'), err);
         return false;
       }

@@ -3,6 +3,7 @@ export * from './app';
 export * from './repo';
 export * from './changes';
 export * from './log';
+export * from './debug';
 export * from './diff';
 export * from './files';
 export * from './branch';
@@ -19,6 +20,7 @@ export * from './tools';
 import type { AppCommands, AppEvents } from './app';
 import type { BranchCommands } from './branch';
 import type { ChangesCommands, ChangesEvents } from './changes';
+import type { DebugCommands, DebugEvents } from './debug';
 import type { DiffCommands } from './diff';
 import type { FilesCommands, FilesEvents } from './files';
 import type { LogCommands, LogEvents } from './log';
@@ -40,6 +42,7 @@ export interface Commands
     LocalCommands,
     LogCommands,
     MavenCommands,
+    DebugCommands,
     DiffCommands,
     FilesCommands,
     BranchCommands,
@@ -52,5 +55,5 @@ export interface Commands
     ToolsCommands {}
 export type CommandName = keyof Commands;
 
-export interface Events extends AppEvents, RepoEvents, ChangesEvents, FilesEvents, LogEvents, RunEvents, SdkEvents, ToolsEvents {}
+export interface Events extends AppEvents, RepoEvents, ChangesEvents, DebugEvents, FilesEvents, LogEvents, RunEvents, SdkEvents, ToolsEvents {}
 export type EventName = keyof Events;

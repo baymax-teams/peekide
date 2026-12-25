@@ -9,6 +9,7 @@ import { notifyError } from '@/state/notifications';
 import { currentProject, useProject } from '@/state/project';
 import { openMenuAt } from '@/ui';
 import type { GutterSlot } from '@/ui/editor';
+import { canDebug } from '@/features/debug/store';
 import { editConfig } from './editor';
 import { start } from './store';
 
@@ -49,6 +50,7 @@ function useRunGutter({ file, rev, text }: FileContext): GutterSlot | null {
         if (!c) return;
         openMenuAt({ left: event.clientX, right: event.clientX, top: event.clientY, bottom: event.clientY }, [
           { text: tr(`Run “${c.name}”`, `运行“${c.name}”`), icon: 'run', run: () => void start({ config: c }) },
+          canDebug(c) && { text: tr(`Debug “${c.name}”`, `调试“${c.name}”`), icon: 'debug', run: () => void start({ config: c }, { debug: true }) },
           { text: tr('Save as Configuration…', '保存为配置…'), icon: 'save', run: () => editConfig(null, { ...c, id: '' } as RunConfig) },
         ]);
       },

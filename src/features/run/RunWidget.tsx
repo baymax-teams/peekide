@@ -6,6 +6,7 @@ import { useProject } from '@/state/project';
 import { useSettings } from '@/state/settings';
 import { Icon, IconButton, MenuButtonPopup, tip } from '@/ui';
 import type { MenuEntry } from '@/ui';
+import { canDebug } from '@/features/debug/store';
 import { editConfig } from './editor';
 import { chooseConfig, chosenName, isLive, sessionOf, start, useRuns } from './store';
 import { stateIcon, typeIcon } from './text';
@@ -38,6 +39,7 @@ export function RunWidget() {
       </button>
       {open && <MenuButtonPopup anchor={ref.current!} items={menu} onClose={() => setOpen(false)} />}
       <IconButton size="large" icon={session && isLive(session) ? 'rerun' : 'run'} text={current ? tr(`Run “${current.name}”`, `运行“${current.name}”`) : tr('Run', '运行')} onClick={() => (current ? void start({ id: current.id }) : void editConfig(null))} />
+      {current && canDebug(current) && <IconButton size="large" icon="debug" text={tr(`Debug “${current.name}”`, `调试“${current.name}”`)} onClick={() => void start({ id: current.id }, { debug: true })} />}
       <IconButton size="large" icon="stopSquare" text={tr('Stop', '停止')} disabled={!live} onClick={() => runAction('run.stop')} />
     </div>
   );
