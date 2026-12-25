@@ -184,6 +184,9 @@ function linksPlugin(locator: Locator): Extension {
   );
 }
 
+/** 只把文件名变成链接的扩展，供不属于会话的文字使用。 */
+export const linksOnly = (): Extension => [linksPlugin(new Locator(undefined)), EditorView.editorAttributes.of({ class: 'rc-editor' })];
+
 // ── 会话 ──
 
 /** 一个会话的控制台。显示时才读取；隐藏期间输出留在后端，再次显示时接着读。 */

@@ -444,3 +444,26 @@
 .rce-wide {
   width: 100%;
 }
+
+/* ── 堆栈与线程 ── */
+
+.stack-tab,
+.stack-list {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.stack-tab > .splitter,
+.stack-text,
+.stack-list > :last-child {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+
+.stack-list {
+  box-sizing: border-box;
+  gap: 6px;
+  padding: 8px 8px 0;
+}

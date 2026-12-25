@@ -126,7 +126,7 @@ export function mainMenu(): TopMenu[] {
       ],
     },
     { id: 'go', text: tr('Navigate', '转到'), items: only(['go.everywhere', 'go.file', 'go.symbol', 'go.recent', '-', 'go.back', 'go.forward', '-', 'go.definition', 'go.usages', 'go.structure']) },
-    { id: 'run', text: tr('Run', '运行'), items: only(['run.run', 'run.current', 'run.stop', '-', 'run.edit']) },
+    { id: 'run', text: tr('Run', '运行'), items: only(['run.run', 'run.current', 'run.stop', '-', 'run.edit', 'run.stack']) },
     {
       id: 'git', text: 'Git',
       items: only([

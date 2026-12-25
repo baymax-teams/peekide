@@ -331,7 +331,9 @@ pub fn gutter(path: &Path, project: &Path, text: &str) -> Vec<(usize, Config)> {
     } else {
         None
     };
-    line.and_then(|l| Some((l, for_file(path, project)?))).into_iter().collect()
+    let mut v: Vec<(usize, Config)> = line.and_then(|l| Some((l, for_file(path, project)?))).into_iter().collect();
+    v.extend(super::tests_in::find(path, project, text));
+    v
 }
 
 #[cfg(test)]

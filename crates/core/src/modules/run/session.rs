@@ -98,6 +98,26 @@ impl Session {
             p.resize(cols, rows);
         }
     }
+    /// JVM 里各线程此刻在做什么。只对直接启动的 Java 程序有效。
+    pub async fn thread_dump(&self) -> Result<String> {
+        let pid = {
+            let s = self.st.lock();
+            s.pid.filter(|_| s.phase != Phase::Exited)
+        };
+        let pid = pid.ok_or_else(|| RpcError::new("notRunning", "The program is not running"))?;
+        let java = crate::platform::process_path(pid).map(PathBuf::from).filter(|p| p.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("java")));
+        let java = java.ok_or_else(|| RpcError::new("notJava", "The program is not a Java process"))?;
+        // JRE 里没有 jstack；JDK 8 的 jre/bin/java 旁边也没有，再往上找一层。
+        let name = if cfg!(windows) { "jstack.exe" } else { "jstack" };
+        let tool = java.ancestors().skip(1).take(3).map(|d| if d.ends_with("bin") { d.join(name) } else { d.join("bin").join(name) }).find(|p| p.is_file());
+        let tool = tool.ok_or_else(|| RpcError::new("noJstack", "This Java runtime has no jstack; use a JDK"))?;
+        let mut c = tokio::process::Command::new(tool);
+        c.arg("-l").arg(pid.to_string()).stdin(std::process::Stdio::null()).kill_on_drop(true);
+        crate::platform::hide_console(&mut c);
+        let o = tokio::time::timeout(Duration::from_secs(20), c.output()).await.map_err(|_| RpcError::new("timeout", "The program did not respond"))??;
+        let text = crate::util::decode_text(&o.stdout).text;
+        if o.status.success() && text.contains("Full thread dump") { Ok(text) } else { Err(RpcError::new("dumpFailed", crate::util::decode_text(&o.stderr).text.trim().to_string())) }
+    }
     fn grace(&self) -> Duration {
         let d = if matches!(self.config.target, Target::Java { .. } | Target::Jar { .. }) { GRACE_JAVA } else { GRACE };
         Duration::from_secs(self.config.stop_timeout.unwrap_or(d).into())

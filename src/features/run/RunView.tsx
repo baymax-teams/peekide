@@ -20,6 +20,7 @@ import { editConfig, importConfigs } from './editor';
 import { chooseConfig, discover, isLive, reloadRuns, remove, restart, sessionOf, start, stop, useRuns } from './store';
 import type { Target } from './store';
 import { duration, phaseText, runError, stateIcon, summary, typeIcon } from './text';
+import { openStack } from './StackTab';
 import './run.css';
 
 interface Node extends TreeNodeLike<Node> {
@@ -258,6 +259,8 @@ function TerminalPaneView({ session: s, visible, hidden }: { session: RunSession
 
 function SessionHead({ session: s, items }: { session: RunSession; items?: ToolbarItem[] }) {
   const live = isLive(s);
+  const java = live && (s.config.type === 'java' || s.config.type === 'jar');
+  const dump = async () => openStack(await rpc('run.threadDump', { session: s.id }), tr(`Threads: ${s.name}`, `线程：${s.name}`));
   return (
     <div className="run-head">
       <Toolbar
@@ -266,6 +269,7 @@ function SessionHead({ session: s, items }: { session: RunSession; items?: Toolb
         items={[
           { icon: live ? 'rerun' : 'run', text: live ? tr('Rerun', '重新运行') : tr('Run', '运行'), run: () => void restart(s) },
           { icon: 'stopSquare', text: s.phase === 'stopping' ? tr('Force Stop', '强制停止') : tr('Stop', '停止'), disabled: !live, run: () => void stop([s]) },
+          ...(java ? [{ icon: 'showAsTree', text: tr('Thread Dump', '线程转储'), run: () => guard(dump()) }] : []),
         ]}
       />
       <Icon name={stateIcon(s)} />

@@ -105,6 +105,8 @@ export interface RunCommands {
   'run.write': { args: { session: string; data: string | null }; result: null };
   'run.resize': { args: { session: string; cols: number; rows: number }; result: null };
   /** 从项目文件猜出可以运行的内容。只读文件，不执行。 */
+  /** JVM 的线程转储；只对直接启动的 Java 程序有效。错误码 notRunning、notJava、noJstack、timeout、dumpFailed。 */
+  'run.threadDump': { args: { session: string }; result: string };
   'run.discover': { args: { project: ProjectId }; result: RunSuggestion[] };
   /** 运行某个文件的配置；不能运行时为 null。 */
   'run.forFile': { args: { project: ProjectId; file: FileId }; result: Omit<RunConfig, 'id'> | null };

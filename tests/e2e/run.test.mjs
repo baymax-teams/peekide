@@ -209,3 +209,28 @@ test('依赖没装时先问；可以直接运行', () =>
     await button(page, 'Run Anyway').click();
     await pane.getByText('Process finished with exit code 3').waitFor({ timeout: 15000 });
   }));
+
+test('单个测试可以直接运行；分析粘贴来的堆栈与线程转储', () =>
+  withProject('run 单测', { 'a.test.mjs': `import { test } from 'node:test';\ntest('first', () => {});\ntest('second (2)', () => { throw new Error('no'); });\n` }, async ({ page, dir, text }) => {
+    await page.evaluate(async (root) => (await import('/src/features/search/nav.ts')).jump({ root, path: 'a.test.mjs' }), await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project.path));
+    await page.locator('.run-gutter').first().waitFor();
+    assert.equal(await page.locator('.run-gutter').count(), 2);
+    await page.locator('.run-gutter').first().click();
+    await page.getByRole('menuitem', { name: 'Run “first”' }).click();
+    await until(async () => /pass 1/.test(await text()) && /fail 0/.test(await text()), 'one test', 20000);
+
+    await action(page, 'run.stack');
+    await dialog(page).locator('textarea').fill('java.lang.IllegalStateException: x at demo.Main.main(Main.java:4) at org.lib.A.b(A.java:1)');
+    await button(page, 'Analyze').click();
+    const tab = page.locator('[data-editor-active]');
+    await tab.locator('.rc-link', { hasText: 'Main.java:4' }).waitFor();
+    assert.equal(await tab.locator('.cm-line').count(), 3);
+    await action(page, 'run.stack');
+    await dialog(page).locator('textarea').fill('Full thread dump X:\n\n"main" #1 prio=5 tid=0x1 nid=0x2 waiting\n   java.lang.Thread.State: BLOCKED (on object monitor)\n\tat demo.Main.main(Main.java:4)\n\t- waiting to lock <0xa1> (a java.lang.Object)\n\n"worker" #2 prio=5 tid=0x1 nid=0x2 waiting\n   java.lang.Thread.State: TIMED_WAITING (sleeping)\n\tat java.lang.Thread.sleep(Native Method)\n\t- locked <0xa1> (a java.lang.Object)\n');
+    await button(page, 'Analyze').click();
+    await tab.getByText('Waiting for a lock held by “worker”').waitFor();
+    await shot(page, 'threads');
+    await tab.getByRole('treeitem').filter({ hasText: 'worker' }).click();
+    await tab.getByText('Thread.sleep(Native Method)').waitFor();
+    assert.ok(dir);
+  }));

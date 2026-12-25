@@ -6,6 +6,7 @@ mod import;
 pub mod java;
 pub mod maven;
 pub mod session;
+mod tests_in;
 mod trust;
 pub mod vars;
 
@@ -156,6 +157,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?.out.clear();
             Ok(Value::Null)
         }
+        "run.threadDump" => rpc::ok(session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?.thread_dump().await?),
         "run.write" => {
             let a: WriteArgs = rpc::args(a)?;
             let s = session::get(eng, &a.session)?;

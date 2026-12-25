@@ -14,7 +14,7 @@ import { start } from './store';
 
 type Found = { line: number; config: Omit<RunConfig, 'id'> };
 
-const CANDIDATE = /(\.(java|kt|py|go|rs)|(^|\/)package\.json)$/i;
+const CANDIDATE = /(\.(java|kt|py|go|rs)|\.(test|spec)\.[cm]?[jt]sx?|(^|\/)__tests__\/.*\.[cm]?[jt]sx?|(^|\/)package\.json)$/i;
 /** 文件树里值得问一句“能不能运行”的类型。 */
 const RUNNABLE = /\.(java|kt|py|go|rs|js|mjs|cjs|ts|mts|cts|jar|sh|bat|cmd|ps1)$/i;
 

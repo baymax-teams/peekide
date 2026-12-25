@@ -406,3 +406,25 @@ async fn maven_modules_and_dependency_tree() {
     let e = r.env.rpc("maven.dependencies", json!({"project": r.id, "dir": "app", "offline": true})).await.unwrap_err();
     assert!(e.code == "mavenFailed" && e.message.contains("no.such"), "{e:?}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a JDK 11+"]
+async fn thread_dump_of_a_java_program() {
+    let r = R::new().await;
+    r.write("Wait.java", "public class Wait { public static void main(String[] a) throws Exception { System.out.println(\"up\"); Thread.sleep(60000); } }");
+    let s = r.temp(json!({"name": "w", "type": "java", "mainClass": "Wait.java", "sdk": "17"}), json!({})).await.unwrap();
+    let end = Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let page = r.env.ok("run.read", json!({"session": s, "from": 0})).await;
+        if page["chunks"].as_array().unwrap().iter().any(|c| c["text"].as_str().unwrap().contains("up")) {
+            break;
+        }
+        assert!(Instant::now() < end);
+    }
+    let d = r.env.ok("run.threadDump", json!({"session": s})).await;
+    let d = d.as_str().unwrap();
+    assert!(d.contains("\"main\"") && d.contains("TIMED_WAITING") && d.contains("Wait.main"), "{d}");
+    r.env.ok("run.stop", json!({"session": s, "force": true})).await;
+    r.until(&s, "exited").await;
+    assert_eq!(r.env.rpc("run.threadDump", json!({"session": s})).await.unwrap_err().code, "notRunning");
+}
