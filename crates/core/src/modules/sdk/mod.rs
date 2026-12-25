@@ -91,6 +91,8 @@ struct Table {
     /// 用户移除的自动发现项。
     hidden: Vec<PathBuf>,
     defaults: BTreeMap<Kind, String>,
+    /// 环境变量或 PATH 指向的那一份。
+    environment: BTreeMap<Kind, PathBuf>,
     /// 上次扫描的结果。
     known: Vec<Sdk>,
     /// 主程序的修改时间；没变就不必再问版本。
@@ -145,9 +147,10 @@ pub async fn scan(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
     let st = eng.state.get::<State>();
     let _g = st.scanning.lock().await;
     let old = table(eng)?;
-    let found = tokio::task::spawn_blocking(move || {
+    let (found, environment) = tokio::task::spawn_blocking(move || {
         let env = detect::Env::current();
-        std::thread::scope(|s| {
+        let preferred: BTreeMap<Kind, PathBuf> = KINDS.iter().filter_map(|k| Some((*k, detect::preferred(*k, &env)?))).collect();
+        let found = std::thread::scope(|s| {
             let jobs: Vec<_> = KINDS
                 .iter()
                 .map(|kind| {
@@ -181,13 +184,15 @@ pub async fn scan(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
                 })
                 .collect();
             jobs.into_iter().flat_map(|j| j.join().unwrap_or_default()).collect::<Vec<_>>()
-        })
+        });
+        (found, preferred)
     })
     .await
     .map_err(|e| RpcError::internal(e.to_string()))?;
     update(eng, |t| {
         t.stamps = found.iter().map(|(s, at)| (s.id.clone(), *at)).collect();
         t.known = sorted(found.into_iter().map(|f| f.0).collect());
+        t.environment = environment;
         t.scanned = util::now_ms();
         t.known.clone()
     })
@@ -247,7 +252,7 @@ pub struct Resolved {
     /// 要求的版本；没有要求时为空。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spec: Option<String>,
-    /// 要求来自哪里："config" | "project" | 文件名 | "default" | "newest"
+    /// 要求来自哪里："config" | "project" | 文件名 | "default" | "environment" | "newest"
     pub origin: String,
 }
 
@@ -261,7 +266,7 @@ impl Resolved {
     }
 }
 
-/// 决定用哪份 SDK。次序：配置里指定的、项目里指定的、项目文件声明的、全局默认、最新的。
+/// 决定用哪份 SDK。次序：配置里指定的、项目里指定的、项目文件声明的、全局默认、环境变量指向的、最新的。
 /// 指定了却找不到时如实返回空，不悄悄换成别的版本。
 pub async fn resolve(eng: &Arc<Engine>, p: &Project, dir: &Path, kind: Kind, explicit: Option<&str>) -> Result<Resolved> {
     let list = known(eng).await?;
@@ -301,6 +306,9 @@ pub async fn resolve(eng: &Arc<Engine>, p: &Project, dir: &Path, kind: Kind, exp
     let t = table(eng)?;
     if let Some(s) = t.defaults.get(&kind).and_then(|id| of().find(|s| s.id == *id)) {
         return Ok(Resolved { kind, sdk: Some(s.clone()), spec: None, origin: "default".into() });
+    }
+    if let Some(s) = t.environment.get(&kind).and_then(|h| of().find(|s| s.home == *h)) {
+        return Ok(Resolved { kind, sdk: Some(s.clone()), spec: None, origin: "environment".into() });
     }
     // 虚拟环境是某个项目专用的，不能当作全局的选择。
     let general = || of().filter(|s| s.vendor.as_deref() != Some("venv"));

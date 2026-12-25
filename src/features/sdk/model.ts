@@ -36,6 +36,7 @@ export function originText(r: ResolvedSdk): string {
     case 'config': return tr('set in this configuration', '在此配置中指定');
     case 'project': return tr('set for this project', '为此项目指定');
     case 'default': return tr('default', '默认');
+    case 'environment': return tr('from environment variables', '取自环境变量');
     case 'newest': return tr('newest installed', '已安装的最新版本');
     default: return r.spec ? tr(`${r.origin} asks for ${r.spec.replace(/\+$/, ' or later')}`, `${r.origin} 要求 ${r.spec.replace(/\+$/, ' 及以上')}`) : r.origin;
   }

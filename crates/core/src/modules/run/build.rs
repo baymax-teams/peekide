@@ -1,0 +1,375 @@
+//! 把一项配置变成可以启动的命令。只拼装，不启动。
+use super::config::{Config, Target};
+use super::vars::{read_env_file, Vars};
+use crate::engine::{Engine, Project};
+use crate::error::{Result, RpcError};
+use crate::modules::sdk::{self, Kind, Sdk};
+use crate::proc::{environment, find_program, get_env, set_env};
+use serde_json::json;
+use std::ffi::{OsStr, OsString};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+pub struct Command {
+    pub program: OsString,
+    pub args: Vec<OsString>,
+    pub cwd: PathBuf,
+    pub env: Vec<(OsString, OsString)>,
+    pub encoding: Option<&'static encoding_rs::Encoding>,
+    pub terminal: bool,
+    /// 给人看的命令行；脚本类配置显示用户写的内容而不是临时文件。
+    pub display: String,
+}
+
+pub fn quote(s: &str) -> String {
+    if s.is_empty() || s.contains(|c: char| c.is_whitespace() || "\"'&|<>^();$`*?#~".contains(c)) { format!("\"{}\"", s.replace('"', "\\\"")) } else { s.to_string() }
+}
+
+impl Command {
+    pub fn new(program: impl Into<OsString>, args: Vec<OsString>, c: &Context) -> Self {
+        let program = program.into();
+        let display = std::iter::once(&program).chain(&args).map(|a| quote(&a.to_string_lossy())).collect::<Vec<_>>().join(" ");
+        Self { program, args, cwd: c.cwd.clone(), env: c.env.clone(), encoding: c.encoding, terminal: c.terminal, display }
+    }
+    pub fn spec(self) -> crate::proc::Spec {
+        crate::proc::Spec { program: self.program, args: self.args, cwd: self.cwd, env: self.env, encoding: self.encoding, pty: self.terminal.then_some((160, 40)) }
+    }
+}
+
+/// 启动一项配置所需的环境：工作目录、环境变量、端口。
+pub struct Context<'a> {
+    pub eng: &'a Arc<Engine>,
+    pub project: &'a Arc<Project>,
+    pub cwd: PathBuf,
+    pub env: Vec<(OsString, OsString)>,
+    pub port: Option<u16>,
+    pub encoding: Option<&'static encoding_rs::Encoding>,
+    pub terminal: bool,
+    /// 调试端口；只对 Java 有意义。
+    pub debug: Option<u16>,
+}
+
+impl<'a> Context<'a> {
+    pub fn new(eng: &'a Arc<Engine>, project: &'a Arc<Project>, c: &Config, port: Option<u16>, debug: Option<u16>) -> Result<Self> {
+        let base = environment(c.inherit_env, []);
+        let mut env = base.clone();
+        let vars = |env: &[(OsString, OsString)], s: &str| Vars { project: &project.path, port, env }.expand(s);
+        if let Some(p) = port {
+            set_env(&mut env, OsStr::new("PORT"), p.to_string().into());
+        }
+        for f in &c.env_file {
+            let path = Vars { project: &project.path, port, env: &env }.path(f);
+            for (k, v) in read_env_file(&path)? {
+                let v = vars(&env, &v);
+                set_env(&mut env, OsStr::new(&k), v.into());
+            }
+        }
+        for (k, v) in &c.env {
+            let v = vars(&env, v);
+            set_env(&mut env, OsStr::new(k), v.into());
+        }
+        let encoding = match c.encoding.as_deref().map(str::trim).filter(|e| !e.is_empty()) {
+            Some(e) => Some(encoding_rs::Encoding::for_label(e.as_bytes()).ok_or_else(|| RpcError::invalid(format!("Unknown encoding {e}")))?),
+            None => None,
+        };
+        let cwd = c.cwd.as_deref().filter(|d| !d.trim().is_empty()).map(|d| Vars { project: &project.path, port, env: &env }.path(d)).unwrap_or_else(|| project.path.clone());
+        Ok(Self { eng, project, cwd, env, port, encoding, terminal: c.terminal, debug })
+    }
+
+    pub fn vars(&self) -> Vars<'_> {
+        Vars { project: &self.project.path, port: self.port, env: &self.env }
+    }
+
+    /// 选定 SDK 并让环境变量指向它。
+    pub async fn sdk(&mut self, kind: Kind, spec: &Option<String>, dir: &Path) -> Result<Sdk> {
+        let s = sdk::resolve(self.eng, self.project, dir, kind, spec.as_deref()).await?.require()?;
+        s.apply(&mut self.env);
+        Ok(s)
+    }
+
+    /// 用户没有自己设置时才补上。
+    pub fn default_env(&mut self, name: &str, value: &str) {
+        if get_env(&self.env, name).is_none() {
+            set_env(&mut self.env, OsStr::new(name), value.into());
+        }
+    }
+
+    /// 输出经过管道时程序会自行关掉颜色；控制台认识颜色，请它们照常输出。
+    fn colors(&mut self) {
+        if get_env(&self.env, "NO_COLOR").is_none() {
+            self.default_env("FORCE_COLOR", "1");
+        }
+    }
+
+    pub fn tmp_file(&self, name: &str) -> Result<PathBuf> {
+        let dir = self.eng.data_dir.join("tmp").join("run");
+        std::fs::create_dir_all(&dir)?;
+        Ok(dir.join(name))
+    }
+}
+
+pub fn missing(what: &str) -> RpcError {
+    RpcError::new("incomplete", format!("{what} is not specified")).with(json!({"field": what}))
+}
+
+/// 从 `dir` 往上到项目目录，找到含有某个文件的目录。
+pub fn upward<'a>(dir: &'a Path, project: &Path, names: &[&str]) -> Option<(&'a Path, PathBuf)> {
+    dir.ancestors().take_while(|d| d.starts_with(project)).find_map(|d| names.iter().map(|n| d.join(n)).find(|p| p.is_file()).map(|p| (d, p)))
+}
+
+/// npm / yarn / pnpm / bun：看 `packageManager` 字段，再看锁文件。
+pub fn package_manager(dir: &Path, project: &Path) -> &'static str {
+    const LOCKS: [(&str, &str); 6] = [("pnpm-lock.yaml", "pnpm"), ("yarn.lock", "yarn"), ("bun.lock", "bun"), ("bun.lockb", "bun"), ("package-lock.json", "npm"), ("npm-shrinkwrap.json", "npm")];
+    for d in dir.ancestors().take_while(|d| d.starts_with(project)) {
+        if let Some(v) = std::fs::read_to_string(d.join("package.json")).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
+            if let Some(m) = v["packageManager"].as_str().and_then(|m| ["pnpm", "yarn", "bun", "npm"].into_iter().find(|n| m.starts_with(n))) {
+                return m;
+            }
+        }
+        if let Some((_, m)) = LOCKS.iter().find(|(f, _)| d.join(f).is_file()) {
+            return m;
+        }
+    }
+    "npm"
+}
+
+/// Java 与 Compound 需要先做别的事，由调用方处理。
+pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
+    let cwd = ctx.cwd.clone();
+    match &c.target {
+        Target::Java { .. } | Target::Compound { .. } => Err(RpcError::internal("Not a plain command")),
+        Target::Jar { jar, sdk, vm_args, args, utf8 } => {
+            if jar.trim().is_empty() {
+                return Err(missing("jar"));
+            }
+            let java = ctx.sdk(Kind::Java, sdk, &cwd).await?;
+            let path = ctx.vars().path(jar);
+            let mut a = super::java::jvm_args(ctx, *utf8, vm_args);
+            a.push("-jar".into());
+            a.push(path.into());
+            a.extend(ctx.vars().list(args));
+            Ok(Command::new(java.program().unwrap_or("java".into()), a, ctx))
+        }
+        Target::Maven { goals, sdk, maven, profiles, skip_tests, modules, also_make, offline, update_snapshots, threads, settings, local_repository, vm_args, args } => {
+            if goals.is_empty() {
+                return Err(missing("goals"));
+            }
+            let mut a: Vec<OsString> = vec![];
+            let mut flag = |on: bool, s: &str| on.then(|| a.push(s.into()));
+            flag(*offline, "-o");
+            flag(*update_snapshots, "-U");
+            flag(*skip_tests, "-DskipTests");
+            flag(*also_make && !modules.is_empty(), "-am");
+            let mut value = |k: &str, v: String| {
+                a.push(k.into());
+                a.push(v.into());
+            };
+            if !profiles.is_empty() {
+                value("-P", profiles.join(","));
+            }
+            if !modules.is_empty() {
+                value("-pl", modules.join(","));
+            }
+            if let Some(t) = threads.as_deref().filter(|t| !t.trim().is_empty()) {
+                value("-T", t.trim().into());
+            }
+            if let Some(s) = settings.as_deref().filter(|s| !s.trim().is_empty()) {
+                value("-s", ctx.vars().path(s).to_string_lossy().into_owned());
+            }
+            if let Some(r) = local_repository.as_deref().filter(|s| !s.trim().is_empty()) {
+                a.push(format!("-Dmaven.repo.local={}", ctx.vars().path(r).display()).into());
+            }
+            a.extend(ctx.vars().list(goals));
+            a.extend(ctx.vars().list(args));
+            maven_command(ctx, sdk, maven, vm_args, a).await
+        }
+        Target::Gradle { tasks, sdk, gradle, offline, args } => {
+            if tasks.is_empty() {
+                return Err(missing("tasks"));
+            }
+            ctx.sdk(Kind::Java, sdk, &cwd).await?;
+            let mut a: Vec<OsString> = vec!["--console=plain".into()];
+            a.extend(offline.then(|| "--offline".into()));
+            a.extend(ctx.vars().list(tasks));
+            a.extend(ctx.vars().list(args));
+            gradle_command(ctx, gradle, a).await
+        }
+        Target::Npm { command, script, args, sdk, node_options, manager } => {
+            let command = command.as_deref().filter(|c| !c.trim().is_empty()).unwrap_or("run");
+            let script = script.as_deref().filter(|s| !s.trim().is_empty());
+            if command == "run" && script.is_none() {
+                return Err(missing("script"));
+            }
+            // 指定了工作目录就用它，否则找最近的 package.json。
+            if c.cwd.is_none() && !cwd.join("package.json").is_file() {
+                return Err(RpcError::new("noPackageJson", format!("package.json not found in {}", cwd.display())).with(json!({"path": cwd})));
+            }
+            ctx.sdk(Kind::Node, sdk, &cwd).await?;
+            if let Some(o) = node_options.as_deref().filter(|o| !o.trim().is_empty()) {
+                let o = ctx.vars().expand(o);
+                set_env(&mut ctx.env, OsStr::new("NODE_OPTIONS"), o.into());
+            }
+            ctx.colors();
+            let manager = manager.as_deref().filter(|m| !m.trim().is_empty()).unwrap_or_else(|| package_manager(&cwd, &ctx.project.path));
+            let mut a: Vec<OsString> = vec![command.into()];
+            a.extend(script.filter(|_| command == "run").map(OsString::from));
+            let extra = ctx.vars().list(args);
+            // 只有 npm 需要 `--` 才会把参数交给脚本。
+            if manager == "npm" && command == "run" && !extra.is_empty() {
+                a.push("--".into());
+            }
+            a.extend(extra);
+            Ok(Command::new(manager, a, ctx))
+        }
+        Target::Node { program, runtime_args, args, sdk } => {
+            if program.trim().is_empty() {
+                return Err(missing("program"));
+            }
+            let node = ctx.sdk(Kind::Node, sdk, &cwd).await?;
+            ctx.colors();
+            let file = ctx.vars().path(program);
+            let mut a = ctx.vars().list(runtime_args);
+            let ts = file.extension().is_some_and(|e| ["ts", "mts", "cts", "tsx"].iter().any(|t| e.eq_ignore_ascii_case(t)));
+            // 项目装了 tsx 就用它；否则交给 Node 自己（22.18 起能直接运行 TypeScript）。
+            if ts && runtime_args.is_empty() && upward(&cwd, &ctx.project.path, &["node_modules/tsx/package.json"]).is_some() {
+                a.extend(["--import".into(), "tsx".into()]);
+            }
+            a.push(file.into());
+            a.extend(ctx.vars().list(args));
+            Ok(Command::new(node.program().unwrap_or("node".into()), a, ctx))
+        }
+        Target::Python { program, module, args, sdk, interpreter_args, project_path } => {
+            let py = ctx.sdk(Kind::Python, sdk, &cwd).await?;
+            // 不接终端时 Python 会攒满一整块才输出，看起来像卡住。
+            ctx.default_env("PYTHONUNBUFFERED", "1");
+            ctx.default_env("PYTHONIOENCODING", "utf-8");
+            if *project_path {
+                let old = get_env(&ctx.env, "PYTHONPATH").map(OsStr::to_os_string).unwrap_or_default();
+                let all = std::iter::once(ctx.project.path.clone()).chain(std::env::split_paths(&old).filter(|p| !p.as_os_str().is_empty()));
+                if let Ok(v) = std::env::join_paths(all) {
+                    set_env(&mut ctx.env, OsStr::new("PYTHONPATH"), v);
+                }
+            }
+            let mut a = ctx.vars().list(interpreter_args);
+            match (module.as_deref().filter(|m| !m.trim().is_empty()), program.as_deref().filter(|p| !p.trim().is_empty())) {
+                (Some(m), _) => a.extend(["-m".into(), ctx.vars().expand(m).into()]),
+                (None, Some(p)) => a.push(ctx.vars().path(p).into()),
+                _ => return Err(missing("program")),
+            }
+            a.extend(ctx.vars().list(args));
+            Ok(Command::new(py.program().unwrap_or("python".into()), a, ctx))
+        }
+        Target::Go { package, build_args, args, sdk } => {
+            let go = ctx.sdk(Kind::Go, sdk, &cwd).await?;
+            let mut a: Vec<OsString> = vec!["run".into()];
+            a.extend(ctx.vars().list(build_args));
+            a.push(if package.trim().is_empty() { ".".into() } else { ctx.vars().expand(package.trim()).into() });
+            a.extend(ctx.vars().list(args));
+            Ok(Command::new(go.program().unwrap_or("go".into()), a, ctx))
+        }
+        Target::Cargo { command, package, bin, features, release, cargo_args, args, sdk } => {
+            // 没装 rustup 也可能有 cargo；只有明确指定工具链时才必须找到它。
+            let r = sdk::resolve(ctx.eng, ctx.project, &cwd, Kind::Rust, sdk.as_deref()).await?;
+            if r.sdk.is_some() || r.spec.is_some() {
+                r.require()?.apply(&mut ctx.env);
+            }
+            ctx.default_env("CARGO_TERM_COLOR", "always");
+            let mut a: Vec<OsString> = vec![command.as_deref().filter(|c| !c.trim().is_empty()).unwrap_or("run").into()];
+            for (k, v) in [("-p", package), ("--bin", bin)] {
+                if let Some(v) = v.as_deref().filter(|v| !v.trim().is_empty()) {
+                    a.extend([k.into(), v.into()]);
+                }
+            }
+            if !features.is_empty() {
+                a.extend(["--features".into(), features.join(",").into()]);
+            }
+            a.extend(release.then(|| "--release".into()));
+            a.extend(ctx.vars().list(cargo_args));
+            let extra = ctx.vars().list(args);
+            if !extra.is_empty() {
+                a.push("--".into());
+                a.extend(extra);
+            }
+            Ok(Command::new("cargo", a, ctx))
+        }
+        Target::Shell { command, shell } => {
+            if command.trim().is_empty() {
+                return Err(missing("command"));
+            }
+            shell_command(ctx, command, shell.as_deref())
+        }
+    }
+}
+
+/// 项目自带的 `mvnw` 优先，除非明确指定了 Maven。
+pub async fn maven_command(ctx: &mut Context<'_>, java: &Option<String>, maven: &Option<String>, vm_args: &[String], args: Vec<OsString>) -> Result<Command> {
+    let cwd = ctx.cwd.clone();
+    ctx.sdk(Kind::Java, java, &cwd).await?;
+    if !vm_args.is_empty() {
+        let v = vm_args.iter().map(|a| ctx.vars().expand(a)).collect::<Vec<_>>().join(" ");
+        set_env(&mut ctx.env, OsStr::new("MAVEN_OPTS"), v.into());
+    }
+    let explicit = maven.as_deref().is_some_and(|m| !m.trim().is_empty());
+    let wrapper = upward(&cwd, &ctx.project.path, &[if cfg!(windows) { "mvnw.cmd" } else { "mvnw" }]).map(|x| x.1).filter(|_| !explicit);
+    let program: OsString = match wrapper {
+        Some(w) => w.into(),
+        None => ctx.sdk(Kind::Maven, maven, &cwd).await?.program().unwrap_or("mvn".into()).into(),
+    };
+    let mut c = Command::new(program, args, ctx);
+    c.args.insert(0, "-Dstyle.color=always".into());
+    Ok(c)
+}
+
+pub async fn gradle_command(ctx: &mut Context<'_>, gradle: &Option<String>, args: Vec<OsString>) -> Result<Command> {
+    let cwd = ctx.cwd.clone();
+    let explicit = gradle.as_deref().is_some_and(|m| !m.trim().is_empty());
+    let wrapper = upward(&cwd, &ctx.project.path, &[if cfg!(windows) { "gradlew.bat" } else { "gradlew" }]).map(|x| x.1).filter(|_| !explicit);
+    let program: OsString = match wrapper {
+        Some(w) => w.into(),
+        None => ctx.sdk(Kind::Gradle, gradle, &cwd).await?.program().unwrap_or("gradle".into()).into(),
+    };
+    Ok(Command::new(program, args, ctx))
+}
+
+pub const SHELLS: [&str; 4] = ["cmd", "powershell", "bash", "sh"];
+
+/// 命令写成临时脚本再执行：引号、换行、管道都按用户写的来，不必猜各种外壳的转义规则。
+pub fn shell_command(ctx: &Context<'_>, text: &str, shell: Option<&str>) -> Result<Command> {
+    let shell = shell.filter(|s| !s.trim().is_empty()).unwrap_or(if cfg!(windows) { "cmd" } else { "sh" });
+    if !SHELLS.contains(&shell) {
+        return Err(RpcError::invalid(format!("Unknown shell {shell}")));
+    }
+    let text = ctx.vars().expand(text);
+    let id = &crate::util::sha1_hex(format!("{shell}\n{text}").as_bytes())[..16];
+    let crlf = |s: &str| crate::util::to_lf(s).replace('\n', "\r\n");
+    let (file, body): (String, Vec<u8>) = match shell {
+        // 控制台切到 UTF-8，中文与其他程序的输出才一致。
+        "cmd" => (format!("{id}.cmd"), format!("@echo off\r\nchcp 65001>nul\r\n{}\r\n", crlf(&text)).into_bytes()),
+        // 没有 BOM 时 Windows PowerShell 会按旧编码读脚本。
+        "powershell" => (format!("{id}.ps1"), format!("\u{feff}[Console]::OutputEncoding = [Text.Encoding]::UTF8\r\n{}\r\n", crlf(&text)).into_bytes()),
+        _ => (format!("{id}.sh"), format!("{}\n", crate::util::to_lf(&text)).into_bytes()),
+    };
+    let path = ctx.tmp_file(&file)?;
+    std::fs::write(&path, body)?;
+    let (program, mut args): (OsString, Vec<OsString>) = match shell {
+        "cmd" => (path.clone().into(), vec![]),
+        "powershell" => {
+            let exe = if find_program(OsStr::new("pwsh"), &ctx.cwd, &ctx.env).is_some() { "pwsh" } else { "powershell" };
+            (exe.into(), ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"].map(OsString::from).to_vec())
+        }
+        // Windows 自带的 bash.exe 是 WSL 的入口，路径与环境都不同；用 Git 附带的。
+        "bash" if cfg!(windows) => (git_bash(ctx.eng).ok_or_else(|| RpcError::new("programNotFound", "Git Bash not found").with(json!({"program": "bash"})))?.into(), vec![]),
+        s => (s.into(), vec![]),
+    };
+    if shell != "cmd" {
+        args.push(path.into());
+    }
+    let mut c = Command::new(program, args, ctx);
+    c.display = text.trim().to_string();
+    Ok(c)
+}
+
+fn git_bash(eng: &Engine) -> Option<PathBuf> {
+    let git = eng.git_executable();
+    git.ancestors().skip(1).take(3).map(|d| d.join("bin").join("bash.exe")).find(|p| p.is_file())
+}

@@ -215,6 +215,24 @@ pub fn interrupt_console(_: u32) -> bool {
     false
 }
 
+/// 进程的程序路径；权限不足或进程已结束时返回 None。
+#[cfg(windows)]
+pub fn process_path(pid: u32) -> Option<String> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::Threading::*;
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut buf = [0u16; 1024];
+        let mut n = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(h, 0, buf.as_mut_ptr(), &mut n) != 0;
+        CloseHandle(h);
+        ok.then(|| String::from_utf16_lossy(&buf[..n as usize]))
+    }
+}
+
 /// “忽略 Ctrl+C”会从启动本程序的进程继承而来，并继续传给 git，使取消只能强杀；启动时恢复默认。
 pub fn allow_interrupt() {
     #[cfg(windows)]

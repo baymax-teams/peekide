@@ -14,6 +14,7 @@ pub mod preserve;
 pub mod project;
 pub mod repo;
 pub mod rewrite;
+pub mod run;
 pub mod sdk;
 pub mod shelf;
 pub mod stage;
@@ -43,6 +44,7 @@ pub async fn route(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
         "sync" => Box::pin(sync::dispatch(eng, cmd, args)).await,
         "merge" | "rebase" | "pick" | "revert" | "rewrite" => Box::pin(rewrite::dispatch(eng, cmd, args)).await,
         "conflict" => Box::pin(conflict::dispatch(eng, cmd, args)).await,
+        "run" | "ports" => Box::pin(run::dispatch(eng, cmd, args)).await,
         "sdk" => Box::pin(sdk::dispatch(eng, cmd, args)).await,
         "shelf" => Box::pin(shelf::dispatch(eng, cmd, args)).await,
         "stash" => Box::pin(stash::dispatch(eng, cmd, args)).await,

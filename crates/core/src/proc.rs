@@ -153,9 +153,16 @@ impl Output {
             }
         }
     }
-    /// 全部内容，供查找端口、测试等内部用途。
+    /// 当前末尾的位置。
+    pub fn end(&self) -> u64 {
+        self.ring.lock().end
+    }
+    /// 某个位置之后还保留着的全部内容。
+    pub fn text_since(&self, from: u64) -> String {
+        self.ring.lock().chunks.iter().filter_map(|(at, c)| c.text.get(from.saturating_sub(*at).min(c.text.len() as u64) as usize..)).collect()
+    }
     pub fn text(&self) -> String {
-        self.ring.lock().chunks.iter().map(|c| c.1.text.as_str()).collect()
+        self.text_since(0)
     }
 }
 

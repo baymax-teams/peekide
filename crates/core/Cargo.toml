@@ -23,11 +23,12 @@ ignore = "0.4"
 chrono = { version = "0.4", features = ["clock"] }
 similar-asserts = { version = "1", optional = true }
 portable-pty = "0.9"
+roxmltree = "0.20"
 anyhow.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_RestartManager", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_System_Console", "Win32_System_Diagnostics_ToolHelp", "Win32_System_JobObjects", "Win32_System_RestartManager", "Win32_System_Threading"] }
 
 [dev-dependencies]
 tempfile = "3"

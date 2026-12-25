@@ -18,7 +18,7 @@ export interface ResolvedSdk {
   sdk: Sdk | null;
   /** 要求的版本；没有要求时缺省。 */
   spec?: string;
-  /** 'config' | 'project' | 'default' | 'newest'，或声明版本的文件名、虚拟环境目录名。 */
+  /** 'config' | 'project' | 'default' | 'environment' | 'newest'，或声明版本的文件名、虚拟环境目录名。 */
   origin: string;
 }
 

@@ -86,6 +86,30 @@ fn expand(v: &str) -> String {
     out + rest
 }
 
+/// 用户在环境变量里选定的那一份：平时在终端里敲命令用的就是它。
+pub fn preferred(kind: Kind, env: &Env) -> Option<PathBuf> {
+    let vars: &[&str] = match kind {
+        Kind::Java => &["JAVA_HOME"],
+        Kind::Maven => &["MAVEN_HOME", "M2_HOME"],
+        Kind::Gradle => &["GRADLE_HOME"],
+        Kind::Go => &["GOROOT"],
+        _ => &[],
+    };
+    let from_vars = vars.iter().filter_map(|n| env.var(n));
+    let names: &[&str] = match kind {
+        Kind::Java => &["java", "java.exe"],
+        Kind::Maven => &["mvn", "mvn.cmd"],
+        Kind::Gradle => &["gradle", "gradle.bat"],
+        Kind::Node => &["node", "node.exe"],
+        Kind::Python => &["python3", "python", "python.exe"],
+        Kind::Go => &["go", "go.exe"],
+        Kind::Rust => &[],
+    };
+    let from_path = env.path().into_iter().filter(|d| !is_stub(d) && names.iter().any(|n| d.join(n).is_file())).map(|d| if d.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin") || n.eq_ignore_ascii_case("scripts")) { d.parent().unwrap_or(&d).to_path_buf() } else { d });
+    // Java 以 JAVA_HOME 为准：Windows 的安装程序会往 PATH 最前面塞自己的 java.exe。
+    from_vars.chain(from_path).find(|p| main_program(kind, p).is_some()).map(|p| clean(&p))
+}
+
 /// 某种 SDK 可能的安装目录，未经验证。
 fn candidates(kind: Kind, env: &Env) -> Vec<PathBuf> {
     let home = dirs::home_dir().unwrap_or_default();
