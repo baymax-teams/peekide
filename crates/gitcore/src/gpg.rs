@@ -12,9 +12,13 @@ pub fn may_sign(command: &str) -> bool {
     matches!(command, "commit" | "commit-tree" | "merge" | "pull" | "rebase" | "cherry-pick" | "revert" | "am" | "tag")
 }
 
-/// git 调用 gpg 时的首个参数：签名与校验。
+/// git 是否在把本程序当作 gpg 调用：签名总带 `-bsau <密钥>`，校验总带 `--verify <文件>`。
+///
+/// 不能靠首个参数判断：有的版本（如 Git for Windows 2.41）签名时不带 `--status-fd`。
+/// 认不出来会被当成询问密码，弹出无法应答的对话框并一直等待。询问密码时 git 与 ssh 只传一个参数，
+/// 即提示语；它可能由远端给出，因此参数个数也要核对。
 pub fn is_gpg_call(args: &[String]) -> bool {
-    args.get(1).is_some_and(|a| a.starts_with("--status-fd=") || a.starts_with("--keyid-format="))
+    args.len() > 2 && args[1].starts_with('-') && args[1..].iter().any(|a| a == "-bsau" || a == "--verify")
 }
 
 fn quiet(program: &str) -> Command {
@@ -73,14 +77,24 @@ fn bad_passphrase(err: &[u8]) -> bool {
     failure(err).is_some_and(|(_, why)| why == 11)
 }
 
+const STATUS: &str = "[GNUPG:] ";
+
+/// 去掉 gpg 的状态行，只留给人看的内容。
+fn without_status(err: &[u8]) -> Vec<u8> {
+    err.split_inclusive(|b| *b == b'\n').filter(|l| !l.starts_with(STATUS.as_bytes())).flatten().copied().collect()
+}
+
 /// 代替 gpg 运行，返回退出码。ask 向应用索取口令，取消时为 None。
 pub fn main(args: &[String], ask: impl Fn(&str) -> Option<String>) -> i32 {
     let program = user_program();
     let args = &args[1..];
     let signing = !args.iter().any(|a| a == "--verify");
+    // 判断能否弹出 pinentry 要看状态行；git 没有要求输出时由这里要求，并且不转交给 git。
+    let own_status = signing && !args.iter().any(|a| a.starts_with("--status-fd"));
+    let status: &[&str] = if own_status { &["--status-fd=2"] } else { &[] };
     let mut data = vec![];
     let _ = std::io::stdin().read_to_end(&mut data);
-    let mut done = match run(&program, &[], args, data.clone()) {
+    let mut done = match run(&program, status, args, data.clone()) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("error: cannot run {program}: {e}");
@@ -93,7 +107,7 @@ pub fn main(args: &[String], ask: impl Fn(&str) -> Option<String>) -> i32 {
             let Some(phrase) = ask(&format!("Enter passphrase for GPG key {key}")) else { break };
             // 口令与待签名内容都走标准输入：gpg 只取第一行作口令，不会出现在命令行里。
             let input = [phrase.as_bytes(), b"\n", &data].concat();
-            match run(&program, &["--batch", "--pinentry-mode", "loopback", "--passphrase-fd", "0"], args, input) {
+            match run(&program, &[status, &["--batch", "--pinentry-mode", "loopback", "--passphrase-fd", "0"]].concat(), args, input) {
                 Ok(r) => done = r,
                 Err(_) => break,
             }
@@ -104,13 +118,30 @@ pub fn main(args: &[String], ask: impl Fn(&str) -> Option<String>) -> i32 {
     }
     let _ = std::io::stdout().write_all(&done.out);
     let _ = std::io::stdout().flush();
-    let _ = std::io::stderr().write_all(&done.err);
+    let _ = std::io::stderr().write_all(&if own_status { without_status(&done.err) } else { done.err });
     done.status.code().unwrap_or(1)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 参数取自 git 2.41 与 2.56 的真实调用。
+    #[test]
+    fn gpg_calls_are_told_from_prompts() {
+        let call = |a: &[&str]| is_gpg_call(&[&["app"], a].concat().iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        assert!(call(&["--status-fd=2", "-bsau", "KEY"]));
+        assert!(call(&["-bsau", "Tester <t@example.com>"]));
+        assert!(call(&["--keyid-format=long", "--status-fd=1", "--verify", "/tmp/sig", "-"]));
+        for other in [&["Password for 'https://h': "][..], &["-bsau"], &["--verify"], &["--gitloom-editor", "/r/.git/COMMIT_EDITMSG"], &["D:/repo", "--verify"], &[]] {
+            assert!(!call(other), "{other:?}");
+        }
+    }
+
+    #[test]
+    fn status_lines_are_removed() {
+        assert_eq!(without_status(b"[GNUPG:] KEY_CONSIDERED x\ngpg: signing failed\n[GNUPG:] FAILURE sign 9\nend"), b"gpg: signing failed\nend");
+    }
 
     /// 错误码取自 gpg 2.5 的真实输出。
     #[test]

@@ -987,3 +987,16 @@ printf -- '-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----\n'
     let console = serde_json::to_string(&t.env.events_named("console")).unwrap();
     assert!(console.contains("commit") && !console.contains("p w") && !console.contains("gpg.program"), "{console}");
 }
+
+/// 有的 git 版本签名时不带 `--status-fd`：仍要认出是在调用 gpg，不能当成询问密码而一直等下去。
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_never_asks_for_a_password_by_mistake() {
+    let t = T::new().await;
+    t.r.commit("a", "1\n", "a");
+    t.r.git(&["config", "gpg.program", "gitloom-no-such-gpg"]);
+    t.r.write("a", "2\n");
+    let run = t.run_with(t.items(&["a"]), "signed", json!({"gpgSign": "KEY9"}));
+    let v = tokio::time::timeout(std::time::Duration::from_secs(20), run).await.expect("signing hangs");
+    assert_eq!((&v["committed"], &v["errors"][0]["reason"]), (&json!([]), &json!("gpgFailed")), "{v}");
+    assert_eq!(t.env.events_named("interaction"), [json!(null); 0]);
+}
