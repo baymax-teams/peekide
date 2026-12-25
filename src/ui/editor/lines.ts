@@ -1,9 +1,18 @@
 /** 行号、文档偏移与像素坐标之间的换算。 */
 import type { ChangeSet, Text } from '@codemirror/state';
-import { BlockType, type BlockInfo, type EditorView } from '@codemirror/view';
+import { BlockType, type BlockInfo, EditorView } from '@codemirror/view';
 import type { LineRange } from './types';
 
 export const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
+
+/** 编辑器内只用 \n 换行。 */
+export const toLf = (text: string) => text.replace(/\r\n?/g, '\n');
+
+/**
+ * 粘贴与拖入的文本统一换行。Windows 剪贴板使用 \r\n，而编辑器固定按 \n 分行，
+ * 多出的 \r 会留在行尾，保存 CRLF 文件时变成 \r\r\n，每行多出一个空行。
+ */
+export const pasteAsLf = EditorView.clipboardInputFilter.of(toLf);
 
 export const lineCount = (view: EditorView) => view.state.doc.lines;
 

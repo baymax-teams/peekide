@@ -12,6 +12,7 @@ import { undoKeymap } from './keymap';
 import { h } from './dom';
 import { minimalChange } from './edits';
 import { geometryEvents } from './events';
+import { pasteAsLf } from './lines';
 import { scrollTrack } from './scrollbar';
 import { rightMarginLine } from './visuals';
 import './editor.css';
@@ -228,6 +229,7 @@ export function CommitMessageEditor(props: CommitMessageEditorProps) {
         doc: latest.current.value,
         extensions: [
           EditorState.lineSeparator.of('\n'),
+          pasteAsLf,
           history(),
           drawSelection(),
           highlightSpecialChars(),

@@ -597,6 +597,12 @@ async fn content_save() {
     assert_eq!(std::fs::read(t.r.path.join(odd())).unwrap(), b"\xEF\xBB\xBFa\nb");
     // 不留下临时文件。
     assert_eq!(std::fs::read_dir(t.r.path.join(odd()).parent().unwrap()).unwrap().count(), 1);
+    // 文本里混进的 \r（如从 Windows 剪贴板粘贴）不会原样写出，否则 CRLF 文件每行多出一个空行。
+    for (eol, want) in [("crlf", "a\r\nb\r\nc\r\n"), ("lf", "a\nb\nc\n")] {
+        let hash = gitcore::util::sha1_hex(&std::fs::read(t.r.path.join(odd())).unwrap());
+        t.env.ok("content.save", save("a\r\nb\rc\n", "UTF-8", false, eol, json!(hash))).await;
+        assert_eq!(t.r.read(odd()), want);
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

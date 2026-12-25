@@ -164,6 +164,8 @@ pub fn encode_like(text: &str, encoding: &str, bom: bool, eol: &str, old: Option
     if old.is_some_and(|b| decode_text(b).lossy) {
         return Err(RpcError::new("lossyText", "File contains bytes that cannot be represented as text"));
     }
+    // 载入的文本只含 `\n`；粘贴进来的 `\r\n` 若原样写回，CRLF 文件会变成 `\r\r\n`，每行多出一个空行。
+    let text = &crate::util::to_lf(text);
     let (Some(old), "mixed") = (old, eol) else {
         return encode_strict(text, encoding, bom, eol);
     };

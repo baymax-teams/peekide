@@ -15,7 +15,7 @@ import { openGotoLine } from './gotoLine';
 import { gutterColumns, gutterFields, gutterStructure, setGutterState } from './gutters';
 import { editorKeymap } from './keymap';
 import { isTooBigToHighlight, languageFor, syntaxColors } from './language';
-import { clamp, lineAt, lineEnd, lineStart } from './lines';
+import { clamp, lineAt, lineEnd, lineStart, pasteAsLf } from './lines';
 import { type LineStatusCallbacks, adjacentStatus, currentWork, lineStatusExtension, lineStatusField, rollbackStatuses, setLineStatus, statusesInSelection } from './lineStatus';
 import { marksExtension, selectedLines, setInlineMarks, setLineMarks, showCaretRow } from './marks';
 import { scrollTrack, setStripes, stripeState } from './scrollbar';
@@ -236,6 +236,7 @@ export function CodeEditor(props: CodeEditorProps) {
       doc: text,
       extensions: [
         EditorState.lineSeparator.of('\n'),
+        pasteAsLf,
         EditorState.allowMultipleSelections.of(true),
         indentUnit.of(detectIndent(text)),
         history({ newGroupDelay: 500 }),

@@ -131,7 +131,7 @@ fn encode(a: &ResolveArgs, current: Option<&[u8]>) -> Result<Vec<u8>> {
     if enc != encoding_rs::UTF_16LE && enc != encoding_rs::UTF_16BE && enc.encode(&a.text).2 {
         return Err(RpcError::new("unencodable", format!("Text cannot be represented in {}", enc.name())));
     }
-    let text = a.text.replace("\r\n", "\n");
+    let text = util::to_lf(&a.text).into_owned();
     let text = match (a.eol.as_str(), current) {
         ("mixed", Some(cur)) => {
             let skip = encoding_rs::Encoding::for_bom(cur).map(|b| b.1).unwrap_or(0);

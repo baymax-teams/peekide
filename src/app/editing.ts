@@ -3,6 +3,7 @@ import { redo, selectAll, undo } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { isTauri } from '@/api/client';
 import { isMac } from '@/platform';
+import { toLf } from '@/ui/editor/lines';
 
 export type EditCommand = 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'delete' | 'find' | 'selectAll';
 
@@ -94,7 +95,7 @@ export async function edit(cmd: EditCommand): Promise<void> {
     }
     case 'paste': {
       const text = await readClipboard();
-      if (text) replaceSelection(control() instanceof HTMLInputElement ? text.replace(/[\r\n]+/g, ' ') : text);
+      if (text) replaceSelection(control() instanceof HTMLInputElement ? text.replace(/[\r\n]+/g, ' ') : toLf(text));
     }
   }
 }

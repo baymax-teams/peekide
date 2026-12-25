@@ -225,7 +225,8 @@ async fn resolve_keeps_encoding_and_mode() {
     assert_eq!(std::fs::read(r.path.join("脚本.sh")).unwrap(), before);
     assert_ne!(r.git(&["ls-files", "-u"]), "");
 
-    env.ok("conflict.resolve", args("合并结果\n两行\n", "GBK", "crlf")).await;
+    // 结果里混进的 \r 要统一，不能写成 \r\r\n。
+    env.ok("conflict.resolve", args("合并结果\r\n两行\r", "GBK", "crlf")).await;
     assert_eq!(std::fs::read(r.path.join("脚本.sh")).unwrap(), gbk("合并结果\r\n两行\r\n"));
     let staged = r.git(&["ls-files", "-s"]);
     assert!(staged.starts_with(if cfg!(windows) { "100" } else { "100755" }), "{staged}");

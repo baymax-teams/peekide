@@ -69,6 +69,11 @@ pub fn decode_text(bytes: &[u8]) -> DecodedText {
     DecodedText { text, encoding: enc.name().to_string(), bom: bom_len > 0, eol: eol.into(), lossy }
 }
 
+/// 统一为 `\n` 换行。
+pub fn to_lf(text: &str) -> std::borrow::Cow<'_, str> {
+    if text.contains('\r') { text.replace("\r\n", "\n").replace('\r', "\n").into() } else { text.into() }
+}
+
 /// 把 `\n` 文本按指定编码、BOM、换行写回字节。`mixed` 按 `\n` 写出。
 pub fn encode_text(text: &str, encoding: &str, bom: bool, eol: &str) -> Vec<u8> {
     let text = match eol {
