@@ -21,6 +21,7 @@ pub mod shelf;
 pub mod stage;
 pub mod stash;
 pub mod sync;
+pub mod terminal;
 
 use crate::engine::Engine;
 use crate::error::RpcResult;
@@ -50,6 +51,7 @@ pub async fn route(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
         "search" => Box::pin(search::dispatch(eng, cmd, args)).await,
         "shelf" => Box::pin(shelf::dispatch(eng, cmd, args)).await,
         "stash" => Box::pin(stash::dispatch(eng, cmd, args)).await,
+        "terminal" => Box::pin(terminal::dispatch(eng, cmd, args)).await,
         "history" => Box::pin(history::dispatch(eng, cmd, args)).await,
         _ => crate::rpc::unknown(cmd),
     }

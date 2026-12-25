@@ -140,14 +140,19 @@ function isTextField(el: Element | null): boolean {
 }
 
 /** 安装全局快捷键处理。对话框打开时只响应 context 位于对话框内的动作。 */
+/** 按下的键对应哪些动作，不论当前是否可用。 */
+export function actionsFor(e: KeyboardEvent): Action[] {
+  const pressed = eventShortcut(e);
+  return [...actions.values()].filter((a) => shortcutsOf(a).some((s) => normalizeShortcut(s) === pressed));
+}
+
 export function installKeymap(isModalOpen: () => boolean) {
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.isComposing) return;
     // Windows 上 AltGr 会报告为 Ctrl+Alt，那是在输入字符而不是按快捷键。
     if (!isMac && e.getModifierState('AltGraph')) return;
-    const pressed = eventShortcut(e);
     const target = (document.activeElement ?? document.body) as HTMLElement;
-    const matches = [...actions.values()].filter((a) => shortcutsOf(a).some((s) => normalizeShortcut(s) === pressed));
+    const matches = actionsFor(e);
     if (!matches.length) return;
     const contexts: string[] = [];
     for (let el: HTMLElement | null = target; el; el = el.parentElement) if (el.dataset.context) contexts.push(...el.dataset.context.split(' '));

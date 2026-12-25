@@ -197,6 +197,7 @@ impl Engine {
     }
     /// 应用退出前调用：取消进行中的任务并等 git 子进程结束，否则它们会成为孤儿继续运行。
     pub async fn shutdown(&self) {
+        crate::modules::terminal::close(self, None);
         crate::modules::run::session::shutdown(self).await;
         self.tasks.lock().values().for_each(|t| t.cancel());
         // 中断后强杀与清理最多需要数秒，见 ProcessTree::terminate。

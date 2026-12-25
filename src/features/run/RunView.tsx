@@ -7,12 +7,14 @@ import { services } from '@/services';
 import { notifyError } from '@/state/notifications';
 import { setUiState, useUiState } from '@/state/settings';
 import { Banner, Button, EmptyState, Icon, Link, Spinner, Splitter, Toolbar, confirm, openMenuAt } from '@/ui';
-import type { MenuEntry } from '@/ui';
+import type { MenuEntry, ToolbarItem } from '@/ui';
 import { CodeEditor } from '@/ui/editor';
 import type { CodeEditorHandle } from '@/ui/editor';
 import { Tree, TreeState } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
 import { rpc } from '@/api/client';
+import { TerminalHost } from '@/features/terminal/TerminalHost';
+import { TerminalPane } from '@/features/terminal/pane';
 import { RunConsole } from './console';
 import { editConfig, importConfigs } from './editor';
 import { chooseConfig, discover, isLive, reloadRuns, remove, restart, sessionOf, start, stop, useRuns } from './store';
@@ -206,7 +208,8 @@ function Consoles({ sessions, current, visible }: { sessions: RunSession[]; curr
       {!shown && <Idle node={current} />}
       {seen.map((id) => {
         const s = sessions.find((x) => x.id === id);
-        return s && <SessionPane key={id} session={s} visible={visible && s === shown} hidden={s !== shown} />;
+        const Pane = s?.config.terminal ? TerminalPaneView : SessionPane;
+        return s && <Pane key={id} session={s} visible={visible && s === shown} hidden={s !== shown} />;
       })}
     </div>
   );
@@ -217,6 +220,63 @@ function Idle({ node }: { node?: Node }) {
   const c = node.item ?? node.suggestion;
   return (
     <EmptyState style={{ height: '100%' }} lines={[c ? c.name : '', c ? summary(c) : '', [{ link: tr('Run', '运行'), onClick: () => void launch(node) }, '  ', { link: node.item ? tr('Edit…', '编辑…') : tr('Save as Configuration…', '保存为配置…'), onClick: () => (node.item ? editConfig(node.item.id) : editConfig(null, configOf(node))) }]]} />
+  );
+}
+
+/** 选了“在终端中运行”的程序用真正的终端显示，可以直接在里面输入。 */
+function TerminalPaneView({ session: s, visible, hidden }: { session: RunSession; visible: boolean; hidden: boolean }) {
+  const [pane, setPane] = useState<TerminalPane | null>(null);
+  useEffect(() => {
+    const p = new TerminalPane(
+      {
+        open: async () => {},
+        // 应用自己写进去的说明行只有换行符。
+        read: async (from) => {
+          const r = await rpc('run.read', { session: s.id, from, wait: true });
+          return { ...r, exit: null, chunks: r.chunks.map((c) => (c.stream === 'info' ? { text: c.text.replace(/\n/g, '\r\n') } : c)) };
+        },
+        write: (data) => rpc('run.write', { session: s.id, data }),
+        resize: (cols, rows) => rpc('run.resize', { session: s.id, cols, rows }),
+      },
+      s.config.cwd ?? '',
+    );
+    setPane(p);
+    return () => p.dispose();
+  }, [s.id]);
+  // 后端启动时还不知道窗口多大。
+  useEffect(() => {
+    if (pane && visible && isLive(s)) void rpc('run.resize', { session: s.id, cols: pane.term.cols, rows: pane.term.rows }).catch(() => {});
+  }, [pane, visible, s.phase]);
+  return (
+    <div className="run-pane" hidden={hidden} data-session={s.id}>
+      <SessionHead session={s} />
+      <div className="run-console">{pane && <TerminalHost pane={pane} active={visible} />}</div>
+      {s.phase === 'exited' && <Finished session={s} />}
+    </div>
+  );
+}
+
+function SessionHead({ session: s, items }: { session: RunSession; items?: ToolbarItem[] }) {
+  const live = isLive(s);
+  return (
+    <div className="run-head">
+      <Toolbar
+        noOverflow
+        label={s.name}
+        items={[
+          { icon: live ? 'rerun' : 'run', text: live ? tr('Rerun', '重新运行') : tr('Run', '运行'), run: () => void restart(s) },
+          { icon: 'stopSquare', text: s.phase === 'stopping' ? tr('Force Stop', '强制停止') : tr('Stop', '停止'), disabled: !live, run: () => void stop([s]) },
+        ]}
+      />
+      <Icon name={stateIcon(s)} />
+      <span className="run-name ellipsis">{s.name}</span>
+      <span className="secondary run-phase">{phaseText(s)}</span>
+      <Elapsed session={s} />
+      {s.url && live && <Link href={s.url}>{s.url.replace(/^https?:\/\//, '')}</Link>}
+      {s.debugPort && live && <span className="secondary">{tr(`debug port ${s.debugPort}`, `调试端口 ${s.debugPort}`)}</span>}
+      <span className="tw-spacer" />
+      {items && <Toolbar label={tr('Console', '控制台')} items={items} />}
+    </div>
   );
 }
 
@@ -265,35 +325,18 @@ function SessionPane({ session: s, visible, hidden }: { session: RunSession; vis
   };
   return (
     <div className="run-pane" hidden={hidden} data-session={s.id}>
-      <div className="run-head">
-        <Toolbar
-          noOverflow
-          label={s.name}
-          items={[
-            { icon: live ? 'rerun' : 'run', text: live ? tr('Rerun', '重新运行') : tr('Run', '运行'), run: () => void restart(s) },
-            { icon: 'stopSquare', text: s.phase === 'stopping' ? tr('Force Stop', '强制停止') : tr('Stop', '停止'), disabled: !live, run: () => void stop([s]) },
-          ]}
-        />
-        <Icon name={stateIcon(s)} />
-        <span className="run-name ellipsis">{s.name}</span>
-        <span className="secondary run-phase">{phaseText(s)}</span>
-        <Elapsed session={s} />
-        {s.url && live && <Link href={s.url}>{s.url.replace(/^https?:\/\//, '')}</Link>}
-        {s.debugPort && live && <span className="secondary">{tr(`debug port ${s.debugPort}`, `调试端口 ${s.debugPort}`)}</span>}
-        <span className="tw-spacer" />
-        <Toolbar
-          label={tr('Console', '控制台')}
-          items={[
-            { icon: paused ? 'resume' : 'pause', text: paused ? tr('Resume Output', '继续输出') : tr('Pause Output', '暂停输出'), checked: paused, disabled: !live && !paused, run: () => pause(!paused) },
-            { icon: 'scrollToEnd', text: tr('Scroll to End', '滚动到末尾'), checked: follow, run: () => c.toEnd() },
-            { icon: 'softWrap', text: tr('Soft-Wrap', '自动换行'), checked: wrap, run: () => setUiState('run.softWrap', !wrap) },
-            { icon: 'stackFold', text: tr('Fold Internal Stack Frames', '折叠堆栈里的内部调用'), checked: folding, run: () => setUiState('run.foldFrames', !folding) },
-            { icon: 'edit', text: tr('Send Input', '发送输入'), checked: input !== null, disabled: !live, run: () => setInput(input === null ? '' : null) },
-            { icon: 'search', text: tr('Find…', '查找…'), run: () => editor.current?.openFind() },
-            { icon: 'delete', text: tr('Clear', '清空'), run: () => guard(c.clear()) },
-          ]}
-        />
-      </div>
+      <SessionHead
+        session={s}
+        items={[
+          { icon: paused ? 'resume' : 'pause', text: paused ? tr('Resume Output', '继续输出') : tr('Pause Output', '暂停输出'), checked: paused, disabled: !live && !paused, run: () => pause(!paused) },
+          { icon: 'scrollToEnd', text: tr('Scroll to End', '滚动到末尾'), checked: follow, run: () => c.toEnd() },
+          { icon: 'softWrap', text: tr('Soft-Wrap', '自动换行'), checked: wrap, run: () => setUiState('run.softWrap', !wrap) },
+          { icon: 'stackFold', text: tr('Fold Internal Stack Frames', '折叠堆栈里的内部调用'), checked: folding, run: () => setUiState('run.foldFrames', !folding) },
+          { icon: 'edit', text: tr('Send Input', '发送输入'), checked: input !== null, disabled: !live, run: () => setInput(input === null ? '' : null) },
+          { icon: 'search', text: tr('Find…', '查找…'), run: () => editor.current?.openFind() },
+          { icon: 'delete', text: tr('Clear', '清空'), run: () => guard(c.clear()) },
+        ]}
+      />
       <div className="run-console">
         <CodeEditor value="" readOnly lineNumbers={false} caretRow={false} softWrap={wrap} extensions={c.extension} onReady={onReady} ariaLabel={tr('Console', '控制台')} onContextMenu={(e) => (e.preventDefault(), openMenuAt({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, menu))} />
       </div>

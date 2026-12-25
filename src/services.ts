@@ -175,6 +175,8 @@ export interface Services {
   openSelectionHistory(file: FileId, lines: LineRange, startRev?: string): void;
   annotate(file: FileId, rev?: string, line?: number): void;
   browseRevision(root: Root, rev: string): void;
+  /** 在内置终端里打开一个目录。 */
+  openTerminal(cwd: string): void;
   /** 按名字找文件、定义与操作。 */
   quickOpen(mode: 'all' | 'files' | 'symbols' | 'actions' | 'recent'): void;
   /** 选择一个版本与该文件比较。 */

@@ -169,7 +169,8 @@
 }
 
 /* 前景色按主题各配一套，保证在编辑器背景上都看得清。 */
-.rc-editor {
+.rc-editor,
+.term {
   --an-0: #57606a;
   --an-1: #c4283a;
   --an-2: #1a7f37;
@@ -188,7 +189,8 @@
   --an-15: #24292f;
 }
 
-[data-theme='dark'] .rc-editor {
+[data-theme='dark'] .rc-editor,
+[data-theme='dark'] .term {
   --an-0: #7f8590;
   --an-1: #f0757c;
   --an-2: #6aab73;

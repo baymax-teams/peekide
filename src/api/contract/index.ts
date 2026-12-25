@@ -11,6 +11,7 @@ export * from './search';
 export * from './sdk';
 export * from './sync';
 export * from './rewrite';
+export * from './terminal';
 export * from './tools';
 
 import type { AppCommands, AppEvents } from './app';
@@ -25,6 +26,7 @@ import type { RunCommands, RunEvents } from './run';
 import type { SearchCommands } from './search';
 import type { SdkCommands, SdkEvents } from './sdk';
 import type { SyncCommands } from './sync';
+import type { TerminalCommands } from './terminal';
 import type { ToolsCommands, ToolsEvents } from './tools';
 
 export interface Commands
@@ -40,6 +42,7 @@ export interface Commands
     SdkCommands,
     SyncCommands,
     RewriteCommands,
+    TerminalCommands,
     ToolsCommands {}
 export type CommandName = keyof Commands;
 

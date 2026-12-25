@@ -137,6 +137,10 @@ impl Output {
     }
     /// 等到 `from` 之后有内容、`changed` 成立或超时。
     pub async fn wait(&self, from: u64, timeout: Duration, changed: impl Fn() -> bool) -> Page {
+        self.wait_with(from, timeout, COALESCE, changed).await
+    }
+    /// `coalesce`：有内容之后再等一小会儿，把紧接着的输出一起带走。
+    pub async fn wait_with(&self, from: u64, timeout: Duration, coalesce: Duration, changed: impl Fn() -> bool) -> Page {
         let mut rx = self.version.subscribe();
         let end = Instant::now() + timeout;
         loop {
@@ -144,7 +148,7 @@ impl Output {
             let has = self.ring.lock().end != from;
             if has || changed() {
                 if has {
-                    tokio::time::sleep(COALESCE).await;
+                    tokio::time::sleep(coalesce).await;
                 }
                 return self.read(from);
             }
