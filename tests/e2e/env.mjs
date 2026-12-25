@@ -39,7 +39,8 @@ export async function startEnv(opts = {}) {
       let out = '';
       const onData = (d) => {
         out += d;
-        if (out.includes(ready)) resolve(p);
+        // 终端颜色会把地址与端口隔开。
+        if (out.replace(/\x1b\[[0-9;]*m/g, '').includes(ready)) resolve(p);
       };
       p.stdout.on('data', onData);
       p.stderr.on('data', onData);
