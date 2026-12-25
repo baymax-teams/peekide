@@ -13,12 +13,15 @@ use std::time::UNIX_EPOCH;
 /// Windows 的命令行上限约 32767 个字符，留出余量。
 const MAX_COMMAND: usize = if cfg!(windows) { 30_000 } else { 120_000 };
 
+/// 等调试器连上才开始执行，第一行的断点也停得住；只监听本机。
+pub fn agent(port: u16) -> String {
+    format!("-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:{port}")
+}
+
 /// 虚拟机参数：编码、调试端口，以及用户自己写的。
 pub fn jvm_args(ctx: &Context<'_>, utf8: bool, own: &[String]) -> Vec<OsString> {
     let mut a: Vec<OsString> = vec![];
-    if let Some(p) = ctx.debug {
-        a.push(format!("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{p}").into());
-    }
+    a.extend(ctx.debug.map(|p| agent(p).into()));
     let has = |k: &str| own.iter().any(|o| o.starts_with(k));
     if utf8 {
         // 中文 Windows 上旧版 JDK 默认输出 GBK；JDK 19 起标准输出另有自己的设置。

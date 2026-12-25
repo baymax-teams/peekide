@@ -138,7 +138,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
         }
         "run.stop" => {
             let a: SessionArgs = rpc::args(a)?;
-            session::stop(eng, &*session::get(eng, &a.session)?, a.force);
+            session::stop(eng, &session::get(eng, &a.session)?, a.force);
             Ok(Value::Null)
         }
         "run.remove" => {
@@ -234,7 +234,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
 }
 
 /// 项目里的 Maven / Gradle 模块目录，相对项目目录。
-fn java_modules(dir: &std::path::Path) -> Vec<String> {
+pub fn java_modules(dir: &std::path::Path) -> Vec<String> {
     let mut v: Vec<String> = ignore::WalkBuilder::new(dir)
         .max_depth(Some(6))
         .build()

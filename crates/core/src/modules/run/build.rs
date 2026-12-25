@@ -211,6 +211,12 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
             if let Some(r) = local_repository.as_deref().filter(|s| !s.trim().is_empty()) {
                 a.push(format!("-Dmaven.repo.local={}", ctx.vars().path(r).display()).into());
             }
+            // 要调试的是插件另外启动的那个 JVM，不是 Maven 自己。
+            if let Some(p) = ctx.debug {
+                let agent = super::java::agent(p);
+                a.push(format!("-Dmaven.surefire.debug={agent}").into());
+                a.push(format!("-Dspring-boot.run.jvmArguments={agent}").into());
+            }
             a.extend(ctx.vars().list(goals));
             a.extend(ctx.vars().list(args));
             maven_command(ctx, sdk, maven, vm_args, a).await
@@ -223,6 +229,8 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
             let mut a: Vec<OsString> = vec!["--console=plain".into()];
             a.extend(offline.then(|| "--offline".into()));
             a.extend(ctx.vars().list(tasks));
+            // 只能用 5005 端口，见 `session::debug_port`。
+            a.extend(ctx.debug.map(|_| "--debug-jvm".into()));
             a.extend(ctx.vars().list(args));
             gradle_command(ctx, gradle, a).await
         }

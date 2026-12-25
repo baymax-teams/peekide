@@ -4,6 +4,7 @@ use super::config::{self, Config, Item, Step, Target};
 use super::java;
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
+use crate::modules::debug;
 use crate::modules::sdk::{self, Kind};
 use crate::ports;
 use crate::proc::{self, Output, Proc, Stream};
@@ -177,7 +178,7 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
     }
     let mut ids = vec![];
     for (item, group, linked, port) in ready {
-        let debug = o.debug && matches!(item.config.target, Target::Java { .. } | Target::Jar { .. });
+        let debug = o.debug && debuggable(&item.config.target);
         let env = proc::environment(true, []);
         let vars = super::vars::Vars { project: &p.path, port, env: &env };
         let url = item.config.url.as_deref().filter(|u| !u.trim().is_empty()).map(|u| vars.expand(u)).or_else(|| port.map(|p| format!("http://localhost:{p}")));
@@ -384,7 +385,7 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
         install(eng, p, s, &s.config).await?;
     }
     before(eng, p, s, &s.config, &mut vec![s.config.name.clone()]).await?;
-    let debug = if s.debug { ports::free_from(5005) } else { None };
+    let debug = if s.debug { Some(debug_port(&s.config)?) } else { None };
     let mut ctx = Context::new(eng, p, &s.config, s.port, debug)?;
     let cmd = assemble(eng, s, &mut ctx, &s.config).await?;
     let command = cmd.display.clone();
@@ -397,6 +398,9 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
         st.command = command;
         st.debug_port = debug;
     });
+    if let Some(port) = debug {
+        debug::session::start(eng, &p.id, Some(s.id.clone()), s.config.name.clone(), "127.0.0.1".into(), port, Some(s.out.clone()));
+    }
     if let Some(port) = s.port.filter(|_| !o.ignore_port) {
         let (eng, s, proc) = (eng.clone(), s.clone(), proc.clone());
         tokio::spawn(async move {
@@ -413,7 +417,29 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
             }
         });
     }
-    Ok(proc.wait().await.code)
+    let code = proc.wait().await.code;
+    // 还没连上就退出的，调试不必再等。
+    debug::ended(eng, &s.id);
+    Ok(code)
+}
+
+/// 能不能断点调试。Maven、Gradle 只有会另外启动 JVM 的目标才行。
+fn debuggable(t: &Target) -> bool {
+    let any = |l: &[String], f: &dyn Fn(&str) -> bool| l.iter().any(|g| f(g));
+    match t {
+        Target::Java { .. } | Target::Jar { .. } => true,
+        Target::Maven { goals, .. } => any(goals, &|g| matches!(g, "test" | "package" | "verify" | "install" | "integration-test" | "surefire:test") || g.ends_with("spring-boot:run")),
+        Target::Gradle { tasks, .. } => any(tasks, &|t| matches!(t.rsplit(':').next(), Some("test" | "run" | "bootRun"))),
+        _ => false,
+    }
+}
+
+/// Gradle 的 `--debug-jvm` 端口写死在 5005；其余的找一个空闲的。
+fn debug_port(c: &Config) -> Result<u16> {
+    if matches!(c.target, Target::Gradle { .. }) {
+        return if ports::is_open(5005) { Err(RpcError::new("debugPortBusy", "Gradle always debugs on port 5005, which is in use").with(json!({"port": 5005}))) } else { Ok(5005) };
+    }
+    ports::free_from(5005).ok_or_else(|| RpcError::new("debugPortBusy", "No free port for debugging"))
 }
 
 /// 得到主程序的命令；Java 需要先编译并取得 classpath。
@@ -504,21 +530,49 @@ async fn service(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, item: It
 }
 
 /// 请求停止。已经在停止时再次请求（或 `force`）就立即强制结束。
-pub fn stop(eng: &Engine, s: &Session, force: bool) {
+pub fn stop(eng: &Arc<Engine>, s: &Arc<Session>, force: bool) {
     if s.ended() {
         return;
     }
     let again = s.stop.is_cancelled();
     s.stop.cancel();
     s.update(eng, |st| st.phase = Phase::Stopping);
-    if let Some(p) = &*s.current.lock() {
-        if force || again { p.kill() } else { p.stop(s.grace()) }
+    let p = s.current.lock().clone();
+    if let Some(p) = p {
+        if force || again {
+            p.kill();
+        } else if s.debug {
+            // 停在断点上时收到信号也动不了，先放开。
+            let (eng, id, grace) = (eng.clone(), s.id.clone(), s.grace());
+            tokio::spawn(async move {
+                debug::let_go(&eng, &id).await;
+                p.stop(grace);
+            });
+        } else {
+            p.stop(s.grace());
+        }
     }
     if s.linked && !again {
         for x in of_project(eng, &s.project).iter().filter(|x| x.id != s.id && x.group == s.group && !x.ended() && !x.stop.is_cancelled()) {
             stop(eng, x, force);
         }
     }
+}
+
+/// 重新编译某个会话的程序所在的模块，供热替换使用。编译输出不进控制台，失败时整段返回。
+pub async fn rebuild(eng: &Arc<Engine>, p: &Arc<Project>, id: &str) -> Result<()> {
+    let c = get(eng, id)?.config.clone();
+    let Target::Java { main_class, module, .. } = &c.target else { return Ok(()) };
+    let mut ctx = Context::new(eng, p, &c, None, None)?;
+    let Some(m) = java::find_module(&ctx, main_class.trim(), module)? else { return Ok(()) };
+    let java::Plan::Run(mut prepare) = java::plan(&mut ctx, &c, &m).await? else { return Ok(()) };
+    let out = Arc::new(Output::default());
+    let cmd = std::mem::replace(&mut prepare.command, Command::new("", vec![], &ctx));
+    let exit = proc::spawn(cmd.spec(), out.clone(), &eng.helper.exe)?.wait().await;
+    if exit.code != Some(0) {
+        return Err(RpcError::new("buildFailed", out.text().trim().to_string()));
+    }
+    prepare.finish(&m, &out.text()).map(drop)
 }
 
 /// 从列表移除已结束的会话。

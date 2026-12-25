@@ -5,6 +5,7 @@ pub mod changes;
 pub mod commit;
 pub mod conflict;
 pub mod content;
+pub mod debug;
 pub mod diff;
 pub mod files;
 pub mod history;
@@ -42,6 +43,7 @@ pub async fn route(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
         "files" => Box::pin(files::dispatch(eng, cmd, args)).await,
         "local" => Box::pin(local::dispatch(eng, cmd, args)).await,
         "log" => Box::pin(log::dispatch(eng, cmd, args)).await,
+        "debug" => Box::pin(debug::dispatch(eng, cmd, args)).await,
         "diff" => Box::pin(diff::dispatch(eng, cmd, args)).await,
         "patch" => Box::pin(patch::dispatch(eng, cmd, args)).await,
         "branch" | "tag" | "remote" | "worktree" | "submodule" => Box::pin(branch::dispatch(eng, cmd, args)).await,
