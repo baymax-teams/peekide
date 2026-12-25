@@ -69,6 +69,19 @@ export async function browseRevision(root: Root, rev: string) {
 
 const project = { source: new FileTreeSource(null), state: new TreeState() };
 
+/** 留意用户有没有新的点击或按键。 */
+function untilInput(then?: () => void) {
+  let over = false;
+  const stop = () => ['pointerdown', 'keydown'].forEach((t) => window.removeEventListener(t, note, true));
+  const note = () => {
+    over = true;
+    stop();
+    then?.();
+  };
+  ['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, note, true));
+  return { over: () => over, stop };
+}
+
 let revealFile: ((f: FileId, focus: boolean) => Promise<void>) | null = null;
 
 /** 供快捷键调用；窗口可能刚刚打开，等它挂载。 */
@@ -242,18 +255,27 @@ function ProjectTree({ active }: { active: boolean }) {
   );
 
   const [wanted, setWanted] = useState<{ id: string; focus: boolean } | null>(null);
-  const reveal = useCallback(async (f: FileId, focus = false) => {
-    await source.reveal(f, state);
-    setWanted({ id: fileKey(f), focus });
+  const reveal = useCallback(async (f: FileId, focus = false, ready?: Promise<unknown>) => {
+    // 等目录读完的工夫，用户可能已经点了别处或开始输入，这时不能再把选中和焦点抢回来。
+    const input = untilInput();
+    try {
+      await ready;
+      if (!input.over()) await source.reveal(f, state);
+      if (!input.over()) setWanted({ id: fileKey(f), focus });
+    } finally {
+      input.stop();
+    }
   }, []);
   // 展开后的行在渲染之后才存在。
   useEffect(() => {
-    if (wanted && tree.current?.selectNode(wanted.id, { focus: wanted.focus })) setWanted(null);
+    if (!wanted) return;
+    if (tree.current?.selectNode(wanted.id, { focus: wanted.focus })) return setWanted(null);
+    return untilInput(() => setWanted(null)).stop;
   }, [wanted, roots]);
   useEffect(() => {
     revealFile = reveal;
     // 新建、改名之后磁盘通知还没到，先把所在目录重读一遍。
-    onCreated((f) => void source.load(f.root, parentOf(f.path), true).then(() => reveal(f, true)));
+    onCreated((f) => void reveal(f, true, source.load(f.root, parentOf(f.path), true)));
     return () => {
       revealFile = null;
       onCreated(() => {});

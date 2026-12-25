@@ -207,6 +207,7 @@ test('C26 作者、签署与跳过钩子', async () => {
   r.write('.git/hooks/pre-commit', '#!/bin/sh\necho blocked by hook >&2\nexit 1\n');
   fs.chmodSync(path.join(r.cwd, '.git/hooks/pre-commit'), 0o755);
   r.write('a.txt', 'a2\n');
+  await env.trust(r.cwd);
   await open(r.cwd);
   await check('a.txt');
   await type('hooked');

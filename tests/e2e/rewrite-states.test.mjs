@@ -61,6 +61,7 @@ describe('状态与选项', { concurrency: 3 }, () => {
       const own = await startEnv({ dir: path.join(env.dir, 'blocked'), noBuild: true });
       try {
         await own.rpc('app.patchSettings', { patch: { git: { saveChangesPolicy: 'stash' } } });
+        await own.trust(r.cwd);
         await open(r, async (page) => {
           await call(page, 'mergeBranch', [r.cwd], 'topic');
           await button(dialog(page, 'Git Merge Problem'), 'Smart Merge').click();

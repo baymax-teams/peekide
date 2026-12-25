@@ -3,7 +3,7 @@ import { StateEffect, StateField } from '@codemirror/state';
 import type { Extension, Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip } from '@codemirror/view';
 import type { DecorationSet } from '@codemirror/view';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { rpc } from '@/api/client';
 import type { BreakpointState, DebugVar, FileId } from '@/api/contract';
 import type { FileContext } from '@/app/fileHooks';
@@ -59,12 +59,20 @@ export function useBreakpointGutter({ file, rev, handle, text }: FileContext): G
   const mine = useMemo(() => all.filter((b) => fileKey(b.file) === key), [all, key]);
   const muted = useDebug((s) => on && s.muted);
 
-  // 设置里的行号有变化时重新摆放；自己编辑引起的移动已经在编辑器里了。
+  // 后端记着的行号：收到的，或刚报上去的。
+  const known = useRef(new Map<string, number>());
   const lines = mine.map((b) => `${b.id}:${b.line}`).join();
   useEffect(() => {
     if (!on || !handle) return;
-    const { doc } = handle.view.state;
-    handle.view.dispatch({ effects: setMarks.of(mine.filter((b) => b.line < doc.lines).map((b) => ({ id: b.id, pos: doc.line(b.line + 1).from }))) });
+    const { state } = handle.view;
+    const marks = state.field(marksField, false) ?? [];
+    const next = mine.filter((b) => b.line < state.doc.lines).map((b): Mark => {
+      // 自己报上去的行号又传回来时，编辑器里的位置只会更新：这期间可能又改了几行。
+      const m = known.current.get(b.id) === b.line && marks.find((x) => x.id === b.id);
+      return m || { id: b.id, pos: state.doc.line(b.line + 1).from };
+    });
+    known.current = new Map(mine.map((b) => [b.id, b.line]));
+    handle.view.dispatch({ effects: setMarks.of(next) });
   }, [on, handle, lines]);
   // 停止输入后把新行号记下来。
   useEffect(() => {
@@ -75,17 +83,21 @@ export function useBreakpointGutter({ file, rev, handle, text }: FileContext): G
       const seen = new Set<number>();
       for (const m of state.field(marksField, false) ?? []) {
         const line = state.doc.lineAt(m.pos).number - 1;
-        const old = mine.find((b) => b.id === m.id);
-        if (!old) continue;
+        if (!known.current.has(m.id)) continue;
         // 几行被删掉后断点挤到同一行，只留一个。
-        if (seen.has(line)) moved[m.id] = null;
-        else if (old.line !== line) moved[m.id] = line;
+        if (seen.has(line)) {
+          moved[m.id] = null;
+          known.current.delete(m.id);
+        } else if (known.current.get(m.id) !== line) {
+          moved[m.id] = line;
+          known.current.set(m.id, line);
+        }
         seen.add(line);
       }
       if (Object.keys(moved).length) void rpc('debug.moveBreakpoints', { project: currentProject().id, lines: moved }).catch(() => {});
     }, 500);
     return () => clearTimeout(t);
-  }, [text]);
+  }, [text, lines]);
 
   return useMemo(() => {
     if (!on) return null;

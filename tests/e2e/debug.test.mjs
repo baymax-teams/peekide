@@ -73,6 +73,19 @@ test('在行号旁设断点、停下、单步、看变量、监视、改值、�
     await until(async () => (await points()).join() === '9', 'moved');
     await page.keyboard.press(mac ? 'Meta+z' : 'Control+z');
     await until(async () => (await points()).join() === '8', 'moved back');
+    // 行号传回来得慢，期间又改了一次：以编辑器里的位置为准。
+    const slow = async (route) => {
+      if (route.request().postDataJSON()?.cmd === 'debug.points') await new Promise((r) => setTimeout(r, 900));
+      await route.continue().catch(() => {});
+    };
+    await page.route('**/rpc', slow);
+    await page.keyboard.press('Enter');
+    await until(async () => (await points()).join() === '9', 'moved again');
+    await page.keyboard.press(mac ? 'Meta+z' : 'Control+z');
+    await until(async () => (await points()).join() === '8', 'moved back despite the late reply');
+    await page.waitForTimeout(1200);
+    assert.deepEqual(await points(), [8]);
+    await page.unroute('**/rpc', slow);
 
     await page.keyboard.press(mac ? 'Control+d' : 'Shift+F9');
     const win = page.locator('[data-tool-window=debug]');

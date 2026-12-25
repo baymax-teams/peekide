@@ -116,10 +116,18 @@ test('复制粘贴、剪切粘贴、拖动、删除到回收站', () =>
     await page.mouse.up();
     await dialog(page).getByText('Move “c.txt” to “src”?').waitFor();
     await shot(page, 'files-move');
+    // 移动之后要重读目录；读得慢时用户已经选了别的，选中不能被抢走。
+    const slow = async (route) => {
+      if (route.request().postDataJSON()?.cmd === 'files.list') await new Promise((r) => setTimeout(r, 700));
+      await route.continue().catch(() => {});
+    };
+    await page.route('**/rpc', slow);
     await button(page, 'Move').click();
     await until(() => has('src/c.txt') && !has('c.txt'), 'dragged');
 
     await row('lib').click();
+    await page.waitForTimeout(1600);
+    await page.unroute('**/rpc', slow);
     await page.keyboard.press('Delete');
     await dialog(page).getByText('Move the directory “lib”').waitFor();
     await button(page, 'Delete').click();

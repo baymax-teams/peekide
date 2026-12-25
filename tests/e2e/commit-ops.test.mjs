@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { SHOTS, button, check, commitButton, conflicted, dialog, drag, editor, freshDir, menuItem, message, open, page, repo, row, settings, state, toast, type, until } from './commit-lib.mjs';
+import { SHOTS, button, check, commitButton, conflicted, dialog, drag, editor, env, freshDir, menuItem, message, open, page, repo, row, settings, state, toast, type, until } from './commit-lib.mjs';
 
 test('C29 游离 HEAD 检查失败后可仍然提交', async () => {
   const r = repo();
@@ -209,6 +209,7 @@ test('C46 多仓库一次提交，失败的仓库不影响其他', async () => {
   two.write('two.txt', '2!\n');
   two.write('.git/hooks/pre-commit', '#!/bin/sh\necho no >&2\nexit 1\n');
   fs.chmodSync(path.join(two.cwd, '.git/hooks/pre-commit'), 0o755);
+  await env.trust(two.cwd);
   await open(base);
   await page.locator('.cmt-tree').getByText('main').first().waitFor();
   await page.keyboard.press('Control+k');
