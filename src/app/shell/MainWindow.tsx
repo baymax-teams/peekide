@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { tr } from '@/i18n';
 import { useLayout } from '@/state/layout';
-import type { ToolWindowId } from '@/state/layout';
 import { useProject } from '@/state/project';
 import { setUiState, useSettings, useUiState } from '@/state/settings';
+import { useToolWindows } from '@/state/toolWindows';
 import { projectColor } from '../projectIdentity';
 import { DEFAULT_WEIGHT, SIZE_KEY, clampWeight } from '../toolWindows';
 import type { Edge } from '../toolWindows';
@@ -13,7 +13,7 @@ import { EditorArea } from './EditorArea';
 import { MainToolbar } from './MainToolbar';
 import { StatusBar } from './StatusBar';
 import { Stripe } from './Stripe';
-import { CommitToolWindow, FilesToolWindow, GitToolWindow, NotificationsToolWindow } from './ToolWindows';
+import { RegisteredToolWindow } from './ToolWindows';
 import './shell.css';
 
 /**
@@ -64,32 +64,32 @@ function Islands() {
   const [bottomWeight] = useUiState(SIZE_KEY.bottom, DEFAULT_WEIGHT.bottom);
   const grid = useRef<HTMLDivElement>(null);
 
-  // 提交与文件同在左侧，同一时刻只显示一个。
-  const on = (id: ToolWindowId) => (maximized ? maximized === id : visible[id] && !(id === 'commit' && visible.files));
-  const left = on('commit') || on('files');
-  const right = on('notifications');
-  const git = on('git');
-  // 没有打开的标签时 Git 窗口占满中央。
-  const editor = !maximized && (hasEditors || !visible.git);
-  const both = git && editor;
+  const windows = useToolWindows();
+  // 最大化的窗口在换到另一种项目后可能不再可用。
+  const full = maximized && windows.some((d) => d.id === maximized) ? maximized : null;
+  const shown = (edge: Edge) => windows.find((d) => d.edge === edge && (full ? d.id === full : visible[d.id]));
+  const [left, right, bottom] = [shown('left'), shown('right'), shown('bottom')];
+  const editor = !full && (hasEditors || !bottom?.fill);
+  const both = !!bottom && editor;
 
-  const style: CSSProperties = maximized
+  const style: CSSProperties = full
     ? { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)' }
     : {
         gridTemplateColumns: `${left ? `minmax(200px, ${pct(leftWeight)}) var(--gap-island)` : '0 0'} minmax(0, 1fr) ${right ? `var(--gap-island) minmax(200px, ${pct(rightWeight)})` : '0 0'}`,
         gridTemplateRows: both ? `minmax(0, 1fr) var(--gap-island) minmax(100px, ${pct(bottomWeight)})` : editor ? 'minmax(0, 1fr) 0 0' : '0 0 minmax(0, 1fr)',
       };
-  const at = (col: string, row: string, shown: boolean): CSSProperties => ({ gridColumn: maximized ? '1' : col, gridRow: maximized ? '1' : row, display: shown ? undefined : 'none' });
+  const at = (col: string, row: string, shown: boolean): CSSProperties => ({ gridColumn: full ? '1' : col, gridRow: full ? '1' : row, display: shown ? undefined : 'none' });
+  const PLACE: Record<Edge, [string, string]> = { left: ['1', '1 / 4'], right: ['5', '1 / 4'], bottom: ['3', '3'] };
   return (
     <div className="islands" ref={grid} style={style}>
-      <CommitToolWindow shown={on('commit')} style={at('1', '1 / 4', on('commit'))} />
-      <FilesToolWindow shown={on('files')} style={at('1', '1 / 4', on('files'))} />
-      {left && !maximized && <Sash edge="left" grid={grid} style={{ gridColumn: '2', gridRow: '1 / 4' }} />}
+      {windows.map((d) => {
+        const on = d === left || d === right || d === bottom;
+        return <RegisteredToolWindow key={d.id} def={d} shown={on} style={at(...PLACE[d.edge], on)} />;
+      })}
+      {left && !full && <Sash edge="left" grid={grid} style={{ gridColumn: '2', gridRow: '1 / 4' }} />}
       <EditorArea style={at('3', '1', editor)} />
       {both && <Sash edge="bottom" grid={grid} style={{ gridColumn: '3', gridRow: '2' }} />}
-      <GitToolWindow shown={git} style={at('3', '3', git)} />
-      {right && !maximized && <Sash edge="right" grid={grid} style={{ gridColumn: '4', gridRow: '1 / 4' }} />}
-      <NotificationsToolWindow shown={right} style={at('5', '1 / 4', right)} />
+      {right && !full && <Sash edge="right" grid={grid} style={{ gridColumn: '4', gridRow: '1 / 4' }} />}
     </div>
   );
 }

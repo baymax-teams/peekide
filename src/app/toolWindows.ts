@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import { activateToolWindow, setToolWindowVisible, toggleMaximized, useLayout } from '@/state/layout';
 import type { ToolWindowId } from '@/state/layout';
 import { getSettings, setUiState } from '@/state/settings';
+import { getToolWindow, isToolWindowAvailable } from '@/state/toolWindows';
+import type { Edge } from '@/state/toolWindows';
 
 /** 持有焦点的工具窗口；焦点在编辑区时为 null。菜单、弹窗获得焦点时保持不变。 */
 export const useActiveToolWindow = create<{ active: ToolWindowId | null; last: ToolWindowId | null }>(() => ({ active: null, last: null }));
@@ -11,7 +13,9 @@ export function trackToolWindows() {
   useLayout.subscribe((s, p) => {
     if (s.visible === p.visible) return;
     // 同一侧只显示一个工具窗口：后打开的替换先打开的。
-    if (s.visible.commit && s.visible.files) setToolWindowVisible(p.visible.commit ? 'commit' : 'files', false);
+    const opened = Object.keys(s.visible).find((id) => s.visible[id] && !p.visible[id]);
+    const old = opened && Object.keys(s.visible).find((id) => id !== opened && s.visible[id] && edgeOf(id) === edgeOf(opened));
+    if (old) setToolWindowVisible(old, false);
     const { active } = useActiveToolWindow.getState();
     if (active && !s.visible[active]) {
       useActiveToolWindow.setState({ active: null });
@@ -45,7 +49,7 @@ export function focusEditor(): boolean {
 /** 当前应受“活动工具窗口”类动作影响的窗口。 */
 export function activeToolWindow(): ToolWindowId | null {
   const { active } = useActiveToolWindow.getState();
-  return active && useLayout.getState().visible[active] ? active : null;
+  return active && useLayout.getState().visible[active] && isToolWindowAvailable(active) ? active : null;
 }
 
 export function hideToolWindow(id: ToolWindowId) {
@@ -56,12 +60,12 @@ const focusEditorArea = () => focusEditor() || document.querySelector<HTMLElemen
 
 const HIDDEN = 'layout.hiddenByHideAll';
 
-export const anyToolWindowVisible = () => Object.values(useLayout.getState().visible).some(Boolean);
+export const anyToolWindowVisible = () => Object.entries(useLayout.getState().visible).some(([id, v]) => v && isToolWindowAvailable(id));
 export const canRestoreWindows = () => !!(getSettings().ui[HIDDEN] as string[] | undefined)?.length;
 
 /** 隐藏全部；再次执行时恢复刚才隐藏的那些。 */
 export function hideAllOrRestore() {
-  const visible = (Object.entries(useLayout.getState().visible) as [ToolWindowId, boolean][]).filter(([, v]) => v).map(([id]) => id);
+  const visible = Object.entries(useLayout.getState().visible).filter(([id, v]) => v && isToolWindowAvailable(id)).map(([id]) => id);
   if (visible.length) {
     setUiState(HIDDEN, visible);
     visible.forEach((id) => setToolWindowVisible(id, false));
@@ -80,21 +84,21 @@ export function maximizeActive() {
 export function jumpToLast() {
   const { active, last } = useActiveToolWindow.getState();
   if (active) focusEditor();
-  else activateToolWindow(last ?? 'git');
+  else if (last ?? isToolWindowAvailable('git')) activateToolWindow(last ?? 'git');
 }
 
-export type Edge = 'left' | 'right' | 'bottom';
+export type { Edge };
 /** 各侧尺寸占内容区的比例，与 IDEA 的 WindowInfo.weight 一致。 */
 export const SIZE_KEY: Record<Edge, string> = { left: 'layout.leftWeight', right: 'layout.rightWeight', bottom: 'layout.bottomWeight' };
 export const DEFAULT_WEIGHT: Record<Edge, number> = { left: 0.33, right: 0.25, bottom: 0.5 };
-export const EDGE_OF: Record<ToolWindowId, Edge> = { commit: 'left', files: 'left', git: 'bottom', notifications: 'right' };
+export const edgeOf = (id: ToolWindowId): Edge => getToolWindow(id)?.edge ?? 'left';
 
 export const clampWeight = (w: number) => Math.max(0.1, Math.min(0.85, w));
 
 export function stretch(dir: 'left' | 'right' | 'up' | 'down') {
   const id = activeToolWindow();
   if (!id) return;
-  const edge = EDGE_OF[id];
+  const edge = edgeOf(id);
   const horizontal = dir === 'left' || dir === 'right';
   if ((edge === 'bottom') === horizontal) return;
   const grow = edge === 'left' ? dir === 'right' : edge === 'right' ? dir === 'left' : dir === 'up';

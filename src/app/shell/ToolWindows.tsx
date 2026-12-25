@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
-import type { CSSProperties } from 'react';
+import type { ProjectInfo } from '@/api/contract';
 import { tr } from '@/i18n';
 import { closeGitTab, useLayout } from '@/state/layout';
 import { useSettings } from '@/state/settings';
+import { registerToolWindow } from '@/state/toolWindows';
+import type { ToolWindowDef, ToolWindowFrameProps } from '@/state/toolWindows';
 import { EmptyState } from '@/ui';
 import type { TabItem } from '@/ui';
 import { registerDropTarget } from '@/ui/tree/dnd';
@@ -12,18 +14,13 @@ import type { SlotName } from '../slots';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { ToolWindow } from './ToolWindow';
 
-interface Props {
-  shown: boolean;
-  style: CSSProperties;
-}
-
 export function SlotView({ name }: { name: SlotName }) {
   const C = useSlot(name);
   if (!C) return <EmptyState style={{ height: '100%' }} lines={[tr('Nothing to show', '没有可显示的内容')]} />;
   return <ErrorBoundary compact><C /></ErrorBoundary>;
 }
 
-export function CommitToolWindow(p: Props) {
+export function CommitToolWindow(p: ToolWindowFrameProps) {
   const active = useLayout((s) => s.commitTab);
   const shelf = !!useSlot('shelfTab');
   const stash = !!useSlot('stashTab');
@@ -62,8 +59,12 @@ export function CommitToolWindow(p: Props) {
   );
 }
 
-export const FilesToolWindow = (p: Props) => <ToolWindow id="files" title={tr('Files', '文件')} {...p} render={() => <SlotView name="filesToolWindow" />} />;
-export const NotificationsToolWindow = (p: Props) => <ToolWindow id="notifications" title={tr('Notifications', '通知')} {...p} render={() => <SlotView name="notificationsToolWindow" />} />;
+/** 按登记信息渲染一个工具窗口。 */
+export function RegisteredToolWindow({ def, ...p }: ToolWindowFrameProps & { def: ToolWindowDef }) {
+  const { frame: Frame, component: C } = def;
+  if (Frame) return <Frame {...p} />;
+  return <ToolWindow id={def.id} title={def.title()} {...p} render={() => C && <ErrorBoundary compact><C /></ErrorBoundary>} />;
+}
 
 export function LogTab() {
   return <SlotView name="logTab" />;
@@ -74,7 +75,7 @@ export function ConsoleTab() {
 /** 固定标签的初始标题随语言变化；日志功能会把主标签的标题改为带过滤条件的形式。 */
 const tabTitle = (t: { id: string; title: string }) => (t.id === 'log' && t.title === 'Log' ? tr('Log', '日志') : t.id === 'console' ? tr('Console', '控制台') : t.title);
 
-export function GitToolWindow(p: Props) {
+export function GitToolWindow(p: ToolWindowFrameProps) {
   const tabs = useLayout((s) => s.gitTabs);
   const active = useLayout((s) => s.activeGitTab);
   return (
@@ -93,4 +94,12 @@ export function GitToolWindow(p: Props) {
       }}
     />
   );
+}
+
+const hasGit = (p: ProjectInfo) => p.roots.length > 0 || p.dubiousRoots.length > 0;
+
+/** 外壳自带的两个窗口；其余由各功能登记。 */
+export function registerGitToolWindows() {
+  registerToolWindow({ id: 'commit', title: () => tr('Commit', '提交'), icon: 'twCommit_20', menuIcon: 'twCommit', edge: 'left', order: 10, shortcut: { mac: 'Mod+0', win: 'Alt+0' }, visible: true, available: hasGit, frame: CommitToolWindow });
+  registerToolWindow({ id: 'git', title: () => 'Git', icon: 'twVcs_20', menuIcon: 'twVcs', edge: 'bottom', order: 90, shortcut: { mac: 'Mod+9', win: 'Alt+9' }, visible: true, fill: true, available: hasGit, frame: GitToolWindow });
 }

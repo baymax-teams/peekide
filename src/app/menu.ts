@@ -12,6 +12,7 @@ import { canEdit, edit } from './editing';
 import type { EditCommand } from './editing';
 import { displayPath } from './paths';
 import { setUiState, useUiState, getSettings, patchSettings } from '@/state/settings';
+import { availableToolWindows } from '@/state/toolWindows';
 import { openProjectPath, useRecent } from './projects';
 
 /** 原生菜单额外需要的信息；汉堡菜单忽略这些字段。 */
@@ -111,7 +112,7 @@ export function mainMenu(): TopMenu[] {
     {
       id: 'view', text: tr('View', '视图'),
       items: [
-        { text: tr('Tool Windows', '工具窗口'), submenu: only(['toolWindow.commit', 'toolWindow.files', 'toolWindow.git', 'toolWindow.notifications']) },
+        { text: tr('Tool Windows', '工具窗口'), submenu: only(availableToolWindows().map((d) => `toolWindow.${d.id}`)) },
         {
           text: tr('Appearance', '外观'),
           submenu: only(['view.fullscreen', 'view.compact', '-', 'view.zoomIn', 'view.zoomOut', 'view.zoomReset', '-', 'view.editorFontUp', 'view.editorFontDown', '-', 'view.statusBar', !isMac && menuModes()]),

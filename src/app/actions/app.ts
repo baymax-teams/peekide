@@ -9,6 +9,7 @@ import { reloadChanges } from '@/state/changes';
 import { activateEditor, closeEditor, closeGitTab, toggleToolWindow, useLayout } from '@/state/layout';
 import { reloadRepos, useProject } from '@/state/project';
 import { getSettings, patchSettings, setUiState } from '@/state/settings';
+import { eachToolWindow, isToolWindowAvailable } from '@/state/toolWindows';
 import { runTask } from '@/state/tasks';
 import { choose } from '@/ui';
 import { openAbout } from '../About';
@@ -134,10 +135,6 @@ const defs: Def[] = [
   { id: 'app.showDataDir', en: isMac ? 'Show Settings Folder in Finder' : 'Show Settings Folder in Explorer', zh: isMac ? '在访达中显示设置目录' : '在资源管理器中显示设置目录', run: async () => rpc('app.revealInFileManager', { path: (await rpc('app.info', {})).dataDir }) },
 
   // 工具窗口
-  { id: 'toolWindow.commit', en: 'Commit', zh: '提交', icon: 'twCommit', shortcut: { mac: 'Mod+0', win: 'Alt+0' }, enabled: hasProject, run: () => toggleToolWindow('commit') },
-  { id: 'toolWindow.files', en: 'Files', zh: '文件', icon: 'folder', shortcut: { mac: 'Mod+1', win: 'Alt+1' }, enabled: hasProject, visible: () => hasSlot('filesToolWindow'), run: () => toggleToolWindow('files') },
-  { id: 'toolWindow.git', en: 'Git', zh: 'Git', icon: 'twVcs', shortcut: { mac: 'Mod+9', win: 'Alt+9' }, enabled: hasProject, run: () => toggleToolWindow('git') },
-  { id: 'toolWindow.notifications', en: 'Notifications', zh: '通知', icon: 'twNotifications', enabled: hasProject, run: () => toggleToolWindow('notifications') },
   { id: 'toolWindow.hideActive', en: 'Hide Active Tool Window', zh: '隐藏当前工具窗口', shortcut: { mac: 'Shift+Escape', win: 'Shift+Escape' }, inTextFields: true, enabled: () => !!(activeToolWindow() ?? lastVisible()), run: () => { const id = activeToolWindow() ?? lastVisible(); if (id) hideToolWindow(id); } },
   { id: 'toolWindow.hideAll', en: 'Hide All Tool Windows', zh: '隐藏所有工具窗口', shortcut: { mac: 'Mod+Shift+F12', win: 'Ctrl+Shift+F12' }, enabled: () => hasProject() && (anyToolWindowVisible() || canRestoreWindows()), run: hideAllOrRestore },
   { id: 'toolWindow.maximize', en: 'Maximize Tool Window', zh: '最大化工具窗口', shortcut: { mac: 'Mod+Shift+Quote', win: 'Ctrl+Shift+Quote' }, enabled: () => hasProject() && anyToolWindowVisible(), checked: () => !!useLayout.getState().maximized, run: maximizeActive },
@@ -189,6 +186,10 @@ function showTabList() {
 }
 
 export function registerAppActions() {
+  eachToolWindow((d) => {
+    const id = `toolWindow.${d.id}`;
+    if (!getAction(id)) registerActions({ id, text: d.title, icon: d.menuIcon, shortcut: d.shortcut, isVisible: () => !hasProject() || isToolWindowAvailable(d.id), isEnabled: () => isToolWindowAvailable(d.id), run: () => toggleToolWindow(d.id) });
+  });
   registerActions(...defs.filter((d) => !getAction(d.id)).map(make), ...editorActions());
 }
 

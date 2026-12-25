@@ -1,12 +1,12 @@
 /** 登记文件窗口、文件标签、历史、注解与比较。 */
 import { tr } from '@/i18n';
 import { registerActions } from '@/actions/registry';
-import { registerSlot } from '@/app/slots';
 import { currentFile } from '@/app/actions/git';
 import { provide, services } from '@/services';
 import type { Services } from '@/services';
 import { activateToolWindow, openGitTab } from '@/state/layout';
 import { getRepo } from '@/state/project';
+import { registerToolWindow } from '@/state/toolWindows';
 import { FileHistoryTab, historyActions } from './FileHistoryTab';
 import { FilesView, browseRevision, selectOpenedFile } from './FilesView';
 import { diffAction, openSelectionHistory } from './SelectionHistoryDialog';
@@ -31,7 +31,10 @@ const openFileHistory: Services['openFileHistory'] = (file, opts = {}) => {
   });
 };
 
-registerSlot('filesToolWindow', FilesView);
+registerToolWindow({
+  id: 'files', title: () => tr('Project', '项目'), icon: 'twProject_20', menuIcon: 'folder', edge: 'left', order: 20,
+  shortcut: { mac: 'Mod+1', win: 'Alt+1' }, component: FilesView,
+});
 provide({ openFile, openFileHistory, openSelectionHistory, annotate, browseRevision, compareWithRevision, compareWithBranch });
 registerFileActions();
 registerActions(...historyActions(() => null), diffAction());

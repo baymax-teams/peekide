@@ -24,7 +24,7 @@ import { LAST_PROJECT, confirmLeave, openProjectPath, reloadRecent } from './pro
 import { initRootWatch } from './rootWatch';
 import { initTrustWatch } from './repoTrust';
 import { provideShellServices } from './services';
-import { ConsoleTab, LogTab } from './shell/ToolWindows';
+import { ConsoleTab, LogTab, registerGitToolWindows } from './shell/ToolWindows';
 import { trackToolWindows } from './toolWindows';
 import { blockBrowserKeys, initWindow, refreshWindows, useAppWindows } from './window';
 
@@ -56,6 +56,7 @@ async function start() {
   await Promise.race([Promise.all(['13px "Inter Variable"', '13px "JetBrains Mono Variable"'].map((f) => document.fonts.load(f))).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   if (isTauri) await import('@tauri-apps/api/path').then(async (p) => setHome(await p.homeDir())).catch(() => {});
   // 以下都是同步登记，不会失败；可能失败的步骤必须放在前面，否则重试会重复登记。
+  registerGitToolWindows();
   initProject();
   initChanges();
   initLayout();

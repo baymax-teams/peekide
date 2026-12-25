@@ -7,7 +7,7 @@ import type { ToolWindowId } from '@/state/layout';
 import { IconButton, Tabs, cx, openContextMenu, openMenuAt } from '@/ui';
 import type { MenuEntry, TabItem } from '@/ui';
 import { TabContentContext } from '../toolWindowContext';
-import { EDGE_OF, hideToolWindow } from '../toolWindows';
+import { edgeOf, hideToolWindow } from '../toolWindows';
 
 interface Props {
   id: ToolWindowId;
@@ -37,7 +37,7 @@ export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectT
     { text: maximized ? tr('Restore Size', '还原大小') : tr('Maximize', '最大化'), shortcut: shortcutText('toolWindow.maximize'), run: () => toggleMaximized(id) },
     {
       text: tr('Resize', '调整大小'),
-      submenu: EDGE_OF[id] === 'bottom' ? ['toolWindow.stretchTop', 'toolWindow.stretchBottom'] : ['toolWindow.stretchLeft', 'toolWindow.stretchRight'],
+      submenu: edgeOf(id) === 'bottom' ? ['toolWindow.stretchTop', 'toolWindow.stretchBottom'] : ['toolWindow.stretchLeft', 'toolWindow.stretchRight'],
     },
     '-',
     { text: tr('Hide', '隐藏'), shortcut: shortcutText('toolWindow.hideActive'), run: () => hideToolWindow(id) },

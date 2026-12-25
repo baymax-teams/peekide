@@ -1,16 +1,18 @@
 import { tr } from '@/i18n';
 import { runAction } from '@/actions/registry';
 import { useLayout } from '@/state/layout';
-import type { ToolWindowId } from '@/state/layout';
-import { useNotifications } from '@/state/notifications';
 import { setUiState, useUiState } from '@/state/settings';
+import { useToolWindows } from '@/state/toolWindows';
+import type { ToolWindowDef } from '@/state/toolWindows';
 import { Icon, cx, openContextMenu, tip, useActionView } from '@/ui';
-import { useSlot } from '../slots';
 import { hideToolWindow, useActiveToolWindow } from '../toolWindows';
 
 const NAMES = 'shell.stripeNames';
 
-function StripeButton({ id, icon, dot }: { id: ToolWindowId; icon: string; dot?: boolean }) {
+const noDot = () => false;
+
+function StripeButton({ def: { id, icon, edge, useDot = noDot } }: { def: ToolWindowDef }) {
+  const dot = useDot();
   const visible = useLayout((s) => s.visible[id]);
   const active = useActiveToolWindow((s) => s.active === id) && visible;
   const [names] = useUiState(NAMES, false);
@@ -26,7 +28,7 @@ function StripeButton({ id, icon, dot }: { id: ToolWindowId; icon: string; dot?:
       // 保持焦点在工具窗口内，切换逻辑据此判断“已激活则隐藏”。
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => (active ? hideToolWindow(id) : runAction(`toolWindow.${id}`))}
-      {...tip(text, { shortcut: view?.shortcut, placement: id === 'notifications' ? 'left-start' : 'right-start' })}
+      {...tip(text, { shortcut: view?.shortcut, placement: edge === 'right' ? 'left-start' : 'right-start' })}
     >
       <span className="stripe-icon"><Icon name={icon} />{dot && <span className="stripe-dot" />}</span>
       {names && <span className="stripe-name">{text}</span>}
@@ -35,8 +37,8 @@ function StripeButton({ id, icon, dot }: { id: ToolWindowId; icon: string; dot?:
 }
 
 export function Stripe({ side }: { side: 'left' | 'right' }) {
-  const files = !!useSlot('filesToolWindow');
-  const unread = useNotifications((s) => s.items.some((n) => !n.read));
+  const all = useToolWindows();
+  const buttons = (edge: ToolWindowDef['edge']) => all.filter((d) => d.edge === edge).map((d) => <StripeButton key={d.id} def={d} />);
   const [names] = useUiState(NAMES, false);
   return (
     <nav
@@ -46,13 +48,12 @@ export function Stripe({ side }: { side: 'left' | 'right' }) {
     >
       {side === 'left' ? (
         <>
-          <StripeButton id="commit" icon="twCommit_20" />
-          {files && <StripeButton id="files" icon="twProject_20" />}
+          {buttons('left')}
           <span className="stripe-space" />
-          <StripeButton id="git" icon="twVcs_20" />
+          {buttons('bottom')}
         </>
       ) : (
-        <StripeButton id="notifications" icon="twNotifications_20" dot={unread} />
+        buttons('right')
       )}
     </nav>
   );

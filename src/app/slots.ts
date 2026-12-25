@@ -11,8 +11,6 @@ export type SlotName =
   /** 提交工具窗口的 “Shelf” / “Stash” 标签内容；登记后才出现对应标签。 */
   | 'shelfTab'
   | 'stashTab'
-  /** 只读文件树工具窗口；登记后左侧条带才出现按钮。 */
-  | 'filesToolWindow'
   /** Git 工具窗口固定的 “Log” 标签。 */
   | 'logTab'
   /** 主工具栏的分支控件。 */
@@ -21,7 +19,6 @@ export type SlotName =
   | 'operationWidget'
   /** Git 工具窗口固定的 “Console” 标签。 */
   | 'consoleTab'
-  | 'notificationsToolWindow'
   | 'welcomeScreen'
   /** 挂在窗口根部、无固定位置的内容（气泡、弹框调度器等）。 */
   | 'overlay';

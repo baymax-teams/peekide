@@ -1,12 +1,14 @@
 /**
- * 窗口布局：左侧工具窗口（提交/搁置/贮藏）、底部 Git 工具窗口（日志等标签）、中央编辑区标签。
+ * 窗口布局：各侧的工具窗口、底部 Git 工具窗口的标签、中央编辑区标签。
  * 没有打开任何编辑器标签时，底部的 Git 工具窗口自动占满中央区域。
  */
 import type { ComponentType } from 'react';
 import { create } from 'zustand';
 import { setUiState, getSettings } from './settings';
+import { eachToolWindow, getToolWindow } from './toolWindows';
 
-export type ToolWindowId = 'commit' | 'git' | 'notifications' | 'files';
+/** 登记在 `state/toolWindows` 中的窗口。 */
+export type ToolWindowId = string;
 
 /** 编辑区标签：差异、文件、合并等。 */
 export interface EditorTab {
@@ -44,7 +46,7 @@ interface State {
 }
 
 export const useLayout = create<State>(() => ({
-  visible: { commit: true, git: true, notifications: false, files: false },
+  visible: {},
   maximized: null,
   editors: [],
   activeEditor: null,
@@ -54,8 +56,15 @@ export const useLayout = create<State>(() => ({
 }));
 
 export function initLayout() {
-  const v = getSettings().ui['layout.visible'];
-  if (v) useLayout.setState((s) => ({ visible: { ...s.visible, ...v } }));
+  const saved: Record<string, boolean> = getSettings().ui['layout.visible'] ?? {};
+  eachToolWindow((d) =>
+    useLayout.setState((s) => {
+      const show = saved[d.id] ?? !!d.visible;
+      // 同一侧只能有一个；没有记录过的窗口不能挤掉用户上次留下的。
+      const taken = show && Object.keys(s.visible).some((id) => id !== d.id && s.visible[id] && getToolWindow(id)?.edge === d.edge);
+      return { visible: { ...s.visible, [d.id]: show && !taken } };
+    }),
+  );
 }
 
 export function setToolWindowVisible(id: ToolWindowId, visible: boolean) {
