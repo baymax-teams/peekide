@@ -2,24 +2,31 @@
   <img src="docs/images/logo.png" width="112" alt="SlimStudio">
   <h1>SlimStudio</h1>
   <p><sub>原名 GitLoom</sub></p>
-  <p>你喜欢的 IntelliJ IDEA Git 工具，不用再为它打开 IntelliJ IDEA。</p>
+  <p>看改动、跑服务、断点调试、顺手改两行，一个小应用就够，不用打开整个 IDE。</p>
   <p><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
 
-**喜欢 IntelliJ IDEA 里的 Git，却不想只为了它，就请出那个吃内存的大家伙？**
+**喜欢 IntelliJ IDEA 里的 Git 和运行配置，却不想只为了它们，就请出那个吃内存的大家伙？**
 
-如今代码可以交给 AI 写，但有些事还得你来把关：改了什么、哪些该进仓库，以及哪一行是谁、在什么时候、为什么改的。
+如今代码可以交给 AI 写，但有些事还得你来把关：改了什么、服务能不能跑起来、哪些该进仓库，以及哪一行是谁、在什么时候、为什么改的。
 
-做这些不需要一整个 IDE，只需要它的那个 Git 窗口。
+做这些不需要一整个 IDE，只需要它的 Git 窗口、运行窗口，再加一个轻量的编辑器。
 
-**那就来用 SlimStudio 吧。** 提交图、逐行追溯、并排对比、三方合并、变更列表、交互式变基，都是你熟悉的样子，装进一个轻巧的独立应用里。代码让 AI 去写，历史由你说了算。
+**那就来用 SlimStudio 吧。** 提交图、逐行追溯、并排对比、三方合并、变更列表、交互式变基，都是你熟悉的样子；再加上运行配置、Java 断点调试、终端和搜索。代码让 AI 去写，历史由你说了算。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-zh-dark.png">
   <img src="docs/images/main-zh-light.png" alt="SlimStudio 主窗口：更改列表、逐行注解与提交图">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-zh-dark.png">
+  <img src="docs/images/debug-zh-light.png" alt="用 SlimStudio 调试 Java 程序：断点、调用栈与变量">
+</picture>
+
 ## 功能
+
+### Git
 
 - **审计历史**：提交图，可按分支、作者、日期、路径和文本过滤；文件、目录和选中内容的历史；Git Blame 逐行注解；浏览任意修订时的整个仓库
 - **审查更改**：并排与统一两种差异视图，高亮到单词；比较分支、修订和本地文件
@@ -30,14 +37,29 @@
 - **暂放工作**：搁置（Shelf）、贮藏（Stash）、补丁导出与导入
 - **熟悉的手感**：布局、图标和术语沿用 IDEA；浅色与深色主题；简体中文与英文界面
 
+### 运行与调试
+
+- **运行配置**：Java 主类、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、Shell 命令，以及一次启动多个的复合配置。可自动发现，可从 IntelliJ IDEA、VS Code、Claude 导入，也可点 `main` 旁的图标直接运行
+- **Java 断点调试**：条件断点、日志断点、异常断点；单步、调用栈、变量、监视和求值；附加到正在运行的 JVM；热替换
+- **控制台**：点堆栈跳到源码，折叠框架堆栈，端口就绪提示，测试结果，线程转储，查看端口被谁占用
+- **Maven**：生命周期、Profile、跳过测试、离线模式、依赖树
+- **SDK**：自动找到已安装的 JDK、Maven、Gradle、Node.js、Python、Go 和 Rust，每个项目可以各选各的版本
+
+### 编辑与查找
+
+- **轻量编辑器**：语法高亮、折叠、大纲、Markdown 预览；可新建、移动、删除文件的文件树；本地历史
+- **搜索**：全文搜索与替换，按名称打开文件，按名称跳到定义
+- **终端与 HTTP 请求**：内置终端；直接发送 `.http` 文件里的请求，支持多套环境
+- **给 AI 用**：可选的本机 MCP 服务，让 Claude Code 等客户端启动你保存的配置、读取输出、查看改动、搜索代码。默认关闭
+
 ## 下载
 
 两个安装包都在[最新版本](https://github.com/paidaxingyo666/slimstudio/releases/latest)页面。
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS 12 及以上，Apple 芯片与 Intel 通用 | `SlimStudio_0.2.0_universal.dmg` | 已签名并通过 Apple 公证。打开后把 SlimStudio 拖进“应用程序”。 |
-| Windows，x64 | `SlimStudio_0.2.0_x64-setup.exe` | 暂无代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。升级前请先关闭 SlimStudio。 |
+| macOS 12 及以上，Apple 芯片与 Intel 通用 | `SlimStudio_0.3.0_universal.dmg` | 已签名并通过 Apple 公证。打开后把 SlimStudio 拖进“应用程序”。 |
+| Windows，x64 | `SlimStudio_0.3.0_x64-setup.exe` | 暂无代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。升级前请先关闭 SlimStudio。 |
 
 SlimStudio 调用你电脑上已安装的 Git，需要 **Git 2.19 或更高版本**。
 
@@ -68,7 +90,7 @@ cargo test -p slimstudio-core
 
 ## 当前状态
 
-这是早期版本（0.2.0）。Windows 版目前只在 ARM 版 Windows 11 上测试过，还没有在 Intel 或 AMD 电脑上测试。遇到问题欢迎提 [Issue](https://github.com/paidaxingyo666/slimstudio/issues)。
+这是早期版本（0.3.0）。运行、调试、编辑和终端是这一版新加的，目前只在 Windows 11（x64）上测试过，还没有在 macOS 上测试。遇到问题欢迎提 [Issue](https://github.com/paidaxingyo666/slimstudio/issues)。
 
 ## 许可证
 

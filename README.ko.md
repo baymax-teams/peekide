@@ -2,24 +2,31 @@
   <img src="docs/images/logo.png" width="112" alt="SlimStudio">
   <h1>SlimStudio</h1>
   <p><sub>이전 이름 GitLoom</sub></p>
-  <p>좋아하던 IntelliJ IDEA의 Git 도구를, IntelliJ IDEA를 열지 않고.</p>
+  <p>Git, 실행, 디버깅, 간단한 편집을 작은 앱 하나로. IDE 전체를 열 필요가 없습니다.</p>
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b></p>
 </div>
 
-**IntelliJ IDEA의 Git은 좋은데, 그것 하나 쓰자고 메모리를 잔뜩 먹는 IDE를 켜기는 싫으신가요?**
+**IntelliJ IDEA의 Git과 실행 구성은 좋은데, 그것만 쓰자고 메모리를 잔뜩 먹는 IDE를 켜기는 싫으신가요?**
 
-이제 코드는 AI가 많이 써 줍니다. 그래도 사람이 챙겨야 할 일은 남아 있습니다. 무엇이 바뀌었는지, 무엇을 반영할지, 그리고 어느 줄을 누가, 언제, 왜 바꿨는지 확인하는 일입니다.
+이제 코드는 AI가 많이 써 줍니다. 그래도 사람이 챙겨야 할 일은 남아 있습니다. 무엇이 바뀌었는지, 서비스가 제대로 뜨는지, 무엇을 반영할지, 그리고 어느 줄을 누가, 언제, 왜 바꿨는지 확인하는 일입니다.
 
-그 일에 IDE 전체는 필요 없습니다. 그 Git 창 하나면 됩니다.
+그 일에 IDE 전체는 필요 없습니다. 그 Git 창과 실행 창, 그리고 가벼운 편집기면 됩니다.
 
-**그래서 SlimStudio입니다.** 커밋 그래프, 줄 단위 blame, 나란히 보는 diff, 3-way 병합, 변경 목록, 대화형 리베이스까지, 익숙한 기능을 가벼운 독립 앱에 담았습니다. 코드는 AI에게 맡기고, 히스토리는 직접 챙기세요.
+**그래서 SlimStudio입니다.** 커밋 그래프, 줄 단위 blame, 나란히 보는 diff, 3-way 병합, 변경 목록, 대화형 리베이스까지 익숙한 기능에 실행 구성, Java 디버거, 터미널, 검색을 더했습니다. 코드는 AI에게 맡기고, 히스토리는 직접 챙기세요.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-en-dark.png">
   <img src="docs/images/main-en-light.png" alt="SlimStudio 메인 창: 변경 목록, 줄별 주석, 커밋 그래프">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-en-dark.png">
+  <img src="docs/images/debug-en-light.png" alt="SlimStudio로 Java 프로그램 디버깅: 중단점, 호출 스택, 변수">
+</picture>
+
 ## 기능
+
+### Git
 
 - **히스토리 감사**: 브랜치, 작성자, 날짜, 경로, 텍스트로 거를 수 있는 커밋 그래프. 파일, 디렉터리, 선택 영역의 히스토리. Git Blame 주석. 원하는 리비전 시점의 저장소 탐색
 - **변경 검토**: 나란히 보기와 통합 보기, 단어 단위 강조. 브랜치, 리비전, 로컬 파일 비교
@@ -30,16 +37,31 @@
 - **작업 잠시 치워 두기**: 셸프(Shelf), stash, 패치 내보내기와 가져오기
 - **익숙한 사용감**: 레이아웃, 아이콘, 용어는 IDEA를 따릅니다. 라이트 및 다크 테마. 화면 언어는 영어와 중국어 간체
 
+### 실행과 디버깅
+
+- **실행 구성**: Java 메인 클래스, JAR, Maven, Gradle, npm, Node.js, Python, Go, Cargo, 셸 명령, 여러 개를 한 번에 시작하는 복합 구성. 자동으로 찾고, IntelliJ IDEA, VS Code, Claude에서 가져오거나, `main` 옆 아이콘으로 바로 실행
+- **Java 디버거**: 조건부, 로그, 예외 중단점. 단계별 실행, 호출 스택, 변수, 조사식, 식 계산. 실행 중인 JVM에 연결. 핫스왑
+- **콘솔**: 스택 트레이스에서 소스로 이동, 프레임워크 프레임 접기, 포트 준비 표시, 테스트 결과, 스레드 덤프, 포트를 쓰는 프로세스 확인
+- **Maven**: 수명 주기, 프로필, 테스트 건너뛰기, 오프라인 모드, 의존성 트리
+- **SDK**: 설치된 JDK, Maven, Gradle, Node.js, Python, Go, Rust를 자동으로 찾고, 프로젝트마다 버전을 선택
+
+### 편집과 찾기
+
+- **가벼운 편집기**: 구문 강조, 접기, 개요, Markdown 미리보기. 파일 작업이 가능한 파일 트리. 로컬 히스토리
+- **검색**: 전체 텍스트 검색과 바꾸기, 이름으로 파일 열기, 이름으로 정의로 이동
+- **터미널과 HTTP 요청**: 내장 터미널. `.http` 파일의 요청을 환경을 바꿔 가며 바로 전송
+- **AI 클라이언트용**: 선택해서 켜는 로컬 MCP 서버. Claude Code 등에서 저장된 구성을 시작하고, 출력을 읽고, 변경을 보고, 검색할 수 있습니다. 기본값은 꺼짐
+
 ## 다운로드
 
 두 파일 모두 [최신 릴리스](https://github.com/paidaxingyo666/slimstudio/releases/latest)에서 받을 수 있습니다.
 
 | 플랫폼 | 파일 | 참고 |
 | --- | --- | --- |
-| macOS 12 이상(Apple Silicon, Intel 공용) | `SlimStudio_0.2.0_universal.dmg` | 서명과 Apple 공증을 마쳤습니다. 열어서 SlimStudio을 응용 프로그램 폴더로 끌어다 놓으세요. |
-| Windows(x64) | `SlimStudio_0.2.0_x64-setup.exe` | 아직 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. 업그레이드하기 전에 SlimStudio을 종료하세요. |
+| macOS 12 이상(Apple Silicon, Intel 공용) | `SlimStudio_0.3.0_universal.dmg` | 서명과 Apple 공증을 마쳤습니다. 열어서 SlimStudio를 응용 프로그램 폴더로 끌어다 놓으세요. |
+| Windows(x64) | `SlimStudio_0.3.0_x64-setup.exe` | 아직 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. 업그레이드하기 전에 SlimStudio를 종료하세요. |
 
-SlimStudio은 컴퓨터에 설치된 Git을 사용합니다. **Git 2.19 이상**이 필요합니다.
+SlimStudio는 컴퓨터에 설치된 Git을 사용합니다. **Git 2.19 이상**이 필요합니다.
 
 **GitLoom에서 업그레이드:** SlimStudio는 GitLoom과 함께 설치됩니다. 처음 실행할 때 설정, 변경 목록, 셸프를 자동으로 복사하며 기존 데이터는 그대로 둡니다. 문제가 없으면 GitLoom을 제거하세요.
 
@@ -68,7 +90,7 @@ Tauri 2, Rust, React, TypeScript로 만들었습니다.
 
 ## 현재 상태
 
-초기 릴리스(0.2.0)입니다. Windows 버전은 ARM용 Windows 11에서만 테스트했고, Intel이나 AMD PC에서는 아직 테스트하지 않았습니다. 문제가 있으면 [Issues](https://github.com/paidaxingyo666/slimstudio/issues)에 알려 주세요.
+초기 버전(0.3.0)입니다. 실행, 디버깅, 편집, 터미널은 이번 버전에서 새로 추가되었고 지금까지 Windows 11(x64)에서만 테스트했으며, macOS에서는 아직 테스트하지 않았습니다. 문제가 있으면 [Issues](https://github.com/paidaxingyo666/slimstudio/issues)에 알려 주세요.
 
 ## 라이선스
 

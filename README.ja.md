@@ -2,24 +2,31 @@
   <img src="docs/images/logo.png" width="112" alt="SlimStudio">
   <h1>SlimStudio</h1>
   <p><sub>旧称 GitLoom</sub></p>
-  <p>お気に入りの IntelliJ IDEA の Git ツールを、IntelliJ IDEA を開かずに。</p>
+  <p>Git、実行、デバッグ、ちょっとした編集を、小さなアプリひとつで。IDE を丸ごと開く必要はありません。</p>
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a></p>
 </div>
 
-**IntelliJ IDEA の Git は好き。でも、そのためだけにメモリを大量に使う IDE を起動するのは気が進まない。そんなことはありませんか？**
+**IntelliJ IDEA の Git と実行構成は好き。でも、そのためだけにメモリを大量に使う IDE を起動するのは気が進まない。そんなことはありませんか？**
 
-コードの多くを AI が書く時代になっても、人が見るべきことは残ります。何が変わったのか、何を取り込むのか、そしてどの行を、誰が、いつ、なぜ変更したのか。
+コードの多くを AI が書く時代になっても、人が見るべきことは残ります。何が変わったのか、サービスはきちんと動くのか、何を取り込むのか、そしてどの行を、誰が、いつ、なぜ変更したのか。
 
-そのために IDE を丸ごと開く必要はありません。必要なのは、あの Git ウィンドウだけです。
+そのために IDE を丸ごと開く必要はありません。必要なのは、あの Git ウィンドウと実行ウィンドウ、それに軽いエディターだけです。
 
-**そこで SlimStudio です。** コミットグラフ、行単位の blame、左右に並べた差分、3 方向マージ、変更リスト、対話的リベース。使い慣れた機能を、軽量な単体アプリにまとめました。コードは AI に任せて、履歴は自分の手に。
+**そこで SlimStudio です。** コミットグラフ、行単位の blame、左右に並べた差分、3 方向マージ、変更リスト、対話的リベース。使い慣れた機能に、実行構成、Java デバッガー、ターミナル、検索を加えました。コードは AI に任せて、履歴は自分の手に。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-en-dark.png">
   <img src="docs/images/main-en-light.png" alt="SlimStudio のメインウィンドウ：変更一覧、行ごとの注釈、コミットグラフ">
 </picture>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-en-dark.png">
+  <img src="docs/images/debug-en-light.png" alt="SlimStudio で Java プログラムをデバッグ：ブレークポイント、呼び出し履歴、変数">
+</picture>
+
 ## 機能
+
+### Git
 
 - **履歴の監査**: ブランチ、作者、日付、パス、テキストで絞り込めるコミットグラフ。ファイル、ディレクトリ、選択範囲の履歴。Git Blame による注釈。任意のリビジョン時点のリポジトリの閲覧
 - **変更のレビュー**: 左右並列と統合の 2 種類の差分表示、単語単位のハイライト。ブランチ、リビジョン、ローカルファイルの比較
@@ -30,14 +37,29 @@
 - **作業の一時退避**: シェルフ、stash、パッチの書き出しと取り込み
 - **なじみのある操作感**: レイアウト、アイコン、用語は IDEA を踏襲。ライトとダークのテーマ。画面の表示言語は英語と簡体字中国語
 
+### 実行とデバッグ
+
+- **実行構成**: Java のメインクラス、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、シェルコマンド、複数をまとめて起動する複合構成。自動検出、IntelliJ IDEA・VS Code・Claude からの取り込み、`main` の横のアイコンからの実行に対応
+- **Java デバッガー**: 条件付き、ログ出力、例外のブレークポイント。ステップ実行、呼び出し履歴、変数、ウォッチ、式の評価。実行中の JVM への接続。ホットスワップ
+- **コンソール**: スタックトレースからソースへの移動、フレームワーク部分の折りたたみ、ポートの準備完了の表示、テスト結果、スレッドダンプ、ポートを使用中のプロセスの確認
+- **Maven**: ライフサイクル、プロファイル、テストのスキップ、オフライン、依存関係ツリー
+- **SDK**: インストール済みの JDK、Maven、Gradle、Node.js、Python、Go、Rust を自動検出。プロジェクトごとにバージョンを選択可能
+
+### 編集と検索
+
+- **軽量エディター**: 構文ハイライト、折りたたみ、アウトライン、Markdown プレビュー。ファイル操作ができるファイルツリー。ローカル履歴
+- **検索**: 全文検索と置換、ファイル名で開く、名前で定義へ移動
+- **ターミナルと HTTP リクエスト**: 内蔵ターミナル。`.http` ファイルのリクエストを環境を切り替えて送信
+- **AI クライアント向け**: 任意で有効にできるローカルの MCP サーバー。Claude Code などから、保存済みの構成の起動、出力の読み取り、変更の確認、検索が可能。既定では無効
+
 ## ダウンロード
 
 どちらも[最新リリース](https://github.com/paidaxingyo666/slimstudio/releases/latest)から入手できます。
 
 | プラットフォーム | ファイル | 補足 |
 | --- | --- | --- |
-| macOS 12 以降（Apple シリコン、Intel 両対応） | `SlimStudio_0.2.0_universal.dmg` | 署名済みで、Apple の公証を受けています。開いて SlimStudio を「アプリケーション」にドラッグしてください。 |
-| Windows（x64） | `SlimStudio_0.2.0_x64-setup.exe` | コード署名はまだありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。アップグレードの前に SlimStudio を終了してください。 |
+| macOS 12 以降（Apple シリコン、Intel 両対応） | `SlimStudio_0.3.0_universal.dmg` | 署名済みで、Apple の公証を受けています。開いて SlimStudio を「アプリケーション」にドラッグしてください。 |
+| Windows（x64） | `SlimStudio_0.3.0_x64-setup.exe` | コード署名はまだありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。アップグレードの前に SlimStudio を終了してください。 |
 
 SlimStudio はお使いのコンピューターにインストール済みの Git を使います。**Git 2.19 以降**が必要です。
 
@@ -68,7 +90,7 @@ Tauri 2、Rust、React、TypeScript で作られています。
 
 ## 現在の状況
 
-初期リリース（0.2.0）です。Windows 版の動作確認は ARM 版 Windows 11 のみで、Intel や AMD の PC ではまだ確認していません。不具合は [Issues](https://github.com/paidaxingyo666/slimstudio/issues) でお知らせください。
+これは初期リリース（0.3.0）です。実行、デバッグ、編集、ターミナルはこのバージョンで加わった機能で、現時点では Windows 11（x64）でのみ動作を確認しており、macOS では未確認です。不具合は [Issues](https://github.com/paidaxingyo666/slimstudio/issues) でお知らせください。
 
 ## ライセンス
 
