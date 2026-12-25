@@ -99,9 +99,17 @@ test('复制粘贴、剪切粘贴、拖动、删除到回收站', () =>
     await menu('lib', 'Paste');
     await until(() => has('lib/c (2).txt') && !has('c (2).txt'), 'cut and paste');
 
-    await row('c.txt').waitFor();
-    const from = await row('c.txt').boundingBox();
-    const to = await row('src').boundingBox();
+    // 粘贴后树还在展开与刷新，等各行停在原处再拖。
+    const boxes = async () => JSON.stringify([await row('c.txt').boundingBox(), await row('src').boundingBox()]);
+    let last = '';
+    await until(async () => {
+      const now = await boxes();
+      const still = now === last && !now.includes('null');
+      last = now;
+      if (!still) await page.waitForTimeout(400);
+      return still;
+    }, 'rows settle');
+    const [from, to] = JSON.parse(last);
     await page.mouse.move(from.x + 60, from.y + 8);
     await page.mouse.down();
     await page.mouse.move(to.x + 70, to.y + 10, { steps: 6 });
