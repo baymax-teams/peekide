@@ -1,0 +1,71 @@
+//! 普通目录与项目文件。
+mod common;
+use common::*;
+use serde_json::{json, Value};
+use std::time::Duration;
+
+fn names(v: &Value) -> Vec<String> {
+    v.as_array().unwrap().iter().map(|e| format!("{}{}{}", e["name"].as_str().unwrap(), if e["kind"] == "directory" { "/" } else if e["kind"] == "submodule" { "@" } else { "" }, if e["ignored"] == true { "!" } else { "" })).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn plain_directory_is_a_project() {
+    let env = TestEnv::new().await;
+    let dir = native(env.root_dir(), "普通 目录");
+    std::fs::create_dir_all(dir.join("src/空")).unwrap();
+    std::fs::write(dir.join("src/a.txt"), "1\r\n").unwrap();
+    std::fs::write(dir.join("README.md"), "x").unwrap();
+    let p = env.ok("project.open", json!({"path": dir})).await;
+    assert_eq!((&p["roots"], &p["name"]), (&json!([]), &json!("普通 目录")));
+    let list = |path: &str| json!({"project": p["id"], "root": dir, "path": path});
+    assert_eq!(names(&env.ok("files.list", list("")).await), ["src/", "README.md"]);
+    assert_eq!(names(&env.ok("files.list", list("src")).await), ["空/", "a.txt"]);
+    assert_eq!(env.rpc("files.list", list("nope")).await.unwrap_err().code, "notFound");
+    assert_eq!(env.rpc("files.list", list("../x")).await.unwrap_err().code, "invalidArgs");
+    let other = json!({"project": p["id"], "root": env.root_dir(), "path": ""});
+    assert_eq!(env.rpc("files.list", other).await.unwrap_err().code, "invalidArgs");
+    // 与 Git 有关的查询给出空结果而不是报错。
+    assert_eq!(env.ok("repo.list", json!({"project": p["id"]})).await, json!([]));
+    assert_eq!(env.ok("changes.get", json!({"project": p["id"]})).await["unversioned"], json!([]));
+
+    // 编辑保存与外部变化都会通知界面。
+    let file = json!({"root": dir, "path": "src/a.txt"});
+    let c = env.ok("content.load", json!({"ref": {"kind": "worktree", "root": dir, "path": "src/a.txt"}})).await;
+    env.ok("content.save", json!({"file": file, "text": "2\n", "encoding": c["encoding"], "bom": false, "eol": c["eol"], "expectedHash": c["hash"]})).await;
+    assert_eq!(std::fs::read(dir.join("src/a.txt")).unwrap(), b"2\r\n");
+    assert_eq!(env.events_named("files.changed")[0]["paths"], json!(["src/a.txt"]));
+    std::fs::write(dir.join("src/外部.txt"), "x").unwrap();
+    let seen = || env.events_named("files.changed").iter().any(|e| e["paths"].as_array().is_some_and(|v| v.contains(&json!("src/外部.txt"))));
+    for _ in 0..100 {
+        if seen() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(seen());
+    assert_eq!(env.ok("app.recent", json!({})).await[0]["name"], "普通 目录");
+
+    // 就地创建仓库：已打开的窗口收到新的根。
+    env.ok("project.init", json!({"path": dir})).await;
+    assert_eq!(env.events_named("project.changed").last().unwrap()["roots"], json!([dir]));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn listing_marks_ignored_and_separates_repositories() {
+    let env = TestEnv::new().await;
+    let r = env.repo("ws/api");
+    let ws = native(env.root_dir(), "ws");
+    std::fs::write(ws.join("notes.txt"), "x").unwrap();
+    r.commit(".gitignore", "*.log\nbuild/\n", "i");
+    env.repo("ws/api/libs/inner");
+    r.write("build/out.txt", "x");
+    r.write("a.log", "x");
+    r.write("new.txt", "x");
+    let p = env.ok("project.open", json!({"path": ws})).await;
+    let list = |root: &std::path::Path, path: &str| json!({"project": p["id"], "root": root, "path": path});
+    // 仓库有自己的节点，项目目录里不再重复。
+    assert_eq!(names(&env.ok("files.list", list(&ws, "")).await), ["notes.txt"]);
+    assert_eq!(names(&env.ok("files.list", list(&r.path, "")).await), ["build/!", "libs/", ".gitignore", "a.log!", "new.txt"]);
+    assert_eq!(names(&env.ok("files.list", list(&r.path, "build")).await), ["out.txt!"]);
+    assert_eq!(names(&env.ok("files.list", list(&r.path, "libs")).await), ["inner@"]);
+}

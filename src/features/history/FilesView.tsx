@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { shortcutText } from '@/actions/registry';
-import { rpc } from '@/api/client';
+import { on, rpc } from '@/api/client';
 import type { FileId, FileStatus, Hash, Root } from '@/api/contract';
 import { currentFile } from '@/app/actions/git';
 import { joinPath } from '@/app/paths';
@@ -13,8 +13,8 @@ import { services } from '@/services';
 import { fileKey, useChanges } from '@/state/changes';
 import { activateToolWindow, useLayout } from '@/state/layout';
 import { notifyError } from '@/state/notifications';
-import { getRepo, useProject } from '@/state/project';
-import { patchSettings, useSettings, useUiState } from '@/state/settings';
+import { getRepo, plainRoot, useProject } from '@/state/project';
+import { useUiState } from '@/state/settings';
 import { Icon, IconButton, Spinner, Tabs, fileIcon, openMenuAt } from '@/ui';
 import type { MenuEntry } from '@/ui';
 import { statusColor } from '@/ui/changes';
@@ -121,7 +121,7 @@ function useLazyLoad(source: FileTreeSource, state: TreeState, roots: readonly F
     const check = () => {
       const walk = (nodes: readonly FileNode[]) => {
         for (const n of nodes) {
-          if (!isDirectory(n) || n.ignored || !state.isExpanded(n, false)) continue;
+          if (!isDirectory(n) || !state.isExpanded(n, false)) continue;
           if (!source.has(n.id)) void source.load(n.root, n.path);
           else walk(n.children ?? []);
         }
@@ -162,21 +162,36 @@ function toTarget(nodes: readonly FileNode[]): FileTarget | null {
 function ProjectTree({ active }: { active: boolean }) {
   const repos = useProject((s) => s.repos);
   const snapshot = useChanges((s) => s.snapshot);
-  const showIgnored = useSettings((s) => s.changes.showIgnored);
+  const [showIgnored, setShowIgnored] = useUiState('files.showIgnored', true);
+  const plain = useProject((s) => plainRoot(s.project));
+  const projectName = useProject((s) => s.project?.name ?? '');
   const [follow, setFollow] = useUiState('files.alwaysSelectOpenedFile', true);
   const { source, state } = project;
   const dirs = source.use((s) => s.dirs);
   const tree = useRef<TreeHandle<FileNode>>(null);
-  const ignored = snapshot?.ignored;
-  const names = repos.map((r) => `${r.root}\u0000${r.name}`).join('\n');
-  const roots = useMemo(() => buildTree(repos, dirs, showIgnored && ignored ? ignored : []), [names, dirs, ignored, showIgnored]);
+  const names = [plain ?? '', ...repos.map((r) => `${r.root}\u0000${r.name}`)].join('\n');
+  const roots = useMemo(() => {
+    const list = [...(plain ? [{ root: plain, name: projectName }] : []), ...repos];
+    // 项目目录里只有仓库、没有别的文件时，不必多一个空节点。
+    return buildTree(list, dirs, showIgnored).filter((n) => n.root !== plain || !repos.length || n.children!.some(real));
+  }, [names, dirs, showIgnored]);
+  useEffect(() => {
+    if (plain) void source.load(plain, '');
+  }, [plain]);
+  const only = roots.length === 1 ? roots[0].root : null;
   useLazyLoad(source, state, roots);
 
-  // 只有一个仓库时直接展开。
+  // 只有一个根时直接展开。
   useEffect(() => {
-    if (repos.length === 1 && !state.toJSON().collapsed?.includes(nodeId(repos[0].root, ''))) state.setExpanded([nodeId(repos[0].root, '')], true);
-  }, [names]);
+    if (only && !state.toJSON().collapsed?.includes(nodeId(only, ''))) state.setExpanded([nodeId(only, '')], true);
+  }, [only]);
 
+  const refresh = useCallback(() => {
+    const s = useProject.getState();
+    if (!s.project) return;
+    const all = [plainRoot(s.project), ...s.repos.map((r) => r.root)].filter((r) => r !== null);
+    void source.refresh(new Set(all), (id) => state.isExpanded({ id }, false) || id === nodeId(all[0], ''));
+  }, []);
   // 文件集合可能变化时才重新读取目录；单纯的内容修改不必。
   const signature = useMemo(() => {
     const changed = snapshot?.changelists.flatMap((l) => l.changes.filter((c) => c.status !== 'modified').map((c) => `${c.status}${fileKey(c)}`)) ?? [];
@@ -186,9 +201,24 @@ function ProjectTree({ active }: { active: boolean }) {
   useEffect(() => {
     if (lastSignature.current === signature) return;
     lastSignature.current = signature;
-    const t = setTimeout(() => void source.refresh(new Set(repos.map((r) => r.root)), (id) => state.isExpanded({ id }, false)), 200);
+    const t = setTimeout(refresh, 200);
     return () => clearTimeout(t);
   }, [signature]);
+  // 空目录、被忽略的文件不出现在 git 的状态里，靠文件变化事件发现。
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const later = () => {
+      clearTimeout(t);
+      t = setTimeout(refresh, 400);
+    };
+    const off = [on('repo.changed', (e) => e.kinds.includes('worktree') && later()), on('files.changed', later)];
+    window.addEventListener('focus', later);
+    return () => {
+      clearTimeout(t);
+      off.forEach((f) => f());
+      window.removeEventListener('focus', later);
+    };
+  }, []);
 
   const statuses = useMemo(() => {
     const m = new Map<string, FileStatus>();
@@ -245,10 +275,10 @@ function ProjectTree({ active }: { active: boolean }) {
       { text: tr('Open in Terminal', '在终端中打开'), disabled: !single || !isDirectory(n), run: () => guard(rpc('app.openTerminal', { path: abs })) },
       '-',
       { text: tr('Copy Absolute Path', '复制绝对路径'), icon: 'copy', run: () => guard(services.copyToClipboard(paths(true))) },
-      { text: tr('Copy Path From Repository Root', '复制相对仓库根的路径'), disabled: nodes.some((x) => !x.path), run: () => guard(services.copyToClipboard(paths(false))) },
+      { text: tr('Copy Relative Path', '复制相对路径'), disabled: nodes.some((x) => !x.path), run: () => guard(services.copyToClipboard(paths(false))) },
       '-',
       pair && { text: tr('Compare Files', '比较文件'), icon: 'diff', shortcut: shortcutText('files.compareFiles'), run: () => guard(comparePair(pair)) },
-      gitSubmenu(target),
+      nodes.every((x) => getRepo(x.root)) && gitSubmenu(target),
     ];
   };
   const locate = () => {
@@ -261,14 +291,14 @@ function ProjectTree({ active }: { active: boolean }) {
       {active && (
         <ToolWindowActions>
           <IconButton icon="locate" text={tr('Select Opened File', '选择打开的文件')} shortcut={shortcutText('files.selectOpened')} disabled={!activeEditor} onClick={locate} />
-          <IconButton icon="collapseAll" text={tr('Collapse All', '全部折叠')} onClick={() => tree.current?.collapseAll(repos.length === 1)} />
+          <IconButton icon="collapseAll" text={tr('Collapse All', '全部折叠')} onClick={() => tree.current?.collapseAll(roots.length === 1)} />
           <IconButton
             icon="viewOptions"
             text={tr('View Options', '视图选项')}
             onClick={(e) =>
               openMenuAt(e.currentTarget, () => [
                 { text: tr('Always Select Opened File', '始终选择打开的文件'), checked: follow, run: () => setFollow(!follow) },
-                { text: tr('Show Ignored Files', '显示忽略的文件'), checked: showIgnored, run: () => void patchSettings({ changes: { showIgnored: !showIgnored } }).catch((x) => notifyError(tr('Operation Failed', '操作失败'), x)) },
+                { text: tr('Show Ignored Files', '显示忽略的文件'), checked: showIgnored, run: () => setShowIgnored(!showIgnored) },
               ])
             }
           />
@@ -306,7 +336,7 @@ function ProjectTree({ active }: { active: boolean }) {
 
 function RevisionTreeView({ tree: { root, hash, title, source, state }, active }: { tree: RevisionTree; active: boolean }) {
   const dirs = source.use((s) => s.dirs);
-  const roots = useMemo(() => buildTree([{ root, name: title }], dirs, []), [dirs]);
+  const roots = useMemo(() => buildTree([{ root, name: title }], dirs), [dirs]);
   const nodeView = useCallback((n: FileNode) => view(n), []);
   useLazyLoad(source, state, roots);
   const openAt = (n: FileNode) => services.openFile({ ref: { kind: 'revision', ...fileOf(n), rev: hash } });

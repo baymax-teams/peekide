@@ -224,7 +224,7 @@ export interface AppCommands {
   'app.installCommandLineTools': { args: {}; result: null };
 
   /**
-   * 打开目录。目录内（含父级、子级）找不到 git 仓库时返回 code=noRepository，details={path}；目录是裸仓库时为 bareRepository。
+   * 打开目录。目录内（含父级、子级）没有 git 仓库时 roots 为空，与 Git 有关的功能不可用；目录是裸仓库时 code=bareRepository。
    * 仓库自带的配置会执行命令且用户未确认过时，不运行 git，返回 code=untrustedConfig，details={path, repositories: UntrustedRepository[]}；
    * project.init 与 project.setRoots 同样如此。
    */

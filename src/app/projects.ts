@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { rpc, toRpcError } from '@/api/client';
 import type { ProjectInfo, RecentProject } from '@/api/contract';
 import { tr } from '@/i18n';
-import { closeEditor, useLayout } from '@/state/layout';
+import { activateToolWindow, closeEditor, useLayout } from '@/state/layout';
 import { type LeaveKind, canLeave } from '@/state/leave';
 import { notify, notifyError } from '@/state/notifications';
 import { closeProject, openProject, reloadRepos, useProject } from '@/state/project';
@@ -66,6 +66,8 @@ async function entered(p: ProjectInfo) {
       actions: [{ text: tr('Configure…', '配置…'), run: () => services.openSettings('mappings') }],
     });
   }
+  // 与 Git 有关的窗口此时都不可用，至少把文件列出来。
+  if (!p.roots.length && !p.dubiousRoots.length) activateToolWindow('files');
   await askTrust(p);
 }
 
@@ -135,14 +137,7 @@ async function openHere(path: string): Promise<boolean> {
       // 可能是打开之后的步骤失败，后端已打开的项目不能遗留。
       await closeProject().catch(() => {});
       const err = toRpcError(e);
-      if (err.code === 'noRepository') {
-        const init = await confirm({
-          title: tr('Create Git Repository', '创建 Git 仓库'),
-          message: tr(`The directory "${displayPath(path)}" is not under Git.\nDo you want to create a Git repository there?`, `目录“${displayPath(path)}”不在 Git 管理之下。\n要在其中创建 Git 仓库吗？`),
-          okText: tr('Create', '创建'),
-        });
-        if (init) return await initAt(path);
-      } else if (err.code === 'bareRepository') {
+      if (err.code === 'bareRepository') {
         await messageBox({
           title: tr('Bare Repository', '裸仓库'),
           message: tr(`"${displayPath(path)}" is a bare repository without a working tree, which is not supported.\nClone it and open the clone instead.`, `“${displayPath(path)}”是没有工作区的裸仓库，无法打开。\n请克隆它，然后打开克隆出的仓库。`),
@@ -218,18 +213,33 @@ export async function closeCurrentProject() {
 }
 
 export async function openProjectDialog() {
-  const path = await pickDirectory({ title: tr('Open Git Repository', '打开 Git 仓库') });
+  const path = await pickDirectory({ title: tr('Open Project', '打开项目') });
   if (path) await openProjectPath(path);
+}
+
+/** 打开的目录还没有仓库时，多半就是要在它里面创建，不必再选一遍。 */
+async function pickInitDirectory(cur: ProjectInfo | null) {
+  if (cur && !cur.roots.length && !cur.dubiousRoots.length) {
+    const r = await confirm({
+      title: tr('Create Git Repository', '创建 Git 仓库'),
+      message: tr(`Create a Git repository in "${displayPath(cur.path)}"?`, `要在“${displayPath(cur.path)}”中创建 Git 仓库吗？`),
+      okText: tr('Create', '创建'),
+      extra: tr('Choose Another Directory…', '选择其他目录…'),
+    });
+    if (!r) return null;
+    if (r !== 'extra') return cur.path;
+  }
+  return pickDirectory({
+    title: tr('Create Git Repository', '创建 Git 仓库'),
+    message: tr('Select directory where the new Git repository will be created.', '选择要创建新 Git 仓库的目录。'),
+  });
 }
 
 /** “Create Git Repository…”：选择目录后初始化；目录已在 Git 下时先确认。 */
 export async function initRepository() {
-  const path = await pickDirectory({
-    title: tr('Create Git Repository', '创建 Git 仓库'),
-    message: tr('Select directory where the new Git repository will be created.', '选择要创建新 Git 仓库的目录。'),
-  });
-  if (!path) return;
   const cur = useProject.getState().project;
+  const path = await pickInitDirectory(cur);
+  if (!path) return;
   const under = cur?.roots.some((r) => samePath(r, path) || path.replace(/\\/g, '/').startsWith(`${r.replace(/\\/g, '/')}/`));
   if (under) {
     const ok = await confirm({

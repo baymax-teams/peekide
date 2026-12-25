@@ -7,7 +7,7 @@ import { tr } from '@/i18n';
 import { services } from '@/services';
 import { fileKey, useChanges } from '@/state/changes';
 import { notifyError } from '@/state/notifications';
-import { currentProject } from '@/state/project';
+import { currentProject, plainRoot, useProject } from '@/state/project';
 import { useSettings, useUiState } from '@/state/settings';
 import { Button, Checkbox, DropDownLink, IconButton, openMenuAt } from '@/ui';
 import type { LineStatusOptions, LineStatusRange } from '@/ui/editor';
@@ -51,7 +51,8 @@ export function useLineStatus(doc: FileDocument): LineStatusOptions | undefined 
   const staging = useSettings((s) => s.git.stagingAreaEnabled);
   const partial = useSettings((s) => s.changes.changelistsEnabled && s.changes.partialChangelistsEnabled) && !staging;
   const [words, setWords] = useUiState('lst.highlightWords', true);
-  const tracked = useTracked(file) && !!disk && isEditable(disk);
+  const versioned = useProject((s) => plainRoot(s.project) !== file.root);
+  const tracked = useTracked(file) && versioned && !!disk && isEditable(disk);
   const lists = useChanges((s) => s.snapshot?.changelists);
   const [base, setBase] = useState<Base | null>(null);
   const [hunks, setHunks] = useState<{ list: ChangeHunk[]; workHash: string } | null>(null);

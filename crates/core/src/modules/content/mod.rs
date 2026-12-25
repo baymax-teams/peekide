@@ -72,6 +72,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
                 let _g = eng.write_lock(&a.file.root).await?;
                 save(&a)?
             };
+            eng.notify_files_changed(&a.file.root, std::slice::from_ref(&a.file.path));
             eng.notify_repo_changed(&a.file.root, &[RepoChangeKind::Worktree], Some(vec![a.file.path.clone()]));
             Ok(json!({ "hash": hash }))
         }

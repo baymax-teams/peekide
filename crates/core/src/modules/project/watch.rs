@@ -448,6 +448,9 @@ async fn sync_containers(eng: &Arc<Engine>, w: &Arc<Watches>, projects: &[Arc<cr
     let wanted: HashMap<String, PathBuf> =
         projects.iter().filter(|p| !p.roots.read().iter().any(|r| p.path.starts_with(r))).map(|p| (p.id.clone(), p.path.clone())).collect();
     w.containers.lock().retain(|id, _| wanted.contains_key(id));
+    let polling = eng.state.get::<WatchOptions>().force_poll.load(Ordering::Relaxed);
+    let plain = projects.iter().filter(|p| !polling && p.roots.read().is_empty()).map(|p| (p.id.clone(), p.path.clone())).collect();
+    crate::modules::files::watch::sync(eng, plain);
     for (id, path) in wanted {
         if w.containers.lock().contains_key(&id) || eng.state.get::<WatchOptions>().force_poll.load(Ordering::Relaxed) {
             continue;

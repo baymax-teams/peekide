@@ -33,6 +33,12 @@ export function activeRepo(): RepoInfo | undefined {
   return s.repos.find((r) => r.root === s.activeRoot) ?? s.repos[0];
 }
 
+const inside = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith('/') || dir.endsWith('\\') ? dir : `${dir}${dir.includes('\\') ? '\\' : '/'}`);
+/** 项目目录自身不属于任何仓库时，它也是一个可以浏览文件的根；否则为 null。 */
+export function plainRoot(p: ProjectInfo | null): Root | null {
+  return p && !p.roots.some((r) => inside(p.path, r)) ? p.path : null;
+}
+
 export function useActiveRepo(): RepoInfo | undefined {
   return useProject((s) => s.repos.find((r) => r.root === s.activeRoot) ?? s.repos[0]);
 }

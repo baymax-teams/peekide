@@ -147,8 +147,7 @@ async fn discovers_roots_in_all_directions() {
     assert_eq!(p["roots"], json!([a.path]));
     assert_eq!(p["name"], "x y");
     std::fs::create_dir_all(native(a.path.clone(), "ignored/deep")).unwrap();
-    let e = env.rpc("project.open", json!({"path": native(a.path.clone(), "ignored/deep")})).await.unwrap_err();
-    assert_eq!((e.code.as_str(), e.details.unwrap()), ("noRepository", json!({"path": native(a.path.clone(), "ignored/deep")})));
+    assert_eq!(open(&env, &native(a.path.clone(), "ignored/deep")).await["roots"], json!([]));
     env.repo("ws/a/api/ignored/r");
     env.repo("ws/a/api/nested");
     assert_eq!(sorted_roots(&open(&env, &a.path).await), [a.path.clone(), a.path.join("nested")]);

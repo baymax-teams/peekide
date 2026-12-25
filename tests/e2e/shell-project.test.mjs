@@ -57,23 +57,37 @@ test('欢迎页：新建仓库（特殊名称），空仓库可用；关闭后�
     await row.waitFor({ state: 'detached' });
   }));
 
-test('打开非仓库目录：询问创建，取消后停在欢迎页', () =>
+test('打开普通目录：直接浏览与编辑文件，之后可以就地创建仓库', () =>
   open(async (page) => {
     const dir = temp('plain dir');
-    const openDir = async () => {
-      await action(page, 'project.open');
-      await pick(page, dir);
-      await dialog(page).getByText('is not under Git').waitFor();
-    };
-    await openDir();
-    await button(page, 'Cancel').click();
-    await page.locator('.welcome').waitFor();
-    assert.equal(fs.existsSync(path.join(dir, '.git')), false);
-    await openDir();
-    await button(page, 'Create').click();
-    await commitWindow(page);
+    fs.mkdirSync(path.join(dir, 'src', 'empty'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'src', 'a.txt'), 'one\n');
     await action(page, 'project.open');
-    await pick(page, '/no/such/dir');
+    await pick(page, dir);
+    const tree = page.locator('[data-files-tree]');
+    const row = (name) => tree.getByRole('treeitem', { name, exact: true });
+    await row('src').waitFor({ timeout: 15000 });
+    await row('src').dblclick();
+    await row('empty').waitFor();
+    await row('a.txt').dblclick();
+    await page.locator('[data-editor-area] .cm-content').getByText('one').waitFor();
+    await shot(page, 'plain-directory');
+    // 外部新增的文件出现，外部修改跟随。
+    fs.writeFileSync(path.join(dir, 'src', 'b.txt'), 'b\n');
+    await row('b.txt').waitFor({ timeout: 10000 });
+    fs.writeFileSync(path.join(dir, 'src', 'a.txt'), 'two\n');
+    await page.locator('[data-editor-area] .cm-content').getByText('two').waitFor({ timeout: 10000 });
+    assert.equal(fs.existsSync(path.join(dir, '.git')), false);
+    await action(page, 'project.init');
+    await dialog(page).getByText('Create a Git repository in').waitFor();
+    await button(page, 'Create').click();
+    await until(async () => (await roots(page)).length === 1, 'repository created');
+    // 有了仓库，提交与 Git 窗口随之可用。
+    await page.locator('.stripe-btn[aria-label="Commit"]').click();
+    await commitWindow(page);
+    await page.locator('[data-tool-window="commit"]').getByText('Unversioned Files').waitFor();
+    await action(page, 'project.open');
+    await pick(page, path.join(env().dir, 'no-such-dir'));
     await button(page, 'This Window').click();
     await page.locator('.noti-balloon', { hasText: 'Cannot Open Project' }).waitFor();
     // 打开失败时留在原项目。

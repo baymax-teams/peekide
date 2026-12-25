@@ -2,10 +2,10 @@
 import { create } from 'zustand';
 import type { StoreApi, UseBoundStore } from 'zustand';
 import { rpc, toRpcError } from '@/api/client';
-import type { FileId, RepoPath, Root, TreeEntry } from '@/api/contract';
+import type { FileEntry, FileId, RepoPath, Root } from '@/api/contract';
 import { fileKey } from '@/state/changes';
+import { currentProject } from '@/state/project';
 import type { TreeState } from '@/ui/tree';
-import { fileName } from './format';
 
 export interface FileNode {
   id: string;
@@ -13,37 +13,26 @@ export interface FileNode {
   /** 仓库根为空串。 */
   path: RepoPath;
   name: string;
-  kind: 'root' | TreeEntry['kind'] | 'loading' | 'error';
+  kind: 'root' | FileEntry['kind'] | 'loading' | 'error';
   ignored?: boolean;
   children?: FileNode[];
 }
 
-type Dir = { entries: TreeEntry[] } | { error: string };
+type Dir = { entries: FileEntry[] } | { error: string };
 
 export const nodeId = (root: Root, path: RepoPath) => fileKey({ root, path });
 export const isDirectory = (n: FileNode) => n.kind === 'directory' || n.kind === 'root';
 
 /** 纯函数：由已载入的目录构造树。未载入的目录放一个占位子节点，这样才能展开。 */
-export function buildTree(roots: readonly { root: Root; name: string }[], dirs: ReadonlyMap<string, Dir>, ignored: readonly FileId[]): FileNode[] {
-  const extra = new Map<string, FileNode[]>();
-  for (const f of ignored) {
-    const directory = f.path.endsWith('/');
-    const path = directory ? f.path.slice(0, -1) : f.path;
-    const at = path.lastIndexOf('/');
-    const key = nodeId(f.root, at < 0 ? '' : path.slice(0, at));
-    const node: FileNode = { id: nodeId(f.root, path), root: f.root, path, name: fileName(path), kind: directory ? 'directory' : 'file', ignored: true };
-    const v = extra.get(key);
-    if (v) v.push(node);
-    else extra.set(key, [node]);
-  }
+export function buildTree(roots: readonly { root: Root; name: string }[], dirs: ReadonlyMap<string, Dir>, showIgnored = true): FileNode[] {
   const childrenOf = (root: Root, path: RepoPath): FileNode[] => {
     const id = nodeId(root, path);
     const dir = dirs.get(id);
     if (!dir) return [{ id: `${id}\u0000loading`, root, path, name: '', kind: 'loading' }];
     if ('error' in dir) return [{ id: `${id}\u0000error`, root, path, name: dir.error, kind: 'error' }];
-    const nodes = dir.entries.map((e): FileNode => ({ id: nodeId(root, e.path), root, path: e.path, name: e.name, kind: e.kind, children: e.kind === 'directory' ? childrenOf(root, e.path) : undefined }));
-    const more = extra.get(id)?.filter((x) => !nodes.some((n) => n.id === x.id));
-    return more?.length ? [...nodes, ...more].sort(compareNodes) : nodes;
+    return dir.entries
+      .filter((e) => showIgnored || !e.ignored)
+      .map((e) => ({ id: nodeId(root, e.path), root, path: e.path, name: e.name, kind: e.kind, ignored: e.ignored, children: e.kind === 'directory' ? childrenOf(root, e.path) : undefined }));
   };
   return roots.map(({ root, name }) => ({ id: nodeId(root, ''), root, path: '', name, kind: 'root', children: childrenOf(root, '') }));
 }
@@ -68,7 +57,8 @@ export class FileTreeSource {
     const running = this.pending.get(id);
     if (running) return force ? running.then(() => this.load(root, path, true)) : running;
     if (!force && this.has(id)) return Promise.resolve();
-    const p = rpc('history.tree', { root, rev: this.rev, path })
+    const listed: Promise<FileEntry[]> = this.rev === null ? rpc('files.list', { project: currentProject().id, root, path }) : rpc('history.tree', { root, rev: this.rev, path });
+    const p = listed
       .then(
         (list): Dir => ({ entries: [...list].sort(compareNodes) }),
         (e): Dir => ({ error: toRpcError(e).message }),

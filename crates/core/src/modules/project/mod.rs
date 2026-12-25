@@ -204,17 +204,23 @@ pub async fn open(eng: &Arc<Engine>, path: &Path) -> Result<ProjectInfo> {
         if trust::is_bare(&path) {
             return Err(RpcError::new("bareRepository", format!("Bare repositories are not supported: {}", path.display())).with(json!({"path": path})));
         }
-        return Err(no_repository(&path));
+        // 没有仓库的普通目录照样打开：看文件、搜索、运行都用不到 Git。
     }
+    // 同一目录可能已在别处打开，而这期间刚刚创建了仓库：已打开的窗口也要得知。
+    let before = eng.project(&id_of(&path)).ok().map(|p| info(&p));
     let p = eng.register_project(&path, d.scan.roots.clone());
     let st = p.state.get::<ProjectState>();
     *st.opens.lock() += 1;
     *st.scan.lock() = d;
+    let after = info(&p);
+    if before.is_some_and(|b| b != after) {
+        eng.emit("project.changed", serde_json::to_value(&after)?);
+    }
     // 最近列表只是便利功能，记不下来不能妨碍打开项目；读取失败时 app.recent 会报告。
     let _ = recent::remember(eng, &p);
     watch::sync(eng).await;
     autofetch::ensure_started(eng);
-    Ok(info(&p))
+    Ok(after)
 }
 
 async fn close(eng: &Arc<Engine>, id: &str) -> Result<()> {

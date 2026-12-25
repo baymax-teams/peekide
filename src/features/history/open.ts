@@ -3,7 +3,7 @@ import type { FileId } from '@/api/contract';
 import type { Services } from '@/services';
 import { tr } from '@/i18n';
 import { closeEditor, openEditor, useLayout } from '@/state/layout';
-import { getRepo, useProject } from '@/state/project';
+import { getRepo, plainRoot, useProject } from '@/state/project';
 import { fileIcon } from '@/ui';
 import { FileTab } from './FileTab';
 import { closeDocument, openDocument } from './fileDocument';
@@ -45,7 +45,7 @@ const pick = (f: FileId): FileId => ({ root: f.root, path: f.path });
 export function closeOrphanTabs() {
   return useProject.subscribe((s, prev) => {
     if (s.repos === prev.repos || !s.ready || !prev.ready) return;
-    const roots = new Set(s.repos.map((r) => r.root));
+    const roots = new Set([...s.repos.map((r) => r.root), plainRoot(s.project)]);
     const gone = useLayout.getState().editors.filter((e) => e.component === FileTab && !roots.has(e.props.file.root));
     for (const t of gone) void closeEditor(t.id);
   });

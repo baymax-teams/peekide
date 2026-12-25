@@ -4,6 +4,7 @@ export * from './repo';
 export * from './changes';
 export * from './log';
 export * from './diff';
+export * from './files';
 export * from './branch';
 export * from './sync';
 export * from './rewrite';
@@ -13,6 +14,7 @@ import type { AppCommands, AppEvents } from './app';
 import type { BranchCommands } from './branch';
 import type { ChangesCommands, ChangesEvents } from './changes';
 import type { DiffCommands } from './diff';
+import type { FilesCommands, FilesEvents } from './files';
 import type { LogCommands, LogEvents } from './log';
 import type { RepoCommands, RepoEvents } from './repo';
 import type { RewriteCommands } from './rewrite';
@@ -25,11 +27,12 @@ export interface Commands
     ChangesCommands,
     LogCommands,
     DiffCommands,
+    FilesCommands,
     BranchCommands,
     SyncCommands,
     RewriteCommands,
     ToolsCommands {}
 export type CommandName = keyof Commands;
 
-export interface Events extends AppEvents, RepoEvents, ChangesEvents, LogEvents, ToolsEvents {}
+export interface Events extends AppEvents, RepoEvents, ChangesEvents, FilesEvents, LogEvents, ToolsEvents {}
 export type EventName = keyof Events;

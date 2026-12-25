@@ -26,7 +26,7 @@ export function EditorArea({ style }: { style: CSSProperties }) {
   const menu = (t: TabItem): MenuEntry[] => {
     activateEditor(t.id);
     const f = currentFile();
-    const root = f && getRepo(f.root);
+    const repo = f && getRepo(f.root);
     return [
       { text: tr('Close', '关闭'), shortcut: shortcutText('tab.close'), run: () => void closeEditor(t.id) },
       { text: tr('Close Other Tabs', '关闭其他标签'), disabled: editors.length < 2, run: () => void closeAllEditors(t.id) },
@@ -40,10 +40,10 @@ export function EditorArea({ style }: { style: CSSProperties }) {
       },
       '-',
       f && { text: tr('Copy Path', '复制路径'), shortcut: shortcutText('file.copyPath'), run: () => services.copyToClipboard(joinPath(f.root, f.path)) },
-      f && { text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: !root, run: async () => void (await rpc('app.revealInFileManager', { path: joinPath(f.root, f.path) })) },
-      f && '-',
-      f && 'file.showHistory',
-      f && 'file.annotate',
+      f && { text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), run: async () => void (await rpc('app.revealInFileManager', { path: joinPath(f.root, f.path) })) },
+      repo && '-',
+      repo && 'file.showHistory',
+      repo && 'file.annotate',
     ];
   };
 

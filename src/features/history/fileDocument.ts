@@ -33,15 +33,22 @@ export class FileDocument {
   /** 自动保存失败过的文本；同样的内容不反复弹错误。 */
   private failed: string | null = null;
   private loading = 0;
-  private off: () => void;
+  private off: (() => void)[];
 
   constructor(readonly file: FileId) {
     void this.load();
-    this.off = on('repo.changed', (e) => {
-      if (e.root !== file.root || !e.kinds.some((k) => k === 'worktree' || k === 'head' || k === 'state')) return;
+    const later = () => {
       clearTimeout(this.refresh);
       this.refresh = setTimeout(() => void this.load(), 100);
-    });
+    };
+    this.off = [
+      on('repo.changed', (e) => {
+        if (e.root === file.root && e.kinds.some((k) => k === 'worktree' || k === 'head' || k === 'state')) later();
+      }),
+      on('files.changed', (e) => {
+        if (e.root === file.root && (!e.paths || e.paths.includes(file.path))) later();
+      }),
+    ];
   }
 
   get state() {
@@ -147,7 +154,7 @@ export class FileDocument {
   dispose() {
     clearTimeout(this.idle);
     clearTimeout(this.refresh);
-    this.off();
+    this.off.forEach((f) => f());
   }
 }
 

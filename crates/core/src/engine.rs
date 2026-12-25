@@ -147,6 +147,13 @@ impl Engine {
         }
     }
 
+    /// 没有仓库的项目收不到 `repo.changed`，由这里通知文件变化。
+    pub fn notify_files_changed(&self, root: &Path, paths: &[String]) {
+        for p in self.projects.read().values().filter(|p| p.path == root && !p.roots.read().iter().any(|r| r == root)) {
+            self.emit("files.changed", json!({"project": p.id, "root": root, "paths": paths}));
+        }
+    }
+
     /// 是否有写操作正在进行；文件监听据此推迟刷新，避免中间态闪烁。
     pub fn is_write_locked(&self, root: &Path) -> bool {
         self.locks.lock().get(root).map(|m| m.try_lock().is_err()).unwrap_or(false)
