@@ -1,0 +1,28 @@
+.mcp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.mcp-snippet {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 720px;
+}
+
+.mcp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.mcp-snippet pre {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--hover-bg);
+  white-space: pre-wrap;
+  word-break: break-all;
+}

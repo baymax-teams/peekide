@@ -10,6 +10,7 @@ export * from './branch';
 export * from './http';
 export * from './local';
 export * from './maven';
+export * from './mcp';
 export * from './run';
 export * from './search';
 export * from './sdk';
@@ -28,6 +29,7 @@ import type { LogCommands, LogEvents } from './log';
 import type { HttpCommands } from './http';
 import type { LocalCommands } from './local';
 import type { MavenCommands } from './maven';
+import type { McpCommands } from './mcp';
 import type { RepoCommands, RepoEvents } from './repo';
 import type { RewriteCommands } from './rewrite';
 import type { RunCommands, RunEvents } from './run';
@@ -45,6 +47,7 @@ export interface Commands
     LocalCommands,
     LogCommands,
     MavenCommands,
+    McpCommands,
     DebugCommands,
     DiffCommands,
     FilesCommands,

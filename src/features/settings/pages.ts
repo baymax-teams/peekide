@@ -1,3 +1,4 @@
+import { McpPage } from '@/features/mcp/McpPage';
 import { SdkPage } from '@/features/sdk/SdkPage';
 import { ShelfLocationField } from '@/features/shelf/LocationField';
 import { tr } from '@/i18n';
@@ -40,6 +41,7 @@ export function settingsPages(): Page[] {
     },
     { id: 'keymap', title: tr('Keymap', '键盘快捷键'), component: KeymapPage, paths: [isMac ? 'ui.keymap.mac' : 'ui.keymap.win'], keywords: [tr('Keyboard shortcuts', '快捷键 键位')] },
     { id: 'sdk', title: 'SDK', parent: tr('Build and Run', '构建与运行'), component: SdkPage, paths: [], keywords: ['JDK Java Maven Gradle Node.js Python Go Rust virtualenv'] },
+    { id: 'mcp', title: tr('AI Access', 'AI 接入'), component: McpPage, paths: [], keywords: ['MCP Claude Code Cursor Codex AI agent'] },
     {
       id: 'mappings', title: tr('Directory Mappings', '目录映射'), parent: vcs, component: MappingsPage,
       keywords: [tr('Unregistered roots Enable automatic mapping detection', '未登记的根 启用自动检测映射')],

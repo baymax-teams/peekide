@@ -86,6 +86,7 @@ impl Engine {
             detected_git: Default::default(),
         });
         Helper::start(&eng).await?;
+        crate::modules::mcp::init(&eng).await;
         Ok(eng)
     }
 
