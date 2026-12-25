@@ -115,7 +115,7 @@ pub async fn apply_changes(eng: &Arc<Engine>, a: ApplyArgs) -> Result<Outcome> {
     if from == to {
         return Ok(success(&head, &head).into());
     }
-    let (result, touched) = if git_version(eng, root).await? >= (2, 45) {
+    let (result, touched) = if git_version(eng, root).await? >= (2, 38) {
         merge_into_worktree(eng, root, &from, &to, paths, &head).await?
     } else {
         apply_patch(eng, root, &from, &to, paths, &head).await?
@@ -195,7 +195,8 @@ async fn merge_into_worktree(eng: &Arc<Engine>, root: &Path, from: &str, to: &st
         git("update-index").args(["--add", "--remove", "--replace", "-z", "--stdin"]).stdin(present).silent().run_ok().await?;
         let ours = git("write-tree").silent().run_ok().await?.text().trim().to_string();
 
-        let o = git("merge-tree").args(["--write-tree", "--no-messages", "-z"]).arg(format!("--merge-base={from}")).args([ours.as_str(), to]).silent().run().await?;
+        let args = merge_tree_args(eng, root, from, &ours, to).await?.ok_or_else(|| RpcError::internal("merge-tree is not supported"))?;
+        let o = git("merge-tree").args(["--write-tree", "--no-messages", "-z"]).args(args).silent().run().await?;
         if o.code > 1 || o.code < 0 {
             return Err(o.to_error("merge-tree"));
         }

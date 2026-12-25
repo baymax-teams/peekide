@@ -264,7 +264,7 @@ async fn restore_root(eng: &Arc<Engine>, root: &Path, paths: &[String], errors: 
             both.push(u.path.clone());
             continue;
         }
-        index_only.push(u.path.clone());
+        index_only.push(u);
         // 一侧已删除时工作区保留的是未删除的一侧。
         if !u.has_mode(SUBMODULE_MODE) {
             match (&u.ours, &u.theirs) {
@@ -280,7 +280,20 @@ async fn restore_root(eng: &Arc<Engine>, root: &Path, paths: &[String], errors: 
     }
     run_on_paths_ok(eng, root, "checkout", &["-m"], &both).await?;
     // `checkout -m` 要求两侧都存在，其余组合先恢复暂存区的 stage 再取回文件。
-    run_on_paths_ok(eng, root, "update-index", &["--unresolve"], &index_only).await?;
+    // 旧版的 `update-index --unresolve` 同样要求两侧都在，因此直接写入记录下来的 stage。
+    if !index_only.is_empty() {
+        let mut info = vec![];
+        for u in index_only {
+            let zero = "0".repeat(u.stages().next().map_or(40, |s| s.oid.len()));
+            info.extend_from_slice(format!("0 {zero}\t{}\0", u.path).as_bytes());
+            for (n, s) in [&u.base, &u.ours, &u.theirs].into_iter().enumerate() {
+                if let Some(s) = s {
+                    info.extend_from_slice(format!("{} {} {}\t{}\0", s.mode, s.oid, n + 1, u.path).as_bytes());
+                }
+            }
+        }
+        GitCmd::new(eng, root, "update-index").args(["-z", "--index-info"]).stdin(info).run_ok().await?;
+    }
     run_on_paths_ok(eng, root, "checkout", &["--ours"], &ours).await?;
     run_on_paths_ok(eng, root, "checkout", &["--theirs"], &theirs).await
 }

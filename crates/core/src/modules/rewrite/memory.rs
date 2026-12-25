@@ -249,10 +249,8 @@ impl<'a> Objects<'a> {
         if base == theirs {
             return Ok(Some(ours.into()));
         }
-        if git_version(self.eng, self.root).await? < (2, 45) {
-            return Ok(None);
-        }
-        let o = GitCmd::new(self.eng, self.root, "merge-tree").args(["--write-tree", "--no-messages"]).arg(format!("--merge-base={base}")).args([ours, theirs]).silent().run().await?;
+        let Some(args) = merge_tree_args(self.eng, self.root, base, ours, theirs).await? else { return Ok(None) };
+        let o = GitCmd::new(self.eng, self.root, "merge-tree").args(["--write-tree", "--no-messages"]).args(args).silent().run().await?;
         match o.code {
             0 => Ok(o.lines().into_iter().next()),
             _ => Ok(None),

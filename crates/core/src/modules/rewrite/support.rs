@@ -39,6 +39,34 @@ pub async fn git_version(eng: &Arc<Engine>, root: &Path) -> Result<(u32, u32)> {
     Ok(v)
 }
 
+/// 以指定的树为基准做三方合并时 `merge-tree --write-tree` 的末尾参数；git 不支持时返回 None。
+///
+/// `--merge-base` 从 2.40 起有、2.45 起才接受树。2.38 起的版本改用三个临时提交，
+/// 让 git 自己算出同一个基准；这些提交没有引用指向，会随日常清理消失。
+pub async fn merge_tree_args(eng: &Arc<Engine>, root: &Path, base: &str, ours: &str, theirs: &str) -> Result<Option<Vec<String>>> {
+    let v = git_version(eng, root).await?;
+    if v >= (2, 45) {
+        return Ok(Some(vec![format!("--merge-base={base}"), ours.into(), theirs.into()]));
+    }
+    if v < (2, 38) {
+        return Ok(None);
+    }
+    let commit = |tree: String, parent: Option<String>| async move {
+        let mut c = GitCmd::new(eng, root, "commit-tree").args(["-m", "SlimStudio merge input"]);
+        if let Some(p) = parent {
+            c = c.args(["-p", &p]);
+        }
+        // 固定身份与时间：相同的输入得到相同的提交，也不依赖用户是否配置了姓名。
+        for who in ["AUTHOR", "COMMITTER"] {
+            c = c.env(&format!("GIT_{who}_NAME"), "SlimStudio").env(&format!("GIT_{who}_EMAIL"), "slimstudio@localhost").env(&format!("GIT_{who}_DATE"), "@0 +0000");
+        }
+        Ok::<_, RpcError>(c.arg(tree).silent().run_ok().await?.text().trim().to_string())
+    };
+    let b = commit(base.into(), None).await?;
+    let (o, t) = (commit(ours.into(), Some(b.clone())).await?, commit(theirs.into(), Some(b)).await?);
+    Ok(Some(vec![o, t]))
+}
+
 pub async fn config_bool(eng: &Arc<Engine>, root: &Path, key: &str) -> Result<bool> {
     let o = GitCmd::new(eng, root, "config").args(["--type=bool", "--get", key]).silent().run().await?;
     Ok(o.ok() && o.text().trim() == "true")
