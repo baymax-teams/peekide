@@ -65,7 +65,7 @@ export const sourceLabel = (r: RepoRow, repo: RepoInfo | undefined): string => s
 export function specsOf(s: PushState): PushSpec[] {
   return s.rows
     .filter((r) => r.checked && canPushRow(r))
-    .map((r) => ({ root: r.root, source: r.preview!.source!, target: r.target!, ...(offersUpstream(r) ? { setUpstream: r.setUpstream } : null) }));
+    .map((r) => ({ root: r.root, source: r.preview!.source!, target: r.target!, expected: r.preview!.remoteHash ?? '', ...(offersUpstream(r) ? { setUpstream: r.setUpstream } : null) }));
 }
 
 /** 键入时即把引用名中的非法字符换成下划线，与 IDEA 一致。 */

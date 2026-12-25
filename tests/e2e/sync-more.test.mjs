@@ -31,6 +31,12 @@ describe('push', () => {
       await shot(page, 'push-stale-dark');
       await button(page, 'OK').click();
       await page.getByText('Force push anyway').first().click();
+      // 先取回对方的提交给用户看，确认之后才覆盖。
+      await dialog(page).getByText(/will be removed from origin\/main/).waitFor();
+      await dialog(page).getByRole('listitem').first().waitFor();
+      assert.equal(bare('rev-parse', 'main'), base.remote);
+      await shot(page, 'push-force-list-dark');
+      await button(page, 'Force Push').click();
       await toast(page, 'Force pushed main to origin/main');
       assert.equal(bare('rev-parse', 'main'), base.local);
     });

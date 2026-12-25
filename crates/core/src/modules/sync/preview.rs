@@ -1,4 +1,5 @@
 //! Push 对话框的数据：默认目标、待推提交、提交文件。
+use super::net;
 use super::push::{check_target, Target};
 use crate::base;
 use crate::engine::Engine;
@@ -13,6 +14,8 @@ use std::sync::Arc;
 
 /// IDEA 对新分支只取前 1000 个；这里对两种情况都截断并另行给出总数。
 const LIMIT: usize = 1000;
+/// 确认框里列出的将被覆盖的提交数。
+const SHOWN: usize = 50;
 
 #[derive(Deserialize)]
 pub struct PreviewArgs {
@@ -21,6 +24,9 @@ pub struct PreviewArgs {
     source: Option<String>,
     #[serde(default)]
     target: Option<Target>,
+    /// 先向远程问清目标分支现在的位置，并取回还没有的提交。
+    #[serde(default)]
+    fetch: bool,
 }
 
 #[derive(Serialize)]
@@ -38,6 +44,13 @@ pub struct Preview {
     /// 不指定 setUpstream 时推送会顺带设置上游。
     will_set_upstream: bool,
     has_pre_push_hook: bool,
+    /// 远程目标分支的位置；强制推送时原样传回，之后远程又有新提交就会被拒绝。
+    remote_hash: Option<String>,
+    /// 强制推送会从远程分支上去掉的提交。
+    overwritten: Vec<LogCommit>,
+    total_overwritten: usize,
+    /// 其中有别人写的。
+    overwrites_others: bool,
 }
 
 pub async fn preview(eng: &Arc<Engine>, a: PreviewArgs) -> Result<Preview> {
@@ -53,6 +66,10 @@ pub async fn preview(eng: &Arc<Engine>, a: PreviewArgs) -> Result<Preview> {
         is_upstream: false,
         will_set_upstream: false,
         has_pre_push_hook: false,
+        remote_hash: None,
+        overwritten: vec![],
+        total_overwritten: 0,
+        overwrites_others: false,
     };
     if let Some(t) = &a.target {
         check_target(eng, root, t).await?;
@@ -90,9 +107,13 @@ pub async fn preview(eng: &Arc<Engine>, a: PreviewArgs) -> Result<Preview> {
             None => return Ok(p),
         },
     };
-    let dest = match target.tracking() {
-        Some(t) => ref_hash(eng, root, &t).await?,
-        None => None,
+    let dest = if a.fetch {
+        remote_position(eng, root, &target).await?
+    } else {
+        match target.tracking() {
+            Some(t) => ref_hash(eng, root, &t).await?,
+            None => None,
+        }
     };
     p.new_branch = dest.is_none();
     p.protected = base::is_protected(eng, &target.short());
@@ -115,8 +136,53 @@ pub async fn preview(eng: &Arc<Engine>, a: PreviewArgs) -> Result<Preview> {
     if p.total_commits == LIMIT {
         p.total_commits = count(eng, root, &range.iter().map(|s| s.as_str()).collect::<Vec<_>>()).await?;
     }
+    if let Some(d) = &dest {
+        let lost = [d.clone(), format!("^{}", range[0])];
+        let o = GitCmd::new(eng, root, "log")
+            .args([format!("--format={}", base::LOG_FORMAT), format!("--max-count={LIMIT}")])
+            .args(lost.iter())
+            .arg("--")
+            .silent()
+            .run_ok()
+            .await?;
+        let mut list = base::parse_log(root, &o.stdout);
+        p.total_overwritten = list.len();
+        if !list.is_empty() {
+            let me = GitCmd::new(eng, root, "config").args(["--get", "user.email"]).silent().run().await?.text().trim().to_lowercase();
+            // 数不全时按有别人的提交处理。
+            p.overwrites_others = list.len() == LIMIT || list.iter().any(|c| c.author.email.to_lowercase() != me);
+        }
+        if list.len() == LIMIT {
+            p.total_overwritten = count(eng, root, &lost.iter().map(|s| s.as_str()).collect::<Vec<_>>()).await?;
+        }
+        list.truncate(SHOWN);
+        p.overwritten = list;
+    }
+    p.remote_hash = dest;
     p.target = Some(target);
     Ok(p)
+}
+
+/// 远程分支此刻的位置；本地还没有的提交先取回来。分支不存在时为 None。
+async fn remote_position(eng: &Arc<Engine>, root: &Path, t: &Target) -> Result<Option<String>> {
+    let full = t.full();
+    for _ in 0..3 {
+        let o = net::run(eng, root, &t.remote, false, || GitCmd::new(eng, root, "ls-remote").args([&t.remote, &full])).await?;
+        if !o.ok() {
+            return Err(net::error(&o, "ls-remote"));
+        }
+        let Some(hash) = o.lines().iter().find_map(|l| l.split_once('\t').filter(|(_, r)| *r == full).map(|(h, _)| h.to_string())) else { return Ok(None) };
+        if base::rev_parse(eng, root, &format!("{hash}^{{commit}}")).await?.is_some() {
+            return Ok(Some(hash));
+        }
+        let o = net::run(eng, root, &t.remote, false, || GitCmd::new(eng, root, "fetch").args(["--progress", "--no-tags", &t.remote, &full])).await?;
+        if !o.ok() {
+            return Err(net::error(&o, "fetch"));
+        }
+        eng.notify_repo_changed(root, &[RepoChangeKind::Refs], None);
+        // 两步之间远程可能又变了，再核对一次。
+    }
+    Err(RpcError::internal(format!("{} keeps changing, try again later", t.short())))
 }
 
 async fn has_hook(eng: &Arc<Engine>, root: &Path, name: &str) -> Result<bool> {

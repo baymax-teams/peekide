@@ -13,7 +13,7 @@ async function ask(repositories: UntrustedRepository[], okText: string, cancelTe
     title: tr('Trust This Repository?', '是否信任此仓库？'),
     message: (
       <>
-        <p className="trust-text">{tr('Its Git configuration runs the commands below as soon as the repository is used. Open it only if you trust the source.', '仓库自带的 Git 配置会在使用仓库时执行下列命令。请只在信任其来源时打开。')}</p>
+        <p className="trust-text">{tr('Its Git configuration and hooks run the commands below while you use the repository. Open it only if you trust the source.', '仓库自带的 Git 配置与钩子会在使用仓库时执行下列命令。请只在信任其来源时打开。')}</p>
         <div className="trust-list" tabIndex={0} aria-label={tr('Commands', '命令')}>
           {repositories.map((repo) => (
             <section key={repo.root}>

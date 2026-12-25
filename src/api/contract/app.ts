@@ -153,6 +153,7 @@ export interface UntrustedRepository {
   root: Root;
   /** 风险项内容的指纹，确认时原样传回。 */
   fingerprint: string;
+  /** 会执行命令的配置项；钩子的 key 为 `hooks/<名称>`，value 是脚本开头几行。 */
   items: { key: string; value: string; file: string }[];
 }
 

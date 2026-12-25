@@ -7,7 +7,7 @@ const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/api/client', () => ({ rpc, toRpcError: (e: unknown) => e }));
 
 const repo = (root: string, o: Partial<RepoInfo> = {}) => ({ root, name: root, fresh: false, branch: 'main', ...o }) as RepoInfo;
-const preview = (root: string, o: Partial<PushPreview> = {}): PushPreview => ({ root, source: 'main', target: { remote: 'origin', branch: 'main' }, newBranch: false, protected: false, commits: [], totalCommits: 0, isUpstream: true, ...o });
+const preview = (root: string, o: Partial<PushPreview> = {}): PushPreview => ({ root, source: 'main', target: { remote: 'origin', branch: 'main' }, newBranch: false, protected: false, commits: [], totalCommits: 0, isUpstream: true, remoteHash: null, overwritten: [], totalOverwritten: 0, overwritesOthers: false, ...o });
 const commit = { hash: 'c' } as never;
 const flush = () => new Promise((r) => setTimeout(r));
 

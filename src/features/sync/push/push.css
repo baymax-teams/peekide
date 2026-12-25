@@ -136,3 +136,20 @@
 .push-hooks {
   margin-left: 10px;
 }
+
+.force-text {
+  margin: 0 0 8px;
+}
+
+.force-list {
+  max-height: 32vh;
+  margin-bottom: 8px;
+  overflow: auto;
+}
+
+.force-commit {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 1fr) auto;
+  gap: 10px;
+  line-height: 22px;
+}

@@ -1,27 +1,31 @@
-//! 打开前的信任检查：不启动 git，直接解析仓库自带的配置，找出会让 git 执行命令的项。
+//! 打开前的信任检查：不启动 git，直接解析仓库自带的配置与钩子，找出会让 git 执行命令的项。
 //!
-//! 压缩包、共享盘里的 `.git/config` 由别人写成，而 `git status` 就足以触发其中的命令，
+//! 压缩包、共享盘里的 `.git/config` 与 `.git/hooks` 由别人写成，而 `git status` 就足以触发其中的命令，
 //! 因此未经用户确认的仓库不能运行任何 git。
 use crate::base::split_z;
 use crate::engine::Engine;
 use crate::error::Result;
 use crate::git::GitCmd;
 use parking_lot::Mutex;
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 const MAX_INCLUDE_DEPTH: usize = 10;
 /// 每个仓库记住的配置版本数；多个工作树各有自己的 config.worktree，不能只记一个。
 const MAX_REMEMBERED: usize = 32;
 
-/// 一条会执行命令的配置。
+/// 一条会执行命令的配置，或一个钩子脚本。
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Risk {
     pub key: String,
     pub value: String,
     pub file: PathBuf,
+    /// 钩子全文的摘要；`value` 只是开头几行。
+    #[serde(skip)]
+    digest: Option<String>,
 }
 
 /// 含有风险配置且用户尚未确认的仓库。
@@ -225,7 +229,7 @@ fn collect(file: &Path, depth: usize, out: &mut Vec<Risk>) {
         }
         let key = [Some(e.section.as_str()), e.sub.as_deref(), Some(&e.key)].into_iter().flatten().collect::<Vec<_>>().join(".");
         let value = e.value.clone().unwrap_or_default();
-        out.push(Risk { key, value: crate::util::mask_url_password(&value), file: file.to_path_buf() });
+        out.push(Risk { key, value: crate::util::mask_url_password(&value), file: file.to_path_buf(), digest: None });
         // 条件包含不求值，一律当作生效。
         if e.section.starts_with("include") && depth < MAX_INCLUDE_DEPTH {
             collect(&include_path(file, value.trim()), depth + 1, out);
@@ -264,17 +268,72 @@ pub fn is_bare(dir: &Path) -> bool {
     is_bare_layout(dir) || git_dirs(dir).iter().any(marked)
 }
 
+/// git 会运行的钩子。带后缀的示例、备份不会被运行，不列出。
+fn hooks(dir: &Path, out: &mut Vec<Risk>) {
+    let Ok(list) = std::fs::read_dir(dir) else { return };
+    let mut found = vec![];
+    for e in list.flatten() {
+        let file = e.path();
+        let name = e.file_name().to_string_lossy().into_owned();
+        let stem = if cfg!(windows) { name.strip_suffix(".exe").unwrap_or(&name) } else { &name };
+        if stem.is_empty() || !stem.bytes().all(|c| c.is_ascii_lowercase() || c == b'-' || c.is_ascii_digit()) {
+            continue;
+        }
+        let Ok(m) = std::fs::metadata(&file) else { continue };
+        #[cfg(unix)]
+        let runs = m.is_file() && std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o111 != 0;
+        #[cfg(not(unix))]
+        let runs = m.is_file();
+        if !runs {
+            continue;
+        }
+        // 读不出来的也列出：git 未必读不了。
+        let body = std::fs::read(&file).unwrap_or_default();
+        if !is_lfs_hook(stem, &String::from_utf8_lossy(&body)) {
+            found.push(Risk { key: format!("hooks/{name}"), value: summary(&body), file, digest: Some(crate::util::sha1_hex(&body)) });
+        }
+    }
+    found.sort_by(|a, b| a.key.cmp(&b.key));
+    out.append(&mut found);
+}
+
+/// 脚本开头几行有内容的命令，供用户判断。
+fn summary(body: &[u8]) -> String {
+    if body.iter().take(8000).any(|b| *b == 0) {
+        return format!("({} bytes, binary)", body.len());
+    }
+    let text = String::from_utf8_lossy(body);
+    let mut lines = text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty() && !l.trim_start().starts_with('#'));
+    let mut s: String = lines.by_ref().take(4).collect::<Vec<_>>().join("\n");
+    let long = s.chars().count() > 400;
+    if long {
+        s = s.chars().take(400).collect();
+    }
+    if long || lines.next().is_some() {
+        s.push_str(" …");
+    }
+    s
+}
+
+/// `git lfs install` 写入的钩子只调用 git-lfs，与标准的 LFS 过滤器同样放行；多一个字都不算。
+fn is_lfs_hook(name: &str, text: &str) -> bool {
+    static CHECK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"^command -v git-lfs >/dev/null 2>&1 \|\| \{ (?:echo|printf) >&2(?: "[^"$`\r]*")+; exit 2; \}$"#).unwrap());
+    let lines: Vec<&str> = text.trim_end().split('\n').collect();
+    matches!(lines[..], ["#!/bin/sh", check, run] if CHECK.is_match(check) && run == format!("git lfs {name} \"$@\""))
+}
+
 fn inspect(root: &Path) -> Vec<Risk> {
     let mut out = vec![];
     for g in git_dirs(root) {
         collect(&common_of(&g).join("config"), 0, &mut out);
         collect(&g.join("config.worktree"), 0, &mut out);
+        hooks(&common_of(&g).join("hooks"), &mut out);
     }
     out
 }
 
 fn fingerprint(items: &[Risk]) -> String {
-    let mut v: Vec<String> = items.iter().map(|i| format!("{}\0{}\0", i.key, i.value)).collect();
+    let mut v: Vec<String> = items.iter().map(|i| format!("{}\0{}\0", i.key, i.digest.as_ref().unwrap_or(&i.value))).collect();
     v.sort();
     crate::util::sha1_hex(v.concat().as_bytes())
 }
@@ -375,6 +434,18 @@ mod tests {
         assert_eq!(keys(ok), [""; 0]);
         let bad = "[filter \"lfs\"]\nprocess = git-lfs filter-process && x\n[credential \"https://h\"]\nhelper = /tmp/x\nhelper = !x\nhelper = \"store;x\"\n[protocol \"ext\"]\nallow = always\n[submodule \"s\"]\nupdate = !x\n[gpg \"ssh\"]\nprogram = x\n[merge \"m\"]\ndriver = x\n[pager]\nlog = x\n";
         assert_eq!(keys(bad).len(), 9);
+    }
+
+    #[test]
+    fn hooks_that_git_would_run() {
+        let lfs = |n: &str| format!("#!/bin/sh\ncommand -v git-lfs >/dev/null 2>&1 || {{ echo >&2 \"\\nThis repository is configured for Git LFS but 'git-lfs' was not found on your path.\\n\"; exit 2; }}\ngit lfs {n} \"$@\"\n");
+        assert!(is_lfs_hook("pre-push", &lfs("pre-push")));
+        assert!(is_lfs_hook("post-merge", "#!/bin/sh\ncommand -v git-lfs >/dev/null 2>&1 || { printf >&2 \"\\n%s\\n\\n\" \"This repository\"; exit 2; }\ngit lfs post-merge \"$@\""));
+        for bad in [lfs("x; evil"), format!("{}evil\n", lfs("pre-push")), lfs("pre-push").replace("This", "$(evil)"), lfs("pre-push").replace("exit 2", "evil"), lfs("post-merge")] {
+            assert!(!is_lfs_hook("pre-push", &bad), "{bad}");
+        }
+        let long = "a\nb\nc\nd\ne\n";
+        assert_eq!((summary(b"#!/bin/sh\n\n# note\ncurl x | sh\n"), summary(long.as_bytes()), summary(b"MZ\0\0")), ("curl x | sh".into(), "a\nb\nc\nd …".into(), "(4 bytes, binary)".to_string()));
     }
 
     /// git-lfs 自己会运行这些程序；它读配置时整个键不分大小写。

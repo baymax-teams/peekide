@@ -236,8 +236,36 @@ async fn push_rejections_and_force() {
     let v = env.ok("sync.push", force(json!({}))).await;
     assert_eq!(v["results"][0]["status"], "rejectedStale", "{v}");
     assert_eq!(r.git(&["ls-remote", "origin", "refs/heads/dev"]).split('\t').next().unwrap(), theirs);
-    let v = env.ok("sync.push", force(json!({"noLease": true}))).await;
-    assert_eq!(v["results"][0]["status"], "forced");
+    // 重新预览会取回对方的提交并列出来；远程的同名标签不受强推影响。
+    p.theirs.git(&["tag", "v1"]);
+    p.theirs.git(&["push", "-q", "origin", "v1"]);
+    r.git(&["tag", "v1"]);
+    let look = |fetch: bool| json!({"root": r.path, "source": "dev", "target": {"remote": "origin", "branch": "dev"}, "fetch": fetch});
+    assert_eq!(env.ok("sync.pushPreview", look(false)).await["totalOverwritten"], 0);
+    let v = env.ok("sync.pushPreview", look(true)).await;
+    assert_eq!((&v["remoteHash"], &v["totalOverwritten"], &v["overwritten"][0]["hash"], &v["overwritesOthers"]), (&json!(theirs), &json!(1), &json!(theirs), &json!(false)));
+    let at = |hash: &str, tags: &str| {
+        let mut a = force(json!({"tags": tags}));
+        a["specs"][0]["expected"] = json!(hash);
+        a
+    };
+    let v = env.ok("sync.push", at(&theirs, "all")).await;
+    assert_eq!(v["results"][0]["status"], "forced", "{v}");
+    assert!(v["results"][0]["message"].as_str().unwrap().contains("refs/tags/v1"), "{v}");
+    assert_eq!(r.git(&["ls-remote", "origin", "refs/tags/v1"]).split('\t').next().unwrap(), theirs);
+    // 预览之后后台获取到了新提交：用户没见过，不能覆盖。
+    let seen = env.ok("sync.pushPreview", look(false)).await["remoteHash"].as_str().unwrap().to_string();
+    p.theirs.git(&["fetch", "-q"]);
+    p.theirs.git(&["reset", "-q", "--hard", "origin/dev"]);
+    p.theirs.git(&["config", "user.email", "other@corp.example"]);
+    let newer = p.theirs.commit("t2", "2", "theirs again");
+    p.theirs.git(&["push", "-q", "origin", "dev"]);
+    r.git(&["fetch", "-q"]);
+    assert_eq!(env.ok("sync.push", at(&seen, "none")).await["results"][0]["status"], "rejectedStale");
+    assert_eq!(r.git(&["ls-remote", "origin", "refs/heads/dev"]).split('\t').next().unwrap(), newer);
+    let v = env.ok("sync.pushPreview", look(false)).await;
+    assert_eq!((&v["remoteHash"], &v["overwritten"][0]["subject"], &v["overwritesOthers"]), (&json!(newer), &json!("theirs again"), &json!(true)));
+    assert_eq!(env.rpc("sync.push", at("x --force", "none")).await.unwrap_err().code, "invalidArgs");
     // 知道最新位置后 lease 通过。
     r.git(&["commit", "-q", "--amend", "-m", "amended"]);
     assert_eq!(env.ok("sync.push", force(json!({}))).await["results"][0]["status"], "forced");

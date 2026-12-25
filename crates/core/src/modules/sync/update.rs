@@ -7,6 +7,7 @@ use crate::error::{Result, RpcError};
 use crate::git::{GitCmd, GitOutput};
 use crate::modules::branch::{multi::*, update_submodules};
 use crate::modules::preserve::{self, Saved};
+use crate::task;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -257,8 +258,14 @@ async fn apply(eng: &Arc<Engine>, req: &Request, roots: &[PathBuf], started: &Ha
         // 有本地改动又要变基时先试快进：成功就不必保存改动。
         if req.method == Method::Rebase && base::has_local_changes(eng, &t.root).await? {
             let up = merge_name(eng, &t).await?;
-            if GitCmd::new(eng, &t.root, "merge").args(["--ff-only", "--no-stat", &up]).run().await?.ok() {
-                record_updated(eng, &t, from, res).await?;
+            let forward = async {
+                let ok = GitCmd::new(eng, &t.root, "merge").args(["--ff-only", "--no-stat", &up]).run().await?.ok();
+                if ok {
+                    record_updated(eng, &t, from.clone(), res).await?;
+                }
+                Ok(ok)
+            };
+            if task::finish_writing(task::GRACE, forward).await? {
                 continue;
             }
         }
@@ -293,7 +300,10 @@ async fn apply(eng: &Arc<Engine>, req: &Request, roots: &[PathBuf], started: &Ha
 
     let mut outcome = Ok(());
     for (t, from) in todo {
-        if let Err(e) = Box::pin(update_one(eng, &t, from, req.method, res)).await {
+        let one = Box::pin(update_one(eng, &t, from, req.method, res));
+        // 变基中途可以整个放弃，合并不行。
+        let r = if req.method == Method::Merge { task::finish_writing(task::GRACE, one).await } else { one.await };
+        if let Err(e) = r {
             if e.is_canceled() {
                 outcome = Err(e);
                 break;

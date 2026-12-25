@@ -472,6 +472,51 @@ async fn submodules() {
     assert!(env.rpc("submodule.update", json!({"root": clone, "init": true, "recursive": false})).await.is_err());
 }
 
+/// 写工作区写到一半点取消：等它写完，不能留下一堆改了一半的文件；后面的仓库不再执行。
+#[tokio::test(flavor = "multi_thread")]
+async fn canceling_never_leaves_a_half_written_tree() {
+    let env = TestEnv::new().await;
+    let (r, other) = (env.repo("a"), env.repo("b"));
+    for x in [&r, &other] {
+        x.commit("0", "0\n", "base");
+        x.git(&["checkout", "-q", "-b", "next"]);
+        x.write(".gitattributes", "slow filter=slow\n");
+        for i in 0..20 {
+            x.write(&format!("f{i}"), "1\n");
+        }
+        x.commit("slow", "s\n", "next");
+        x.git(&["checkout", "-q", "main"]);
+    }
+    // 中间一个文件写得很慢，开始写时留下记号。
+    let mark = r.path.join(".git/writing");
+    r.git(&["config", "filter.slow.smudge", "touch .git/writing; sleep 1; cat"]);
+    let head = |x: &TestRepo| x.git(&["rev-parse", "--abbrev-ref", "HEAD"]);
+    let run = |cmd: &'static str, args: Value| {
+        let (eng, mark, env) = (env.eng.clone(), mark.clone(), &env);
+        async move {
+            let _ = std::fs::remove_file(&mark);
+            let killer = tokio::spawn(async move {
+                while !mark.exists() {
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                }
+                eng.cancel_task("t")
+            });
+            let v = env.rpc(cmd, args).await;
+            assert!(killer.await.unwrap());
+            v
+        }
+    };
+    let v = run("branch.checkout", json!({"roots": [r.path, other.path], "ref": "next", "mode": "normal", "taskId": "t"})).await.unwrap();
+    assert_eq!((v["succeeded"].clone(), v["errors"][0]["reason"].clone()), (json!([r.path]), json!("canceled")), "{v}");
+    assert_eq!((head(&r), r.git(&["status", "--porcelain"])), ("next".into(), String::new()));
+    assert_eq!((head(&other), other.git(&["status", "--porcelain"])), ("main".into(), String::new()));
+
+    r.git(&["checkout", "-q", "main"]);
+    let v = run("merge.start", json!({"roots": [r.path], "ref": "next", "options": ["--ff-only"], "mode": "normal", "taskId": "t"})).await.unwrap();
+    assert_eq!(v["succeeded"], json!([r.path]), "{v}");
+    assert_eq!((r.git(&["rev-parse", "HEAD"]), r.git(&["status", "--porcelain"])), (r.git(&["rev-parse", "next"]), String::new()));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn unknown_command() {
     let env = TestEnv::new().await;

@@ -42,6 +42,10 @@ pub struct Spec {
     target: Target,
     #[serde(default)]
     set_upstream: Option<bool>,
+    /// 强制推送时远程分支应在的位置（预览里的 remoteHash），空串表示应不存在。缺省用本地记录的位置，
+    /// 但后台获取会更新那个记录，用户没看到的提交也就被当成看过了。
+    #[serde(default)]
+    expected: Option<String>,
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq)]
@@ -59,9 +63,6 @@ pub struct PushArgs {
     force: bool,
     tags: Tags,
     no_verify: bool,
-    /// 放弃 lease 检查（用户在 stale 提示中选择“仍然强制推送”）。
-    #[serde(default)]
-    no_lease: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -155,6 +156,9 @@ pub async fn push(eng: &Arc<Engine>, a: PushArgs) -> Result<PushResult> {
     // 先校验全部目标，避免推了一半才发现有仓库不允许强推。
     for s in &a.specs {
         check_target(eng, &s.root, &s.target).await?;
+        if s.expected.as_ref().is_some_and(|h| !h.bytes().all(|c| c.is_ascii_hexdigit())) {
+            return Err(RpcError::invalid("Invalid expected hash"));
+        }
         if a.force && base::is_protected(eng, &s.target.short()) {
             return Err(RpcError::new("protectedBranch", format!("Force push to '{}' is prohibited", s.target.short()))
                 .with(json!({"root": s.root, "branch": s.target.short()})));
@@ -217,13 +221,13 @@ async fn push_one(eng: &Arc<Engine>, s: &Spec, a: &PushArgs, output: &mut String
     let new_commits = count(eng, root, &[&src.rev, "--not", &format!("--remotes={}", s.target.remote)]).await.unwrap_or(0);
     let full = s.target.full();
     let spec = format!("{}:{full}", src.rev);
-    let lease = format!("--force-with-lease={full}:{}", known.as_deref().unwrap_or(""));
+    // 只对这一个分支放行。`--force` 对命令里的所有引用生效，连同 --tags 会覆盖远程的同名标签。
+    let lease = format!("--force-with-lease={full}:{}", s.expected.as_deref().or(known.as_deref()).unwrap_or(""));
     let o = net::run(eng, root, &s.target.remote, false, || {
         GitCmd::new(eng, root, "push")
             .args(["--progress", "--porcelain", &s.target.remote, &spec])
             .arg_if(upstream, "--set-upstream")
-            .arg_if(a.force && !a.no_lease, &lease)
-            .arg_if(a.force && a.no_lease, "--force")
+            .arg_if(a.force, &lease)
             .arg_if(a.tags == Tags::All, "--tags")
             .arg_if(a.tags == Tags::FollowTags, "--follow-tags")
             .arg_if(a.no_verify, "--no-verify")

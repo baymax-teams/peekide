@@ -1,4 +1,5 @@
 /** 执行推送并通知结果。对话框关闭后在后台进行。 */
+import { createElement } from 'react';
 import { create } from 'zustand';
 import { rpc } from '@/api/client';
 import type { PushResult, PushSpec } from '@/api/contract';
@@ -13,6 +14,8 @@ import { confirm, messageBox, openExternal, refreshActions } from '@/ui';
 import { allRepos, compact, isMulti, openConsoleAction, repoName } from '../common';
 import { runUpdate, viewCommitsAction } from '../update';
 import { countMatching } from '../updatePaths';
+import { ForceMessage } from './ForceMessage';
+import type { ForceTarget } from './ForceMessage';
 import { pushLoop } from './loop';
 import { RejectedDialog } from './RejectedDialog';
 import { remoteLinks, summarize, targetName } from './texts';
@@ -22,7 +25,6 @@ import { emptyResult } from '../updateTexts';
 export interface PushRequest {
   specs: PushSpec[];
   force: boolean;
-  noLease?: boolean;
   tags: 'none' | 'all' | 'followTags';
   noVerify: boolean;
 }
@@ -30,19 +32,33 @@ export interface PushRequest {
 const usePushing = create<{ running: boolean }>(() => ({ running: false }));
 export const isPushing = () => usePushing.getState().running;
 
-export async function confirmForcePush(specs: PushSpec[]): Promise<boolean> {
-  const targets = [...new Set(specs.map((s) => targetName(s.target)))];
+export async function confirmForcePush(items: ForceTarget[]): Promise<boolean> {
+  const targets = [...new Set(items.map((i) => targetName(i.spec.target)))];
   const only = targets.length === 1 ? targets[0] : null;
+  // 会去掉别人的提交时每次都问，不管以前是否选过不再提醒。
+  const quiet = only && !items.some((i) => i.preview.overwritesOthers);
   const r = await confirm({
     title: tr('Force Push', '强制推送'),
-    message: only
-      ? tr(`You're going to force push to '${only}'. It may overwrite commits at the remote. Are you sure you want to proceed?`, `即将强制推送到“${only}”，可能会覆盖远程上的提交。确定要继续吗？`)
-      : tr("You're going to force push. It may overwrite commits at the remote. Are you sure you want to proceed?", '即将强制推送，可能会覆盖远程上的提交。确定要继续吗？'),
+    message: createElement(ForceMessage, { items }),
     okText: tr('Force Push', '强制推送'),
     type: 'warning',
-    doNotAsk: only ? { key: `forcePush.${specs.map((s) => s.root).join('|')}.${only}`, text: tr("Don't warn about this target", '不再对此目标发出警告'), onlyOk: true } : undefined,
+    doNotAsk: quiet ? { key: `forcePush.${items.map((i) => i.spec.root).join('|')}.${only}`, text: tr("Don't warn about this target", '不再对此目标发出警告'), onlyOk: true } : undefined,
   });
   return !!r;
+}
+
+/** 远程有本地没见过的提交而被拒之后：取回来给用户看过，再按这个位置覆盖。 */
+async function forceAnyway(req: PushRequest, stale: PushSpec[]) {
+  try {
+    const items = await runTask(tr('Fetching…', '正在获取…'), (taskId) =>
+      Promise.all(stale.map(async (spec): Promise<ForceTarget> => {
+        const preview = await rpc('sync.pushPreview', { root: spec.root, source: spec.source, target: spec.target, fetch: true, taskId });
+        return { spec: { ...spec, expected: preview.remoteHash ?? '' }, preview };
+      })));
+    if (await confirmForcePush(items)) await executePush({ ...req, specs: items.map((i) => i.spec), force: true });
+  } catch (e) {
+    notifyError(tr('Push failed', '推送失败'), e, compact([openConsoleAction()]));
+  }
 }
 
 export async function executePush(req: PushRequest): Promise<void> {
@@ -56,7 +72,7 @@ export async function executePush(req: PushRequest): Promise<void> {
     const here = () => useProject.getState().project?.id === project;
     const outcome = await pushLoop(req.specs, req.force, {
       push: (specs) =>
-        runTask(tr('Pushing…', '正在推送…'), (taskId) => rpc('sync.push', { specs, force: req.force, noLease: req.noLease, tags: req.tags, noVerify: req.noVerify, taskId })),
+        runTask(tr('Pushing…', '正在推送…'), (taskId) => rpc('sync.push', { specs, force: req.force, tags: req.tags, noVerify: req.noVerify, taskId })),
       autoUpdate: () => here() && getSettings().git.autoUpdateIfPushRejected,
       ask: async (rejected) => (here() ? askRejected(rejected) : null),
       defaultMethod: () => getSettings().git.updateMethod,
@@ -96,7 +112,7 @@ async function notifyOutcome(req: PushRequest, o: PushOutcome) {
   const view = received > 0 && viewCommitsAction(o.received);
   const matching = view ? await countMatching(o.received.filter((u) => u.commits > 0)) : null;
   const actions: (NotificationAction | false)[] = [
-    stale.length > 0 && { text: tr('Force push anyway', '仍然强制推送'), run: () => void executePush({ ...req, specs: stale, force: true, noLease: true }) },
+    stale.length > 0 && { text: tr('Force push anyway', '仍然强制推送'), run: () => void forceAnyway(req, stale) },
     stale.length > 0 && { text: tr('What Is Force-with-Lease?', '什么是 Force-with-Lease？'), run: explainLease, keepOpen: true },
     view && { ...view, text: matching === null ? tr(`View received ${plural(received, 'commit', 'commits')}`, '查看收到的提交') : tr(`View ${matching} ${plural(matching, 'commit', 'commits')} matching the filter`, `查看符合过滤条件的 ${matching} 个提交`) },
     ...remoteLinks(o.output).map((l) => ({ text: l.text, run: () => openExternal(l.url), keepOpen: true })),

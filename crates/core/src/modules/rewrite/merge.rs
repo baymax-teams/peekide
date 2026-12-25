@@ -6,6 +6,7 @@ use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use crate::git::{clean_error, GitCmd};
 use crate::modules::branch::multi::disambiguate;
+use crate::task;
 use crate::types::{MultiRootResult, RepoChangeKind, RepoState, RootError, RootFiles};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -79,7 +80,7 @@ pub async fn start(eng: &Arc<Engine>, a: MergeArgs) -> Result<MergeResult> {
             }
         };
         res.base.previous.push(previous);
-        let r = merge_one(eng, root, &a, &mut res).await;
+        let r = task::finish_writing(task::GRACE, merge_one(eng, root, &a, &mut res)).await;
         use RepoChangeKind::*;
         eng.notify_repo_changed(root, &[Head, Refs, Index, Worktree, State, Stash], None);
         match r {

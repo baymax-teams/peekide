@@ -7,6 +7,7 @@ use crate::error::{Result, RpcError};
 use crate::git::{GitCmd, GitOutput};
 use crate::modules::changes::rollback::{endangered, Source};
 use crate::modules::preserve;
+use crate::task;
 use crate::types::*;
 use parking_lot::Mutex;
 use serde::Deserialize;
@@ -53,7 +54,7 @@ impl Spec {
             Some(t) => c = c.arg(t),
             None => {}
         }
-        c.arg("--").run().await
+        task::finish_writing(task::GRACE, c.arg("--").run()).await
     }
 }
 
@@ -136,7 +137,7 @@ async fn record(eng: &Arc<Engine>, spec: &Spec, root: &Path, o: &GitOutput, r: &
         r.succeeded.push(root.to_path_buf());
         if let (Some(n), Some(u)) = (&spec.new_branch, &spec.upstream) {
             // 分支已经建好，设置上游失败只作为附带错误报告。
-            if let Err(e) = set_upstream_of(eng, root, n, Some(u)).await {
+            if let Err(e) = uncancellable(set_upstream_of(eng, root, n, Some(u))).await {
                 r.errors.push(RootError::new(root, e.message).reason("upstreamFailed"));
             }
         }

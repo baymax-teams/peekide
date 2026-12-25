@@ -35,6 +35,27 @@ pub enum Prompt {
     Other { text: String },
 }
 
+/// 新版 git 把提示里的用户名做了百分号编码（`me%40corp.com`），旧版照原样给出。
+fn decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = b.get(i + 1..i + 3).filter(|h| b[i] == b'%' && h.iter().all(u8::is_ascii_hexdigit)).and_then(|h| std::str::from_utf8(h).ok());
+        match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(x) => {
+                out.push(x);
+                i += 3;
+            }
+            None => {
+                out.push(b[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
 pub fn parse_prompt(p: &str) -> Prompt {
     let p = p.trim();
     if let Some(c) = USER.captures(p) {
@@ -45,7 +66,7 @@ pub fn parse_prompt(p: &str) -> Prompt {
         let full = &c[1];
         if let Some((scheme, rest)) = full.split_once("://") {
             if let Some((user, host)) = rest.rsplit_once('@') {
-                return Prompt::Password { url: format!("{scheme}://{host}"), user: Some(user.to_string()) };
+                return Prompt::Password { url: format!("{scheme}://{host}"), user: Some(decode(user)) };
             }
         }
         return Prompt::Password { url: full.to_string(), user: None };
@@ -345,6 +366,14 @@ mod tests {
             parse_prompt("Password for 'https://bob@github.com': "),
             Prompt::Password { url: "https://github.com".into(), user: Some("bob".into()) }
         );
+        // 新旧版本对用户名的写法不同，都要还原成用户输入的样子。
+        for u in ["me@corp.com", "me%40corp.com"] {
+            assert_eq!(
+                parse_prompt(&format!("Password for 'https://{u}@git.corp.com:8443': ")),
+                Prompt::Password { url: "https://git.corp.com:8443".into(), user: Some("me@corp.com".into()) }
+            );
+        }
+        assert_eq!((decode("%E5%BC%A0"), decode("100%"), decode("%zz%4"), decode("%ff")), ("张".into(), "100%".into(), "%zz%4".into(), "%ff".to_string()));
         assert_eq!(parse_prompt("Enter passphrase for key '/Users/a/.ssh/id_rsa': "), Prompt::Passphrase { key: "/Users/a/.ssh/id_rsa".into() });
         assert_eq!(parse_prompt("Enter passphrase for /Users/a/.ssh/id_rsa: "), Prompt::Passphrase { key: "/Users/a/.ssh/id_rsa".into() });
         assert_eq!(parse_prompt("Enter passphrase for key '/o'neil's/k:1:2': "), Prompt::Passphrase { key: "/o'neil's/k:1:2".into() });

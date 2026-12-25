@@ -86,7 +86,7 @@ export function PushDialog({ close, model, afterCommit }: PushDialogProps) {
     const s = model.use.getState();
     if (pushBlocked(s) || (force && prohibited(s))) return;
     const specs = specsOf(s);
-    if (force && !(await confirmForcePush(specs))) return;
+    if (force && !(await confirmForcePush(specs.map((spec) => ({ spec, preview: s.rows.find((r) => r.root === spec.root)!.preview! }))))) return;
     const tags: PushRequest['tags'] = pushTags ? tagMode : 'none';
     setUiState(TAG_MODE, tagMode);
     const { git } = getSettings();

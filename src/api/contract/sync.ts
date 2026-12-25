@@ -14,6 +14,8 @@ export interface PushSpec {
   target: PushTarget;
   /** 缺省时：源是本地分支、尚无上游、且远程没有目标分支 → 设置。 */
   setUpstream?: boolean;
+  /** 强制推送时远程分支应在的位置：预览的 remoteHash，空串表示应不存在；对不上则 rejectedStale。 */
+  expected?: Hash;
 }
 
 export interface PushPreview {
@@ -35,6 +37,13 @@ export interface PushPreview {
   willSetUpstream?: boolean;
   /** 存在 pre-push 钩子，才需要显示“运行 Git 钩子”选项。 */
   hasPrePushHook?: boolean;
+  /** 远程目标分支的位置，没有则为 null。 */
+  remoteHash: Hash | null;
+  /** 强制推送会从远程分支上去掉的提交，最多 50 个。 */
+  overwritten: LogCommit[];
+  totalOverwritten: number;
+  /** 将被去掉的提交里有别人写的。 */
+  overwritesOthers: boolean;
 }
 
 export type PushStatus = 'success' | 'newBranch' | 'upToDate' | 'forced' | 'rejectedNoFf' | 'rejectedStale' | 'rejectedOther' | 'error' | 'notPushed';
@@ -80,17 +89,17 @@ export interface SyncCommands {
   };
   /** 用 ls-remote 检查远程是否有尚未获取的提交，返回受影响的本地分支。从不弹出凭据对话框，连不上的远程被忽略。 */
   'sync.checkIncoming': { args: { roots: Root[] } & TaskArg; result: { root: Root; branches: string[] }[] };
-  /** target 指定时按该目标重算提交列表。 */
-  'sync.pushPreview': { args: { root: Root; source?: string; target?: PushTarget } & TaskArg; result: PushPreview };
+  /** target 指定时按该目标重算提交列表。fetch：先联系远程，取目标分支的最新位置和提交。 */
+  'sync.pushPreview': { args: { root: Root; source?: string; target?: PushTarget; fetch?: boolean } & TaskArg; result: PushPreview };
   /** commits 按日志顺序（新 → 旧）传入；多个提交对同一文件的改动合并为一条，且不带增删行数。 */
   'sync.pushFiles': { args: { commits: { root: Root; hash: Hash }[] }; result: { root: Root; changes: FileChange[] }[] };
   /**
-   * force 使用 --force-with-lease=<ref>:<本地记录的哈希>；noLease 改用 --force（rejectedStale 后“仍然强制推送”）。
+   * force 使用 --force-with-lease=<ref>:<expected>，只对目标分支生效，不会覆盖远程的同名标签；rejectedStale 后须重新预览（fetch）再推。
    * force 且任一目标受保护时整体失败，code=protectedBranch，details={root, branch}，什么都不推。
    * rejectedNoFf 且 canUpdate 时由前端调用 sync.update 后再次推送未成功的仓库。
    */
   'sync.push': {
-    args: { specs: PushSpec[]; force: boolean; noLease?: boolean; tags: 'none' | 'all' | 'followTags'; noVerify: boolean } & TaskArg;
+    args: { specs: PushSpec[]; force: boolean; tags: 'none' | 'all' | 'followTags'; noVerify: boolean } & TaskArg;
     result: { results: PushResult[]; output: string };
   };
   /**
