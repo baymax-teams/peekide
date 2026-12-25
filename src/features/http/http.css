@@ -1,0 +1,32 @@
+.httpr {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.httpr-bar {
+  display: flex;
+  flex: none;
+  gap: 14px;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--separator);
+  white-space: nowrap;
+}
+
+.httpr-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.httpr-empty {
+  padding: 16px;
+}
+
+.httpr-copy {
+  position: absolute;
+  right: 24px;
+  bottom: 14px;
+}
