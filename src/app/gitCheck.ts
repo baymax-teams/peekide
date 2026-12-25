@@ -29,7 +29,7 @@ export function gitProblem(git: GitInfo): Pick<NotificationInput, 'title' | 'con
       content: tr('Command Line Tools for Xcode are missing.', '缺少 Xcode 命令行工具。'),
       actions: [{ text: tr('Install…', '安装…'), keepOpen: true, run: async () => void (await rpc('app.installCommandLineTools', {})) }, download(), configure()],
     };
-  if (/no such file|cannot find the (file|path)|not found|os error 2\b/i.test(error)) return { title: tr('Git is not installed', '未安装 Git'), content: git.path, actions: [download(), configure()] };
+  if (/no such file|cannot find the (file|path)|not found|os error [23]\b/i.test(error)) return { title: tr('Git is not installed', '未安装 Git'), content: git.path, actions: [download(), configure()] };
   return { title: tr('Cannot Run Git', '无法运行 Git'), content: error, actions: [configure(), download()] };
 }
 

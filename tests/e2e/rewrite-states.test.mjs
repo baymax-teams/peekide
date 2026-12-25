@@ -383,7 +383,7 @@ describe('状态与选项', { concurrency: 3 }, () => {
   describe('改写的善后', () => {
     it('改写保留作者与时间；仓库变化后撤销入口消失', async () => {
       const r = newRepo();
-      fs.writeFileSync(path.join(r.cwd, 'a "b" \n中.txt'), 'x\r\ny\r\n');
+      fs.writeFileSync(path.join(r.cwd, process.platform === 'win32' ? 'a [b]  中.txt' : 'a "b" \n中.txt'), 'x\r\ny\r\n');
       r.git('add', '-A');
       r.git('commit', '-q', '-m', 'Odd name', '--author', '张三 <zs@example.com>', '--date', '1700000000 +0300');
       r.commit('Last', { 'l.txt': 'l\n' });

@@ -109,7 +109,8 @@ describe('搁置', () => {
         await menuItem(page, 'Copy as Patch to Clipboard').click();
         await toast(page, 'Patch copied to clipboard');
         const file = path.join(env.dir, 'copied.patch');
-        fs.writeFileSync(file, await clip(page));
+        // Windows 的剪贴板用 CRLF。
+        fs.writeFileSync(file, (await clip(page)).replace(/\r\n/g, '\n'));
         git('apply', file);
         assert.equal(firstLine(), '// shelved');
       },

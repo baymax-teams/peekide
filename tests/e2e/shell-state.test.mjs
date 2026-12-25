@@ -67,6 +67,10 @@ test('分支控件与合并、变基、拣选、还原按钮组', () => {
   }, { project: dir });
 });
 
+/** 全部进程的命令行。 */
+const processes = () =>
+  (process.platform === 'win32' ? execFileSync('powershell', ['-NoProfile', '-Command', '(Get-CimInstance Win32_Process -Filter "Name like \'git%\'").CommandLine']) : execFileSync('ps', ['-axo', 'command'])).toString();
+
 test('克隆无响应的服务器：立即显示进度，取消后无残留', () =>
   open(async (page) => {
     const sockets = new Set();
@@ -81,7 +85,7 @@ test('克隆无响应的服务器：立即显示进度，取消后无残留', ()
       await button(page, 'Clone').click();
       const row = page.locator('.welcome-clone');
       await row.getByRole('progressbar').waitFor();
-      const running = () => run(to, false, '--version') && execFileSync('ps', ['-axo', 'command']).toString().includes(url);
+      const running = () => run(to, false, '--version') && processes().includes(url);
       await until(running, 'git running');
       await row.getByRole('button', { name: 'Cancel' }).click();
       await button(page, 'Cancel Cloning').click();

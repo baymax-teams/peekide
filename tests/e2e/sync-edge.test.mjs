@@ -8,7 +8,7 @@ import { app, bare, base, button, call, dialog, env, file, loaded, pushTree, res
 before(setup);
 after(teardown);
 
-const update = (page, name) => page.evaluate(async ([n, root]) => (await import('/src/features/branches/checkout.ts')).updateBranches([root], [n]), [name, app('rev-parse', '--show-toplevel')]);
+const update = (page, name) => page.evaluate(async ([n, root]) => (await import('/src/features/branches/checkout.ts')).updateBranches([root], [n]), [name, path.resolve(app('rev-parse', '--show-toplevel'))]);
 const switchTo = (page, name) => page.evaluate(async (p) => void (await import('/src/app/projects.ts')).openProjectPath(p, 'this'), file(name, ''));
 const project = (page) => page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project?.name);
 const inside = async (page) => {

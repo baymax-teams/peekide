@@ -175,7 +175,7 @@ describe('提交表', () => {
     const hash = (s) => r.git('log', '--format=%H', `--grep=^${s}$`, 'main');
     await until(async () => (await ui.page.evaluate(() => navigator.clipboard.readText())) === `${hash('Add page 5')} ${hash('Add page 7')}`);
     await ui.page.keyboard.press(`${mod}+KeyC`);
-    await until(async () => /^Add page 7 .+\nAdd page 5 .+$/.test(await ui.page.evaluate(() => navigator.clipboard.readText())));
+    await until(async () => /^Add page 7 .+\r?\nAdd page 5 .+$/.test(await ui.page.evaluate(() => navigator.clipboard.readText())));
     await ui.click('Add page 7');
     await ui.page.keyboard.press('ArrowRight');
     await until(async () => (await ui.selected())[0] === 'Add page 6');

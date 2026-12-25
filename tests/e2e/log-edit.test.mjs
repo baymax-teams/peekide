@@ -132,12 +132,14 @@ describe('改动文件', () => {
     r.git('add', '-A');
     r.git('commit', '-q', '-m', 'Resolved merge');
     r.git('mv', 'src/util/date.ts', 'src/util/clock.ts');
-    fs.writeFileSync(path.join(r.cwd, 'two\nlines "q".txt'), 'x\r\n');
+    // Windows 的文件名不能含换行与引号。
+    const odd = process.platform === 'win32' ? ['two  lines [q].txt', 'two  lines [q].txt'] : ['two\nlines "q".txt', 'two␤lines "q".txt'];
+    fs.writeFileSync(path.join(r.cwd, odd[0]), 'x\r\n');
     r.git('add', '-A');
     r.git('commit', '-q', '-m', 'Move only');
     const ui = await open(r.name);
     await ui.click('Move only');
-    await until(async () => (await ui.files()).some((f) => f.includes('clock.ts')) && (await ui.files()).some((f) => f.includes('two␤lines "q".txt')));
+    await until(async () => (await ui.files()).some((f) => f.includes('clock.ts')) && (await ui.files()).some((f) => f.includes(odd[1])));
     await ui.page.locator('.log-changes').getByLabel('View Options').click();
     await ui.menu('Moved without changes').click();
     await until(async () => (await ui.files()).length > 0 && !(await ui.files()).some((f) => f.includes('clock.ts')));

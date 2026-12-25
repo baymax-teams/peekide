@@ -108,7 +108,9 @@ describe('分支', { concurrency: 1 }, () => {
     await t.menu(t.row('payment', 'remote'), 'Checkout');
     const ask = page.getByRole('alertdialog');
     await ask.getByText(/has commits that do not exist in 'origin\/feature\/payment'/).waitFor();
-    assert.deepEqual(await ask.locator('button:not([aria-label])').allInnerTexts(), ['Cancel', 'Drop Local Commits', 'Rebase onto Remote']);
+    // 按钮次序随平台惯例：macOS 默认按钮在最右，Windows 在最左。
+    const buttons = ['Cancel', 'Drop Local Commits', 'Rebase onto Remote'];
+    assert.deepEqual(await ask.locator('button:not([aria-label])').allInnerTexts(), process.platform === 'darwin' ? buttons : buttons.reverse());
     await ask.getByRole('button', { name: 'Drop Local Commits' }).click();
     await until(() => current() === 'feature/payment' && t.git('rev-parse', 'HEAD') === remote);
   });

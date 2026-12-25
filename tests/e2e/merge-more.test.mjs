@@ -2,6 +2,7 @@
 // 运行：SLIMSTUDIO_VITE=http://127.0.0.1:1430 node --test tests/e2e/merge-more.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
@@ -165,7 +166,19 @@ test('浅色与中文；macOS 按钮顺序', { skip: !SHOTS }, async () => {
   await close(page);
 });
 
-test('符号链接与子模块只能整体取舍；多个仓库按根目录分组', async () => {
+/** Windows 上创建符号链接需要特权或开发者模式。 */
+const canLink = (() => {
+  const p = path.join(os.tmpdir(), `slimstudio-link-${process.pid}`);
+  try {
+    fs.symlinkSync('target', p);
+    fs.unlinkSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+test('符号链接与子模块只能整体取舍；多个仓库按根目录分组', { skip: !canLink && '本机不允许创建符号链接' }, async () => {
   const parent = path.join(env.dir, 'repos', `${process.pid}-multi`);
   const fill = (name) => {
     const cwd = path.join(parent, name);

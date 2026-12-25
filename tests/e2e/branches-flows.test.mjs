@@ -13,7 +13,7 @@ describe('分支流程', { concurrency: 1 }, () => {
     const { page } = t;
     await page.click('[data-branch-widget] button');
     await page.getByTestId('branches-popup').waitFor();
-    await page.keyboard.press('Meta+Alt+N');
+    await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Alt+N' : 'Control+Alt+N');
     await page.locator('#br-name').waitFor();
     assert.equal(await page.getByTestId('branches-popup').count(), 0);
   });

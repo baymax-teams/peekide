@@ -193,7 +193,7 @@ describe('补丁', () => {
       await dialog(page).getByText('Successfully created patch').waitFor();
       await button(page, 'Close').click();
       assert.match(fs.readFileSync(file, 'utf8'), /^diff --git a\/order\.ts b\/order\.ts$/m);
-      execFileSync('git', ['apply', '--directory=src', file], { cwd: repo });
+      git('apply', '--directory=src', file);
       assert.equal(status(), '');
     }));
 

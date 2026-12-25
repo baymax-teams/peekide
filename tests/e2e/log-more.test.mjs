@@ -73,14 +73,14 @@ describe('改动文件', () => {
     r.git('commit', '-q', '-m', 'Two files');
     r.git('checkout', '-q', 'main');
     // 用只记录参数的脚本充当外部编辑器，免得真的打开本机程序。
-    const [editor, opened] = [path.join(env.dir, 'editor.sh'), path.join(env.dir, 'opened')];
-    fs.writeFileSync(editor, `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`, { mode: 0o755 });
-    await env.rpc('app.patchSettings', { patch: { appearance: { externalEditor: `'${editor}' {file}` } } });
+    const [editor, opened] = [path.join(env.dir, 'editor.mjs'), path.join(env.dir, 'opened')];
+    fs.writeFileSync(editor, `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(opened)}, process.argv[2]);\n`);
+    await env.rpc('app.patchSettings', { patch: { appearance: { externalEditor: `"${process.execPath}" "${editor}" {file}` } } });
     const ui = await open(r.name);
     await ui.click('Add page 5');
     await ui.page.locator('.log-changes [role=treeitem]', { hasText: 'page5.ts' }).click({ button: 'right' });
     await ui.menu('Edit Source').click();
-    await until(() => fs.readFileSync(opened, 'utf8') === path.join(r.cwd, 'src/pages/page5.ts'));
+    await until(() => fs.existsSync(opened) && path.normalize(fs.readFileSync(opened, 'utf8')) === path.join(r.cwd, 'src/pages/page5.ts'));
     await ui.click('Two files');
     await ui.page.locator('.log-changes [role=treeitem]', { hasText: 'a.txt' }).click({ button: 'right' });
     await ui.menu('Cherry-Pick Selected Changes').click();

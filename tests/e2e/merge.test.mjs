@@ -44,7 +44,7 @@ test('冲突列表 → 合并 → 应用：标题、状态机、撤销与索引'
   await page.keyboard.press(`${MOD}+z`);
   await status(page, '2 changes. 1 conflict.');
   assert.equal(await text(page), BASE);
-  for (let i = 0; i < 3; i++) await page.keyboard.press(`${MOD}+Shift+z`);
+  for (let i = 0; i < 3; i++) await page.keyboard.press(`${MOD}+Shift+Z`);
   await page.getByText('All changes have been processed').waitFor();
 
   await page.getByText('Save changes and finish merging').click();

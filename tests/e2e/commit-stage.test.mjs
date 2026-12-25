@@ -42,6 +42,8 @@ test('C39 行内按钮、回滚、仅暂存路径、贮藏；重命名成对处�
   await row('renamed.txt').hover();
   await row('renamed.txt').getByRole('button', { name: 'Unstage' }).click();
   await until(() => staged(r) === 'a.txt', '重命名两侧一起取消暂存');
+  // 等界面也刷新完，否则行的位置还会变，会点到别的文件。
+  await until(async () => (await group('Staged').innerText()).includes('1 file'), '列表已刷新');
   await row('b.txt').click();
   await page.keyboard.press('Control+Alt+z');
   const d = page.getByRole('dialog').or(page.getByRole('alertdialog')).first();

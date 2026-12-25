@@ -31,7 +31,7 @@ test('欢迎页：新建仓库（特殊名称），空仓库可用；关闭后�
     await page.reload();
     await page.locator('.welcome-empty').waitFor();
     await shot(page, 'welcome-empty');
-    const dir = temp(`我的 "repo" 1`);
+    const dir = temp(process.platform === 'win32' ? `我的 'repo' 1` : `我的 "repo" 1`);
     await page.locator('.welcome-empty').getByRole('button', { name: 'New Repository' }).click();
     await pick(page, dir);
     await commitWindow(page);
@@ -48,7 +48,15 @@ test('欢迎页：新建仓库（特殊名称），空仓库可用；关闭后�
     await commitWindow(page);
     await action(page, 'project.close');
     await row.waitFor();
-    fs.rmSync(dir, { recursive: true });
+    // 关闭后最后一个 git 进程可能还没退完，Windows 上目录要等它放开才能删。
+    await until(() => {
+      try {
+        fs.rmSync(dir, { recursive: true });
+        return true;
+      } catch {
+        return false;
+      }
+    }, 'directory released');
     await page.reload();
     await row.and(page.locator('.missing')).waitFor();
     await row.hover();

@@ -29,5 +29,5 @@ test('拒绝后不改配置，信任后项目可用', () =>
     await page.locator('.titlebar').getByRole('button', { name: 'Version Control' }).click();
     await button(page, 'Trust Repository').click();
     await page.locator('[data-tool-window="git"]').getByText('Add page 12').first().waitFor();
-    assert.ok(fs.readFileSync(gitconfig(), 'utf8').includes(shop()));
+    assert.ok(fs.readFileSync(gitconfig(), 'utf8').includes(shop().replaceAll('\\', '/')));
   }, { project: shop() }));

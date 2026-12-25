@@ -178,15 +178,20 @@ test('空仓库：首次提交、修正不可用；换行与引号文件名', as
   const r = repo({ 'x.txt': 'x\n' }, cwd);
   r.git('update-ref', '-d', 'HEAD');
   r.git('rm', '-q', '--cached', '-f', 'x.txt');
-  r.write('引号"和\t制表.txt', '1\n');
-  r.write('two\nlines.txt', '2\n');
+  // Windows 的文件名不允许引号、制表与换行。
+  const [quoted, lines] = process.platform === 'win32' ? ["逗号,和'单引号.txt", 'ends [x]{1}.txt'] : ['引号"和\t制表.txt', 'two\nlines.txt'];
+  r.write(quoted, '1\n');
+  r.write(lines, '2\n');
   await open(cwd);
   assert.equal(await page.getByRole('checkbox', { name: 'Amend' }).isDisabled(), true);
   await check('Unversioned Files');
   await type('initial');
   await commitButton().click();
-  await page.getByText('Some of the file names contain characters').waitFor();
-  await commitButton('Commit Anyway').click();
+  // 提示针对的正是 Windows 不允许的字符，在 Windows 上建不出这样的文件。
+  if (process.platform !== 'win32') {
+    await page.getByText('Some of the file names contain characters').waitFor();
+    await commitButton('Commit Anyway').click();
+  }
   await until(() => r.git('rev-list', '--count', 'HEAD') === '1', '首次提交');
   assert.equal(r.git('ls-files', '-z').split('\0').filter(Boolean).length, 3);
   await toast('3 files committed');

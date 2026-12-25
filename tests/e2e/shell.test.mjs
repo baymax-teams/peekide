@@ -10,16 +10,21 @@ after(teardown);
 
 const page_ = (page, name) => dialog(page).getByRole('treeitem', { name, exact: true }).click();
 
+const win = process.platform !== 'darwin';
+const SETTINGS = win ? 'Control+Alt+KeyS' : 'Meta+Comma';
+/** 切换工具窗口的修饰键。 */
+const twMod = win ? 'Alt' : 'Meta';
+
 test('设置：取消不保存，应用后落盘且重新打开仍在', () =>
   open(async (page) => {
-    await page.keyboard.press(`${mod}+Comma`);
+    await page.keyboard.press(SETTINGS);
     await page_(page, 'Commit');
     const box = dialog(page).getByRole('checkbox', { name: 'Sign-off commit' });
     await box.click();
     await button(page, 'Cancel').click();
     assert.equal((await env().rpc('app.settings')).commit.signOff, false);
 
-    await page.keyboard.press(`${mod}+Comma`);
+    await page.keyboard.press(SETTINGS);
     await page_(page, 'Commit');
     await box.click();
     await dialog(page).getByRole('checkbox', { name: 'Wrap when typing reaches right margin' }).click();
@@ -173,12 +178,12 @@ test('界面状态：连续修改不丢失，窗口重载后保留', () =>
 test('工具窗口快捷键、最大化与焦点', () =>
   open(async (page) => {
     const commit = page.locator('[data-tool-window="commit"]');
-    await page.keyboard.press(`${mod}+9`);
-    await page.keyboard.press(`${mod}+0`);
+    await page.keyboard.press(`${twMod}+9`);
+    await page.keyboard.press(`${twMod}+0`);
     await until(() => commit.evaluate((e) => e.contains(document.activeElement)), 'commit focused');
-    await page.keyboard.press(`${mod}+0`);
+    await page.keyboard.press(`${twMod}+0`);
     await until(async () => !(await commit.isVisible()), 'hidden');
-    await page.keyboard.press(`${mod}+0`);
+    await page.keyboard.press(`${twMod}+0`);
     await until(() => commit.isVisible(), 'shown');
     await page.keyboard.press(`${mod}+Shift+Quote`);
     await until(async () => !(await page.locator('[data-tool-window="git"]').isVisible()), 'maximized');
@@ -247,7 +252,7 @@ test('项目弹窗：过长的路径省略中间，末级目录完整可见', as
         all.selectNodeContents(e);
         return { text: e.textContent, cut: all.getBoundingClientRect().width > e.getBoundingClientRect().width + 0.01 };
       }));
-    assert.equal(tail.text, `/${last}`);
+    assert.equal(tail.text, path.sep + last);
     assert.equal(tail.cut, false);
     assert.equal(head.cut, true);
   }, { project: shop() });
