@@ -92,7 +92,7 @@ export function mainMenu(): TopMenu[] {
     },
     {
       id: 'file', text: tr('File', '文件'),
-      items: only(['app.newWindow', 'project.open', 'project.clone', 'project.init', recent(), 'project.close', '-', !isMac && 'app.settings', 'app.reload', '-', 'app.exit']),
+      items: only(['app.newWindow', 'project.open', 'project.clone', 'project.init', recent(), 'project.close', '-', 'file.saveAll', 'file.localHistory', '-', !isMac && 'app.settings', 'app.reload', '-', 'app.exit']),
     },
     {
       id: 'edit', text: tr('Edit', '编辑'),

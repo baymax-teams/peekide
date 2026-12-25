@@ -6,6 +6,7 @@ export * from './log';
 export * from './diff';
 export * from './files';
 export * from './branch';
+export * from './local';
 export * from './maven';
 export * from './run';
 export * from './search';
@@ -21,6 +22,7 @@ import type { ChangesCommands, ChangesEvents } from './changes';
 import type { DiffCommands } from './diff';
 import type { FilesCommands, FilesEvents } from './files';
 import type { LogCommands, LogEvents } from './log';
+import type { LocalCommands } from './local';
 import type { MavenCommands } from './maven';
 import type { RepoCommands, RepoEvents } from './repo';
 import type { RewriteCommands } from './rewrite';
@@ -35,6 +37,7 @@ export interface Commands
   extends AppCommands,
     RepoCommands,
     ChangesCommands,
+    LocalCommands,
     LogCommands,
     MavenCommands,
     DiffCommands,

@@ -8,6 +8,7 @@ pub mod content;
 pub mod diff;
 pub mod files;
 pub mod history;
+pub mod local;
 pub mod log;
 pub mod patch;
 pub mod preserve;
@@ -39,6 +40,7 @@ pub async fn route(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
         "stage" => Box::pin(stage::dispatch(eng, cmd, args)).await,
         "content" => Box::pin(content::dispatch(eng, cmd, args)).await,
         "files" => Box::pin(files::dispatch(eng, cmd, args)).await,
+        "local" => Box::pin(local::dispatch(eng, cmd, args)).await,
         "log" => Box::pin(log::dispatch(eng, cmd, args)).await,
         "diff" => Box::pin(diff::dispatch(eng, cmd, args)).await,
         "patch" => Box::pin(patch::dispatch(eng, cmd, args)).await,

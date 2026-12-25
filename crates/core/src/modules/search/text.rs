@@ -4,6 +4,7 @@ use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
 use crate::modules::content::{text::encode_like, write_worktree};
 use crate::modules::files::index::{bases, walk, Owner};
+use crate::modules::local;
 use crate::types::FileId;
 use parking_lot::Mutex;
 use regex::{Captures, Regex, RegexBuilder};
@@ -297,8 +298,10 @@ pub async fn replace(eng: &Arc<Engine>, p: &Arc<Project>, q: &Query, replacement
     let mut out = Replaced::default();
     for (root, list) in by_root {
         let (re, t, dir) = (re.clone(), t.clone(), root.clone());
+        let e = eng.clone();
         let work = move || {
             let (mut done, mut n, mut skipped) = (vec![], 0, vec![]);
+            local::note(&e, &dir, list.iter().map(|f| &*f.file.path), local::Kind::Change);
             for f in list {
                 let only = f.only.map(|v| v.into_iter().collect::<HashSet<_>>());
                 match crate::util::join_repo_path(&dir, &f.file.path).and_then(|abs| replace_one(&abs, &re, &t, only.as_ref())) {
@@ -309,6 +312,7 @@ pub async fn replace(eng: &Arc<Engine>, p: &Arc<Project>, q: &Query, replacement
                     Err(e) => skipped.push(Skipped { file: f.file, reason: e.message }),
                 }
             }
+            local::note(&e, &dir, done.iter().map(String::as_str), local::Kind::Replace);
             (done, n, skipped)
         };
         let (done, n, skipped) = {

@@ -4,6 +4,7 @@ use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
 use crate::git::GitCmd;
 use crate::modules::changes::trash;
+use crate::modules::local;
 use crate::util::{is_case_alias, is_dotgit, join_repo_path};
 use crate::types::FileId;
 use serde::Deserialize;
@@ -108,9 +109,15 @@ pub async fn rename(eng: &Arc<Engine>, p: &Arc<Project>, items: Vec<Pair>) -> Re
     let mut done: Vec<&FileId> = vec![];
     let mut result = Ok(());
     for (i, from, to) in plan {
+        local::note_tree(eng, &i.from.root, &i.from.path);
         result = one(eng, p, i, from, to).await;
         if result.is_err() {
             break;
+        }
+        if i.from.root == i.to.root {
+            local::note_moved(eng, &i.from.root, &i.from.path, &i.to.path);
+        } else {
+            local::note_gone(eng, &i.from.root, &i.from.path);
         }
         done.extend([&i.from, &i.to]);
     }
@@ -199,10 +206,12 @@ pub async fn delete(eng: &Arc<Engine>, p: &Arc<Project>, files: Vec<FileId>) -> 
     for f in &files {
         let a = target(p, f)?;
         if exists(&a) {
+            local::note_tree(eng, &f.root, &f.path);
             abs.push(a);
         }
     }
     let r = trash::trash(&eng.state.get::<trash::TrashOverride>(), &abs).await;
+    files.iter().for_each(|f| local::note_gone(eng, &f.root, &f.path));
     notify(eng, p, &files.iter().collect::<Vec<_>>());
     r
 }

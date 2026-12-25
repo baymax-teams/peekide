@@ -24,6 +24,7 @@ chrono = { version = "0.4", features = ["clock"] }
 similar-asserts = { version = "1", optional = true }
 portable-pty = "0.9"
 roxmltree = "0.20"
+flate2 = "1"
 anyhow.workspace = true
 
 [target.'cfg(windows)'.dependencies]

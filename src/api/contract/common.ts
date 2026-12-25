@@ -50,7 +50,9 @@ export type ContentRef =
   | { kind: 'index'; root: Root; path: RepoPath; stage?: 0 | 1 | 2 | 3 }
   | { kind: 'revision'; root: Root; rev: string; path: RepoPath }
   | { kind: 'shelf'; project: ProjectId; shelfId: string; root: Root; path: RepoPath; side: 'base' | 'patched' }
-  | { kind: 'text'; text: string; name?: string };
+  | { kind: 'text'; text: string; name?: string }
+  /** 本地历史里的一份内容。 */
+  | { kind: 'local'; project: ProjectId; hash: string; path: RepoPath };
 
 export type EolKind = 'lf' | 'crlf' | 'cr' | 'mixed' | 'none';
 

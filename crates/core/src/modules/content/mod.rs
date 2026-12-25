@@ -7,6 +7,7 @@ use crate::git::GitCmd;
 use crate::modules::changes::status::{SUBMODULE_MODE, SYMLINK_MODE};
 use crate::rpc;
 use crate::types::{ContentRef, FileId, RepoChangeKind};
+use crate::modules::local;
 use crate::util::{decode_text, is_binary, sha1_hex};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -70,7 +71,10 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
             let a: SaveArgs = rpc::args(args)?;
             let hash = {
                 let _g = eng.write_lock(&a.file.root).await?;
-                save(&a)?
+                local::note(eng, &a.file.root, [&*a.file.path], local::Kind::Change);
+                let hash = save(&a)?;
+                local::note(eng, &a.file.root, [&*a.file.path], local::Kind::Edit);
+                hash
             };
             eng.notify_files_changed(&a.file.root, std::slice::from_ref(&a.file.path));
             eng.notify_repo_changed(&a.file.root, &[RepoChangeKind::Worktree], Some(vec![a.file.path.clone()]));
@@ -90,8 +94,12 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
                 let _g = eng.write_lock(&a.file.root).await?;
                 let abs = crate::util::join_repo_path(&a.file.root, &a.file.path)?;
                 check_expected(&abs, a.expected_hash.as_deref())?;
+                local::note(eng, &a.file.root, [&*a.file.path], local::Kind::Change);
                 write_worktree(&abs, &bytes)?;
+                let kind = if matches!(a.from, ContentRef::Local { .. }) { local::Kind::Restore } else { local::Kind::Change };
+                local::note(eng, &a.file.root, [&*a.file.path], kind);
             }
+            eng.notify_files_changed(&a.file.root, std::slice::from_ref(&a.file.path));
             eng.notify_repo_changed(&a.file.root, &[RepoChangeKind::Worktree], Some(vec![a.file.path.clone()]));
             Ok(json!({ "hash": sha1_hex(&bytes) }))
         }
@@ -122,6 +130,7 @@ pub async fn load(eng: &Arc<Engine>, r: &ContentRef) -> Result<ContentPayload> {
             Some(o) => load_object(eng, root, path, &o).await,
             None => Ok(missing()),
         },
+        ContentRef::Local { project, hash, path } => Ok(local::content(&*eng.project(project)?, hash)?.map_or_else(missing, |b| payload(&b, Some(path)))),
         ContentRef::Shelf { project, shelf_id, root, path, side } => {
             Ok(match crate::modules::shelf::load_content(eng, project, shelf_id, root, path, side).await? {
                 Some(b) => payload(&b, Some(path)),
@@ -145,6 +154,7 @@ async fn load_bytes(eng: &Arc<Engine>, r: &ContentRef) -> Result<Vec<u8>> {
         ContentRef::Shelf { project, shelf_id, root, path, side } => {
             return crate::modules::shelf::load_content(eng, project, shelf_id, root, path, side).await?.ok_or_else(gone);
         }
+        ContentRef::Local { project, hash, .. } => return local::content(&*eng.project(project)?, hash)?.ok_or_else(gone),
         ContentRef::Empty | ContentRef::Text { .. } => return Err(RpcError::invalid("Unsupported source")),
     };
     let o = object.ok_or_else(gone)?;

@@ -361,6 +361,10 @@ async fn refresh_locked(eng: &Arc<Engine>, p: &Arc<Project>, s: &Store, force: b
     for r in &todo {
         match query(eng, &roots, r, show_ignored).await {
             Ok(st) => {
+                let files: Vec<String> = st.changes.iter().map(|c| c.change.path.clone()).chain(st.untracked.iter().cloned()).collect();
+                let (q, root) = (p.clone(), r.clone());
+                // 读文件与压缩不必让界面等着。
+                tokio::task::spawn_blocking(move || crate::modules::local::observe(&q, &root, files));
                 s.data.lock().roots.insert(r.clone(), st);
             }
             Err(e) => {

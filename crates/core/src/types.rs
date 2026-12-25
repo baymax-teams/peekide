@@ -84,6 +84,8 @@ pub enum ContentRef {
     #[serde(rename_all = "camelCase")]
     Shelf { project: String, shelf_id: String, root: PathBuf, path: String, side: String },
     Text { text: String, #[serde(default)] name: Option<String> },
+    /// 本地历史里的一份内容。
+    Local { project: String, hash: String, path: String },
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

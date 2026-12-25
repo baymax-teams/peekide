@@ -5,7 +5,7 @@ import { currentFile } from '@/app/actions/git';
 import { provide, services } from '@/services';
 import type { Services } from '@/services';
 import { activateToolWindow, openGitTab } from '@/state/layout';
-import { getRepo } from '@/state/project';
+import { getRepo, useProject } from '@/state/project';
 import { registerToolWindow } from '@/state/toolWindows';
 import { FileHistoryTab, historyActions } from './FileHistoryTab';
 import { FilesView, browseRevision, selectOpenedFile } from './FilesView';
@@ -38,6 +38,7 @@ registerToolWindow({
 provide({ openFile, openFileHistory, openSelectionHistory, annotate, browseRevision, compareWithRevision, compareWithBranch });
 registerFileActions();
 registerActions(...historyActions(() => null), diffAction());
+registerActions({ id: 'file.saveAll', text: () => tr('Save All', '全部保存'), icon: 'save', shortcut: { mac: 'Mod+S', win: 'Ctrl+S' }, isEnabled: () => !!useProject.getState().project, run: saveAllDocuments });
 registerActions({
   id: 'files.selectOpened',
   text: () => tr('Select Opened File', '选择打开的文件'),

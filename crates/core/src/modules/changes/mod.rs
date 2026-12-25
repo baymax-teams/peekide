@@ -233,6 +233,7 @@ async fn rollback_rpc(eng: &Arc<Engine>, p: &Arc<Project>, items: Vec<CommitItem
         let known = status::read(eng, &root, status::TRACKED).await?;
         let tracked = |f: &str| known.entries.iter().any(|e| e.path == f || e.orig.as_deref() == Some(f));
         let mine: Vec<CommitItem> = items.iter().filter(|i| i.root == root && tracked(&i.path)).cloned().collect();
+        crate::modules::local::note(eng, &root, mine.iter().map(|i| &*i.path), crate::modules::local::Kind::Change);
         let r = rollback_items(eng, &mine, delete_added).await;
         eng.notify_repo_changed(&root, &[RepoChangeKind::Worktree, RepoChangeKind::Index], None);
         errors.extend(r?);
@@ -275,6 +276,7 @@ async fn delete_files(eng: &Arc<Engine>, files: &[FileId]) -> Result<()> {
                 return Err(crate::error::RpcError::invalid(format!("Refusing to delete {p:?}")));
             }
             if std::fs::symlink_metadata(&a).is_ok() {
+                crate::modules::local::note_tree(eng, &root, p);
                 abs.push(a);
             }
         }
@@ -282,6 +284,7 @@ async fn delete_files(eng: &Arc<Engine>, files: &[FileId]) -> Result<()> {
             let _g = eng.write_lock(&root).await?;
             trash::trash(&over, &abs).await
         };
+        paths.iter().for_each(|p| crate::modules::local::note_gone(eng, &root, p));
         eng.notify_repo_changed(&root, &[RepoChangeKind::Worktree], Some(paths));
         r?;
     }
