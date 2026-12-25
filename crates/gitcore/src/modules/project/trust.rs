@@ -182,11 +182,17 @@ fn is_risky(e: &Entry) -> bool {
     let v = e.value.as_deref().unwrap_or_default().trim();
     let set = !v.is_empty();
     let sub = e.sub.as_deref();
+    // git-lfs 读配置时整个键不分大小写，`Extension.x` 与 `extension.x` 是同一项。
+    let sub_starts = |prefix: &str| sub.is_some_and(|s| s.to_ascii_lowercase().starts_with(prefix));
     match (e.section.as_str(), sub, e.key.as_str()) {
         ("core", None, "fsmonitor") | ("pager", None, _) => !is_bool(e.value.as_deref()),
         ("core", None, "sshcommand" | "hookspath" | "pager" | "editor" | "askpass" | "gitproxy" | "alternaterefscommand") => set,
         ("sequence", None, "editor") | ("gc", None, "recentobjectshook") => set,
         ("filter", Some(name), "clean" | "smudge" | "process") => set && !(name == "lfs" && is_lfs(&e.key, v)),
+        // 标准的 LFS 过滤器虽然放行，但 git-lfs 会按仓库配置再启动扩展与传输程序。
+        ("lfs", Some(_), "clean" | "smudge") if sub_starts("extension.") => set,
+        ("lfs", Some(_), "path" | "args") if sub_starts("customtransfer.") => set,
+        ("lfs", _, "standalonetransferagent") => set,
         ("diff", None, "external") | ("diff", Some(_), "command" | "textconv") | ("merge", Some(_), "driver") => set,
         ("credential", _, "helper") => set && !is_named_helper(v),
         ("gpg", _, "program" | "defaultkeycommand") => set,
@@ -369,5 +375,18 @@ mod tests {
         assert_eq!(keys(ok), [""; 0]);
         let bad = "[filter \"lfs\"]\nprocess = git-lfs filter-process && x\n[credential \"https://h\"]\nhelper = /tmp/x\nhelper = !x\nhelper = \"store;x\"\n[protocol \"ext\"]\nallow = always\n[submodule \"s\"]\nupdate = !x\n[gpg \"ssh\"]\nprogram = x\n[merge \"m\"]\ndriver = x\n[pager]\nlog = x\n";
         assert_eq!(keys(bad).len(), 9);
+    }
+
+    /// git-lfs 自己会运行这些程序；它读配置时整个键不分大小写。
+    #[test]
+    fn lfs_can_run_commands_too() {
+        let bad = "[lfs \"extension.x\"]\nclean = a\nsmudge = b\npriority = 0\n[lfs \"Extension.Y\"]\nclean = c\n[lfs.extension.z]\nsmudge = d\n\
+            [lfs \"customtransfer.t\"]\npath = e\nargs = f\nconcurrent = true\n[lfs]\nstandaloneTransferAgent = t\n[lfs \"https://h/x\"]\nstandalonetransferagent = t\n";
+        assert_eq!(
+            keys(bad),
+            ["lfs.clean=a", "lfs.smudge=b", "lfs.clean=c", "lfs.smudge=d", "lfs.path=e", "lfs.args=f", "lfs.standalonetransferagent=t", "lfs.standalonetransferagent=t"]
+        );
+        let ok = "[lfs]\nurl = https://h/x\nlocksverify = false\nconcurrenttransfers = 3\nrepositoryformatversion = 0\n[lfs \"https://h/x/info/lfs\"]\naccess = basic\nlocksverify = true\n[lfs \"extension.x\"]\nclean =\n";
+        assert_eq!(keys(ok), [""; 0]);
     }
 }
