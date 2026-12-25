@@ -119,7 +119,8 @@ export interface CommitResult {
   committed: { root: Root; hash: Hash; subject: string; filesCount: number }[];
   /**
    * reason：nothingToCommit | unresolvedConflicts（files 为冲突文件）| gpgFailed | noIdentity | emptyMessage |
-   * indexLocked | staleSelection | notPartial（二进制等文件不能带 selection）| amendConflict（files 为冲突文件）| amendTargetNotFound | gitTooOld | canceled。
+   * indexLocked | staleSelection | notPartial（二进制等文件不能带 selection）| amendConflict（files 为冲突文件）| amendTargetNotFound | gitTooOld | canceled |
+   * headChanged（准备期间 HEAD 被其他程序移动，什么都没有提交）。
    * 失败的仓库其暂存区恢复到提交前的状态。
    */
   errors: RootError[];

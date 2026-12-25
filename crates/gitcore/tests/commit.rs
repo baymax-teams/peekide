@@ -59,11 +59,13 @@ impl T {
     }
 }
 
-#[cfg(unix)]
 fn hook(r: &TestRepo, name: &str, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
     r.write(&format!(".git/hooks/{name}"), &format!("#!/bin/sh\n{body}\n"));
-    std::fs::set_permissions(r.path.join(format!(".git/hooks/{name}")), std::fs::Permissions::from_mode(0o755)).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(r.path.join(format!(".git/hooks/{name}")), std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -986,6 +988,120 @@ printf -- '-----BEGIN PGP SIGNATURE-----\n\nx\n-----END PGP SIGNATURE-----\n'
     // 控制台里不出现口令，也不出现指向应用自身的内部配置。
     let console = serde_json::to_string(&t.env.events_named("console")).unwrap();
     assert!(console.contains("commit") && !console.contains("p w") && !console.contains("gpg.program"), "{console}");
+}
+
+/// 让 `*.slow` 的 `git add` 停一会儿，并在这期间（临时索引已建好）于“终端”里执行 `during`。
+fn while_staging(r: &TestRepo, during: impl FnOnce(&TestRepo) + Send + 'static) -> std::thread::JoinHandle<()> {
+    r.git(&["config", "filter.slow.clean", "sh -c 'sleep 1; cat'"]);
+    r.write(".git/info/attributes", "*.slow filter=slow\n");
+    let path = r.path.clone();
+    std::thread::spawn(move || {
+        let holder = path.join(".git/gitloom");
+        for _ in 0..1000 {
+            if std::fs::read_dir(&holder).is_ok_and(|mut d| d.next().is_some()) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        during(&TestRepo { path });
+    })
+}
+
+/// 准备提交期间终端或 AI 工具提交了别的内容：两个提交都要在，不能把对方的改动撤销。
+#[tokio::test(flavor = "multi_thread")]
+async fn external_commit_while_staging_is_kept() {
+    let t = T::new().await;
+    t.r.commit("a.slow", "1\n", "a");
+    t.r.commit("b", "1\n", "b");
+    t.env.ok("changes.get", json!({"project": t.p.id})).await;
+    t.r.write("a.slow", "mine\n");
+    let other = while_staging(&t.r, |r| {
+        r.write("b", "external work\n");
+        r.git(&["commit", "-qm", "external", "--only", "b"]);
+    });
+    let v = t.run(t.items(&["a.slow"]), "mine").await;
+    other.join().unwrap();
+    assert_eq!(v["errors"], json!([]), "{v}");
+    assert_eq!(v["committed"][0]["subject"], "mine");
+    assert_eq!(t.r.git(&["log", "--format=%s"]), "mine\nexternal\nb\na");
+    assert_eq!((t.files_of("HEAD").as_str(), t.r.git(&["show", "HEAD:b"]).as_str()), ("M a.slow", "external work"));
+    assert_eq!(t.status(), "");
+}
+
+/// 修正提交时 HEAD 已不是用户看到的那一个：什么都不做并说明原因，不能改到别人的提交上。
+#[tokio::test(flavor = "multi_thread")]
+async fn amend_does_not_touch_external_commit() {
+    let t = T::new().await;
+    t.r.commit("a.slow", "1\n", "a");
+    t.r.commit("b", "1\n", "b");
+    t.env.ok("changes.get", json!({"project": t.p.id})).await;
+    t.r.write("a.slow", "mine\n");
+    let other = while_staging(&t.r, |r| {
+        r.write("c", "external work\n");
+        r.git(&["add", "c"]);
+        r.git(&["commit", "-qm", "external"]);
+    });
+    let v = t.run_with(t.items(&["a.slow"]), "b amended", json!({"amend": true})).await;
+    other.join().unwrap();
+    assert_eq!((&v["committed"], &v["errors"][0]["reason"]), (&json!([]), &json!("headChanged")), "{v}");
+    assert_eq!(t.r.git(&["log", "--format=%s"]), "external\nb\na");
+    assert_eq!((t.status().as_str(), t.r.read("a.slow").as_str()), (" M a.slow", "mine\n"));
+}
+
+/// 钩子运行期间 HEAD 被别人移动：本次提交没有成功就不能报成功；能重来的自动重来。
+#[tokio::test(flavor = "multi_thread")]
+async fn external_commit_during_hook_is_not_taken_for_ours() {
+    const EXTERNAL: &str = "exec 1>&2\nif [ ! -f .git/done ]; then\n  touch .git/done\n  (unset GIT_INDEX_FILE GIT_DIR GIT_WORK_TREE; echo ext > b; git commit -q --no-verify -m external --only b)\nfi\n";
+    for (exit, subjects) in [(0, "mine\nexternal\nb\na"), (1, "external\nb\na")] {
+        let t = T::new().await;
+        t.r.commit("a", "1\n", "a");
+        t.r.commit("b", "1\n", "b");
+        t.r.write("a", "mine\n");
+        hook(&t.r, "pre-commit", &format!("{EXTERNAL}exit {exit}"));
+        let v = t.run(t.items(&["a"]), "mine").await;
+        assert_eq!((v["committed"].as_array().unwrap().len(), v["errors"].as_array().unwrap().len()), (1 - exit, exit), "{v}");
+        assert_eq!(t.r.git(&["log", "--format=%s"]), subjects);
+        assert_eq!((t.r.git(&["show", "HEAD:b"]).as_str(), t.r.read("a").as_str()), ("ext", "mine\n"));
+        assert_eq!(t.status(), if exit == 0 { "" } else { " M a" });
+    }
+}
+
+/// 提交末尾的自动清理不能只看临时索引：很久以前暂存、一直没提交的内容必须还在。
+#[tokio::test(flavor = "multi_thread")]
+async fn auto_gc_keeps_unrelated_staged_objects() {
+    use std::time::{Duration, SystemTime};
+    let t = T::new().await;
+    t.r.commit("a", "1\n", "a");
+    // git 只数 objects/17 来估计松散对象的数量，准备一些落在那里的对象才会真的触发清理。
+    let junk: Vec<String> = (0..).map(|i| format!("j{i}\n")).filter(|c| gitcore::util::sha1_hex(format!("blob {}\0{c}", c.len()).as_bytes()).starts_with("17")).take(6).collect();
+    for (i, c) in junk.iter().enumerate() {
+        t.r.write(&format!(".git/junk{i}"), c);
+        t.r.git(&["hash-object", "--no-filters", "-w", &format!(".git/junk{i}")]);
+    }
+    t.r.write("local.conf", "local settings\n");
+    t.r.git(&["add", "local.conf"]);
+    let blob = t.r.git(&["rev-parse", ":local.conf"]);
+    let old = SystemTime::now() - Duration::from_secs(21 * 24 * 3600);
+    for dir in std::fs::read_dir(t.r.path.join(".git/objects")).unwrap().flatten().filter(|d| d.file_name().len() == 2) {
+        for o in std::fs::read_dir(dir.path()).unwrap().flatten() {
+            let mut perm = o.metadata().unwrap().permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            perm.set_readonly(false);
+            std::fs::set_permissions(o.path(), perm).unwrap();
+            std::fs::File::options().write(true).open(o.path()).unwrap().set_modified(old).unwrap();
+        }
+    }
+    // 新版 git 默认换用别的维护策略，这里固定为 gc；旧版会忽略这一项。
+    for kv in [["maintenance.strategy", "gc"], ["gc.auto", "1"], ["gc.autoDetach", "false"], ["maintenance.autoDetach", "false"]] {
+        t.r.git(&["config", kv[0], kv[1]]);
+    }
+    t.r.write("a", "2\n");
+    assert_eq!(t.run(t.items(&["a"]), "m").await["errors"], json!([]));
+    // 清理照常发生，只是要看到真实索引。
+    assert!(std::fs::read_dir(t.r.path.join(".git/objects/pack")).unwrap().flatten().any(|f| f.path().extension().is_some_and(|e| e == "pack")));
+    assert_eq!(t.r.git(&["cat-file", "-p", &blob]), "local settings");
+    assert_eq!(t.status(), "A  local.conf");
+    t.r.git(&["write-tree"]);
 }
 
 /// 有的 git 版本签名时不带 `--status-fd`：仍要认出是在调用 gpg，不能当成询问密码而一直等下去。

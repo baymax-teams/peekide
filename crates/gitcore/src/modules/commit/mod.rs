@@ -283,7 +283,15 @@ async fn run(eng: &Arc<Engine>, p: &Arc<Project>, items: &[CommitItem], message:
     for (root, items) in &groups {
         // 排队时被取消也只算这个仓库没提交，前面仓库的结果照常返回。
         let r = match eng.write_lock(root).await {
-            Ok(_g) => commit_root(eng, p, root, items, message, opts, cleanup, &mut out).await,
+            Ok(_g) => {
+                let mut left = retries(opts);
+                loop {
+                    match commit_root(eng, p, root, items, message, opts, cleanup, &mut out).await {
+                        Err(e) if e.code == HEAD_CHANGED && left > 0 => left -= 1,
+                        r => break r,
+                    }
+                }
+            }
             Err(e) => Err(e),
         };
         notify(eng, root);
@@ -385,7 +393,7 @@ async fn commit_root(eng: &Arc<Engine>, p: &Arc<Project>, root: &Path, items: &[
     let output = git_commit_checked(eng, root, before.as_deref(), message, opts, cleanup, Some(&staging.index())).await?;
     out.add_output(&output);
     // 提交已经生成，后续收尾不能再被取消打断，否则真实索引与新的 HEAD 对不上。
-    uncancellable(async {
+    let done = uncancellable(async {
         if let (true, Some(target)) = (opts.amend, &opts.amend_commit) {
             squash::into_target(eng, root, target, before.as_deref(), opts).await?;
         }
@@ -395,22 +403,154 @@ async fn commit_root(eng: &Arc<Engine>, p: &Arc<Project>, root: &Path, items: &[
         store::after_commit(eng, p, root, plan.partial).await?;
         finished(eng, root, plan.items.len()).await
     })
-    .await
+    .await;
+    maintain(eng, root).await;
+    done
 }
 
 pub(crate) async fn uncancellable<F: std::future::Future>(f: F) -> F::Output {
     crate::task::scope(crate::task::TaskCtx { id: None, cancel: Default::default() }, f).await
 }
 
-/// 执行提交；若进程报错但 HEAD 已经前移（例如在 post-commit 阶段被取消），按成功处理。
+const HEAD_CHANGED: &str = "headChanged";
+
+fn head_changed() -> RpcError {
+    RpcError::new(HEAD_CHANGED, "The last commit has been changed by another program, nothing was committed")
+}
+
+/// 准备期间终端或 AI 工具提交了别的内容时，在新的 HEAD 上重做几次。
+/// 修正提交不重做：要修正的已经不是用户看到的那个提交，须由用户决定。
+fn retries(opts: &CommitOptions) -> usize {
+    if opts.amend { 0 } else { 2 }
+}
+
+/// 执行提交，并确认它确实建立在 `before` 之上；期间 HEAD 被别的程序移动则撤回并返回 `headChanged`。
+///
+/// 临时索引的内容是 `before` 加上所选改动，而 git 总以当时的 HEAD 为父提交：HEAD 若已前移，
+/// 照常提交就会把对方刚做的改动撤销；修正提交则会改到对方的提交上。
+/// 直接提交真实索引时不必核对，对方的改动已经在索引里。
 async fn git_commit_checked(eng: &Arc<Engine>, root: &Path, before: Option<&str>, message: &str, opts: &CommitOptions, cleanup: bool, index: Option<&Path>) -> Result<String> {
-    let r = git_commit(eng, root, message, opts, cleanup, index).await;
-    if let Err(e) = &r {
-        if uncancellable(crate::base::head(eng, root)).await?.as_deref() != before {
-            return Ok(e.message.clone());
-        }
+    let bound = index.is_some() || opts.amend;
+    if bound && crate::base::head(eng, root).await?.as_deref() != before {
+        return Err(head_changed());
     }
-    r
+    let r = git_commit(eng, root, message, opts, cleanup, index).await;
+    uncancellable(async {
+        match r {
+            Ok(o) if bound => {
+                // 上面的检查与 git 读取 HEAD 之间仍有极短的空隙。
+                verify_base(eng, root, before, opts.amend, &o).await?;
+                Ok(o.stderr)
+            }
+            Ok(o) => Ok(o.stderr),
+            Err(e) => {
+                let now = crate::base::head(eng, root).await?;
+                if now.as_deref() == before {
+                    Err(e)
+                } else if landed(eng, root, before, opts.amend, index).await? {
+                    // 提交已经生成才出的错，例如在 post-commit 阶段被取消。
+                    Ok(e.message)
+                } else if e.message.contains("cannot lock ref") {
+                    Err(head_changed())
+                } else {
+                    Err(e)
+                }
+            }
+        }
+    })
+    .await
+}
+
+/// 提交的 (完整哈希, 树, 父提交)。
+async fn describe(eng: &Arc<Engine>, root: &Path, rev: &str) -> Result<(String, String, Vec<String>)> {
+    let o = GitCmd::new(eng, root, "log").args(["-1", "--no-show-signature", "--format=%H %T %P", rev, "--"]).silent().run_ok().await?.text();
+    let mut f = o.split_whitespace().map(String::from);
+    let (Some(hash), Some(tree)) = (f.next(), f.next()) else { return Err(RpcError::internal("Unexpected log output")) };
+    Ok((hash, tree, f.collect()))
+}
+
+/// 在 `before` 上提交（或修正它）应得到的父提交；修正时还须核对被替换的是谁。
+async fn expected_parents(eng: &Arc<Engine>, root: &Path, before: Option<&str>, amend: bool) -> Result<Vec<String>> {
+    Ok(match before {
+        Some(b) if amend => describe(eng, root, b).await?.2,
+        Some(b) => vec![b.to_string()],
+        None => vec![],
+    })
+}
+
+/// 提交合并时 `MERGE_HEAD` 会成为额外的父提交，因此新提交只比较第一个。
+fn same_parents(found: &[String], expected: &[String], amend: bool) -> bool {
+    if amend { found == expected } else { found.first() == expected.first() }
+}
+
+/// 核对刚生成的提交；它若盖住了别人的提交，把 HEAD 还给对方。
+/// 提交已经成功，因此查不出结果时一律当作没有问题，不能把成功报成失败。
+async fn verify_base(eng: &Arc<Engine>, root: &Path, before: Option<&str>, amend: bool, o: &GitOutput) -> Result<()> {
+    // 从 git 的回显取得本次提交：post-commit 钩子可能又移动了 HEAD。
+    let Some(ours) = created(&o.text()) else { return Ok(()) };
+    let Ok((ours, _, parents)) = describe(eng, root, &ours).await else { return Ok(()) };
+    let other = match replaced(root, &ours) {
+        Some(old) => (old.as_deref() != before).then_some(old),
+        None => match expected_parents(eng, root, before, amend).await {
+            Ok(want) if !same_parents(&parents, &want, amend) => Some(parents.first().filter(|_| !amend).cloned()),
+            _ => None,
+        },
+    };
+    let Some(other) = other else { return Ok(()) };
+    if let Some(old) = other {
+        GitCmd::new(eng, root, "update-ref").args(["-m", "commit: undone by GitLoom, HEAD had moved", "HEAD", &old, &ours]).run_ok().await?;
+    }
+    Err(head_changed())
+}
+
+/// `git commit` 首行回显 `[分支 哈希] 标题` 中的哈希。
+fn created(stdout: &str) -> Option<String> {
+    static LINE: once_cell::sync::Lazy<regex::Regex> = once_cell::sync::Lazy::new(|| regex::Regex::new(r"(?m)^\[.*? ([0-9a-f]{4,64})\] ").unwrap());
+    LINE.captures(stdout).map(|c| c[1].to_string())
+}
+
+/// 引用日志中 `new` 成为 HEAD 时替换掉的提交；空仓库为 `Some(None)`，查不到为 None（日志被关闭、使用 reftable）。
+fn replaced(root: &Path, new: &str) -> Option<Option<String>> {
+    use std::io::{Read, Seek, SeekFrom};
+    const TAIL: u64 = 64 * 1024;
+    let mut f = std::fs::File::open(crate::base::git_dir(root).ok()?.join("logs").join("HEAD")).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(TAIL))).ok()?;
+    let mut data = vec![];
+    f.read_to_end(&mut data).ok()?;
+    let text = String::from_utf8_lossy(&data);
+    text.lines().rev().find_map(|l| {
+        let mut f = l.split(' ');
+        let (old, n) = (f.next()?, f.next()?);
+        (n == new).then(|| Some(old.to_string()).filter(|o| o.bytes().any(|b| b != b'0')))
+    })
+}
+
+/// git 报错但 HEAD 已经移动：当前 HEAD 是不是本次要做的提交。
+async fn landed(eng: &Arc<Engine>, root: &Path, before: Option<&str>, amend: bool, index: Option<&Path>) -> Result<bool> {
+    let (_, tree, parents) = describe(eng, root, "HEAD").await?;
+    if !same_parents(&parents, &expected_parents(eng, root, before, amend).await?, amend) {
+        return Ok(false);
+    }
+    let mut c = GitCmd::new(eng, root, "write-tree").silent();
+    if let Some(i) = index {
+        c = c.env("GIT_INDEX_FILE", i.as_os_str());
+    }
+    let o = c.run().await?;
+    Ok(o.ok() && o.text().trim() == tree)
+}
+
+/// 代替 `git commit` 末尾的自动清理，见 [`git_commit`]。此时真实索引已同步。失败或被取消都不影响提交结果。
+async fn maintain(eng: &Arc<Engine>, root: &Path) {
+    let off = |v: &str| matches!(v.to_ascii_lowercase().as_str(), "false" | "no" | "off" | "0");
+    if prepare::Config::read(eng, root).await.map_or(true, |c| c.get("maintenance.auto").is_some_and(off)) {
+        return;
+    }
+    let auto = |cmd: &str, args: &[&str]| GitCmd::new(eng, root, cmd).args(args.iter().copied()).silent().run();
+    // git 2.29 起由 maintenance 负责，之前是 gc。
+    if auto("maintenance", &["run", "--auto", "--quiet"]).await.is_ok_and(|o| o.stderr.contains("is not a git command")) {
+        let _ = auto("gc", &["--auto", "--quiet"]).await;
+    }
 }
 
 pub(crate) async fn finished(eng: &Arc<Engine>, root: &Path, files_count: usize) -> Result<Done> {
@@ -419,8 +559,8 @@ pub(crate) async fn finished(eng: &Arc<Engine>, root: &Path, files_count: usize)
     Ok(Done { root: root.to_path_buf(), hash: hash.into(), subject: subject.into(), files_count })
 }
 
-/// 执行 `git commit -F`，`index` 为 None 时使用真实索引。返回 hook 等的输出。
-async fn git_commit(eng: &Arc<Engine>, root: &Path, message: &str, opts: &CommitOptions, cleanup: bool, index: Option<&Path>) -> Result<String> {
+/// 执行 `git commit -F`，`index` 为 None 时使用真实索引。
+async fn git_commit(eng: &Arc<Engine>, root: &Path, message: &str, opts: &CommitOptions, cleanup: bool, index: Option<&Path>) -> Result<GitOutput> {
     let cfg = prepare::Config::read(eng, root).await?;
     let mut message = message.to_string();
     if let (true, Some(t)) = (opts.amend, &opts.amend_commit) {
@@ -437,7 +577,9 @@ async fn git_commit(eng: &Arc<Engine>, root: &Path, message: &str, opts: &Commit
     let file = MessageFile::create(eng, &encoded.unwrap_or_else(|| message.into_bytes()))?;
     c = c.arg("-F").arg(&file.0);
     if let Some(i) = index {
-        c = c.env("GIT_INDEX_FILE", i.as_os_str());
+        // 提交末尾的自动清理会沿用 GIT_INDEX_FILE，只把临时索引当作“在用”，真实索引里暂存已久、
+        // 与本次提交无关的内容会被当成垃圾删掉。这里关闭，真实索引同步后由 `maintain` 补做。
+        c = c.env("GIT_INDEX_FILE", i.as_os_str()).config("gc.auto=0").config("maintenance.auto=false");
     }
     if opts.amend {
         c = c.arg(if opts.amend_commit.is_some() { "--allow-empty" } else { "--amend" });
@@ -461,7 +603,7 @@ async fn git_commit(eng: &Arc<Engine>, root: &Path, message: &str, opts: &Commit
     }
     let o = c.arg("--").run().await?;
     if o.ok() {
-        return Ok(o.stderr);
+        return Ok(o);
     }
     Err(commit_error(&o))
 }
@@ -525,7 +667,15 @@ pub(crate) async fn commit_staged(eng: &Arc<Engine>, p: &Arc<Project>, roots: &[
     let mut out = CommitResult::default();
     for root in &roots {
         let r = match eng.write_lock(root).await {
-            Ok(_g) => staged_root(eng, root, message, opts, cleanup, commit_all, &mut out).await,
+            Ok(_g) => {
+                let mut left = retries(opts);
+                loop {
+                    match staged_root(eng, root, message, opts, cleanup, commit_all, &mut out).await {
+                        Err(e) if e.code == HEAD_CHANGED && left > 0 => left -= 1,
+                        r => break r,
+                    }
+                }
+            }
             Err(e) => Err(e),
         };
         notify(eng, root);
@@ -558,7 +708,7 @@ async fn staged_root(eng: &Arc<Engine>, root: &Path, message: &str, opts: &Commi
     staging.add(eng, &all).await?;
     staging.save(Default::default())?;
     let output = git_commit_checked(eng, root, before.as_deref(), message, opts, cleanup, Some(&staging.index())).await?;
-    uncancellable(async {
+    let done = uncancellable(async {
         if let Some(target) = target {
             squash::into_target(eng, root, target, before.as_deref(), opts).await?;
         }
@@ -568,5 +718,63 @@ async fn staged_root(eng: &Arc<Engine>, root: &Path, message: &str, opts: &Commi
         }
         finished(eng, root, staged.max(all.len())).await
     })
-    .await
+    .await;
+    maintain(eng, root).await;
+    done
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn git(root: &Path, args: &[&str]) -> String {
+        let ident = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.autocrlf=false"];
+        let o = std::process::Command::new("git").current_dir(root).args(ident).args(args).output().unwrap();
+        assert!(o.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&o.stderr));
+        String::from_utf8_lossy(&o.stdout).trim_end().to_string()
+    }
+
+    #[test]
+    fn hash_is_read_from_commit_output() {
+        let c = |s: &str| created(s);
+        assert_eq!(c("[main 1a2b3c4] title\n 1 file changed").as_deref(), Some("1a2b3c4"));
+        assert_eq!(c("[main (root-commit) 1a2b3c4] t").as_deref(), Some("1a2b3c4"));
+        assert_eq!(c("[detached HEAD 1a2b3c4d5e] [main ffffff] t").as_deref(), Some("1a2b3c4d5e"));
+        assert_eq!(c("[a]b 1a2b3c4] t").as_deref(), Some("1a2b3c4"));
+        assert_eq!(c(""), None);
+    }
+
+    /// 检查之后、git 读取 HEAD 之前的瞬间有人提交：我们的提交已经盖在上面，必须撤回并把 HEAD 还给对方。
+    #[tokio::test(flavor = "multi_thread")]
+    async fn commit_on_top_of_a_foreign_one_is_undone() {
+        for (amend, reflog) in [(false, true), (false, false), (true, true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = crate::modules::project::roots::real_path(dir.path()).join("r");
+            std::fs::create_dir_all(&root).unwrap();
+            let opts = crate::EngineOptions { data_dir: dir.path().join("data"), helper_exe: "none".into(), sink: Arc::new(|_| {}) };
+            let eng = Engine::new(opts).await.unwrap();
+            git(&root, &["init", "-q", "-b", "main"]);
+            git(&root, &["config", "core.logAllRefUpdates", if reflog { "true" } else { "false" }]);
+            let commit = |m: &str, extra: &[&str]| git(&root, &[&["commit", "--allow-empty", "-m", m], extra].concat());
+            commit("one", &[]);
+            commit("two", &[]);
+            let before = git(&root, &["rev-parse", "HEAD"]);
+            let check = |stdout: String| {
+                let (eng, root, before) = (eng.clone(), root.clone(), before.clone());
+                async move { verify_base(&eng, &root, Some(&before), amend, &GitOutput { code: 0, stdout: stdout.into_bytes(), stderr: String::new() }).await }
+            };
+            let flag: &[&str] = if amend { &["--amend"] } else { &[] };
+
+            // 没有别人插手。
+            check(commit("ours", flag)).await.unwrap();
+            assert_eq!(git(&root, &["log", "-1", "--format=%s"]), "ours");
+
+            git(&root, &["reset", "-q", "--soft", &before]);
+            commit("foreign", &[]);
+            let foreign = git(&root, &["rev-parse", "HEAD"]);
+            let e = check(commit("ours", flag)).await.unwrap_err();
+            assert_eq!((e.code.as_str(), git(&root, &["rev-parse", "HEAD"])), (HEAD_CHANGED, foreign), "amend={amend} reflog={reflog}");
+            assert_eq!(git(&root, &["symbolic-ref", "HEAD"]), "refs/heads/main");
+        }
+    }
 }

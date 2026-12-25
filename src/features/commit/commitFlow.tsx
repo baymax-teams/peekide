@@ -346,6 +346,11 @@ const reasonText = (e: RootError): string => {
       return tr(`Amending a specific commit requires a newer Git: ${e.message}`, `修正指定提交需要更新版本的 Git：${e.message}`);
     case 'indexLocked':
       return `${tr('The index is locked by another Git process.', '索引被另一个 Git 进程锁定。')}\n${e.message}`;
+    case 'headChanged':
+      return tr(
+        'Another program has just made or changed a commit in this repository, so nothing was committed. Check the latest commit and try again.',
+        '其他程序刚刚在此仓库中创建或修改了提交，因此没有执行提交。请查看最新的提交后重试。',
+      );
     default:
       return e.message;
   }
