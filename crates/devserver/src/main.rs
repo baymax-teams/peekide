@@ -84,6 +84,10 @@ async fn main() {
     })
     .await
     .expect("engine");
+    // 测试时不往真正的回收站里放东西。
+    if let Some(dir) = var("SLIMSTUDIO_TRASH") {
+        *eng.state.get::<slimstudio_core::modules::changes::trash::TrashOverride>().0.write() = Some(dir.into());
+    }
     let app = App { eng, tx, token: Arc::new(token.clone()) };
     let router = Router::new()
         .route("/rpc", post(call).options(call))

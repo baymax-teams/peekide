@@ -1,0 +1,121 @@
+// 文件树：新建、改名、拖动、剪贴、删除；打开着的文件跟着走。
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { isolatedGitEnv } from './fixture.mjs';
+import { action, button, dialog, env, open, setup, shot, teardown, temp, until } from './shell-lib.mjs';
+
+before(setup);
+after(teardown);
+
+const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+const git = (cwd, ...a) => execFileSync('git', a, { cwd, env: isolatedGitEnv(env().demo) }).toString();
+
+async function withTree(name, files, fn) {
+  const dir = temp(name);
+  git(dir, 'init', '-q');
+  for (const [p, t] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true });
+    fs.writeFileSync(path.join(dir, p), t);
+  }
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'init');
+  await open(
+    async (page) => {
+      await action(page, 'toolWindow.files');
+      const tree = page.locator('[data-files-tree]');
+      const row = (n) => tree.getByRole('treeitem').filter({ has: page.getByText(n, { exact: true }) }).first();
+      const menu = async (n, ...items) => {
+        await row(n).click({ button: 'right' });
+        for (const i of items) await page.locator('[role=menuitem]').filter({ has: page.getByText(i, { exact: true }) }).last().click();
+      };
+      const fill = async (v) => {
+        await dialog(page).locator('input').fill(v);
+        await page.keyboard.press('Enter');
+      };
+      const tabs = () => page.locator('[data-editor-area] [role=tab]').allInnerTexts();
+      await row('src').waitFor();
+      await fn({ page, dir, row, menu, fill, tabs, has: (p) => fs.existsSync(path.join(dir, p)) });
+    },
+    { project: dir },
+  );
+}
+
+test('新建文件、目录与 Java 类；名称不合法时说明原因', () =>
+  withTree('树 新建', { 'src/main/java/shop/A.java': 'package shop;\n' }, async ({ page, dir, row, menu, fill, tabs, has }) => {
+    await menu('src', 'New', 'File');
+    await dialog(page).locator('input').fill('a/../b');
+    await page.getByText('cannot be used as a name').first().waitFor();
+    await fill('docs/说明.md');
+    await row('说明.md').waitFor();
+    await until(async () => (await tabs()).some((t) => t.includes('说明.md')), 'opened');
+    assert.ok(has('src/docs/说明.md'));
+
+    await menu('docs', 'New', 'Directory');
+    await fill('空目录');
+    await row('空目录').waitFor();
+
+    // 根节点旁边也显示分支名 main，因此直接展开到文件。
+    await page.evaluate(async (root) => (await import('/src/features/history/FilesView.tsx')).selectOpenedFile({ root, path: 'src/main/java/shop/A.java' }), dir);
+    await menu('shop', 'New', 'Java Class');
+    await fill('dao.UserMapper');
+    await until(() => has('src/main/java/shop/dao/UserMapper.java'), 'class');
+    assert.equal(fs.readFileSync(path.join(dir, 'src/main/java/shop/dao/UserMapper.java'), 'utf8'), 'package shop.dao;\n\npublic class UserMapper {\n}\n');
+    await shot(page, 'files-new');
+  }));
+
+test('改名：打开着的文件保存后换到新名字，Git 视为改名', () =>
+  withTree('树 改名', { 'src/order.txt': '1\n2\n3\n', 'src/z.txt': 'z\n' }, async ({ page, dir, row, fill, tabs, has }) => {
+    await row('src').dblclick();
+    await row('order.txt').dblclick();
+    await page.locator('[data-editor-active] .cm-content').click();
+    await page.keyboard.press(`${mod}+End`);
+    await page.keyboard.type('4');
+    await row('order.txt').click();
+    await page.keyboard.press('F2');
+    await dialog(page).locator('input').waitFor();
+    assert.deepEqual(await dialog(page).locator('input').evaluate((e) => [e.selectionStart, e.selectionEnd]), [0, 5]);
+    await fill('z.txt');
+    await page.getByText('“src/z.txt” already exists').first().waitFor();
+    assert.ok(has('src/order.txt'));
+    await row('order.txt').click();
+    await page.keyboard.press('F2');
+    await fill('bill.txt');
+    await until(async () => (await tabs()).join().includes('bill.txt') && !(await tabs()).join().includes('order.txt'), 'tab follows');
+    assert.equal(fs.readFileSync(path.join(dir, 'src/bill.txt'), 'utf8'), '1\n2\n3\n4');
+    assert.match(git(dir, 'status', '--porcelain'), /^RM? +src\/order\.txt -> src\/bill\.txt/);
+  }));
+
+test('复制粘贴、剪切粘贴、拖动、删除到回收站', () =>
+  withTree('树 移动', { 'src/a.txt': 'a\n', 'lib/b.txt': 'b\n', 'c.txt': 'c\n' }, async ({ page, row, menu, has }) => {
+    await row('c.txt').click();
+    await page.keyboard.press(`${mod}+c`);
+    await page.keyboard.press(`${mod}+v`);
+    await row('c (2).txt').waitFor();
+    await row('c (2).txt').click();
+    await page.keyboard.press(`${mod}+x`);
+    await menu('lib', 'Paste');
+    await until(() => has('lib/c (2).txt') && !has('c (2).txt'), 'cut and paste');
+
+    await row('c.txt').waitFor();
+    const from = await row('c.txt').boundingBox();
+    const to = await row('src').boundingBox();
+    await page.mouse.move(from.x + 60, from.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(to.x + 70, to.y + 10, { steps: 6 });
+    await page.mouse.up();
+    await dialog(page).getByText('Move “c.txt” to “src”?').waitFor();
+    await shot(page, 'files-move');
+    await button(page, 'Move').click();
+    await until(() => has('src/c.txt') && !has('c.txt'), 'dragged');
+
+    await row('lib').click();
+    await page.keyboard.press('Delete');
+    await dialog(page).getByText('Move the directory “lib”').waitFor();
+    await button(page, 'Delete').click();
+    await until(() => !has('lib'), 'deleted');
+    await row('lib').waitFor({ state: 'detached' });
+    assert.ok(fs.readdirSync(path.join(env().dir, 'trash')).some((n) => n.endsWith('-lib')));
+  }));

@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub mod edit;
 pub mod locate;
 pub mod watch;
 
@@ -62,6 +63,19 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 a.names.iter().map(|n| locate::locate(&p, &cwd, n)).collect::<Vec<_>>()
             };
             rpc::ok(tokio::task::spawn_blocking(find).await.map_err(|e| RpcError::internal(e.to_string()))?)
+        }
+        "files.create" => {
+            let a: edit::CreateArgs = rpc::args(a)?;
+            rpc::ok(edit::create(eng, &eng.project(&a.project)?, a).await?)
+        }
+        "files.move" | "files.copy" => {
+            let a: edit::PairArgs = rpc::args(a)?;
+            let p = eng.project(&a.project)?;
+            rpc::ok(if cmd == "files.move" { edit::rename(eng, &p, a.items).await? } else { edit::copy(eng, &p, a.items).await? })
+        }
+        "files.trash" => {
+            let a: edit::TrashArgs = rpc::args(a)?;
+            rpc::ok(edit::delete(eng, &eng.project(&a.project)?, a.files).await?)
         }
         _ => rpc::unknown(cmd),
     }

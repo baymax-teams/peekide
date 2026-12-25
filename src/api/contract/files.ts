@@ -18,6 +18,14 @@ export interface FilesCommands {
   'files.list': { args: { project: ProjectId; root: Root; path: RepoPath }; result: FileEntry[] };
   /** 把日志、堆栈里的文件名对应到项目里的文件；names 可以是绝对路径、相对 cwd 的路径或路径的后半段。找不到的为 null。 */
   'files.locate': { args: { project: ProjectId; cwd?: string; names: string[] }; result: (FileId | null)[] };
+  /** 新建文件或目录，缺少的上级目录一并建好。已存在时 code=alreadyExists（details.path）。 */
+  'files.create': { args: { project: ProjectId; file: FileId; directory?: boolean; text?: string }; result: null };
+  /** 改名或移动。已跟踪的文件由 git 移动。任一目标已存在时什么都不做，code=alreadyExists。 */
+  'files.move': { args: { project: ProjectId; items: { from: FileId; to: FileId }[] }; result: null };
+  /** 复制文件或整个目录（不含其中的 .git）。 */
+  'files.copy': { args: { project: ProjectId; items: { from: FileId; to: FileId }[] }; result: null };
+  /** 移到回收站。 */
+  'files.trash': { args: { project: ProjectId; files: FileId[] }; result: null };
 }
 
 export interface FilesEvents {

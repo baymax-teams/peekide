@@ -20,9 +20,11 @@ import { Icon, IconButton, Spinner, Tabs, fileIcon, openMenuAt } from '@/ui';
 import type { MenuEntry } from '@/ui';
 import { statusColor } from '@/ui/changes';
 import { Tree, TreeState } from '@/ui/tree';
-import type { NodeView, TreeHandle } from '@/ui/tree';
+import type { DragPayload, NodeView, TreeHandle } from '@/ui/tree';
 import { comparePair, gitSubmenu, twoFiles } from './fileMenu';
 import { openDirectoryCompare } from './compare';
+import { javaPackage } from './fileNames';
+import { canMove, copyItems, deleteItems, moveTo, newFile, newJava, onCreated, parentOf, paste, renameItem, useFileClipboard } from './fileOps';
 import { buildTree, FileTreeSource, isDirectory, nodeId } from './fileTree';
 import type { FileNode } from './fileTree';
 import { shortHash } from './format';
@@ -152,6 +154,9 @@ const view = (n: FileNode, color?: string, right?: string): NodeView => {
 const absolutePath = (n: FileNode) => (n.path ? joinPath(n.root, isWindows ? n.path.replace(/\//g, '\\') : n.path) : n.root);
 const fileOf = (n: FileNode): FileId => ({ root: n.root, path: n.path });
 const real = (n: FileNode) => n.kind !== 'loading' && n.kind !== 'error';
+const itemOf = (n: FileNode) => ({ ...fileOf(n), isDirectory: isDirectory(n) });
+/** 新建、粘贴的去处：目录本身，或文件所在的目录。 */
+const directoryOf = (n: FileNode): FileId => (isDirectory(n) ? fileOf(n) : { root: n.root, path: parentOf(n.path) });
 const canOpen = (n: FileNode) => n.kind === 'file' || n.kind === 'symlink';
 
 function toTarget(nodes: readonly FileNode[]): FileTarget | null {
@@ -247,10 +252,14 @@ function ProjectTree({ active }: { active: boolean }) {
   }, [wanted, roots]);
   useEffect(() => {
     revealFile = reveal;
+    // 新建、改名之后磁盘通知还没到，先把所在目录重读一遍。
+    onCreated((f) => void source.load(f.root, parentOf(f.path), true).then(() => reveal(f, true)));
     return () => {
       revealFile = null;
+      onCreated(() => {});
     };
   }, []);
+  const clipboard = useFileClipboard();
   const activeEditor = useLayout((s) => s.activeEditor);
   useEffect(() => {
     if (!follow || !active) return;
@@ -259,6 +268,14 @@ function ProjectTree({ active }: { active: boolean }) {
   }, [activeEditor, follow, active]);
 
   const open = (n: FileNode) => services.openFile({ ref: { kind: 'worktree', ...fileOf(n) } });
+  const newMenu = (n: FileNode): MenuEntry => {
+    const dir = directoryOf(n);
+    const java = javaPackage(dir.path) !== null && (['class', 'interface', 'enum', 'record'] as const).map((k) => ({ text: { class: tr('Java Class', 'Java 类'), interface: tr('Java Interface', 'Java 接口'), enum: tr('Java Enum', 'Java 枚举'), record: 'Java Record' }[k], icon: fileIcon('A.java'), run: () => newJava(dir, k) }));
+    return {
+      text: tr('New', '新建'), icon: 'add',
+      submenu: [{ text: tr('File', '文件'), icon: fileIcon('a.txt'), shortcut: isMac ? '⌘N' : 'Alt+Insert', run: () => newFile(dir, false) }, { text: tr('Directory', '目录'), icon: 'folder', run: () => newFile(dir, true) }, ...(java ? ['-' as const, ...java] : [])],
+    };
+  };
   const menu = (nodes: FileNode[]): MenuEntry[] => {
     const target = toTarget(nodes);
     if (!target) return [];
@@ -268,15 +285,24 @@ function ProjectTree({ active }: { active: boolean }) {
     const pair = twoFiles(target);
     const paths = (abs: boolean) => nodes.filter(real).map((x) => (abs ? absolutePath(x) : x.path)).join('\n');
     const guard = (p: Promise<unknown>) => void p.catch((e) => notifyError(tr('Operation Failed', '操作失败'), e));
+    const items = nodes.filter((x) => real(x) && x.path).map(itemOf);
     return [
+      single && newMenu(n),
+      single && '-',
       ...fileMenuParts(nodes.filter(canOpen).map(fileOf), 'tree'),
       { text: tr('Open', '打开'), icon: 'edit', shortcut: 'F4', disabled: !nodes.some(canOpen), run: () => nodes.filter(canOpen).forEach(open) },
       { text: tr('Open in External Editor', '在外部编辑器中打开'), disabled: !single || !canOpen(n), run: () => services.editSource(fileOf(n)) },
       '-',
+      { text: tr('Cut', '剪切'), icon: 'cut', shortcut: isMac ? '⌘X' : 'Ctrl+X', disabled: !items.length, run: () => copyItems(items, true) },
+      { text: tr('Copy', '复制'), icon: 'copy', shortcut: isMac ? '⌘C' : 'Ctrl+C', disabled: !items.length, run: () => copyItems(items, false) },
+      { text: tr('Paste', '粘贴'), icon: 'paste', shortcut: isMac ? '⌘V' : 'Ctrl+V', disabled: !single || !clipboard.items.length, run: () => paste(directoryOf(n)) },
+      { text: tr('Rename…', '重命名…'), shortcut: 'F2', disabled: items.length !== 1, run: () => renameItem(items[0]) },
+      { text: tr('Delete…', '删除…'), icon: 'delete', shortcut: isMac ? '⌫' : 'Delete', disabled: !items.length, run: () => deleteItems(items) },
+      '-',
       { text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: !single, run: () => guard(rpc('app.revealInFileManager', { path: abs })) },
       { text: tr('Open in Terminal', '在终端中打开'), disabled: !single || !isDirectory(n), run: () => guard(rpc('app.openTerminal', { path: abs })) },
       '-',
-      { text: tr('Copy Absolute Path', '复制绝对路径'), icon: 'copy', run: () => guard(services.copyToClipboard(paths(true))) },
+      { text: tr('Copy Absolute Path', '复制绝对路径'), run: () => guard(services.copyToClipboard(paths(true))) },
       { text: tr('Copy Relative Path', '复制相对路径'), disabled: nodes.some((x) => !x.path), run: () => guard(services.copyToClipboard(paths(false))) },
       '-',
       pair && { text: tr('Compare Files', '比较文件'), icon: 'diff', shortcut: shortcutText('files.compareFiles'), run: () => guard(comparePair(pair)) },
@@ -321,11 +347,38 @@ function ProjectTree({ active }: { active: boolean }) {
         }}
         onSelectionChange={(nodes) => useTreeTarget.setState({ target: toTarget(nodes) })}
         onKeyDown={(e, nodes) => {
-          if (e.key !== 'F4') return;
+          const items = nodes.filter((n) => real(n) && n.path).map(itemOf);
+          const mod = (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey;
+          const first = nodes.find(real) ?? roots[0];
+          const run = ((): (() => unknown) | null => {
+            if (e.key === 'F4') return () => nodes.filter(canOpen).forEach(open);
+            if ((e.key === 'F2' && !mod) || (e.key === 'F6' && e.shiftKey)) return items.length === 1 ? () => renameItem(items[0]) : null;
+            if (e.key === 'Delete' || (isMac && e.key === 'Backspace')) return items.length ? () => deleteItems(items) : null;
+            if ((isMac ? mod && e.key === 'n' : e.altKey && e.key === 'Insert') && first) return () => newFile(directoryOf(first), false);
+            if (!mod) return null;
+            const k = e.key.toLowerCase();
+            if (k === 'c' || k === 'x') return items.length ? () => copyItems(items, k === 'x') : null;
+            return k === 'v' && first ? () => paste(directoryOf(first)) : null;
+          })();
+          if (!run) return;
           e.preventDefault();
-          nodes.filter(canOpen).forEach(open);
+          e.stopPropagation();
+          void run();
         }}
-        onContextMenu={({ x, y, node }) => {
+        getDragPayload={(nodes) => {
+          const items = nodes.filter((n) => real(n) && n.path).map(itemOf);
+          return items.length ? { kind: 'files', data: items, label: items.length === 1 ? items[0].path.split('/').pop()! : tr(`${items.length} items`, `${items.length} 项`) } : null;
+        }}
+        resolveDrop={(p: DragPayload, n) => {
+          if (p.kind !== 'files' || !n || !real(n)) return null;
+          const dir = nodeId(n.root, directoryOf(n).path);
+          const node = tree.current?.rows().find((r) => r.node.id === dir)?.node ?? null;
+          return node && canMove(p.data, fileOf(node)) ? node : null;
+        }}
+        onDrop={(p, n) => void moveTo(p.data, fileOf(n))}
+        onContextMenu={({ x, y, node: hit }) => {
+          // 空白处的菜单作用于项目根。
+          const node = hit ?? roots[0];
           if (!node || !real(node)) return;
           const chosen = tree.current!.rows().map((r) => r.node).filter((n) => state.selected.has(n.id) && real(n));
           openMenuAt({ left: x, right: x, top: y, bottom: y }, () => menu(chosen.includes(node) ? chosen : [node]));

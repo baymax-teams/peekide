@@ -98,3 +98,61 @@ async fn closed_project_can_be_deleted() {
     }
     panic!("{last:?}");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn create_rename_copy_and_delete() {
+    let env = TestEnv::new().await;
+    let r = env.repo("ws/api");
+    let ws = native(env.root_dir(), "ws");
+    r.commit("src/a.txt", "1\n2\n3\n", "a");
+    std::fs::write(r.path.join("src/a.txt"), "1\n2\n3\n4\n").unwrap();
+    let p = env.ok("project.open", json!({"path": ws})).await;
+    let at = |path: &str| json!({"root": r.path, "path": path});
+    let args = |x: Value| {
+        let mut v = json!({"project": p["id"]});
+        v.as_object_mut().unwrap().extend(x.as_object().unwrap().clone());
+        v
+    };
+    let status = || r.git(&["status", "--porcelain", "-uall"]);
+
+    env.ok("files.create", args(json!({"file": at("src/新/b c.txt"), "text": "hi"}))).await;
+    assert_eq!(std::fs::read_to_string(r.path.join("src/新/b c.txt")).unwrap(), "hi");
+    assert_eq!(env.rpc("files.create", args(json!({"file": at("src/a.txt")}))).await.unwrap_err().code, "alreadyExists");
+    env.ok("files.create", args(json!({"file": at("empty"), "directory": true}))).await;
+    assert!(r.path.join("empty").is_dir());
+
+    // 已跟踪的由 git 移动：显示为改名，未提交的修改仍是未暂存状态。
+    let mv = |from: &str, to: &str| args(json!({"items": [{"from": at(from), "to": at(to)}]}));
+    env.ok("files.move", mv("src/a.txt", "lib/x/A.txt")).await;
+    assert_eq!(status().lines().next(), Some("RM src/a.txt -> lib/x/A.txt"));
+    env.ok("files.move", mv("lib/x/A.txt", "lib/x/a.txt")).await;
+    assert_eq!(names(&env.ok("files.list", args(json!({"root": r.path, "path": "lib/x"}))).await), ["a.txt"]);
+    // 未跟踪的直接改名；目录整个移动。
+    env.ok("files.move", mv("src/新", "docs")).await;
+    assert!(r.path.join("docs/b c.txt").is_file());
+    env.ok("files.move", mv("lib", "docs/lib")).await;
+    assert_eq!(std::fs::read_to_string(r.path.join("docs/lib/x/a.txt")).unwrap(), "1\n2\n3\n4\n");
+
+    env.ok("files.copy", mv("docs", "docs2")).await;
+    assert!(r.path.join("docs2/lib/x/a.txt").is_file() && r.path.join("docs/b c.txt").is_file());
+    assert_eq!(env.rpc("files.copy", mv("docs", "docs2")).await.unwrap_err().code, "alreadyExists");
+    assert_eq!(env.rpc("files.copy", mv("docs", "docs/in")).await.unwrap_err().code, "invalidArgs");
+    assert_eq!(env.rpc("files.move", mv("docs", "docs/in")).await.unwrap_err().code, "invalidArgs");
+    // 前一项可行、后一项重名：都不动。
+    let two = args(json!({"items": [{"from": at("docs2"), "to": at("d3")}, {"from": at("empty"), "to": at("docs")}]}));
+    assert_eq!(env.rpc("files.move", two).await.unwrap_err().code, "alreadyExists");
+    assert!(r.path.join("docs2").is_dir());
+
+    // 跨出仓库：移到项目目录下。
+    env.ok("files.move", args(json!({"items": [{"from": at("docs2"), "to": {"root": ws, "path": "out"}}]}))).await;
+    assert!(ws.join("out/b c.txt").is_file());
+
+    for bad in ["", ".git/config", "a/.GIT/x", "../x"] {
+        assert_eq!(env.rpc("files.trash", args(json!({"files": [at(bad)]}))).await.unwrap_err().code, "invalidArgs", "{bad}");
+        assert_eq!(env.rpc("files.move", mv("docs", bad)).await.unwrap_err().code, "invalidArgs", "{bad}");
+    }
+    let bin = env.root_dir().join("bin");
+    *env.eng.state.get::<slimstudio_core::modules::changes::trash::TrashOverride>().0.write() = Some(bin.clone());
+    env.ok("files.trash", args(json!({"files": [at("docs"), at("gone")]}))).await;
+    assert!(!r.path.join("docs").exists() && std::fs::read_dir(bin).unwrap().count() == 1);
+}

@@ -46,7 +46,7 @@ export async function startEnv(opts = {}) {
       p.stderr.on('data', onData);
       p.once('exit', (c) => reject(new Error(`${cmd} exited ${c}: ${out.slice(-2000)}`)));
     });
-  await run(exe, [], { env: { ...isolatedGitEnv(demo), SLIMSTUDIO_DEV_PORT: String(devPort), SLIMSTUDIO_DEV_TOKEN: token, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data') } }, 'slimstudio devserver');
+  await run(exe, [], { env: { ...isolatedGitEnv(demo), SLIMSTUDIO_DEV_PORT: String(devPort), SLIMSTUDIO_DEV_TOKEN: token, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data'), SLIMSTUDIO_TRASH: path.join(dir, 'trash') } }, 'slimstudio devserver');
   // 可复用已在运行的 vite（--vite 或 SLIMSTUDIO_VITE），多套环境并行时各自只起后端。
   const shared = opts.vite ?? process.env.SLIMSTUDIO_VITE;
   if (!shared)
