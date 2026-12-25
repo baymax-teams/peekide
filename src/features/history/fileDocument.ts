@@ -191,8 +191,9 @@ export async function closeDocument(file: FileId): Promise<boolean> {
   return true;
 }
 
-export function saveAllDocuments() {
-  for (const d of docs.values()) void d.save();
+/** 写不下去的留给各自的提示，不影响其余文件。 */
+export async function saveAllDocuments(): Promise<void> {
+  await Promise.all([...docs.values()].map((d) => d.save()));
 }
 
 export const documentText = (file: FileId): string | null => {

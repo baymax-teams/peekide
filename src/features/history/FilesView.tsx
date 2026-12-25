@@ -289,7 +289,7 @@ function ProjectTree({ active }: { active: boolean }) {
     return [
       single && newMenu(n),
       single && '-',
-      ...fileMenuParts(nodes.filter(canOpen).map(fileOf), 'tree'),
+      ...fileMenuParts(nodes.filter(real).map(itemOf), 'tree'),
       { text: tr('Open', '打开'), icon: 'edit', shortcut: 'F4', disabled: !nodes.some(canOpen), run: () => nodes.filter(canOpen).forEach(open) },
       { text: tr('Open in External Editor', '在外部编辑器中打开'), disabled: !single || !canOpen(n), run: () => services.editSource(fileOf(n)) },
       '-',

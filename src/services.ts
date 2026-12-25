@@ -78,8 +78,8 @@ export interface Services {
   openDiff(req: DiffRequest): void;
   /** 若已打开预览标签则更新它，否则什么都不做（选择变化时调用）。 */
   updateDiffPreview(req: DiffRequest): void;
-  /** 打开单个文件（可编辑的工作区文件或某版本只读）。line 从 0 起。annotate 为真时直接显示注解。 */
-  openFile(req: { ref: Extract<ContentRef, { kind: 'worktree' | 'revision' }>; line?: number; annotate?: boolean }): void;
+  /** 打开单个文件（可编辑的工作区文件或某版本只读）。line、column 从 0 起。annotate 为真时直接显示注解。 */
+  openFile(req: { ref: Extract<ContentRef, { kind: 'worktree' | 'revision' }>; line?: number; column?: number; annotate?: boolean }): void;
   openMerge(req: MergeRequest): Promise<'applied' | 'aborted'>;
   /**
    * 打开冲突对话框并等待关闭；全部解决返回 true。没有冲突时直接返回 true。
@@ -175,6 +175,8 @@ export interface Services {
   openSelectionHistory(file: FileId, lines: LineRange, startRev?: string): void;
   annotate(file: FileId, rev?: string, line?: number): void;
   browseRevision(root: Root, rev: string): void;
+  /** 按名字找文件、定义与操作。 */
+  quickOpen(mode: 'all' | 'files' | 'symbols' | 'actions' | 'recent'): void;
   /** 选择一个版本与该文件比较。 */
   compareWithRevision(file: FileId): Promise<void>;
   compareWithBranch(file: FileId): Promise<void>;

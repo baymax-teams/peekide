@@ -1,5 +1,5 @@
 //! 文件内容的统一读取（工作区、暂存区、任意版本、搁置）与写回。
-mod text;
+pub mod text;
 
 use crate::engine::Engine;
 use crate::error::{Result, RpcError, RpcResult};

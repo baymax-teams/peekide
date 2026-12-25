@@ -90,7 +90,7 @@ export function EditorArea({ style }: { style: CSSProperties }) {
   );
 }
 
-const HINTS = ['run.run', 'git.commit', 'git.update', 'git.push', 'toolWindow.git', 'app.findAction'];
+const HINTS = ['go.everywhere', 'go.file', 'go.recent', 'search.text', 'run.run', 'git.commit', 'git.push', 'app.findAction'];
 
 function EditorPlaceholder() {
   // 随项目变化：没有仓库时不提示与 Git 有关的操作。
@@ -100,7 +100,7 @@ function EditorPlaceholder() {
       {HINTS.map(getAction).filter((a) => !!a && isActionEnabled(a)).map((x) => x!).map((a) => (
         <button key={a.id} type="button" className="editors-hint" onClick={() => runAction(a.id)}>
           <span>{a.id === 'toolWindow.git' ? tr('Git Tool Window', 'Git 工具窗口') : a.text().replace(/…$/, '')}</span>
-          <span className="editors-key">{shortcutText(a.id)}</span>
+          <span className="editors-key">{shortcutText(a.id) || a.description?.()}</span>
         </button>
       ))}
     </div>

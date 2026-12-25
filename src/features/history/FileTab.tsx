@@ -5,7 +5,7 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { formatShortcut } from '@/actions/registry';
 import { rpc, toRpcError } from '@/api/client';
 import type { ContentPayload, EolKind, FileId } from '@/api/contract';
-import { fileMenuParts, useFileGutters } from '@/app/fileHooks';
+import { fileMenuParts, useFileExtensions, useFileGutters } from '@/app/fileHooks';
 import { editEntries } from '@/app/menu';
 import { useEditorStatus, useFocusOnActivate, useTabActive } from '@/app/toolWindowContext';
 import { tr } from '@/i18n';
@@ -36,7 +36,7 @@ export interface FileTabProps {
   /** 只读查看的版本；缺省为工作区文件。 */
   rev?: string;
   /** 跳转请求；request 变化时执行一次。 */
-  go?: { line: number; request: number };
+  go?: { line: number; column?: number; request: number };
   /** 每次打开都不同：标签已存在时也要把焦点移进编辑器。 */
   focus?: number;
   annotate?: number;
@@ -164,7 +164,7 @@ function Content({ id, file, rev, go, focus, annotate, payload, text, readOnly, 
     if (!handle || !go) return;
     // 刚创建的编辑器尚未测量，下一帧再滚动才能居中。
     const f = requestAnimationFrame(() => {
-      handle.scrollToLine(go.line, { align: 'center' });
+      handle.scrollToLine(go.line, { align: 'center', column: go.column });
       handle.focus();
     });
     return () => cancelAnimationFrame(f);
@@ -190,17 +190,20 @@ function Content({ id, file, rev, go, focus, annotate, payload, text, readOnly, 
   }, [id, handle, annotated]);
 
   const annotations = useAnnotations(annotated && !special, file, rev, () => setAnnotated(false));
-  const extra = useFileGutters({ file, rev, text, handle });
-  const gutters = useMemo(() => [...(annotations ? [annotations] : []), ...extra], [annotations, extra]);
+  const added = useFileGutters({ file, rev, text, handle });
+  const gutters = useMemo(() => [...(annotations ? [annotations] : []), ...added], [annotations, added]);
+  const extra = useFileExtensions({ file, rev, text, handle });
   const extensions = useMemo(
-    () =>
+    () => [
       EditorView.updateListener.of((u) => {
         if (!u.docChanged && !u.selectionSet) return;
         const head = u.state.selection.main.head;
         const l = u.state.doc.lineAt(head);
         setCaret({ line: l.number, column: head - l.from + 1 });
       }),
-    [],
+      ...extra,
+    ],
+    [extra],
   );
   useEditorStatus(id, {
     path: displayPath(file),

@@ -70,7 +70,7 @@ export function registerRunGutter() {
   addFileGutter(useRunGutter);
   addFileMenu((files) => {
     const [f] = files;
-    if (files.length !== 1 || !RUNNABLE.test(f.path)) return [];
+    if (files.length !== 1 || f.isDirectory || !RUNNABLE.test(f.path)) return [];
     const name = f.path.split('/').pop();
     return [{ text: tr(`Run “${name}”`, `运行“${name}”`), icon: 'run', run: () => runFile(f) }, '-'];
   });

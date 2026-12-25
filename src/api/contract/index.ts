@@ -7,6 +7,7 @@ export * from './diff';
 export * from './files';
 export * from './branch';
 export * from './run';
+export * from './search';
 export * from './sdk';
 export * from './sync';
 export * from './rewrite';
@@ -21,6 +22,7 @@ import type { LogCommands, LogEvents } from './log';
 import type { RepoCommands, RepoEvents } from './repo';
 import type { RewriteCommands } from './rewrite';
 import type { RunCommands, RunEvents } from './run';
+import type { SearchCommands } from './search';
 import type { SdkCommands, SdkEvents } from './sdk';
 import type { SyncCommands } from './sync';
 import type { ToolsCommands, ToolsEvents } from './tools';
@@ -34,6 +36,7 @@ export interface Commands
     FilesCommands,
     BranchCommands,
     RunCommands,
+    SearchCommands,
     SdkCommands,
     SyncCommands,
     RewriteCommands,

@@ -154,6 +154,18 @@ impl Engine {
         }
     }
 
+    /// 项目里若干文件的内容或增删有变化，不论所在的根是不是仓库。
+    pub fn notify_worktree(&self, p: &Project, root: &Path, paths: Vec<String>) {
+        if paths.is_empty() {
+            return;
+        }
+        if p.roots.read().iter().any(|r| r == root) {
+            self.notify_repo_changed(root, &[RepoChangeKind::Worktree, RepoChangeKind::Index], Some(paths));
+        } else {
+            self.notify_files_changed(root, &paths);
+        }
+    }
+
     /// 是否有写操作正在进行；文件监听据此推迟刷新，避免中间态闪烁。
     pub fn is_write_locked(&self, root: &Path) -> bool {
         self.locks.lock().get(root).map(|m| m.try_lock().is_err()).unwrap_or(false)

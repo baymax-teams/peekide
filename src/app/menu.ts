@@ -26,7 +26,7 @@ export interface NativeHints {
 }
 
 export interface TopMenu {
-  id: 'app' | 'file' | 'edit' | 'view' | 'run' | 'git' | 'window' | 'help';
+  id: 'app' | 'file' | 'edit' | 'view' | 'go' | 'run' | 'git' | 'window' | 'help';
   text: string;
   items: MenuEntry[];
 }
@@ -105,6 +105,7 @@ export function mainMenu(): TopMenu[] {
         editItem('delete', 'Delete', '删除', '', '', undefined, 'delete'),
         '-',
         editItem('find', 'Find…', '查找…', '', 'Ctrl+F'),
+        ...only(['search.text', 'search.replace']),
         '-',
         editItem('selectAll', 'Select All', '全选', 'Mod+A', 'Ctrl+A', 'SelectAll'),
       ],
@@ -124,6 +125,7 @@ export function mainMenu(): TopMenu[] {
         activeEditorMenu(),
       ],
     },
+    { id: 'go', text: tr('Navigate', '转到'), items: only(['go.everywhere', 'go.file', 'go.symbol', 'go.recent', '-', 'go.back', 'go.forward', '-', 'go.definition', 'go.usages', 'go.structure']) },
     { id: 'run', text: tr('Run', '运行'), items: only(['run.run', 'run.current', 'run.stop', '-', 'run.edit']) },
     {
       id: 'git', text: 'Git',

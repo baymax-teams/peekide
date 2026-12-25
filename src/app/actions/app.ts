@@ -124,7 +124,7 @@ const defs: Def[] = [
   { id: 'project.clone', en: 'Clone Repository…', zh: '克隆仓库…', run: () => services.openCloneDialog() },
   { id: 'project.init', en: 'Create Git Repository…', zh: '创建 Git 仓库…', run: () => services.initRepository() },
   { id: 'project.close', en: 'Close Project', zh: '关闭项目', enabled: hasProject, run: closeCurrentProject },
-  { id: 'app.newWindow', en: 'New Window', zh: '新建窗口', shortcut: { mac: 'Mod+Shift+N', win: 'Ctrl+Shift+N' }, run: () => openWindow() },
+  { id: 'app.newWindow', en: 'New Window', zh: '新建窗口', shortcut: { mac: 'Mod+Shift+N', win: 'Ctrl+Alt+Shift+N' }, run: () => openWindow() },
   { id: 'app.settings', en: 'Settings…', zh: '设置…', icon: 'settings', shortcut: { mac: 'Mod+Comma', win: 'Ctrl+Alt+S' }, run: () => services.openSettings() },
   { id: 'app.reload', en: 'Reload All from Disk', zh: '从磁盘重新加载', icon: 'refresh', shortcut: { mac: 'Mod+Alt+Y', win: 'Ctrl+Alt+Y' }, enabled: hasProject, run: refreshAll },
   { id: 'app.exit', en: 'Exit', zh: '退出', visible: () => !isMac, run: quitApp },

@@ -17,7 +17,7 @@ export const displayPath = (f: FileId) => [getRepo(f.root)?.name, f.path].filter
 
 let seq = 0;
 
-export const openFile: Services['openFile'] = ({ ref, line, annotate }) => {
+export const openFile: Services['openFile'] = ({ ref, line, column, annotate }) => {
   const file: FileId = { root: ref.root, path: ref.path };
   const rev = ref.kind === 'revision' ? ref.rev : undefined;
   const id = `file:${file.root}:${file.path}${rev ? `@${rev}` : ''}`;
@@ -30,7 +30,7 @@ export const openFile: Services['openFile'] = ({ ref, line, annotate }) => {
     icon: fileIcon(name),
     tooltip: rev ? `${displayPath(file)} (${tr('revision', '修订')} ${revText(rev)})` : displayPath(file),
     component: FileTab,
-    props: { id, file, rev, go: line === undefined ? undefined : { line, request }, focus: request, annotate: annotate ? request : undefined },
+    props: { id, file, rev, go: line === undefined ? undefined : { line, column, request }, focus: request, annotate: annotate ? request : undefined },
     beforeClose: rev ? undefined : () => closeDocument(file),
   });
 };

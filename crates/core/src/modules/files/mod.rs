@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub mod edit;
+pub mod index;
 pub mod locate;
 pub mod watch;
 

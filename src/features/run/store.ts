@@ -100,7 +100,7 @@ export function showSession(s: Pick<RunSession, 'configId'>) {
 export async function start(target: Target, options: StartOptions = {}): Promise<boolean> {
   const project = useProject.getState().project?.id;
   if (!project) return false;
-  saveAllDocuments();
+  await saveAllDocuments();
   const args = 'id' in target ? { id: target.id } : { config: { ...target.config, id: '' } as RunConfig };
   for (;;) {
     try {

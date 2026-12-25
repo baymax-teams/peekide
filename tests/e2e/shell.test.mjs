@@ -191,11 +191,11 @@ test('工具窗口快捷键、最大化与焦点', () =>
     await until(() => page.locator('[data-tool-window="git"]').isVisible(), 'restored');
   }, { project: shop() }));
 
-test('Find Action：双击 Shift 打开并运行', () =>
+test('双击 Shift 随处搜索，打完字立刻回车也能运行操作', () =>
   open(async (page) => {
     await page.keyboard.press('Shift');
     await page.keyboard.press('Shift');
-    await page.getByPlaceholder('Type action name').waitFor();
+    await page.getByPlaceholder('Type a file, class, method or action name').waitFor();
     await page.keyboard.type('compact mode');
     await page.keyboard.press('Enter');
     await until(async () => (await settings(page)).appearance.compactMode, 'ran');

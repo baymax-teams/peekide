@@ -5,7 +5,7 @@ use crate::error::{Result, RpcError};
 use crate::git::GitCmd;
 use crate::modules::changes::trash;
 use crate::util::{is_case_alias, is_dotgit, join_repo_path};
-use crate::types::{FileId, RepoChangeKind};
+use crate::types::FileId;
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -63,11 +63,7 @@ fn notify(eng: &Arc<Engine>, p: &Project, files: &[&FileId]) {
         by.entry(&f.root).or_default().push(f.path.clone());
     }
     for (root, paths) in by {
-        if p.roots.read().iter().any(|r| r == root) {
-            eng.notify_repo_changed(root, &[RepoChangeKind::Worktree, RepoChangeKind::Index], Some(paths));
-        } else {
-            eng.notify_files_changed(root, &paths);
-        }
+        eng.notify_worktree(p, root, paths);
     }
 }
 

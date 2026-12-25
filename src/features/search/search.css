@@ -1,0 +1,210 @@
+.srch {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.srch-form {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 12px 4px 6px;
+}
+
+.srch-form > .iconbtn {
+  margin-top: 1px;
+}
+
+.srch-form > .checkbox,
+.srch-form > label {
+  align-self: center;
+  white-space: nowrap;
+}
+
+.srch-fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.srch-info {
+  display: flex;
+  flex: none;
+  gap: 14px;
+  align-items: center;
+  min-height: 22px;
+  padding: 0 12px 2px 38px;
+}
+
+.srch-dir {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.srch > :last-child {
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--separator);
+}
+
+.srch-stale {
+  opacity: 0.6;
+}
+
+.srch-hit,
+.srch-new {
+  border-radius: 2px;
+  background: var(--match-bg);
+}
+
+.srch-hit {
+  color: var(--match-fg);
+}
+
+.srch-new {
+  background: var(--diff-added-inline);
+}
+
+.srch-old {
+  text-decoration: line-through;
+  opacity: 0.7;
+}
+
+.srch-line {
+  padding-left: 12px;
+  color: var(--fg-secondary);
+}
+
+.srch-preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.srch-path {
+  flex: none;
+  padding: 4px 12px;
+}
+
+.srch-preview > :last-child:not(.srch-path) {
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── 快速打开 ── */
+
+.qopen {
+  width: min(680px, calc(100vw - 80px));
+}
+
+.qopen-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 6px 8px 0;
+}
+
+.qopen-tab {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--fg-secondary);
+  font: inherit;
+}
+
+.qopen-tab:hover {
+  background: var(--hover-bg);
+}
+
+.qopen-on,
+.qopen-on:hover {
+  background: var(--sel-bg-inactive);
+  color: var(--fg);
+}
+
+/* ── 定义的类别 ── */
+
+.sym {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--sym) 18%, transparent);
+  color: var(--sym);
+  font: 600 10px / 1 var(--font-ui);
+
+  --sym: var(--fg-secondary);
+}
+
+.sym-class,
+.sym-struct,
+.sym-object,
+.sym-record {
+  --sym: #3574f0;
+}
+
+.sym-interface,
+.sym-trait,
+.sym-type {
+  --sym: #208a3c;
+}
+
+.sym-enum,
+.sym-module {
+  --sym: #a46704;
+}
+
+.sym-function,
+.sym-method,
+.sym-statement {
+  --sym: #c2410c;
+}
+
+.sym-field,
+.sym-constant {
+  --sym: #834df0;
+}
+
+[data-theme='dark'] {
+  .sym-class,
+  .sym-struct,
+  .sym-object,
+  .sym-record {
+    --sym: #7aa2f7;
+  }
+
+  .sym-interface,
+  .sym-trait,
+  .sym-type {
+    --sym: #73bd79;
+  }
+
+  .sym-enum,
+  .sym-module {
+    --sym: #d6a343;
+  }
+
+  .sym-function,
+  .sym-method,
+  .sym-statement {
+    --sym: #f2a272;
+  }
+
+  .sym-field,
+  .sym-constant {
+    --sym: #b794f6;
+  }
+}
+
+.def-link {
+  color: var(--fg-link);
+  text-decoration: underline;
+  cursor: pointer;
+}

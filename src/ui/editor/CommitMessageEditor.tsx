@@ -97,7 +97,8 @@ function replaceAll(view: EditorView, text: string, userEvent: string): boolean 
 }
 
 const reformatted = (view: EditorView) => reformatCommitMessage(view.state.doc.toString(), view.state.field(checks).rules);
-export const canReformat = (view: EditorView) => !view.state.readOnly && reformatted(view) !== view.state.doc.toString();
+/** 焦点可能在别的编辑器里，那里没有提交消息的规则。 */
+export const canReformat = (view: EditorView) => !view.state.readOnly && !!view.state.field(checks, false) && reformatted(view) !== view.state.doc.toString();
 export const reformat = (view: EditorView): boolean => !view.state.readOnly && replaceAll(view, reformatted(view), 'input.reformat');
 
 function fixesOf(p: CommitProblem): { label: string; run(view: EditorView): void }[] {
