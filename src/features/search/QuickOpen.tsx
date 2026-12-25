@@ -6,6 +6,7 @@ import { rpc } from '@/api/client';
 import type { FileId, SymbolHit } from '@/api/contract';
 import { currentFile } from '@/app/actions/git';
 import { actionItems, runActionItem } from '@/app/findAction';
+import { pickFile } from '@/app/pickers';
 import { tr } from '@/i18n';
 import { jump } from './nav';
 import { fileKey } from '@/state/changes';
@@ -60,7 +61,7 @@ export function go(v: Value) {
   else jump(v.file, v.line, v.column);
 }
 
-function QuickOpen({ mode: first, actions, onClose }: { mode: QuickMode; actions: ListItem<string>[]; onClose: (v?: Value) => void }) {
+function QuickOpen({ mode: first, actions, pick: title, onBrowse, onClose }: { mode: QuickMode; actions: ListItem<string>[]; /** 只挑选一个文件，不打开；文字为用途说明。 */ pick?: string; onBrowse?: () => void; onClose: (v?: Value) => void }) {
   const [mode, setMode] = useState(first);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<{ query: string; mode: QuickMode; items: ShownItem<Value>[] } | null>(null);
@@ -129,7 +130,8 @@ function QuickOpen({ mode: first, actions, onClose }: { mode: QuickMode; actions
     return remote ? [...more, ...mine] : mine;
   }, [local, found, remote, mode]);
 
-  const tabs: [QuickMode, string][] = [['all', tr('All', '全部')], ['files', tr('Files', '文件')], ['symbols', tr('Symbols', '定义')], ['actions', tr('Actions', '操作')], ['recent', tr('Recent', '最近')]];
+  const all: [QuickMode, string][] = [['all', tr('All', '全部')], ['files', tr('Files', '文件')], ['symbols', tr('Symbols', '定义')], ['actions', tr('Actions', '操作')], ['recent', tr('Recent', '最近')]];
+  const tabs = title ? all.filter((t) => t[0] === 'files' || t[0] === 'recent') : all;
   const pick = (i: number) => {
     const item = shown[i]?.item;
     if (item && !item.disabled) onClose(item.value);
@@ -178,6 +180,8 @@ function QuickOpen({ mode: first, actions, onClose }: { mode: QuickMode; actions
           {tabs.map(([k, text]) => (
             <button key={k} type="button" role="tab" tabIndex={-1} aria-selected={k === mode} className={cx('qopen-tab', k === mode && 'qopen-on')} onMouseDown={(e) => e.preventDefault()} onClick={() => setMode(k)}>{text}</button>
           ))}
+          {title && <span className="qopen-title">{title}</span>}
+          {onBrowse && <button type="button" tabIndex={-1} className="qopen-tab" onMouseDown={(e) => e.preventDefault()} onClick={onBrowse}>{tr('Browse…', '浏览…')}</button>}
         </div>
         <div className="lpopup-search">
           <Icon name="search" />
@@ -191,23 +195,41 @@ function QuickOpen({ mode: first, actions, onClose }: { mode: QuickMode; actions
 
 let close: (() => void) | null = null;
 
-export function quickOpen(mode: QuickMode) {
+function show(props: { mode: QuickMode; pick?: string; onBrowse?: () => void }, done: (v?: Value) => void) {
   close?.();
-  const actions = actionItems();
-  const shut = openOverlay(() => (
-    <QuickOpen
-      mode={mode}
-      actions={actions}
-      onClose={(v) => {
-        close = null;
-        // 同步卸载，焦点先还回原处，再执行选中的操作。
-        flushSync(shut);
-        if (v) go(v);
-      }}
-    />
-  ));
-  close = () => {
+  const actions = props.pick ? [] : actionItems();
+  let open = true;
+  const finish = (v?: Value) => {
+    if (!open) return;
+    open = false;
     close = null;
-    shut();
+    // 同步卸载，焦点先还回原处，再执行选中的操作。
+    flushSync(shut);
+    done(v);
   };
+  const shut = openOverlay(() => <QuickOpen {...props} actions={actions} onClose={finish} />);
+  close = () => finish();
+}
+
+export const quickOpen = (mode: QuickMode) => show({ mode }, (v) => v && go(v));
+
+/** 挑选一个文件；也可以浏览项目外的。取消返回 null。 */
+export function pickProjectFile(title: string): Promise<FileId | null> {
+  return new Promise((resolve) => {
+    let browsing = false;
+    show(
+      {
+        mode: 'files', pick: title,
+        onBrowse: () => {
+          browsing = true;
+          close?.();
+          void pickFile({ title }).then((p) => {
+            const at = p ? Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')) : -1;
+            resolve(p ? { root: p.slice(0, at) || '/', path: p.slice(at + 1) } : null);
+          });
+        },
+      },
+      (v) => browsing || resolve(v && 'file' in v ? v.file : null),
+    );
+  });
 }

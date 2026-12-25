@@ -1,5 +1,6 @@
 // 运行配置：自动发现、控制台、编辑与保存、端口占用、信任确认、导入、行号旁的运行按钮。
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -233,4 +234,25 @@ test('单个测试可以直接运行；分析粘贴来的堆栈与线程转储',
     await tab.getByRole('treeitem').filter({ hasText: 'worker' }).click();
     await tab.getByText('Thread.sleep(Native Method)').waitFor();
     assert.ok(dir);
+  }));
+
+test('端口占用：查找、说明谁占着、结束', () =>
+  withProject('run 占用', { 'listen.js': `require('net').createServer().listen(Number(process.argv[2]), '127.0.0.1', () => console.log('listening'));` }, async ({ page, dir }) => {
+    const port = await freePort();
+    const child = spawn(process.execPath, [path.join(dir, 'listen.js'), String(port)], { stdio: ['ignore', 'pipe', 'ignore'] });
+    try {
+      await new Promise((r) => child.stdout.once('data', r));
+      await action(page, 'run.ports');
+      await dialog(page).getByPlaceholder('Port or program name').fill(String(port));
+      const row = dialog(page).locator('.ports-row').filter({ hasText: `PID ${child.pid}` });
+      await row.waitFor();
+      await shot(page, 'ports');
+      const gone = new Promise((r) => child.once('exit', r));
+      await row.getByRole('button', { name: 'End…' }).click();
+      await button(page, 'End It').click();
+      await gone;
+      await dialog(page).getByText(`Port ${port} is free`).waitFor();
+    } finally {
+      child.kill();
+    }
   }));

@@ -6,11 +6,14 @@ import { currentFile } from '@/app/actions/git';
 import { addFileExtension, addFileMenu } from '@/app/fileHooks';
 import { tr } from '@/i18n';
 import { provide } from '@/services';
+import { compareFiles } from '@/features/diff/temporary';
+import { saveAllDocuments } from '@/features/history/fileDocument';
+import type { FileId } from '@/api/contract';
 import { useProject } from '@/state/project';
 import { registerToolWindow } from '@/state/toolWindows';
 import { SearchView } from './SearchView';
 import { StructureView, structurePopup } from './StructureView';
-import { quickOpen } from './QuickOpen';
+import { pickProjectFile, quickOpen } from './QuickOpen';
 import { definitionLinks, findUsages, goToDefinition, wordAtCursor } from './definition';
 import { canNavigate, navigate, trackPlaces } from './nav';
 import { trackRecent } from './recent';
@@ -62,6 +65,15 @@ registerActions(
 );
 provide({ quickOpen });
 addFileExtension(({ file, rev }) => useMemo(() => (rev ? null : definitionLinks({ root: file.root, path: file.path })), [file.root, file.path, rev]));
+async function compareWith(file: FileId) {
+  const f = { root: file.root, path: file.path };
+  const other = await pickProjectFile(tr(`Compare “${f.path.split('/').pop()}” with:`, `“${f.path.split('/').pop()}”与哪个文件比较：`));
+  if (!other) return;
+  await saveAllDocuments();
+  compareFiles(f, other);
+}
+registerActions({ id: 'file.compareWith', text: () => tr('Compare with File…', '与其他文件比较…'), icon: 'diff', isEnabled: () => !!currentFile(), run: () => compareWith(currentFile()!) });
+addFileMenu(([f, ...more], where) => (f && !more.length && !f.isDirectory ? [{ text: tr('Compare with File…', '与其他文件比较…'), icon: 'diff', run: () => compareWith(f) }, where === 'tree' && '-'] : []));
 addFileMenu((files, where) => {
   const [f] = files;
   if (where === 'editor') return ['go.definition', 'go.usages', '-'];

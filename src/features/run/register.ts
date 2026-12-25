@@ -9,6 +9,7 @@ import { currentProject, useProject } from '@/state/project';
 import { registerToolWindow } from '@/state/toolWindows';
 import { choose } from '@/ui';
 import { RunView } from './RunView';
+import { showPorts } from './PortsDialog';
 import { analyzeStack } from './StackTab';
 import { RunWidget } from './RunWidget';
 import { editConfig } from './editor';
@@ -46,6 +47,7 @@ registerActions(
   { id: 'run.current', text: () => tr('Run Current File', '运行当前文件'), icon: 'run', shortcut: { mac: 'Ctrl+Shift+R', win: 'Ctrl+Shift+F10' }, isEnabled: () => hasProject() && !!currentFile(), run: runCurrent },
   { id: 'run.stop', text: () => tr('Stop', '停止'), icon: 'stopSquare', shortcut: { mac: 'Mod+F2', win: 'Ctrl+F2' }, isEnabled: () => live().length > 0, run: stopSome },
   { id: 'run.stack', text: () => tr('Analyze Stack Trace…', '分析堆栈…'), icon: 'stackFold', isEnabled: hasProject, run: analyzeStack },
+  { id: 'run.ports', text: () => tr('Ports in Use…', '端口占用…'), icon: 'ports', run: () => void showPorts() },
   { id: 'run.edit', text: () => tr('Edit Run Configurations…', '编辑运行配置…'), icon: 'edit', isEnabled: hasProject, run: () => editConfig(chosenConfig()?.id ?? null) },
 );
 registerRunGutter();

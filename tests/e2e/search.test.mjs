@@ -133,3 +133,28 @@ test('跳到定义：按住 Ctrl 单击、快捷键、定义处改为找用法�
     await action(page, 'go.usages');
     await page.locator('.srch').getByText(/matches in 3 files/).waitFor();
   }));
+
+test('与任意文件比较：从项目里挑，也可以选项目外的', () =>
+  withFiles('搜索 比较', async ({ page, dir }) => {
+    await page.evaluate(async () => {
+      const { jump } = await import('/src/features/search/nav.ts');
+      jump({ root: (await import('/src/state/project.ts')).useProject.getState().project.path, path: 'web/order.ts' });
+    });
+    const tab = page.locator('[data-editor-active]');
+    await tab.locator('.cm-content').waitFor();
+    await action(page, 'file.compareWith');
+    const box = page.locator('.qopen');
+    await box.locator('input').fill('user.ts');
+    await box.getByRole('option', { name: /user\.ts/ }).first().waitFor();
+    await page.keyboard.press('Enter');
+    await tab.getByText('export const user = 1;').first().waitFor();
+    await tab.getByText('export const orders = [order];').first().waitFor();
+
+    fs.writeFileSync(path.join(path.dirname(dir), 'outside.txt'), 'from outside\n');
+    await page.evaluate(async (root) => (await import('/src/features/search/nav.ts')).jump({ root, path: 'web/order.ts' }), await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project.path));
+    await action(page, 'file.compareWith');
+    await box.getByRole('button', { name: 'Browse…' }).click();
+    await dialog(page).locator('input').fill(path.join(path.dirname(dir), 'outside.txt'));
+    await page.keyboard.press('Enter');
+    await tab.getByText('from outside').first().waitFor();
+  }));

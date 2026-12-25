@@ -467,3 +467,43 @@
   gap: 6px;
   padding: 8px 8px 0;
 }
+
+/* ── 端口占用 ── */
+
+.ports {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.ports-bar {
+  display: flex;
+  flex: none;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 16px;
+}
+
+.ports-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 8px;
+  overflow: auto;
+}
+
+.ports-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 90px 100px auto;
+  gap: 10px;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+
+.ports-row:hover {
+  background: var(--hover-bg);
+}
+
+.ports-none {
+  padding: 16px 8px;
+}

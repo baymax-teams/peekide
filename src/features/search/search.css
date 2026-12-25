@@ -218,3 +218,14 @@
   display: inline-flex;
   margin-right: 5px;
 }
+
+.qopen-title {
+  flex: 1;
+  align-self: center;
+  padding-left: 10px;
+  overflow: hidden;
+  color: var(--fg-secondary);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
