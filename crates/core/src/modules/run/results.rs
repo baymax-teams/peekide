@@ -66,7 +66,8 @@ pub fn read(p: &Project, s: &Session) -> Vec<Suite> {
             }
         }
     }
-    let i = index::files(p, Duration::from_secs(30));
+    // 测试类可能刚建好。
+    let i = index::files(p, Duration::from_secs(2));
     for s in &mut out {
         s.file = source(p, &i, &s.name);
     }

@@ -1,5 +1,7 @@
 //! 本机监听中的 TCP 端口，以及是谁占着。
+use parking_lot::Mutex;
 use serde::Serialize;
+use std::collections::BTreeSet;
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::time::Duration;
 
@@ -18,9 +20,43 @@ pub fn is_open(port: u16) -> bool {
     ["127.0.0.1", "::1"].iter().any(|a| TcpStream::connect_timeout(&SocketAddr::new(a.parse::<IpAddr>().unwrap(), port), Duration::from_millis(300)).is_ok())
 }
 
+static HELD: Mutex<BTreeSet<u16>> = Mutex::new(BTreeSet::new());
+
+/// 已经分给某个程序、但它可能还没开始监听的端口。放掉之前不会再分给别人。
+pub struct Held(u16);
+impl Held {
+    pub fn port(&self) -> u16 {
+        self.0
+    }
+}
+impl Drop for Held {
+    fn drop(&mut self) {
+        HELD.lock().remove(&self.0);
+    }
+}
+
+fn free_in(from: u16, held: &BTreeSet<u16>) -> Option<u16> {
+    (from..=from.saturating_add(500)).find(|p| !held.contains(p) && ["127.0.0.1", "0.0.0.0"].iter().all(|a| TcpListener::bind((*a, *p)).is_ok()) && !is_open(*p))
+}
+
 /// `from` 起第一个没人占用的端口。
 pub fn free_from(from: u16) -> Option<u16> {
-    (from..=from.saturating_add(500)).find(|p| ["127.0.0.1", "0.0.0.0"].iter().all(|a| TcpListener::bind((*a, *p)).is_ok()) && !is_open(*p))
+    free_in(from, &HELD.lock().clone())
+}
+
+/// 同上，并留住它。
+pub fn hold_from(from: u16) -> Option<Held> {
+    let mut held = HELD.lock();
+    let p = free_in(from, &held)?;
+    held.insert(p);
+    Some(Held(p))
+}
+
+/// 只要这一个端口；已被占用或分出去时返回 None。
+pub fn hold(port: u16) -> Option<Held> {
+    let mut held = HELD.lock();
+    // 不能用 then_some：条件不成立时它也会造出一个 Held，随即析构，再去要同一把锁。
+    (!is_open(port) && held.insert(port)).then(|| Held(port))
 }
 
 pub fn owner(port: u16) -> Option<Listener> {
@@ -104,6 +140,12 @@ mod tests {
         assert_eq!(o.pid, std::process::id());
         assert!(!o.program.is_empty());
         assert!(free_from(port).is_some_and(|p| p > port));
+        // 分出去还没用上的端口不能再分一次。
+        let (a, b) = (hold_from(port).unwrap(), hold_from(port).unwrap());
+        assert!(a.port() != b.port() && hold(a.port()).is_none() && free_from(a.port()) != Some(a.port()));
+        let p = a.port();
+        drop(a);
+        assert!(hold(p).is_some());
         drop(l);
         assert!(!is_open(port));
     }

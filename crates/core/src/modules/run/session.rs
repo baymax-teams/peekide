@@ -389,7 +389,9 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
         install(eng, p, s, &s.config).await?;
     }
     before(eng, p, s, &s.config, &mut vec![s.config.name.clone()]).await?;
-    let debug = if s.debug { Some(debug_port(&s.config)?) } else { None };
+    // 从挑好端口到程序真正监听，中间可能要编译几分钟；同时启动的几个程序不能挑中同一个。
+    let held = if s.debug { Some(debug_port(&s.config)?) } else { None };
+    let debug = held.as_ref().map(|h| h.port());
     let mut ctx = Context::new(eng, p, &s.config, s.port, debug)?;
     let cmd = assemble(eng, s, &mut ctx, &s.config).await?;
     let command = cmd.display.clone();
@@ -439,11 +441,11 @@ fn debuggable(t: &Target) -> bool {
 }
 
 /// Gradle 的 `--debug-jvm` 端口写死在 5005；其余的找一个空闲的。
-fn debug_port(c: &Config) -> Result<u16> {
+fn debug_port(c: &Config) -> Result<ports::Held> {
     if matches!(c.target, Target::Gradle { .. }) {
-        return if ports::is_open(5005) { Err(RpcError::new("debugPortBusy", "Gradle always debugs on port 5005, which is in use").with(json!({"port": 5005}))) } else { Ok(5005) };
+        return ports::hold(5005).ok_or_else(|| RpcError::new("debugPortBusy", "Gradle always debugs on port 5005, which is in use").with(json!({"port": 5005})));
     }
-    ports::free_from(5005).ok_or_else(|| RpcError::new("debugPortBusy", "No free port for debugging"))
+    ports::hold_from(5005).ok_or_else(|| RpcError::new("debugPortBusy", "No free port for debugging"))
 }
 
 /// 得到主程序的命令；Java 需要先编译并取得 classpath。

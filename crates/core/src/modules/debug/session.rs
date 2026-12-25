@@ -105,6 +105,7 @@ pub struct Session {
     handling: tokio::sync::Mutex<()>,
     end: CancellationToken,
     sources: Mutex<HashMap<String, Option<FileId>>>,
+    started: std::time::Instant,
 }
 
 #[derive(Serialize)]
@@ -147,7 +148,7 @@ pub fn start(eng: &Arc<Engine>, project: &str, run: Option<String>, title: Strin
             phase: Phase::Connecting, error: None, seq: 0, stop: None, queue: Default::default(), bound: Default::default(), exceptions: Default::default(), patterns: Default::default(), classes: Default::default(),
             hits: Default::default(), step: None, temp: vec![], log: Default::default(), swapped: util::now_ms(),
         }),
-        busy: Default::default(), pins: Default::default(), handling: Default::default(), end: CancellationToken::new(), sources: Default::default(),
+        busy: Default::default(), pins: Default::default(), handling: Default::default(), end: CancellationToken::new(), sources: Default::default(), started: std::time::Instant::now(),
     });
     *s.me.lock() = Arc::downgrade(&s);
     {
@@ -734,7 +735,8 @@ impl Session {
             return (source, hit.clone());
         }
         let found = self.project().ok().and_then(|p| {
-            let i = index::files(&p, Duration::from_secs(30));
+            // 要开始调试之后扫描的列表：刚建好就调试的类也要能找到源码。每次调试最多多扫一遍。
+            let i = index::files(&p, self.started.elapsed());
             // Kotlin 允许目录与包名不一致，只凭文件名唯一时也认。
             let hits: Vec<_> = i.named(&file).collect();
             let hit = hits.iter().filter(|f| f.ends_with(&path)).min_by_key(|f| f.components().count()).or(if file.ends_with(".kt") && hits.len() == 1 { hits.first() } else { None })?;

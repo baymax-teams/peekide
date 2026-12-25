@@ -81,8 +81,10 @@ impl D {
         let env = TestEnv::new().await;
         let dir = native(env.root_dir(), "调试 项目");
         std::fs::create_dir_all(dir.join("src/demo")).unwrap();
-        std::fs::write(dir.join("src/demo/Main.java"), MAIN).unwrap();
         let id = env.ok("project.open", json!({"path": dir})).await["id"].clone();
+        // 文件列表已经缓存之后才建的源文件，也要认得出来。
+        env.ok("search.files", json!({"project": id, "query": "x"})).await;
+        std::fs::write(dir.join("src/demo/Main.java"), MAIN).unwrap();
         let sdks = env.ok("sdk.list", json!({})).await;
         let (jdk, version) = sdks["sdks"].as_array().unwrap().iter().filter(|s| s["kind"] == "java").map(|s| (s["home"].as_str().unwrap().to_string(), s["version"].as_str().unwrap().to_string())).find(|s| want(&s.1))?;
         let d = Self { env, dir, id, jdk, version };
