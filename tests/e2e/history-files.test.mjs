@@ -49,7 +49,12 @@ describe('文件标签与文件命令', { concurrency: false }, () => {
       await popup.waitFor();
       await page.keyboard.press(`${mod}+c`);
       await until(async () => (await clipboard(page)).trim() === 'id: string;', '复制的是旧内容');
-      if (!(await popup.count())) await page.keyboard.press(jump);
+      // 复制之后弹窗会关上；没有弹窗时这个键是复制行。
+      await popup.waitFor({ state: 'detached' });
+      await editor(page).click({ position: { x: 100, y: 8 } });
+      await page.keyboard.press(jump);
+      await popup.waitFor();
+      await page.waitForTimeout(150);
       await page.keyboard.press(`${mod}+d`);
       await until(async () => (await page.locator('[data-editor-area] [role=tab]').count()) === 2, '打开差异标签');
     }, ['src/order.ts']));

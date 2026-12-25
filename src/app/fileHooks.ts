@@ -3,6 +3,7 @@
  * 只在功能登记阶段调用；之后数量不再变化，因此装订线部分可以是 hook。
  */
 import { useRef } from 'react';
+import type { ComponentType } from 'react';
 import type { FileId } from '@/api/contract';
 import type { Extension } from '@codemirror/state';
 import type { MenuEntry } from '@/ui';
@@ -21,6 +22,16 @@ type GutterHook = (c: FileContext) => GutterSlot | null;
 type ExtensionHook = (c: FileContext) => Extension | null;
 export type MenuFile = FileId & { isDirectory?: boolean };
 type MenuPart = (files: readonly MenuFile[], where: 'editor' | 'tree', line?: number) => MenuEntry[];
+
+export interface FilePreview {
+  /** 记住显示方式的键。 */
+  id: string;
+  test: RegExp;
+  component: ComponentType<FileContext>;
+}
+const previews: FilePreview[] = [];
+export const addFilePreview = (p: FilePreview) => void previews.push(p);
+export const previewFor = (path: string) => previews.find((p) => p.test.test(path));
 
 const gutterHooks: GutterHook[] = [];
 const extensionHooks: ExtensionHook[] = [];

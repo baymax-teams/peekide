@@ -5,7 +5,8 @@ import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { formatShortcut } from '@/actions/registry';
 import { rpc, toRpcError } from '@/api/client';
 import type { ContentPayload, EolKind, FileId } from '@/api/contract';
-import { fileMenuParts, useFileExtensions, useFileGutters } from '@/app/fileHooks';
+import { fileMenuParts, previewFor, useFileExtensions, useFileGutters } from '@/app/fileHooks';
+import type { FileContext, FilePreview } from '@/app/fileHooks';
 import { editEntries } from '@/app/menu';
 import { useEditorStatus, useFocusOnActivate, useTabActive } from '@/app/toolWindowContext';
 import { tr } from '@/i18n';
@@ -13,7 +14,7 @@ import { isMac } from '@/platform';
 import { services } from '@/services';
 import { ListConflictBanner } from '@/features/commit/ListConflictBanner';
 import { useSettings, useUiState } from '@/state/settings';
-import { Banner, EmptyState, Spinner, openContextMenu, openMenuAt } from '@/ui';
+import { Banner, EmptyState, IconButton, Spinner, Splitter, openContextMenu, openMenuAt } from '@/ui';
 import type { MenuEntry } from '@/ui';
 import { CodeEditor } from '@/ui/editor';
 import type { CodeEditorHandle, LineStatusOptions, LineStatusRange } from '@/ui/editor';
@@ -156,6 +157,7 @@ function Content({ id, file, rev, go, focus, annotate, payload, text, readOnly, 
   const [softWrap, setSoftWrap] = useUiState('fileEditor.softWrap', false);
   const showWhitespace = useSettings((s) => s.diff.showWhitespaces);
   const special = placeholder(payload, file, rev);
+  const preview = previewFor(file.path);
 
   useEffect(() => {
     if (annotate) setAnnotated(true);
@@ -236,28 +238,31 @@ function Content({ id, file, rev, go, focus, annotate, payload, text, readOnly, 
     ]);
   };
 
+  const editor = (
+    <CodeEditor
+      value={text}
+      docKey={id}
+      fileName={file.path}
+      readOnly={readOnly}
+      readOnlyNotice={rev ? { text: tr('File is read-only', '文件为只读'), action: tr('Open Current Version', '打开当前版本'), onAction: () => openFile({ ref: { kind: 'worktree', ...file } }) } : undefined}
+      onChange={onChange}
+      gutters={gutters}
+      lineStatus={rev ? undefined : status}
+      softWrap={softWrap}
+      showWhitespace={showWhitespace}
+      extensions={extensions}
+      ariaLabel={rev ? `${file.path} (${shortHash(rev)})` : file.path}
+      autoFocus
+      onReady={setHandle}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        openMenuAt(pointRect(e), bodyMenu);
+      }}
+    />
+  );
   return (
     <div className="hist-file" data-context="fileEditor" onContextMenu={gutterMenu} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && onBlur?.()}>
-      <CodeEditor
-        value={text}
-        docKey={id}
-        fileName={file.path}
-        readOnly={readOnly}
-        readOnlyNotice={rev ? { text: tr('File is read-only', '文件为只读'), action: tr('Open Current Version', '打开当前版本'), onAction: () => openFile({ ref: { kind: 'worktree', ...file } }) } : undefined}
-        onChange={onChange}
-        gutters={gutters}
-        lineStatus={rev ? undefined : status}
-        softWrap={softWrap}
-        showWhitespace={showWhitespace}
-        extensions={extensions}
-        ariaLabel={rev ? `${file.path} (${shortHash(rev)})` : file.path}
-        autoFocus
-        onReady={setHandle}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          openMenuAt(pointRect(e), bodyMenu);
-        }}
-      />
+      {preview ? <WithPreview def={preview} ctx={{ file, rev, text, handle }} editor={editor} /> : editor}
     </div>
   );
 }
@@ -276,4 +281,21 @@ function useAnnotations(on: boolean, file: FileId, rev: string | undefined, onCl
     };
   }, [on, file.root, file.path, rev]);
   return state?.gutter ?? null;
+}
+
+/** 编辑、对照、预览三种显示方式；编辑器始终挂载，切换时撤销历史与光标都还在。 */
+function WithPreview({ def, ctx, editor }: { def: FilePreview; ctx: FileContext; editor: ReactNode }) {
+  const [mode, setMode] = useUiState<'editor' | 'split' | 'preview'>(`fileEditor.view.${def.id}`, 'split');
+  const View = def.component;
+  const button = (m: typeof mode, icon: string, text: string) => <IconButton size="inline" icon={icon} text={text} checked={mode === m} onClick={() => setMode(m)} />;
+  return (
+    <div className="fpv" data-view={mode}>
+      <Splitter direction="horizontal" storageKey={`fileEditor.split.${def.id}`} defaultSize={0.5} minFirst={160} minSecond={160} collapsed={mode === 'editor' ? 'second' : mode === 'preview' ? 'first' : null} first={editor} second={mode === 'editor' ? null : <View {...ctx} />} />
+      <div className="fpv-modes">
+        {button('editor', 'edit', tr('Editor Only', '只看编辑器'))}
+        {button('split', 'splitVertically', tr('Editor and Preview', '编辑器与预览'))}
+        {button('preview', 'previewDiffRight', tr('Preview Only', '只看预览'))}
+      </div>
+    </div>
+  );
 }

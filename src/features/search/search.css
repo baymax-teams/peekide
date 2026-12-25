@@ -208,3 +208,13 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.structure-empty {
+  padding: 24px 16px;
+  text-align: center;
+}
+
+.structure-icon {
+  display: inline-flex;
+  margin-right: 5px;
+}

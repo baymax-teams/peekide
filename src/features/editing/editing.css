@@ -1,0 +1,77 @@
+.ce .cm-foldGutter {
+  width: 14px;
+}
+
+.ce-fold {
+  display: block;
+  width: 14px;
+  height: 100%;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.ce-fold::before {
+  content: '';
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: 0 auto;
+  border-right: 1.2px solid var(--fg-secondary);
+  border-bottom: 1.2px solid var(--fg-secondary);
+  transform: translateY(calc((var(--ged-lh, 22px) - 9px) / 2)) rotate(45deg);
+}
+
+.ce-fold-closed::before {
+  transform: translateY(calc((var(--ged-lh, 22px) - 6px) / 2)) rotate(-45deg);
+}
+
+.ce .cm-gutters:hover .ce-fold,
+.ce-fold-closed {
+  opacity: 1;
+}
+
+.ce-folded {
+  margin: 0 2px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background: var(--ed-folded-bg);
+  color: var(--ed-folded-fg);
+  cursor: pointer;
+}
+
+.ce .cm-tooltip.cm-tooltip-autocomplete {
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  background: var(--popup-bg);
+  box-shadow: var(--shadow-popup, 0 4px 16px rgb(0 0 0 / 25%));
+  overflow: hidden;
+}
+
+.ce .cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-height: 14em;
+  padding: 4px;
+  font-family: var(--font-mono);
+}
+
+.ce .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  padding: 2px 8px;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+
+.ce .cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--sel-bg);
+  color: var(--sel-fg);
+}
+
+.ce .cm-completionMatchedText {
+  color: var(--fg-link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.ce .cm-completionDetail {
+  color: var(--fg-secondary);
+  font-style: normal;
+}

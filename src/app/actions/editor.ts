@@ -1,6 +1,7 @@
 /** 作用于焦点所在编辑器的动作。 */
 import { EditorView } from '@codemirror/view';
 import type { Action, Shortcut } from '@/actions/registry';
+import { canFold, foldEverything } from '@/features/editing/extension';
 import { tr } from '@/i18n';
 import { canReformat, hasFolds, reformat, setAllFolds } from '@/ui/editor';
 
@@ -23,7 +24,7 @@ const act = (id: string, context: string, text: () => string, icon: string | und
 });
 
 export const editorActions = (): Action[] => [
-  act('editor.expandAll', 'editor', () => tr('Expand All', '全部展开'), 'expandAll', { mac: 'Mod+Shift+Equal', win: 'Ctrl+Shift+Equal' }, hasFolds, (v) => setAllFolds(v, true)),
-  act('editor.collapseAll', 'editor', () => tr('Collapse All', '全部折叠'), 'collapseAll', { mac: 'Mod+Shift+Minus', win: 'Ctrl+Shift+Minus' }, hasFolds, (v) => setAllFolds(v, false)),
+  act('editor.expandAll', 'editor', () => tr('Expand All', '全部展开'), 'expandAll', { mac: 'Mod+Shift+Equal', win: 'Ctrl+Shift+Equal' }, (v) => hasFolds(v) || canFold(v), (v) => (canFold(v) ? foldEverything(v, true) : setAllFolds(v, true))),
+  act('editor.collapseAll', 'editor', () => tr('Collapse All', '全部折叠'), 'collapseAll', { mac: 'Mod+Shift+Minus', win: 'Ctrl+Shift+Minus' }, (v) => hasFolds(v) || canFold(v), (v) => (canFold(v) ? foldEverything(v, false) : setAllFolds(v, false))),
   act('commitMessage.reformat', 'commitMessage', () => tr('Reformat Commit Message', '重新格式化提交消息'), undefined, { mac: 'Mod+Alt+L', win: 'Ctrl+Alt+L' }, canReformat, reformat),
 ];

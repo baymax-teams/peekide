@@ -9,6 +9,7 @@ import { provide } from '@/services';
 import { useProject } from '@/state/project';
 import { registerToolWindow } from '@/state/toolWindows';
 import { SearchView } from './SearchView';
+import { StructureView, structurePopup } from './StructureView';
 import { quickOpen } from './QuickOpen';
 import { definitionLinks, findUsages, goToDefinition, wordAtCursor } from './definition';
 import { canNavigate, navigate, trackPlaces } from './nav';
@@ -16,6 +17,8 @@ import { trackRecent } from './recent';
 import { initSearch, openSearch } from './store';
 
 registerToolWindow({ id: 'search', title: () => tr('Find', '查找'), icon: 'twFind_20', menuIcon: 'search', edge: 'bottom', order: 20, shortcut: { mac: 'Mod+3', win: 'Alt+3' }, component: SearchView });
+
+registerToolWindow({ id: 'structure', title: () => tr('Structure', '结构'), icon: 'twStructure_20', edge: 'left', order: 40, shortcut: { mac: 'Mod+7', win: 'Alt+7' }, component: StructureView });
 
 const hasProject = () => !!useProject.getState().project;
 /** 焦点所在的编辑器；从菜单执行时焦点已经还回去了。 */
@@ -53,6 +56,7 @@ registerActions(
       if (w) findUsages(w.text);
     },
   },
+  { id: 'go.structure', text: () => tr('File Structure…', '文件结构…'), shortcut: { mac: 'Mod+F12', win: 'Ctrl+F12' }, isEnabled: () => !!currentFile(), run: structurePopup },
   { id: 'go.back', text: () => tr('Back', '后退'), icon: 'left', shortcut: { mac: 'Mod+Alt+Left', win: 'Ctrl+Alt+Left' }, isEnabled: () => canNavigate(-1), run: () => navigate(-1) },
   { id: 'go.forward', text: () => tr('Forward', '前进'), icon: 'right', shortcut: { mac: 'Mod+Alt+Right', win: 'Ctrl+Alt+Right' }, isEnabled: () => canNavigate(1), run: () => navigate(1) },
 );
