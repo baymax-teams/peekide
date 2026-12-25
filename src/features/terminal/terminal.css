@@ -41,3 +41,15 @@
 .term .xterm-viewport {
   background: transparent;
 }
+
+/* 闪烁由定时器切换，见 src/ui/blink.ts；程序要求不闪的光标没有 xterm-cursor-blink，不受影响。 */
+.term .xterm-cursor-blink {
+  animation: none !important;
+}
+
+.term-cursor-off .xterm-cursor-blink {
+  background-color: transparent !important;
+  color: inherit !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}

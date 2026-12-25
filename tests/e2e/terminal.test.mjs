@@ -32,8 +32,21 @@ test('输入命令、点输出里的文件、新标签、收起再打开内容�
     await page.keyboard.press('Alt+F12');
     await page.locator('.xterm-rows').waitFor({ timeout: 15000 });
     await until(async () => /[>$#]\s*$/m.test(await text()), 'prompt', 15000);
+    // 前面的按键送得慢、后面的快，顺序也不能乱。
+    let n = 0;
+    const slow = async (route) => {
+      if (route.request().postDataJSON()?.cmd === 'terminal.write') await new Promise((r) => setTimeout(r, n++ ? 0 : 500));
+      await route.continue().catch(() => {});
+    };
+    await page.route('**/rpc', slow);
     await page.keyboard.type('node say.js\n');
     await until(async () => (await text()).includes('错误在 src/main.ts:2:1 看这里'), 'output', 15000);
+    await page.unroute('**/rpc', slow);
+    // 光标会闪，但不能用一直占着 CPU 的无限动画。
+    assert.deepEqual(await page.evaluate(() => document.getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).map((a) => a.animationName)), []);
+    const off = page.locator('.term-cursor-off');
+    await off.waitFor();
+    await off.waitFor({ state: 'detached' });
     await shot(page, 'terminal');
     const row = page.locator('.xterm-rows > div', { hasText: '看这里' }).last();
     const box = await row.boundingBox();
@@ -56,6 +69,21 @@ test('输入命令、点输出里的文件、新标签、收起再打开内容�
     await page.locator('.xterm-rows').first().waitFor({ state: 'hidden' });
     await page.keyboard.press('Alt+F12');
     await until(async () => (await text()).includes('看这里'), 'still there');
+    // 收起后马上又打开（机器忙时，收起的善后排在后面）：焦点留在终端。
+    const inside = await page.evaluate(async () => {
+      const { setToolWindowVisible } = await import('/src/state/layout.ts');
+      const real = window.setTimeout;
+      const late = [];
+      window.setTimeout = (f, ms, ...a) => (ms ? real(f, ms, ...a) : (late.push(f), 0));
+      setToolWindowVisible('terminal', false);
+      window.setTimeout = real;
+      setToolWindowVisible('terminal', true);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      document.querySelector('.terms-pane:not([hidden]) .term-host').focus();
+      late.forEach((f) => f());
+      return !!document.activeElement.closest('[data-tool-window=terminal]') && late.length > 0;
+    });
+    assert.ok(inside, 'focus stays in the terminal');
     await page.keyboard.type('exit\n');
     await until(async () => (await page.locator('.terms-bar [role=tab]').count()) === 1, 'closed on exit', 15000);
   }));

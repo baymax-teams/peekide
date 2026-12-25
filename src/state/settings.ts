@@ -37,13 +37,24 @@ export function useSettings<T>(select: (s: Settings) => T): T {
 }
 
 /** 乐观更新后落盘。 */
+let last: Promise<Settings> | null = null;
+/** 依次保存：同时发出的请求先后不定，连续改同一项时可能留下中间那次的值。 */
+function save(patch: DeepPartial<Settings>): Promise<Settings> {
+  const run = () => rpc('app.patchSettings', { patch });
+  const p = last ? last.then(run, run) : run();
+  last = p;
+  const done = () => void (last === p && (last = null));
+  p.then(done, done);
+  return p;
+}
+
 export async function patchSettings(patch: DeepPartial<Settings>) {
   const cur = useSettingsStore.getState().settings;
   if (cur) apply(merge(cur, patch));
   patches++;
   let next: Settings | undefined;
   try {
-    next = await rpc('app.patchSettings', { patch });
+    next = await save(patch);
   } finally {
     patches--;
   }
@@ -69,7 +80,7 @@ export async function flushUiState() {
   const ui = { ...pending };
   if (!Object.keys(ui).length) return;
   try {
-    await rpc('app.patchSettings', { patch: { ui } });
+    await save({ ui });
   } finally {
     for (const k of Object.keys(ui)) if (pending[k] === ui[k]) delete pending[k];
   }

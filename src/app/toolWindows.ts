@@ -22,6 +22,8 @@ export function trackToolWindows() {
       // 被隐藏的面板带走了焦点，交还给编辑区，否则快捷键失去上下文。
       // 浏览器要到下一次渲染才把焦点移出已隐藏的元素，因此两种情况都要判断。
       setTimeout(() => {
+        // 忙的时候这一步会排在后面的按键之后：窗口可能又打开了，用户已经在里面输入。
+        if (useLayout.getState().visible[active]) return;
         const el = document.activeElement;
         if (!el || el === document.body || el.closest(`[data-tool-window="${active}"]`)) focusEditorArea();
       });

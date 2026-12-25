@@ -170,6 +170,8 @@ describe('拣选、重置与提交编辑', { concurrency: 3 }, () => {
         await page.getByRole('button', { name: /Smart Reset/ }).click();
         await until(() => r.read('shared.txt') === 'one\ntwo\nLOCAL\n');
         assert.deepEqual(r.log(), ['Initial commit']);
+        // 文件先变，操作随后才结束；没结束时再次重置会被忽略并提示。
+        await page.getByText('Reset successful').first().waitFor();
         await action(page, 'git.resetHead');
         const h = dialog(page, 'Reset Head');
         await h.getByLabel('To Commit:').fill('nope');

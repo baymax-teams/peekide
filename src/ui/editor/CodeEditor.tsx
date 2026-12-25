@@ -2,10 +2,11 @@
 import { bracketMatching, indentOnInput, indentUnit } from '@codemirror/language';
 import { history, isolateHistory } from '@codemirror/commands';
 import { Compartment, EditorSelection, EditorState, type Extension, type StateEffect, Transaction } from '@codemirror/state';
-import { EditorView, drawSelection, dropCursor, highlightSpecialChars, keymap, rectangularSelection, crosshairCursor, tooltips } from '@codemirror/view';
+import { EditorView, dropCursor, highlightSpecialChars, keymap, rectangularSelection, crosshairCursor, tooltips } from '@codemirror/view';
 import { type Ref, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { services } from '@/services';
 import { useSettingsStore } from '@/state/settings';
+import { blinkingSelection } from '../blink';
 import { type LineStatusOptions, LineStatusPopup } from './LineStatusPopup';
 import { minimalChange, replaceLinesChange } from './edits';
 import { geometryEvents } from './events';
@@ -247,7 +248,7 @@ export function CodeEditor(props: CodeEditorProps) {
         c.editable.of(editableExt()),
         c.view.of(viewExt()),
         highlightSpecialChars(),
-        drawSelection({ cursorBlinkRate: 1000 }),
+        blinkingSelection(),
         dropCursor(),
         rectangularSelection(),
         crosshairCursor(),

@@ -1,11 +1,12 @@
 /** 提交消息输入框：右边距线、实时检查与快速修复。历史与模板由外部通过句柄写入。 */
 import { history, historyKeymap, isolateHistory, standardKeymap } from '@codemirror/commands';
 import { Compartment, EditorSelection, EditorState, type Extension, Prec, type Range, StateEffect, StateField, Transaction } from '@codemirror/state';
-import { Decoration, type DecorationSet, EditorView, drawSelection, highlightSpecialChars, hoverTooltip, keymap, placeholder as cmPlaceholder, showTooltip, tooltips } from '@codemirror/view';
+import { Decoration, type DecorationSet, EditorView, highlightSpecialChars, hoverTooltip, keymap, placeholder as cmPlaceholder, showTooltip, tooltips } from '@codemirror/view';
 import { type Ref, useImperativeHandle, useLayoutEffect, useMemo, useRef } from 'react';
 import { shortcutText } from '@/actions/registry';
 import { tr } from '@/i18n';
 import { useSettingsStore } from '@/state/settings';
+import { blinkingSelection } from '../blink';
 import { useLineHeight } from './CodeEditor';
 import { type CommitProblem, type CommitRules, DEFAULT_LIMIT, inspectCommitMessage, reformatCommitMessage, wrapLine } from './commitRules';
 import { undoKeymap } from './keymap';
@@ -232,7 +233,7 @@ export function CommitMessageEditor(props: CommitMessageEditorProps) {
           EditorState.lineSeparator.of('\n'),
           pasteAsLf,
           history(),
-          drawSelection(),
+          blinkingSelection(),
           highlightSpecialChars(),
           EditorView.lineWrapping,
           checks,

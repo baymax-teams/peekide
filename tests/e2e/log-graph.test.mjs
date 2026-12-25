@@ -232,8 +232,8 @@ describe('改动文件操作', () => {
     await file(ui, 'a.txt').click({ button: 'right' });
     await ui.menu('Get').click();
     await ui.page.getByRole('button', { name: 'Overwrite' }).click();
-    await until(() => fs.existsSync(path.join(r.cwd, 'a.txt')));
-    assert.equal(fs.readFileSync(path.join(r.cwd, 'a.txt'), 'utf8'), 'a1\n');
+    // 文件先建出来，内容随后才写入。
+    await until(() => fs.existsSync(path.join(r.cwd, 'a.txt')) && fs.readFileSync(path.join(r.cwd, 'a.txt'), 'utf8') === 'a1\n');
   });
 
   it('丢弃所选更改改写提交；全选时不可用', async () => {

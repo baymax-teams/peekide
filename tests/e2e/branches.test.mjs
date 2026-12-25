@@ -132,8 +132,9 @@ describe('分支', { concurrency: 1 }, () => {
     await t.page.getByText('View Commits').first().click();
     await t.page.getByRole('dialog').getByText('unmerged work').waitFor();
     await t.page.getByRole('dialog').getByRole('button', { name: 'Restore' }).click();
-    await until(() => t.git('rev-parse', 'feature/payment') === hash);
-    assert.equal(t.git('rev-parse', '--abbrev-ref', 'feature/payment@{u}'), 'origin/feature/payment');
+    // 先建分支、后设上游，等最后一步。
+    await until(() => { try { return t.git('rev-parse', '--abbrev-ref', 'feature/payment@{u}') === 'origin/feature/payment'; } catch { return false; } });
+    assert.equal(t.git('rev-parse', 'feature/payment'), hash);
   });
 
   test('删除远程分支：确认框，本地分支默认保留', async () => {

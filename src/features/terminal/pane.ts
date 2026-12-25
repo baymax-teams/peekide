@@ -14,6 +14,7 @@ import { notifyError } from '@/state/notifications';
 import { useProject } from '@/state/project';
 import { getSettings } from '@/state/settings';
 import { openExternal } from '@/ui';
+import { blinker } from '@/ui/blink';
 import '../run/run.css';
 import './terminal.css';
 
@@ -51,6 +52,11 @@ export class TerminalPane {
   private opened = false;
   private disposed = false;
   private size = '';
+  /** 还没发出去的输入。 */
+  private pending = '';
+  /** 程序还没启动，或有一份正在发。 */
+  private busy = true;
+  private cursor = blinker((on) => this.el.classList.toggle('term-cursor-off', !on));
   ended = false;
   /** 程序结束；code 为 null 表示被终止。 */
   onEnd: (code: number | null) => void = () => {};
@@ -64,10 +70,28 @@ export class TerminalPane {
     this.term.loadAddon(this.fitter);
     this.term.onData((d) => {
       if (this.ended) return void (d === '\r' && this.onDismiss());
-      void this.source.write(d).catch(() => {});
+      this.cursor.restart();
+      void this.send(d);
     });
+    this.term.onCursorMove(() => this.focused() && this.cursor.restart());
     this.term.attachCustomKeyEventHandler((e) => this.key(e));
     this.term.registerLinkProvider({ provideLinks: (y, done) => void this.links(y).then(done, () => done(undefined)) });
+  }
+
+  /** 一次只发一份，期间的输入攒到下一份：同时发出的几个请求先后不定，按键会错位。 */
+  private async send(data: string) {
+    this.pending += data;
+    if (this.busy) return;
+    this.busy = true;
+    while (this.pending) {
+      const d = this.pending;
+      this.pending = '';
+      await this.source.write(d).catch(() => {});
+    }
+    this.busy = false;
+  }
+  private focused() {
+    return document.activeElement === this.term.textarea;
   }
 
   private key(e: KeyboardEvent): boolean {
@@ -96,11 +120,14 @@ export class TerminalPane {
       this.term.options.fontFamily = getComputedStyle(this.el).getPropertyValue('--font-mono').trim() || 'monospace';
       this.refreshTheme();
       this.term.open(this.el);
+      this.term.textarea?.addEventListener('focus', () => !this.ended && this.cursor.restart());
+      this.term.textarea?.addEventListener('blur', this.cursor.stop);
       this.fit();
       void this.run();
     } else this.fit();
   }
   detach() {
+    this.cursor.stop();
     this.el.remove();
   }
   refreshTheme() {
@@ -127,6 +154,9 @@ export class TerminalPane {
       this.finish(null);
       return;
     }
+    // 启动期间敲的键这时一并送出。
+    this.busy = false;
+    void this.send('');
     let from = 0;
     while (!this.disposed) {
       let page: TerminalPage;
@@ -145,6 +175,7 @@ export class TerminalPane {
   }
   private finish(code: number | null) {
     this.ended = true;
+    this.cursor.stop();
     this.term.options.cursorBlink = false;
     this.onEnd(code);
   }
@@ -187,6 +218,7 @@ export class TerminalPane {
 
   dispose() {
     this.disposed = true;
+    this.cursor.stop();
     this.el.remove();
     this.term.dispose();
   }
