@@ -1,6 +1,7 @@
 <div align="center">
-  <img src="docs/images/logo.png" width="112" alt="GitLoom">
-  <h1>GitLoom</h1>
+  <img src="docs/images/logo.png" width="112" alt="SlimStudio">
+  <h1>SlimStudio</h1>
+  <p><sub>旧称 GitLoom</sub></p>
   <p>お気に入りの IntelliJ IDEA の Git ツールを、IntelliJ IDEA を開かずに。</p>
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a></p>
 </div>
@@ -11,11 +12,11 @@
 
 そのために IDE を丸ごと開く必要はありません。必要なのは、あの Git ウィンドウだけです。
 
-**そこで GitLoom です。** コミットグラフ、行単位の blame、左右に並べた差分、3 方向マージ、変更リスト、対話的リベース。使い慣れた機能を、軽量な単体アプリにまとめました。コードは AI に任せて、履歴は自分の手に。
+**そこで SlimStudio です。** コミットグラフ、行単位の blame、左右に並べた差分、3 方向マージ、変更リスト、対話的リベース。使い慣れた機能を、軽量な単体アプリにまとめました。コードは AI に任せて、履歴は自分の手に。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-en-dark.png">
-  <img src="docs/images/main-en-light.png" alt="GitLoom のメインウィンドウ：変更一覧、行ごとの注釈、コミットグラフ">
+  <img src="docs/images/main-en-light.png" alt="SlimStudio のメインウィンドウ：変更一覧、行ごとの注釈、コミットグラフ">
 </picture>
 
 ## 機能
@@ -31,14 +32,16 @@
 
 ## ダウンロード
 
-どちらも[最新リリース](https://github.com/paidaxingyo666/gitloom/releases/latest)から入手できます。
+どちらも[最新リリース](https://github.com/paidaxingyo666/slimstudio/releases/latest)から入手できます。
 
 | プラットフォーム | ファイル | 補足 |
 | --- | --- | --- |
-| macOS 12 以降（Apple シリコン、Intel 両対応） | `GitLoom_0.1.0_universal.dmg` | 署名済みで、Apple の公証を受けています。開いて GitLoom を「アプリケーション」にドラッグしてください。 |
-| Windows（x64） | `GitLoom_0.1.0_x64-setup.exe` | コード署名はまだありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。アップグレードの前に GitLoom を終了してください。 |
+| macOS 12 以降（Apple シリコン、Intel 両対応） | `SlimStudio_0.2.0_universal.dmg` | 署名済みで、Apple の公証を受けています。開いて SlimStudio を「アプリケーション」にドラッグしてください。 |
+| Windows（x64） | `SlimStudio_0.2.0_x64-setup.exe` | コード署名はまだありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。アップグレードの前に SlimStudio を終了してください。 |
 
-GitLoom はお使いのコンピューターにインストール済みの Git を使います。**Git 2.19 以降**が必要です。
+SlimStudio はお使いのコンピューターにインストール済みの Git を使います。**Git 2.19 以降**が必要です。
+
+**GitLoom からのアップグレード：** SlimStudio は GitLoom と並べてインストールされます。初回起動時に設定・変更リスト・シェルフを自動でコピーし、元のデータはそのまま残します。問題がなければ GitLoom をアンインストールしてください。
 
 ## ソースからのビルド
 
@@ -58,15 +61,15 @@ npm run app:win
 
 # テスト
 npm test
-cargo test -p gitcore
+cargo test -p slimstudio-core
 ```
 
 Tauri 2、Rust、React、TypeScript で作られています。
 
 ## 現在の状況
 
-初期リリース（0.1.0）です。Windows 版の動作確認は ARM 版 Windows 11 のみで、Intel や AMD の PC ではまだ確認していません。不具合は [Issues](https://github.com/paidaxingyo666/gitloom/issues) でお知らせください。
+初期リリース（0.2.0）です。Windows 版の動作確認は ARM 版 Windows 11 のみで、Intel や AMD の PC ではまだ確認していません。不具合は [Issues](https://github.com/paidaxingyo666/slimstudio/issues) でお知らせください。
 
 ## ライセンス
 
-[Apache License 2.0](LICENSE)。GitLoom には IntelliJ IDEA Community Edition に由来するコードとアイコンが含まれます。詳しくは [NOTICE](NOTICE) をご覧ください。独立したプロジェクトであり、JetBrains との提携や同社による承認はありません。IntelliJ IDEA は JetBrains s.r.o. の商標です。
+[Apache License 2.0](LICENSE)。SlimStudio には IntelliJ IDEA Community Edition に由来するコードとアイコンが含まれます。詳しくは [NOTICE](NOTICE) をご覧ください。独立したプロジェクトであり、JetBrains との提携や同社による承認はありません。IntelliJ IDEA は JetBrains s.r.o. の商標です。

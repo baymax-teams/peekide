@@ -1,5 +1,5 @@
 // 搁置：创建、管理、取消搁置与冲突。
-// node --test tests/e2e/shelf.test.mjs（GITLOOM_VITE 复用已运行的 vite；GITLOOM_NO_BUILD 跳过后端构建；GITLOOM_SHOTS 指定截图目录）
+// node --test tests/e2e/shelf.test.mjs（SLIMSTUDIO_VITE 复用已运行的 vite；SLIMSTUDIO_NO_BUILD 跳过后端构建；SLIMSTUDIO_SHOTS 指定截图目录）
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

@@ -1,5 +1,5 @@
-//! 桌面壳：窗口、以及把 gitcore 的 rpc / 事件接到 WebView。菜单由前端按动作表构建。
-use gitcore::{Engine, EngineOptions, RpcError};
+//! 桌面壳：窗口、以及把 slimstudio_core 的 rpc / 事件接到 WebView。菜单由前端按动作表构建。
+use slimstudio_core::{Engine, EngineOptions, RpcError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -39,7 +39,7 @@ struct WindowInfo {
 async fn rpc(core: State<'_, Core>, cmd: String, args: Value) -> Result<Value, RpcError> {
     let eng = core.0.clone();
     // 独立任务：窗口关闭时不要在半途中断写操作。
-    tauri::async_runtime::spawn(async move { gitcore::rpc::rpc(&eng, &cmd, args).await })
+    tauri::async_runtime::spawn(async move { slimstudio_core::rpc::rpc(&eng, &cmd, args).await })
         .await
         .map_err(|e| RpcError::internal(e.to_string()))?
 }
@@ -140,7 +140,7 @@ fn show_project(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::
 /// `welcome` 为真时不恢复上次的项目，直接停在欢迎页。
 fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::Result<()> {
     let windows = app.webview_windows();
-    let label = if windows.contains_key("main") { format!("w{}", gitcore::util::random_id()) } else { "main".to_string() };
+    let label = if windows.contains_key("main") { format!("w{}", slimstudio_core::util::random_id()) } else { "main".to_string() };
     let url = match path {
         Some(p) => {
             let q: String = p.bytes().map(|b| format!("%{b:02X}")).collect();
@@ -150,7 +150,7 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
         None => "index.html".into(),
     };
     // 保持 Tauri 的拖放处理器开启：只有它能给出拖入目录的绝对路径。
-    let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into())).title("GitLoom").inner_size(1360.0, 860.0).min_inner_size(820.0, 520.0);
+    let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into())).title("SlimStudio").inner_size(1360.0, 860.0).min_inner_size(820.0, 520.0);
     // 新窗口相对当前窗口错开，避免完全重叠。
     if let Some((w, pos, scale)) = windows
         .values()
@@ -182,7 +182,7 @@ fn on_destroyed(app: &AppHandle, label: &str) {
     if let Some(p) = gone {
         let eng = app.state::<Core>().0.clone();
         tauri::async_runtime::spawn(async move {
-            let _ = gitcore::rpc::rpc(&eng, "project.close", json!({ "project": p.id })).await;
+            let _ = slimstudio_core::rpc::rpc(&eng, "project.close", json!({ "project": p.id })).await;
         });
     }
     let _ = app.emit("windows-changed", ());
@@ -232,12 +232,16 @@ pub fn run() {
         .manage(Windows::default())
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            tauri::async_runtime::spawn(gitcore::platform::load_shell_env());
+            tauri::async_runtime::spawn(slimstudio_core::platform::load_shell_env());
             let handle = app.handle().clone();
             let data_dir = app.path().app_data_dir()?;
+            // 复制失败不能妨碍启动；旧目录还在，下次会再试。
+            if let Err(e) = slimstudio_core::migrate::adopt_data_dir(&data_dir) {
+                eprintln!("cannot copy GitLoom data: {e}");
+            }
             let sink = {
                 let h = handle.clone();
-                Arc::new(move |e: gitcore::events::AppEvent| {
+                Arc::new(move |e: slimstudio_core::events::AppEvent| {
                     let _ = h.emit("app-event", e);
                 })
             };
@@ -254,7 +258,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![rpc, open_window, set_window_project, list_windows, focus_window, quit_app, cancel_quit, show_system_menu])
         .build(tauri::generate_context!())
-        .expect("error while running GitLoom")
+        .expect("error while running SlimStudio")
         .run(|app, event| match event {
             RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => on_destroyed(app, &label),
             // macOS：关掉最后一个窗口后应用留在程序坞；code 有值表示主动退出。

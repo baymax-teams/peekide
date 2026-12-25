@@ -1,6 +1,6 @@
 // 差异查看器用例的公共部分：环境、每个用例的初始状态与界面操作。
-// 环境变量：GITLOOM_VITE 复用已运行的 vite；GITLOOM_NO_BUILD 跳过后端构建；GITLOOM_SHOTS 指定截图目录；
-// GITLOOM_ENGINE=webkit 改用 WebKit（macOS 桌面版的内核）。
+// 环境变量：SLIMSTUDIO_VITE 复用已运行的 vite；SLIMSTUDIO_NO_BUILD 跳过后端构建；SLIMSTUDIO_SHOTS 指定截图目录；
+// SLIMSTUDIO_ENGINE=webkit 改用 WebKit（macOS 桌面版的内核）。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,9 +11,9 @@ import { browserExecutable, startEnv } from './env.mjs';
 
 export const mac = process.platform === 'darwin';
 export const mod = mac ? 'Meta' : 'Control';
-export const SHOTS = process.env.GITLOOM_SHOTS;
+export const SHOTS = process.env.SLIMSTUDIO_SHOTS;
 export const F = 'src/order.ts';
-export const engine = process.env.GITLOOM_ENGINE === 'webkit' ? 'webkit' : 'chromium';
+export const engine = process.env.SLIMSTUDIO_ENGINE === 'webkit' ? 'webkit' : 'chromium';
 export let env, repo;
 let browser, base;
 
@@ -24,7 +24,7 @@ function webkitExecutable() {
 }
 
 before(async () => {
-  env = await startEnv({ dir: process.env.GITLOOM_E2E_DIR, noBuild: !!process.env.GITLOOM_NO_BUILD });
+  env = await startEnv({ dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
   browser = engine === 'webkit' ? await webkit.launch({ executablePath: webkitExecutable() }) : await chromium.launch({ executablePath: browserExecutable() });
   repo = path.join(env.demo, 'shop-app');
   git('config', 'core.autocrlf', 'false');
@@ -39,7 +39,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   env?.stop();
-  if (env && !process.env.GITLOOM_E2E_DIR) fs.rmSync(env.dir, { recursive: true, force: true });
+  if (env && !process.env.SLIMSTUDIO_E2E_DIR) fs.rmSync(env.dir, { recursive: true, force: true });
 });
 
 export const abs = (p) => path.join(repo, p);

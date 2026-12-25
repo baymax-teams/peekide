@@ -1,6 +1,6 @@
 // 历史改写各测试文件共用的环境与操作。每个文件独立启动后端，可以并行。
-// GITLOOM_VITE 复用已运行的 vite，GITLOOM_NO_BUILD 跳过后端构建，GITLOOM_E2E_DIR 指定数据目录，
-// GITLOOM_SHOTS 指定截图目录，GITLOOM_WEBKIT 给出 WebKit 可执行文件时改用 WebKit。
+// SLIMSTUDIO_VITE 复用已运行的 vite，SLIMSTUDIO_NO_BUILD 跳过后端构建，SLIMSTUDIO_E2E_DIR 指定数据目录，
+// SLIMSTUDIO_SHOTS 指定截图目录，SLIMSTUDIO_WEBKIT 给出 WebKit 可执行文件时改用 WebKit。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { chromium, webkit } from '@playwright/test';
 import { browserExecutable, startEnv } from './env.mjs';
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
-const shots = process.env.GITLOOM_SHOTS;
+const shots = process.env.SLIMSTUDIO_SHOTS;
 const features = fileURLToPath(new URL('../../src/features', import.meta.url));
 export const registers = fs.readdirSync(features).flatMap((d) => ['register.ts', 'register.tsx'].filter((f) => fs.existsSync(path.join(features, d, f))).map((f) => `/src/features/${d}/${f}`));
 export let env;
@@ -18,8 +18,8 @@ let browser, seq = 0;
 
 before(async () => {
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  env = await startEnv({ dir: process.env.GITLOOM_E2E_DIR && path.join(process.env.GITLOOM_E2E_DIR, String(process.pid)), noBuild: !!process.env.GITLOOM_NO_BUILD });
-  const exe = process.env.GITLOOM_WEBKIT;
+  env = await startEnv({ dir: process.env.SLIMSTUDIO_E2E_DIR && path.join(process.env.SLIMSTUDIO_E2E_DIR, String(process.pid)), noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
+  const exe = process.env.SLIMSTUDIO_WEBKIT;
   browser = await (exe ? webkit.launch({ executablePath: exe }) : chromium.launch({ executablePath: browserExecutable() }));
 });
 after(async () => {

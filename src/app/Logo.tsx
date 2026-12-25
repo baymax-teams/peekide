@@ -1,4 +1,4 @@
-/** 应用标志：自绘的“织线”分支图，颜色取自令牌。 */
+/** 应用标志：自绘的分支图，颜色取自令牌。 */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden style={{ flex: 'none' }}>

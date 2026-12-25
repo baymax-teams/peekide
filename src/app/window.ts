@@ -100,7 +100,7 @@ export async function refreshWindows() {
 
 /** 告诉外壳本窗口打开了哪个项目：窗口列表、标题以及窗口销毁时的清理都依赖它。 */
 export async function setWindowProject(p: ProjectInfo | null) {
-  document.title = p ? p.name : 'GitLoom';
+  document.title = p ? p.name : 'SlimStudio';
   if (!isTauri) return;
   await invoke('set_window_project', { project: p && { id: p.id, path: p.path, name: p.name } });
   await (await win()).setTitle(document.title);

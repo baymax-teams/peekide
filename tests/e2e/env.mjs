@@ -22,15 +22,15 @@ const freePort = () =>
   });
 
 export async function startEnv(opts = {}) {
-  const dir = fs.realpathSync(opts.dir ? (fs.mkdirSync(opts.dir, { recursive: true }), opts.dir) : fs.mkdtempSync(path.join(os.tmpdir(), 'gitloom-e2e-')));
+  const dir = fs.realpathSync(opts.dir ? (fs.mkdirSync(opts.dir, { recursive: true }), opts.dir) : fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-e2e-')));
   const demo = path.join(dir, 'demo');
   if (!fs.existsSync(demo)) createFixture(demo);
   const devPort = opts.dev ?? (await freePort());
   const vitePort = opts.port ?? (await freePort());
   const token = 'dev';
   const target = process.env.CARGO_TARGET_DIR ?? path.join(ROOT, 'target');
-  const exe = path.join(target, 'debug', process.platform === 'win32' ? 'devserver.exe' : 'devserver');
-  if (!opts.noBuild) execFileSync('cargo', ['build', '-q', '-p', 'devserver'], { cwd: ROOT, stdio: 'inherit' });
+  const exe = path.join(target, 'debug', process.platform === 'win32' ? 'slimstudio-devserver.exe' : 'slimstudio-devserver');
+  if (!opts.noBuild) execFileSync('cargo', ['build', '-q', '-p', 'slimstudio-devserver'], { cwd: ROOT, stdio: 'inherit' });
   const procs = [];
   const run = (cmd, args, extra, ready) =>
     new Promise((resolve, reject) => {
@@ -45,9 +45,9 @@ export async function startEnv(opts = {}) {
       p.stderr.on('data', onData);
       p.once('exit', (c) => reject(new Error(`${cmd} exited ${c}: ${out.slice(-2000)}`)));
     });
-  await run(exe, [], { env: { ...isolatedGitEnv(demo), GITLOOM_DEV_PORT: String(devPort), GITLOOM_DEV_TOKEN: token, GITLOOM_DATA_DIR: path.join(dir, 'data') } }, 'gitloom devserver');
-  // 可复用已在运行的 vite（--vite 或 GITLOOM_VITE），多套环境并行时各自只起后端。
-  const shared = opts.vite ?? process.env.GITLOOM_VITE;
+  await run(exe, [], { env: { ...isolatedGitEnv(demo), SLIMSTUDIO_DEV_PORT: String(devPort), SLIMSTUDIO_DEV_TOKEN: token, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data') } }, 'slimstudio devserver');
+  // 可复用已在运行的 vite（--vite 或 SLIMSTUDIO_VITE），多套环境并行时各自只起后端。
+  const shared = opts.vite ?? process.env.SLIMSTUDIO_VITE;
   if (!shared)
     await run(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(vitePort), '--strictPort'], {}, `:${vitePort}`);
   const project = opts.project === undefined ? path.join(demo, 'shop-app') : opts.project ? path.join(demo, opts.project) : null;

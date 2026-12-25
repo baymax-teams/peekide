@@ -14,14 +14,14 @@ const PLATFORM = { macos: 'macOS', windows: 'Windows', linux: 'Linux' };
 function AboutDialog({ close }: DialogProps<void>) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   useEffect(() => void rpc('app.info', {}).then(setInfo, () => {}), []);
-  const text = info ? [`GitLoom ${info.version}`, `${PLATFORM[info.platform]} · Git ${info.git.version || '—'}`, info.git.path].filter(Boolean).join('\n') : '';
+  const text = info ? [`SlimStudio ${info.version}`, `${PLATFORM[info.platform]} · Git ${info.git.version || '—'}`, info.git.path].filter(Boolean).join('\n') : '';
   return (
-    <Dialog title={tr('About GitLoom', '关于 GitLoom')} width={460} onOk={() => close()} okText={tr('Close', '关闭')} cancelText={null} extraButtons={[{ text: tr('Copy and Close', '复制并关闭'), run: () => (void services.copyToClipboard(text), close()) }]}>
+    <Dialog title={tr('About SlimStudio', '关于 SlimStudio')} width={460} onOk={() => close()} okText={tr('Close', '关闭')} cancelText={null} extraButtons={[{ text: tr('Copy and Close', '复制并关闭'), run: () => (void services.copyToClipboard(text), close()) }]}>
       <div className="about">
         <Logo size={56} />
         <div className="about-body selectable">
-          <div className="about-name">GitLoom {info?.version}</div>
-          <div>{tr('Standalone Git client', '独立 Git 客户端')}</div>
+          <div className="about-name">SlimStudio {info?.version}</div>
+          <div>{tr('Read, review, run and ship the code AI writes', '看、审、跑、合 AI 写的代码')}</div>
           {info && (
             <div className="secondary">
               {PLATFORM[info.platform]}

@@ -1,6 +1,7 @@
 <div align="center">
-  <img src="docs/images/logo.png" width="112" alt="GitLoom">
-  <h1>GitLoom</h1>
+  <img src="docs/images/logo.png" width="112" alt="SlimStudio">
+  <h1>SlimStudio</h1>
+  <p><sub>이전 이름 GitLoom</sub></p>
   <p>좋아하던 IntelliJ IDEA의 Git 도구를, IntelliJ IDEA를 열지 않고.</p>
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b></p>
 </div>
@@ -11,11 +12,11 @@
 
 그 일에 IDE 전체는 필요 없습니다. 그 Git 창 하나면 됩니다.
 
-**그래서 GitLoom입니다.** 커밋 그래프, 줄 단위 blame, 나란히 보는 diff, 3-way 병합, 변경 목록, 대화형 리베이스까지, 익숙한 기능을 가벼운 독립 앱에 담았습니다. 코드는 AI에게 맡기고, 히스토리는 직접 챙기세요.
+**그래서 SlimStudio입니다.** 커밋 그래프, 줄 단위 blame, 나란히 보는 diff, 3-way 병합, 변경 목록, 대화형 리베이스까지, 익숙한 기능을 가벼운 독립 앱에 담았습니다. 코드는 AI에게 맡기고, 히스토리는 직접 챙기세요.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-en-dark.png">
-  <img src="docs/images/main-en-light.png" alt="GitLoom 메인 창: 변경 목록, 줄별 주석, 커밋 그래프">
+  <img src="docs/images/main-en-light.png" alt="SlimStudio 메인 창: 변경 목록, 줄별 주석, 커밋 그래프">
 </picture>
 
 ## 기능
@@ -31,14 +32,16 @@
 
 ## 다운로드
 
-두 파일 모두 [최신 릴리스](https://github.com/paidaxingyo666/gitloom/releases/latest)에서 받을 수 있습니다.
+두 파일 모두 [최신 릴리스](https://github.com/paidaxingyo666/slimstudio/releases/latest)에서 받을 수 있습니다.
 
 | 플랫폼 | 파일 | 참고 |
 | --- | --- | --- |
-| macOS 12 이상(Apple Silicon, Intel 공용) | `GitLoom_0.1.0_universal.dmg` | 서명과 Apple 공증을 마쳤습니다. 열어서 GitLoom을 응용 프로그램 폴더로 끌어다 놓으세요. |
-| Windows(x64) | `GitLoom_0.1.0_x64-setup.exe` | 아직 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. 업그레이드하기 전에 GitLoom을 종료하세요. |
+| macOS 12 이상(Apple Silicon, Intel 공용) | `SlimStudio_0.2.0_universal.dmg` | 서명과 Apple 공증을 마쳤습니다. 열어서 SlimStudio을 응용 프로그램 폴더로 끌어다 놓으세요. |
+| Windows(x64) | `SlimStudio_0.2.0_x64-setup.exe` | 아직 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. 업그레이드하기 전에 SlimStudio을 종료하세요. |
 
-GitLoom은 컴퓨터에 설치된 Git을 사용합니다. **Git 2.19 이상**이 필요합니다.
+SlimStudio은 컴퓨터에 설치된 Git을 사용합니다. **Git 2.19 이상**이 필요합니다.
+
+**GitLoom에서 업그레이드:** SlimStudio는 GitLoom과 함께 설치됩니다. 처음 실행할 때 설정, 변경 목록, 셸프를 자동으로 복사하며 기존 데이터는 그대로 둡니다. 문제가 없으면 GitLoom을 제거하세요.
 
 ## 소스에서 빌드
 
@@ -58,15 +61,15 @@ npm run app:win
 
 # 테스트
 npm test
-cargo test -p gitcore
+cargo test -p slimstudio-core
 ```
 
 Tauri 2, Rust, React, TypeScript로 만들었습니다.
 
 ## 현재 상태
 
-초기 릴리스(0.1.0)입니다. Windows 버전은 ARM용 Windows 11에서만 테스트했고, Intel이나 AMD PC에서는 아직 테스트하지 않았습니다. 문제가 있으면 [Issues](https://github.com/paidaxingyo666/gitloom/issues)에 알려 주세요.
+초기 릴리스(0.2.0)입니다. Windows 버전은 ARM용 Windows 11에서만 테스트했고, Intel이나 AMD PC에서는 아직 테스트하지 않았습니다. 문제가 있으면 [Issues](https://github.com/paidaxingyo666/slimstudio/issues)에 알려 주세요.
 
 ## 라이선스
 
-[Apache License 2.0](LICENSE). GitLoom에는 IntelliJ IDEA Community Edition에서 가져온 코드와 아이콘이 포함되어 있습니다. 자세한 내용은 [NOTICE](NOTICE)를 참고하세요. 독립적으로 개발한 프로젝트이며 JetBrains와 제휴하거나 승인을 받지 않았습니다. IntelliJ IDEA는 JetBrains s.r.o.의 상표입니다.
+[Apache License 2.0](LICENSE). SlimStudio에는 IntelliJ IDEA Community Edition에서 가져온 코드와 아이콘이 포함되어 있습니다. 자세한 내용은 [NOTICE](NOTICE)를 참고하세요. 독립적으로 개발한 프로젝트이며 JetBrains와 제휴하거나 승인을 받지 않았습니다. IntelliJ IDEA는 JetBrains s.r.o.의 상표입니다.

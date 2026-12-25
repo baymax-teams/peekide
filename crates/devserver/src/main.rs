@@ -1,4 +1,4 @@
-//! 开发/自动化测试用桥接：把 gitcore 的 rpc 暴露到 127.0.0.1，供浏览器里的前端调用。
+//! 开发/自动化测试用桥接：把 slimstudio_core 的 rpc 暴露到 127.0.0.1，供浏览器里的前端调用。
 //! 不随正式应用分发。所有请求都必须携带启动时打印的令牌。
 use axum::{
     extract::{Query, State},
@@ -7,7 +7,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use gitcore::{events::AppEvent, Engine, EngineOptions};
+use slimstudio_core::{events::AppEvent, Engine, EngineOptions};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, convert::Infallible, path::PathBuf, sync::Arc};
@@ -48,7 +48,7 @@ async fn call(State(app): State<App>, method: Method, headers: HeaderMap, body: 
     };
     let eng = app.eng.clone();
     // 与桌面壳一致：浏览器断开不应中断正在执行的 git 操作。
-    let res = tokio::spawn(async move { gitcore::rpc::rpc(&eng, &c.cmd, c.args).await }).await;
+    let res = tokio::spawn(async move { slimstudio_core::rpc::rpc(&eng, &c.cmd, c.args).await }).await;
     cors(match res {
         Ok(Ok(v)) => Json(json!({"ok": v})).into_response(),
         Ok(Err(e)) => Json(json!({"err": e})).into_response(),
@@ -68,11 +68,11 @@ async fn events(State(app): State<App>, Query(q): Query<HashMap<String, String>>
 
 #[tokio::main]
 async fn main() {
-    gitcore::helper::maybe_run_helper();
+    slimstudio_core::helper::maybe_run_helper();
     let var = |k: &str| std::env::var(k).ok();
-    let port: u16 = var("GITLOOM_DEV_PORT").and_then(|p| p.parse().ok()).unwrap_or(4517);
-    let token = var("GITLOOM_DEV_TOKEN").unwrap_or_else(gitcore::util::random_id);
-    let data_dir = var("GITLOOM_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("gitloom-dev"));
+    let port: u16 = var("SLIMSTUDIO_DEV_PORT").and_then(|p| p.parse().ok()).unwrap_or(4517);
+    let token = var("SLIMSTUDIO_DEV_TOKEN").unwrap_or_else(slimstudio_core::util::random_id);
+    let data_dir = var("SLIMSTUDIO_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("slimstudio-dev"));
     let (tx, _) = broadcast::channel(4096);
     let sink_tx = tx.clone();
     let eng = Engine::new(EngineOptions {
@@ -91,6 +91,6 @@ async fn main() {
         .layer(axum::extract::DefaultBodyLimit::max(256 * 1024 * 1024))
         .with_state(app);
     let l = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("bind");
-    println!("gitloom devserver http://{} token={token}", l.local_addr().unwrap());
+    println!("slimstudio devserver http://{} token={token}", l.local_addr().unwrap());
     axum::serve(l, router).await.unwrap();
 }

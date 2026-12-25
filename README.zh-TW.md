@@ -1,6 +1,7 @@
 <div align="center">
-  <img src="docs/images/logo.png" width="112" alt="GitLoom">
-  <h1>GitLoom</h1>
+  <img src="docs/images/logo.png" width="112" alt="SlimStudio">
+  <h1>SlimStudio</h1>
+  <p><sub>原名 GitLoom</sub></p>
   <p>你喜歡的 IntelliJ IDEA Git 工具，不必再為它打開 IntelliJ IDEA。</p>
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
@@ -11,11 +12,11 @@
 
 做這些不需要一整個 IDE，只需要它的那個 Git 視窗。
 
-**那就來用 GitLoom 吧。** 提交圖、逐行追溯、並排比對、三方合併、變更清單、互動式 rebase，都是你熟悉的樣子，裝進一個輕巧的獨立應用程式裡。程式碼讓 AI 去寫，歷史由你說了算。
+**那就來用 SlimStudio 吧。** 提交圖、逐行追溯、並排比對、三方合併、變更清單、互動式 rebase，都是你熟悉的樣子，裝進一個輕巧的獨立應用程式裡。程式碼讓 AI 去寫，歷史由你說了算。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-zh-dark.png">
-  <img src="docs/images/main-zh-light.png" alt="GitLoom 主視窗：變更清單、逐行註解與提交圖">
+  <img src="docs/images/main-zh-light.png" alt="SlimStudio 主視窗：變更清單、逐行註解與提交圖">
 </picture>
 
 ## 功能
@@ -31,14 +32,16 @@
 
 ## 下載
 
-兩個安裝檔都在[最新版本](https://github.com/paidaxingyo666/gitloom/releases/latest)頁面。
+兩個安裝檔都在[最新版本](https://github.com/paidaxingyo666/slimstudio/releases/latest)頁面。
 
 | 平台 | 檔案 | 說明 |
 | --- | --- | --- |
-| macOS 12 以上，Apple 晶片與 Intel 通用 | `GitLoom_0.1.0_universal.dmg` | 已簽章並通過 Apple 公證。打開後把 GitLoom 拖進「應用程式」。 |
-| Windows，x64 | `GitLoom_0.1.0_x64-setup.exe` | 尚無程式碼簽章，SmartScreen 可能會提示風險：點 **其他資訊 → 仍要執行**。升級前請先關閉 GitLoom。 |
+| macOS 12 以上，Apple 晶片與 Intel 通用 | `SlimStudio_0.2.0_universal.dmg` | 已簽章並通過 Apple 公證。打開後把 SlimStudio 拖進「應用程式」。 |
+| Windows，x64 | `SlimStudio_0.2.0_x64-setup.exe` | 尚無程式碼簽章，SmartScreen 可能會提示風險：點 **其他資訊 → 仍要執行**。升級前請先關閉 SlimStudio。 |
 
-GitLoom 使用你電腦上已安裝的 Git，需要 **Git 2.19 或更新版本**。
+SlimStudio 使用你電腦上已安裝的 Git，需要 **Git 2.19 或更新版本**。
+
+**從 GitLoom 升級：** SlimStudio 會與它並存安裝。首次啟動時自動複製原來的設定、變更清單和擱置的變更，舊資料原樣保留；確認無誤後再解除安裝 GitLoom。
 
 ## 從原始碼建置
 
@@ -58,15 +61,15 @@ npm run app:win
 
 # 測試
 npm test
-cargo test -p gitcore
+cargo test -p slimstudio-core
 ```
 
 以 Tauri 2、Rust、React 和 TypeScript 建置。
 
 ## 目前狀態
 
-這是早期版本（0.1.0）。Windows 版目前只在 ARM 版 Windows 11 上測試過，尚未在 Intel 或 AMD 電腦上測試。遇到問題歡迎提 [Issue](https://github.com/paidaxingyo666/gitloom/issues)。
+這是早期版本（0.2.0）。Windows 版目前只在 ARM 版 Windows 11 上測試過，尚未在 Intel 或 AMD 電腦上測試。遇到問題歡迎提 [Issue](https://github.com/paidaxingyo666/slimstudio/issues)。
 
 ## 授權條款
 
-[Apache License 2.0](LICENSE)。GitLoom 包含源自 IntelliJ IDEA 社群版的程式碼和圖示，詳見 [NOTICE](NOTICE)。本專案獨立開發，與 JetBrains 無關聯，也未獲其認可。IntelliJ IDEA 是 JetBrains s.r.o. 的商標。
+[Apache License 2.0](LICENSE)。SlimStudio 包含源自 IntelliJ IDEA 社群版的程式碼和圖示，詳見 [NOTICE](NOTICE)。本專案獨立開發，與 JetBrains 無關聯，也未獲其認可。IntelliJ IDEA 是 JetBrains s.r.o. 的商標。

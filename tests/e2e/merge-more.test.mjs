@@ -1,5 +1,5 @@
 // 三方合并的保存格式、恢复贮藏、补丁冲突、特殊文件与布局。
-// 运行：GITLOOM_VITE=http://127.0.0.1:1430 node --test tests/e2e/merge-more.test.mjs
+// 运行：SLIMSTUDIO_VITE=http://127.0.0.1:1430 node --test tests/e2e/merge-more.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

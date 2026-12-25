@@ -1,12 +1,12 @@
 [package]
-name = "devserver"
+name = "slimstudio-devserver"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [dependencies]
-gitcore.workspace = true
+slimstudio-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

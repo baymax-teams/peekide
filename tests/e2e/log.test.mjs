@@ -1,6 +1,6 @@
 // 日志：提交表、过滤、跳转、详情、改动文件、多标签与持久化。
-// node --test tests/e2e/log.test.mjs（GITLOOM_VITE 复用已运行的 vite，GITLOOM_NO_BUILD 跳过后端构建，
-// GITLOOM_E2E_DIR 指定数据目录，GITLOOM_SHOTS 指定截图目录）
+// node --test tests/e2e/log.test.mjs（SLIMSTUDIO_VITE 复用已运行的 vite，SLIMSTUDIO_NO_BUILD 跳过后端构建，
+// SLIMSTUDIO_E2E_DIR 指定数据目录，SLIMSTUDIO_SHOTS 指定截图目录）
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,12 +10,12 @@ import { browserExecutable, startEnv } from './env.mjs';
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 const mac = process.platform === 'darwin';
-const shots = process.env.GITLOOM_SHOTS;
+const shots = process.env.SLIMSTUDIO_SHOTS;
 let env, browser, context, seq = 0;
 
 before(async () => {
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  env = await startEnv({ dir: process.env.GITLOOM_E2E_DIR, noBuild: !!process.env.GITLOOM_NO_BUILD });
+  env = await startEnv({ dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
   browser = await chromium.launch({ executablePath: browserExecutable() });
 });
 after(async () => {

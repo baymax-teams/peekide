@@ -908,18 +908,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "devserver"
-version = "0.1.0"
-dependencies = [
- "axum",
- "gitcore",
- "serde",
- "serde_json",
- "tokio",
- "tokio-stream",
-]
-
-[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1571,51 +1559,6 @@ dependencies = [
  "libc",
  "system-deps",
  "winapi",
-]
-
-[[package]]
-name = "gitcore"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "chardetng",
- "chrono",
- "dirs 6.0.0",
- "encoding_rs",
- "ignore",
- "notify",
- "once_cell",
- "parking_lot",
- "rand",
- "regex",
- "serde",
- "serde_json",
- "sha1",
- "similar-asserts",
- "tempfile",
- "tokio",
- "tokio-util",
- "windows-sys 0.61.2",
- "winreg 0.55.0",
-]
-
-[[package]]
-name = "gitloom"
-version = "0.1.0"
-dependencies = [
- "gitcore",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-window-state",
- "tokio",
- "webview2-com",
- "windows",
 ]
 
 [[package]]
@@ -3979,6 +3922,63 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
+
+[[package]]
+name = "slimstudio"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "slimstudio-core",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-window-state",
+ "tokio",
+ "webview2-com",
+ "windows",
+]
+
+[[package]]
+name = "slimstudio-core"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "chardetng",
+ "chrono",
+ "dirs 6.0.0",
+ "encoding_rs",
+ "ignore",
+ "notify",
+ "once_cell",
+ "parking_lot",
+ "rand",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha1",
+ "similar-asserts",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "windows-sys 0.61.2",
+ "winreg 0.55.0",
+]
+
+[[package]]
+name = "slimstudio-devserver"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "serde",
+ "serde_json",
+ "slimstudio-core",
+ "tokio",
+ "tokio-stream",
+]
 
 [[package]]
 name = "smallvec"

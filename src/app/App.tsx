@@ -23,7 +23,7 @@ export function App() {
   // 设置就绪后即可显示界面（打开项目的进度、确认框都依赖它）。
   const loaded = useSettingsStore((s) => !!s.settings);
   useSettingsStore((s) => s.settings?.appearance.language);
-  if (typeof state === 'object') return <div className="app-frame"><TitleBar /><Failure title={tr('GitLoom could not start', 'GitLoom 无法启动')} message={state.error} retry={start} /></div>;
+  if (typeof state === 'object') return <div className="app-frame"><TitleBar /><Failure title={tr('SlimStudio could not start', 'SlimStudio 无法启动')} message={state.error} retry={start} /></div>;
   if (!loaded) return <Loading />;
   // tr() 在渲染时取值，换语言后整树重建即可全部刷新；状态都在 store 里，不会丢失。
   return (

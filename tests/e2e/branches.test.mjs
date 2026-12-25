@@ -1,5 +1,5 @@
 // 分支功能端到端测试：界面操作后核对 git 仓库的真实结果。
-// 运行：GITLOOM_VITE=http://127.0.0.1:1430 node --test tests/e2e/branches.test.mjs
+// 运行：SLIMSTUDIO_VITE=http://127.0.0.1:1430 node --test tests/e2e/branches.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

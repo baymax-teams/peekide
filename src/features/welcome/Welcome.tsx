@@ -36,14 +36,14 @@ export function Welcome() {
     <div className="welcome">
       <TitleBar className="welcome-title">
         {!isMac && <MainMenuButton />}
-        <span className="welcome-title-text">{tr('Welcome to GitLoom', '欢迎使用 GitLoom')}</span>
+        <span className="welcome-title-text">{tr('Welcome to SlimStudio', '欢迎使用 SlimStudio')}</span>
       </TitleBar>
       <div className="welcome-body">
         <aside className="welcome-side">
           <div className="welcome-brand">
             <Logo size={28} />
             <div>
-              <div className="welcome-name">GitLoom</div>
+              <div className="welcome-name">SlimStudio</div>
               <div className="secondary">{version}</div>
             </div>
           </div>
@@ -188,7 +188,7 @@ function NoProjects() {
   const buttons = [['project.init', 'welcomeNew', tr('New Repository', '新建仓库')], ['project.open', 'welcomeOpen', tr('Open', '打开')], ['project.clone', 'welcomeClone', tr('Clone Repository', '克隆仓库')]] as const;
   return (
     <div className="welcome-empty">
-      <h1>{tr('Welcome to GitLoom', '欢迎使用 GitLoom')}</h1>
+      <h1>{tr('Welcome to SlimStudio', '欢迎使用 SlimStudio')}</h1>
       <p>{tr('Create a new repository to start from scratch.', '新建仓库从零开始。')}</p>
       <p>{tr('Open existing repository from disk or version control.', '从磁盘或版本控制打开已有仓库。')}</p>
       <div className="welcome-big">

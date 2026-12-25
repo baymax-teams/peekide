@@ -1,7 +1,8 @@
 {
-  "name": "gitloom",
+  "name": "slimstudio",
   "private": true,
   "version": "0.1.0",
+  "description": "Lightweight companion IDE: read, review, run and ship the code AI writes",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
@@ -10,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "tauri": "tauri",
-    "devserver": "cargo run -p devserver --",
+    "devserver": "cargo run -p slimstudio-devserver --",
     "app:dev": "tauri dev",
     "app:mac": "RUSTFLAGS=\"--remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=.\" tauri build --target universal-apple-darwin",
     "app:win": "RUSTFLAGS=\"--remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=.\" LC_ALL=en_US.UTF-8 tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc"

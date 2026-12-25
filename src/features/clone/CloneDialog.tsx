@@ -16,7 +16,7 @@ import './clone.css';
 
 export function CloneDialog({ close }: DialogProps<CloneRequest>) {
   const [history] = useState(() => cloneHistory(getSettings().ui));
-  const [parent] = useState(() => cloneParent(getSettings().ui) || (homeDir() ? joinPath(homeDir(), 'GitLoomProjects') : ''));
+  const [parent] = useState(() => cloneParent(getSettings().ui) || (homeDir() ? joinPath(homeDir(), 'SlimStudioProjects') : ''));
   const [url, setUrl] = useState('');
   const [dir, setDir] = useState(parent ? displayPath(joinPath(parent, '')) : '');
   /** 用户改过目录后不再随 URL 变化。 */

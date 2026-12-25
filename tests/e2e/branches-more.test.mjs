@@ -1,5 +1,5 @@
 // 分支的其余流程：组合操作、上游、远程标签与多仓库。
-// 运行：GITLOOM_VITE=http://127.0.0.1:1430 node --test tests/e2e/branches-more.test.mjs
+// 运行：SLIMSTUDIO_VITE=http://127.0.0.1:1430 node --test tests/e2e/branches-more.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { describe, test } from 'node:test';

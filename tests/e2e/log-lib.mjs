@@ -7,13 +7,13 @@ import { browserExecutable, startEnv } from './env.mjs';
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 export const mac = process.platform === 'darwin';
-export const shots = process.env.GITLOOM_SHOTS;
+export const shots = process.env.SLIMSTUDIO_SHOTS;
 export let env, browser, context;
 let seq = 0;
 
 before(async () => {
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  env = await startEnv({ dir: process.env.GITLOOM_E2E_DIR, noBuild: !!process.env.GITLOOM_NO_BUILD });
+  env = await startEnv({ dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
   browser = await chromium.launch({ executablePath: browserExecutable() });
 });
 after(async () => {

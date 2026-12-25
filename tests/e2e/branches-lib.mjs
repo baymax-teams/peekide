@@ -7,8 +7,8 @@ import { after, afterEach, before, beforeEach } from 'node:test';
 import { chromium } from '@playwright/test';
 import { browserExecutable, startEnv } from './env.mjs';
 
-const vite = process.env.GITLOOM_VITE;
-const base = process.env.GITLOOM_E2E_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), 'gitloom-branches-'));
+const vite = process.env.SLIMSTUDIO_VITE;
+const base = process.env.SLIMSTUDIO_E2E_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-branches-'));
 let browser;
 before(async () => {
   browser = await chromium.launch({ executablePath: browserExecutable() });
@@ -58,7 +58,7 @@ export function suite(project, name) {
   });
   afterEach(async (ctx) => {
     // 截图供排查失败用例。
-    if (process.env.GITLOOM_E2E_SHOTS) await t.page.screenshot({ path: path.join(process.env.GITLOOM_E2E_SHOTS, `${ctx.name.slice(0, 12)}.png`) });
+    if (process.env.SLIMSTUDIO_E2E_SHOTS) await t.page.screenshot({ path: path.join(process.env.SLIMSTUDIO_E2E_SHOTS, `${ctx.name.slice(0, 12)}.png`) });
     await t.page.close();
     assert.deepEqual(t.errors, []);
   });

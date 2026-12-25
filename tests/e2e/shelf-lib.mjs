@@ -1,4 +1,4 @@
-// 搁置、贮藏与补丁用例共用的环境。GITLOOM_WEBKIT 指向 WebKit 可执行文件时改用它运行。
+// 搁置、贮藏与补丁用例共用的环境。SLIMSTUDIO_WEBKIT 指向 WebKit 可执行文件时改用它运行。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -9,13 +9,13 @@ import { browserExecutable, startEnv } from './env.mjs';
 
 const mac = process.platform === 'darwin';
 export const mod = mac ? 'Meta' : 'Control';
-const WEBKIT = process.env.GITLOOM_WEBKIT;
-const SHOTS = process.env.GITLOOM_SHOTS;
+const WEBKIT = process.env.SLIMSTUDIO_WEBKIT;
+const SHOTS = process.env.SLIMSTUDIO_SHOTS;
 export let env, repo, project, root;
 let browser;
 
 before(async () => {
-  env = await startEnv({ noBuild: !!process.env.GITLOOM_NO_BUILD });
+  env = await startEnv({ noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
   browser = WEBKIT ? await webkit.launch({ executablePath: WEBKIT }) : await chromium.launch({ executablePath: browserExecutable() });
   repo = path.join(env.demo, 'shop-app');
 });

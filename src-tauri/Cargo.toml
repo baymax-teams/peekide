@@ -1,19 +1,19 @@
 [package]
-name = "gitloom"
+name = "slimstudio"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Standalone Git client"
+description = "Lightweight companion IDE: read, review, run and ship the code AI writes"
 
 [lib]
-name = "gitloom_lib"
+name = "slimstudio_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-gitcore.workspace = true
+slimstudio-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

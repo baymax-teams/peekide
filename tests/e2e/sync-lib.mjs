@@ -1,5 +1,5 @@
 // 同步功能各用例文件共用：启动环境、还原仓库、打开页面。
-// GITLOOM_VITE 复用已运行的 vite；GITLOOM_NO_BUILD 跳过后端构建；GITLOOM_SHOTS 指定截图目录；GITLOOM_BROWSER=webkit 换用 WebKit（PW_WEBKIT 可指定可执行文件）。
+// SLIMSTUDIO_VITE 复用已运行的 vite；SLIMSTUDIO_NO_BUILD 跳过后端构建；SLIMSTUDIO_SHOTS 指定截图目录；SLIMSTUDIO_BROWSER=webkit 换用 WebKit（PW_WEBKIT 可指定可执行文件）。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,8 +10,8 @@ import { browserExecutable, startEnv } from './env.mjs';
 
 export const mac = process.platform === 'darwin';
 export const mod = mac ? 'Meta' : 'Control';
-export const SHOTS = process.env.GITLOOM_SHOTS;
-const WEBKIT = process.env.GITLOOM_BROWSER === 'webkit';
+export const SHOTS = process.env.SLIMSTUDIO_SHOTS;
+const WEBKIT = process.env.SLIMSTUDIO_BROWSER === 'webkit';
 export let env, browser, base;
 
 function webkitExecutable() {
@@ -39,7 +39,7 @@ export const branches = (git, prefix) => git('for-each-ref', '--format=%(refname
 
 /** 在用例文件最外层的 before 中调用。 */
 export async function setup() {
-  env = await startEnv({ noBuild: !!process.env.GITLOOM_NO_BUILD });
+  env = await startEnv({ noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
   browser = WEBKIT ? await webkit.launch({ executablePath: webkitExecutable() }) : await chromium.launch({ executablePath: browserExecutable() });
   app('reset', '-q', '--hard');
   app('clean', '-fdq');
