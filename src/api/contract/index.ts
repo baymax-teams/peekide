@@ -6,6 +6,7 @@ export * from './log';
 export * from './diff';
 export * from './files';
 export * from './branch';
+export * from './run';
 export * from './sdk';
 export * from './sync';
 export * from './rewrite';
@@ -19,6 +20,7 @@ import type { FilesCommands, FilesEvents } from './files';
 import type { LogCommands, LogEvents } from './log';
 import type { RepoCommands, RepoEvents } from './repo';
 import type { RewriteCommands } from './rewrite';
+import type { RunCommands, RunEvents } from './run';
 import type { SdkCommands, SdkEvents } from './sdk';
 import type { SyncCommands } from './sync';
 import type { ToolsCommands, ToolsEvents } from './tools';
@@ -31,11 +33,12 @@ export interface Commands
     DiffCommands,
     FilesCommands,
     BranchCommands,
+    RunCommands,
     SdkCommands,
     SyncCommands,
     RewriteCommands,
     ToolsCommands {}
 export type CommandName = keyof Commands;
 
-export interface Events extends AppEvents, RepoEvents, ChangesEvents, FilesEvents, LogEvents, SdkEvents, ToolsEvents {}
+export interface Events extends AppEvents, RepoEvents, ChangesEvents, FilesEvents, LogEvents, RunEvents, SdkEvents, ToolsEvents {}
 export type EventName = keyof Events;

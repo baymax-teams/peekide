@@ -334,7 +334,8 @@ fn canceled(s: &Session) -> Result<()> {
 }
 
 /// 启动一个进程并接上控制台。
-fn launch(eng: &Arc<Engine>, s: &Arc<Session>, cmd: Command) -> Result<Arc<Proc>> {
+async fn launch(eng: &Arc<Engine>, s: &Arc<Session>, cmd: Command) -> Result<Arc<Proc>> {
+    let cmd = cmd.without_batch().await;
     canceled(s)?;
     let display = cmd.display.clone();
     s.out.push(Stream::Info, &format!("{display}\n"));
@@ -350,7 +351,7 @@ fn launch(eng: &Arc<Engine>, s: &Arc<Session>, cmd: Command) -> Result<Arc<Proc>
 /// 执行一步准备工作；失败则整个启动终止。
 async fn step(eng: &Arc<Engine>, s: &Arc<Session>, cmd: Command) -> Result<()> {
     let display = cmd.display.clone();
-    let exit = launch(eng, s, cmd)?.wait().await;
+    let exit = launch(eng, s, cmd).await?.wait().await;
     canceled(s)?;
     if exit.code == Some(0) {
         return Ok(());
@@ -367,7 +368,7 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
     let mut ctx = Context::new(eng, p, &s.config, s.port, debug)?;
     let cmd = assemble(eng, s, &mut ctx, &s.config).await?;
     let command = cmd.display.clone();
-    let proc = launch(eng, s, cmd)?;
+    let proc = launch(eng, s, cmd).await?;
     s.update(eng, |st| {
         if st.phase == Phase::Preparing {
             st.phase = Phase::Running;

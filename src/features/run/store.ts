@@ -1,0 +1,213 @@
+/** 运行配置与会话的前端镜像，以及启动、停止时需要用户决定的几种情况。 */
+import { create } from 'zustand';
+import { on, rpc, toRpcError } from '@/api/client';
+import type { RunConfig, RunItem, RunSession, RunSuggestion } from '@/api/contract';
+import { saveAllDocuments } from '@/features/history/fileDocument';
+import { tr } from '@/i18n';
+import { activateToolWindow, useLayout } from '@/state/layout';
+import { beforeLeave } from '@/state/leave';
+import { notify, notifyError } from '@/state/notifications';
+import { useProject } from '@/state/project';
+import { getSettings, setUiState } from '@/state/settings';
+import { confirm, openExternal } from '@/ui';
+import { confirmTrust } from './TrustDialog';
+import { portQuestion } from './text';
+
+export type StartOptions = { debug?: boolean; ignorePort?: boolean; install?: boolean; ignoreDependencies?: boolean };
+/** 已保存的配置用 id，临时的直接给出内容。 */
+export type Target = { id: string } | { config: Omit<RunConfig, 'id'> };
+
+interface State {
+  project: string | null;
+  configs: RunItem[];
+  problems: string[];
+  sessions: RunSession[];
+  /** 自动发现的；null 为还没找过。 */
+  suggestions: RunSuggestion[] | null;
+  /** 运行窗口中选中的配置（configId）。 */
+  selected: string | null;
+}
+
+const EMPTY: State = { project: null, configs: [], problems: [], sessions: [], suggestions: null, selected: null };
+export const useRuns = create<State>(() => EMPTY);
+
+export const isLive = (s: RunSession) => s.phase !== 'exited';
+export const sessionOf = (sessions: readonly RunSession[], configId: string) => sessions.find((s) => s.configId === configId && isLive(s)) ?? sessions.find((s) => s.configId === configId);
+
+// ── 主工具栏选中的配置，按项目记住 ──
+
+const chosenKey = (path: string) => `run.chosen:${path}`;
+export function chosenConfig(): RunItem | undefined {
+  const p = useProject.getState().project;
+  const { configs } = useRuns.getState();
+  const name = p && (getSettings().ui[chosenKey(p.path)] as string | undefined);
+  return configs.find((c) => c.name === name) ?? configs[0];
+}
+export function chooseConfig(c: Pick<RunItem, 'name'>) {
+  const p = useProject.getState().project;
+  if (p) setUiState(chosenKey(p.path), c.name);
+}
+export const chosenName = (ui: Record<string, any>, path: string | undefined) => (path ? (ui[chosenKey(path)] as string | undefined) : undefined);
+
+// ── 载入 ──
+
+export async function reloadRuns() {
+  const project = useProject.getState().project?.id;
+  if (!project) return useRuns.setState(EMPTY);
+  try {
+    const r = await rpc('run.list', { project });
+    if (useProject.getState().project?.id === project) useRuns.setState((s) => ({ ...(s.project === project ? s : EMPTY), project, ...r }));
+  } catch (e) {
+    if (useProject.getState().project?.id === project) notifyError(tr('Cannot Read Run Configurations', '无法读取运行配置'), e);
+  }
+}
+
+export async function discover() {
+  const project = useProject.getState().project?.id;
+  if (!project) return;
+  try {
+    const suggestions = await rpc('run.discover', { project });
+    if (useProject.getState().project?.id === project) useRuns.setState({ suggestions });
+  } catch {
+    useRuns.setState({ suggestions: [] });
+  }
+}
+
+const opened = new Set<string>();
+
+/** 会话状态变化：就绪时打开网页；没在看运行窗口时，出错要说一声。 */
+function announce(before: readonly RunSession[], after: readonly RunSession[]) {
+  for (const s of after) {
+    const old = before.find((x) => x.id === s.id);
+    if (s.phase === 'ready' && s.config.openUrl && s.url && old && old.phase !== 'ready' && !opened.has(s.id)) {
+      opened.add(s.id);
+      void openExternal(s.url);
+    }
+    const failed = s.phase === 'exited' && old && old.phase !== 'exited' && old.phase !== 'stopping' && (s.error || (s.exitCode ?? 0) !== 0);
+    if (failed && !useLayout.getState().visible.run)
+      notify({ type: 'error', key: `run:${s.configId}`, title: tr(`“${s.name}” stopped unexpectedly`, `“${s.name}”意外停止`), actions: [{ text: tr('Show Output', '查看输出'), run: () => showSession(s) }] });
+  }
+}
+
+export function showSession(s: Pick<RunSession, 'configId'>) {
+  useRuns.setState({ selected: s.configId });
+  activateToolWindow('run');
+}
+
+// ── 启动与停止 ──
+
+/** 启动；需要用户决定时先问，再带着答案重试。返回是否真的启动了。 */
+export async function start(target: Target, options: StartOptions = {}): Promise<boolean> {
+  const project = useProject.getState().project?.id;
+  if (!project) return false;
+  saveAllDocuments();
+  const args = 'id' in target ? { id: target.id } : { config: { ...target.config, id: '' } as RunConfig };
+  for (;;) {
+    try {
+      const { sessions } = await rpc('run.start', { project, ...args, options });
+      await reloadRuns();
+      const first = useRuns.getState().sessions.find((s) => sessions.includes(s.id));
+      if (first) showSession(first);
+      return true;
+    } catch (e) {
+      const err = toRpcError(e);
+      const d = err.details ?? {};
+      if (err.code === 'untrustedRun') {
+        if (!(await confirmTrust(d.configs))) return false;
+        await rpc('run.trust', { project, configs: d.configs });
+      } else if (err.code === 'portBusy') {
+        const r = await confirm(portQuestion(d));
+        if (!r) return false;
+        if (r === 'extra') options = { ...options, ignorePort: true };
+        else if (d.owner) {
+          try {
+            await rpc('ports.kill', { port: d.port, pid: d.owner.pid });
+          } catch (x) {
+            notifyError(tr('Cannot End the Process', '无法结束进程'), x);
+            return false;
+          }
+        }
+      } else if (err.code === 'dependenciesMissing') {
+        const r = await confirm({
+          title: tr('Dependencies Are Not Installed', '依赖还没有安装'),
+          message: tr(`“${d.name}” needs its dependencies first. This command will run in ${d.path}:\n\n${d.command}`, `运行“${d.name}”之前需要先安装依赖。将在 ${d.path} 执行：\n\n${d.command}`),
+          okText: tr('Install and Run', '安装并运行'),
+          extra: tr('Run Anyway', '直接运行'),
+        });
+        if (!r) return false;
+        options = { ...options, ...(r === 'extra' ? { ignoreDependencies: true } : { install: true }) };
+      } else {
+        notifyError(tr('Cannot Start', '无法启动'), err);
+        return false;
+      }
+    }
+  }
+}
+
+export const restart = (s: RunSession, options?: StartOptions) => {
+  const saved = useRuns.getState().configs.some((c) => c.id === s.configId);
+  return start(saved ? { id: s.configId } : { config: s.config }, options ?? { debug: s.debug });
+};
+
+export async function stop(list: readonly RunSession[]) {
+  await Promise.all(list.filter(isLive).map((s) => rpc('run.stop', { session: s.id }).catch(() => {})));
+}
+
+export async function save(config: RunConfig, shared: boolean): Promise<RunItem> {
+  const project = useProject.getState().project!.id;
+  const item = await rpc('run.save', { project, config, shared });
+  await reloadRuns();
+  return item;
+}
+
+export async function remove(items: readonly RunItem[]) {
+  const project = useProject.getState().project!.id;
+  for (const i of items) await rpc('run.delete', { project, id: i.id });
+  await reloadRuns();
+}
+
+async function askLeave(kind: 'project' | 'window'): Promise<boolean> {
+  const live = useRuns.getState().sessions.filter(isLive);
+  if (!live.length) return true;
+  const names = live.map((s) => s.name).join('\n');
+  const r = await confirm({
+    title: tr('Programs Are Still Running', '还有程序在运行'),
+    message: names,
+    okText: tr('Stop and Continue', '停止并继续'),
+    // 关掉最后一个窗口会退出应用，程序也就没有了归属，因此只在切换项目时可以留着。
+    extra: kind === 'project' ? tr('Keep Running', '保持运行') : undefined,
+  });
+  if (!r) return false;
+  if (r !== 'extra') {
+    const ended = async (ms: number) => {
+      for (const end = Date.now() + ms; useRuns.getState().sessions.some(isLive) && Date.now() < end; ) await new Promise((x) => setTimeout(x, 50));
+    };
+    await stop(live);
+    await ended(5000);
+    // 等不及优雅退出的强制结束。
+    await Promise.all(useRuns.getState().sessions.filter(isLive).map((s) => rpc('run.stop', { session: s.id, force: true }).catch(() => {})));
+    await ended(3000);
+  }
+  return true;
+}
+
+export function initRuns() {
+  on('run.changed', (e) => e.project === useProject.getState().project?.id && void reloadRuns());
+  on('run.sessions', (e) => {
+    const s = useRuns.getState();
+    if (e.project !== s.project) return;
+    useRuns.setState({ sessions: e.sessions });
+    announce(s.sessions, e.sessions);
+  });
+  let last: string | undefined;
+  const follow = () => {
+    const id = useProject.getState().project?.id;
+    if (id === last) return;
+    last = id;
+    useRuns.setState(EMPTY);
+    void reloadRuns();
+  };
+  useProject.subscribe(follow);
+  follow();
+  beforeLeave(askLeave);
+}

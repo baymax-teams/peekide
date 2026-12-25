@@ -210,7 +210,8 @@ describe('文件标签与文件命令', { concurrency: false }, () => {
         for (const answer of ['Cancel', 'Overwrite Modified File(s)']) {
           await row.click({ button: 'right' });
           await menuItem(page, 'Get').click();
-          const b = page.getByRole('button', { name: answer });
+          // 状态栏里进行中的任务也有“取消”按钮。
+          const b = page.locator('[role=dialog], [role=alertdialog]').getByRole('button', { name: answer });
           await b.waitFor();
           assert.equal(read('notes/ign.txt'), 'PRECIOUS\n');
           await b.click();

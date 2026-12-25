@@ -163,7 +163,7 @@ const defs: Def[] = [
   { id: 'view.editorFontUp', en: 'Increase Editor Font Size', zh: '增大编辑器字号', shortcut: { mac: 'Ctrl+Shift+Period', win: 'Alt+Shift+Period' }, run: () => editorZoom(1) },
   { id: 'view.editorFontDown', en: 'Decrease Editor Font Size', zh: '减小编辑器字号', shortcut: { mac: 'Ctrl+Shift+Comma', win: 'Alt+Shift+Comma' }, run: () => editorZoom(-1) },
   { id: 'view.quickSwitch', en: 'Quick Switch Scheme…', zh: '快速切换方案…', shortcut: { mac: 'Ctrl+Backquote', win: 'Ctrl+Backquote' }, run: quickSwitch },
-  { id: 'view.contextMenu', en: 'Show Context Menu', zh: '显示上下文菜单', shortcut: { win: 'Shift+F10' }, hidden: true, enabled: () => !!document.activeElement, run: () => void document.activeElement?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })) },
+  { id: 'view.contextMenu', en: 'Show Context Menu', zh: '显示上下文菜单', hidden: true, enabled: () => !!document.activeElement, run: () => void document.activeElement?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true })) },
 
   // 窗口
   { id: 'window.minimize', en: 'Minimize', zh: '最小化', shortcut: { mac: 'Mod+M' }, run: minimizeWindow },

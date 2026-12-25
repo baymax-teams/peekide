@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { CSSProperties } from 'react';
-import { shortcutText, getAction, runAction } from '@/actions/registry';
+import { getAction, isActionEnabled, runAction, shortcutText } from '@/actions/registry';
 import { tr } from '@/i18n';
 import { rpc } from '@/api/client';
 import { isMac } from '@/platform';
 import { services } from '@/services';
 import { activateEditor, closeEditor, useLayout } from '@/state/layout';
-import { getRepo } from '@/state/project';
+import { getRepo, useProject } from '@/state/project';
 import { Tabs, cx } from '@/ui';
 import type { MenuEntry, TabItem } from '@/ui';
 import { ErrorBoundary } from '../ErrorBoundary';
@@ -90,12 +90,14 @@ export function EditorArea({ style }: { style: CSSProperties }) {
   );
 }
 
-const HINTS = ['git.commit', 'git.update', 'git.push', 'toolWindow.git', 'app.findAction'];
+const HINTS = ['run.run', 'git.commit', 'git.update', 'git.push', 'toolWindow.git', 'app.findAction'];
 
 function EditorPlaceholder() {
+  // 随项目变化：没有仓库时不提示与 Git 有关的操作。
+  useProject((s) => s.repos.length);
   return (
     <div className="editors-empty">
-      {HINTS.map(getAction).filter((a) => !!a).map((a) => (
+      {HINTS.map(getAction).filter((a) => !!a && isActionEnabled(a)).map((x) => x!).map((a) => (
         <button key={a.id} type="button" className="editors-hint" onClick={() => runAction(a.id)}>
           <span>{a.id === 'toolWindow.git' ? tr('Git Tool Window', 'Git 工具窗口') : a.text().replace(/…$/, '')}</span>
           <span className="editors-key">{shortcutText(a.id)}</span>

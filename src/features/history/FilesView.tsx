@@ -5,6 +5,7 @@ import { shortcutText } from '@/actions/registry';
 import { on, rpc } from '@/api/client';
 import type { FileId, FileStatus, Hash, Root } from '@/api/contract';
 import { currentFile } from '@/app/actions/git';
+import { fileMenuParts } from '@/app/fileHooks';
 import { joinPath } from '@/app/paths';
 import { ToolWindowActions } from '@/app/toolWindowContext';
 import { tr } from '@/i18n';
@@ -268,6 +269,7 @@ function ProjectTree({ active }: { active: boolean }) {
     const paths = (abs: boolean) => nodes.filter(real).map((x) => (abs ? absolutePath(x) : x.path)).join('\n');
     const guard = (p: Promise<unknown>) => void p.catch((e) => notifyError(tr('Operation Failed', '操作失败'), e));
     return [
+      ...fileMenuParts(nodes.filter(canOpen).map(fileOf), 'tree'),
       { text: tr('Open', '打开'), icon: 'edit', shortcut: 'F4', disabled: !nodes.some(canOpen), run: () => nodes.filter(canOpen).forEach(open) },
       { text: tr('Open in External Editor', '在外部编辑器中打开'), disabled: !single || !canOpen(n), run: () => services.editSource(fileOf(n)) },
       '-',

@@ -11,6 +11,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub mod locate;
 pub mod watch;
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -38,12 +39,29 @@ struct ListArgs {
     path: String,
 }
 
+#[derive(Deserialize)]
+struct LocateArgs {
+    project: String,
+    /// 相对路径先以它为准；缺省为项目目录。
+    cwd: Option<PathBuf>,
+    names: Vec<String>,
+}
+
 pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
     match cmd {
         "files.list" => {
             let a: ListArgs = rpc::args(a)?;
             let p = eng.project(&a.project)?;
             rpc::ok(list(eng, &p, &a.root, &a.path).await?)
+        }
+        "files.locate" => {
+            let a: LocateArgs = rpc::args(a)?;
+            let p = eng.project(&a.project)?;
+            let find = move || {
+                let cwd = a.cwd.as_deref().map(|d| p.path.join(d)).unwrap_or_else(|| p.path.clone());
+                a.names.iter().map(|n| locate::locate(&p, &cwd, n)).collect::<Vec<_>>()
+            };
+            rpc::ok(tokio::task::spawn_blocking(find).await.map_err(|e| RpcError::internal(e.to_string()))?)
         }
         _ => rpc::unknown(cmd),
     }

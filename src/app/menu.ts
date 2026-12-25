@@ -26,7 +26,7 @@ export interface NativeHints {
 }
 
 export interface TopMenu {
-  id: 'app' | 'file' | 'edit' | 'view' | 'git' | 'window' | 'help';
+  id: 'app' | 'file' | 'edit' | 'view' | 'run' | 'git' | 'window' | 'help';
   text: string;
   items: MenuEntry[];
 }
@@ -124,6 +124,7 @@ export function mainMenu(): TopMenu[] {
         activeEditorMenu(),
       ],
     },
+    { id: 'run', text: tr('Run', '运行'), items: only(['run.run', 'run.current', 'run.stop', '-', 'run.edit']) },
     {
       id: 'git', text: 'Git',
       items: only([

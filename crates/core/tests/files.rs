@@ -68,6 +68,13 @@ async fn listing_marks_ignored_and_separates_repositories() {
     assert_eq!(names(&env.ok("files.list", list(&r.path, "")).await), ["build/!", "libs/", ".gitignore", "a.log!", "new.txt"]);
     assert_eq!(names(&env.ok("files.list", list(&r.path, "build")).await), ["out.txt!"]);
     assert_eq!(names(&env.ok("files.list", list(&r.path, "libs")).await), ["inner@"]);
+
+    // 日志里的文件名对应到各自的仓库；项目之外的、不存在的为空。
+    r.write("src/demo/Main.java", "x");
+    let abs = native(r.path.clone(), "src/demo/Main.java");
+    let v = env.ok("files.locate", json!({"project": p["id"], "cwd": "api", "names": ["demo/Main.java", "./new.txt", abs, "notes.txt", "Main.java", "nope/Main.java", "../../x", "/etc/hosts"]})).await;
+    let main = json!({"root": r.path, "path": "src/demo/Main.java"});
+    assert_eq!(v, json!([main, {"root": r.path, "path": "new.txt"}, main, {"root": ws, "path": "notes.txt"}, main, null, null, null]));
 }
 
 /// 关闭项目后目录不能再被占用，否则用户在 Windows 上删不掉、改不了名。

@@ -31,6 +31,38 @@ impl Command {
         let display = std::iter::once(&program).chain(&args).map(|a| quote(&a.to_string_lossy())).collect::<Vec<_>>().join(" ");
         Self { program, args, cwd: c.cwd.clone(), env: c.env.clone(), encoding: c.encoding, terminal: c.terminal, display }
     }
+    /// 绕开 `npm.cmd`，做它做的事：找到该用的 npm 再交给 node。
+    /// 经过批处理时，启动瞬间按下的 Ctrl+C 只会结束批处理里的某一步，后面照样把程序启动起来；参数里的 `%` 也会被改写。
+    #[cfg(windows)]
+    pub async fn without_batch(mut self) -> Self {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let direct = async {
+            let shim = find_program(&self.program, &self.cwd, &self.env).filter(|_| self.program == "npm")?;
+            let dir = shim.parent()?;
+            let bin = dir.join("node_modules/npm/bin");
+            let own = dir.join("node.exe");
+            let node = if own.is_file() { own } else { find_program(OsStr::new("node"), &self.cwd, &self.env)? };
+            let prefix = bin.join("npm-prefix.js");
+            if !prefix.is_file() {
+                return None;
+            }
+            let mut c = tokio::process::Command::new(&node);
+            c.arg(prefix).current_dir(&self.cwd).env_clear().envs(self.env.iter().map(|(k, v)| (k, v))).creation_flags(CREATE_NO_WINDOW).kill_on_drop(true).stdin(std::process::Stdio::null());
+            let out = tokio::time::timeout(std::time::Duration::from_secs(10), c.output()).await.ok()?.ok()?;
+            let global = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim()).join("node_modules/npm/bin/npm-cli.js");
+            let cli = if global.is_absolute() && global.is_file() { global } else { bin.join("npm-cli.js") };
+            cli.is_file().then_some((node, cli))
+        };
+        if let Some((node, cli)) = direct.await {
+            self.program = node.into();
+            self.args.insert(0, cli.into());
+        }
+        self
+    }
+    #[cfg(not(windows))]
+    pub async fn without_batch(self) -> Self {
+        self
+    }
     pub fn spec(self) -> crate::proc::Spec {
         crate::proc::Spec { program: self.program, args: self.args, cwd: self.cwd, env: self.env, encoding: self.encoding, pty: self.terminal.then_some((160, 40)) }
     }

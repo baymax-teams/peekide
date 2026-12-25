@@ -44,6 +44,7 @@ export function TitleBar({ children, className, controls = true }: { children?: 
 export function MainToolbar() {
   const Branch = useSlot('branchWidget') ?? BranchFallback;
   const Operation = useSlot('operationWidget') ?? OperationButtons;
+  const Run = useSlot('runWidget');
   const dirty = useProject((s) => s.project?.roots.length ?? 0) > 0;
   const separate = useMenuMode() === 'separate' && !isMac;
   const toolbar = (
@@ -54,6 +55,7 @@ export function MainToolbar() {
       <Operation />
       <Toolbar size="large" noOverflow label={tr('Git', 'Git')} items={[{ action: 'git.fetch', icon: 'fetch_20' }, { action: 'git.update', icon: 'update_20' }, { action: 'git.commit', icon: 'twCommit_20' }, { action: 'git.push', icon: 'push_20' }]} className="titlebar-git" />
       <span className="titlebar-space" />
+      {Run && <Run />}
       <Toolbar size="large" noOverflow label={tr('Main Toolbar', '主工具栏')} items={[{ action: 'app.findAction', icon: 'search_20' }, { action: 'app.settings', icon: 'settings_20' }]} />
     </TitleBar>
   );

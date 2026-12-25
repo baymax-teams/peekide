@@ -1,0 +1,444 @@
+.run {
+  height: 100%;
+}
+
+.run-side {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.run-side > .toolbar {
+  flex: none;
+  padding: 2px 8px;
+}
+
+.run-side > :last-child {
+  flex: 1;
+  min-height: 0;
+}
+
+.run-icons {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  margin-right: 4px;
+}
+
+.run-main,
+.run-pane {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.run-pane[hidden] {
+  display: none;
+}
+
+.run-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--separator);
+  white-space: nowrap;
+}
+
+.run-head > .toolbar:first-child {
+  flex: none;
+}
+
+/* 放不下时按钮收进溢出菜单。 */
+.run-head > .toolbar:last-child {
+  flex: 0 1 auto;
+  min-width: 24px;
+}
+
+.run-name {
+  flex: 0 1 auto;
+  min-width: 32px;
+  font-weight: var(--font-weight-bold);
+}
+
+.run-phase {
+  flex: none;
+}
+
+.run-console {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.run-end {
+  flex: none;
+  padding: 4px 12px;
+  border-top: 1px solid var(--separator);
+}
+
+.run-input {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--separator);
+}
+
+.run-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-control);
+  background: var(--input-bg);
+  color: inherit;
+}
+
+.run-trust {
+  max-height: 46vh;
+  margin-top: 8px;
+  overflow: auto;
+}
+
+.run-trust h4 {
+  margin: 10px 0 4px;
+}
+
+.run-trust pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: var(--radius-control);
+  background: var(--bg-editor);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ── 控制台内容 ── */
+
+.rc-info {
+  color: var(--fg-link);
+}
+
+.rc-err {
+  color: var(--fg-error);
+}
+
+.rc-link {
+  color: var(--fg-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.rc-fold {
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--ed-folded-bg);
+  color: var(--ed-folded-fg);
+  cursor: pointer;
+}
+
+.an-bold {
+  font-weight: 700;
+}
+
+.an-dim {
+  opacity: 0.7;
+}
+
+.an-italic {
+  font-style: italic;
+}
+
+.an-underline {
+  text-decoration: underline;
+}
+
+.an-finv {
+  color: var(--bg-editor);
+}
+
+.an-binv {
+  background: var(--ed-fg);
+}
+
+/* 前景色按主题各配一套，保证在编辑器背景上都看得清。 */
+.rc-editor {
+  --an-0: #57606a;
+  --an-1: #c4283a;
+  --an-2: #1a7f37;
+  --an-3: #8a6100;
+  --an-4: #2f5fd0;
+  --an-5: #8a3ab9;
+  --an-6: #0c7584;
+  --an-7: #6e7781;
+  --an-8: #6e7781;
+  --an-9: #d1242f;
+  --an-10: #1f883d;
+  --an-11: #9a6700;
+  --an-12: #3574f0;
+  --an-13: #a347ba;
+  --an-14: #1b7c83;
+  --an-15: #24292f;
+}
+
+[data-theme='dark'] .rc-editor {
+  --an-0: #7f8590;
+  --an-1: #f0757c;
+  --an-2: #6aab73;
+  --an-3: #d6a343;
+  --an-4: #7aa2f7;
+  --an-5: #c77dbb;
+  --an-6: #4fb3bf;
+  --an-7: #bcbec4;
+  --an-8: #8b919c;
+  --an-9: #ff8a90;
+  --an-10: #84c98d;
+  --an-11: #e8bf6a;
+  --an-12: #92b6ff;
+  --an-13: #de9fd3;
+  --an-14: #74cdd8;
+  --an-15: #f0f1f2;
+}
+
+.an-f0 {
+  color: var(--an-0);
+}
+
+.an-b0 {
+  background: color-mix(in srgb, var(--an-0) 28%, transparent);
+}
+
+.an-f1 {
+  color: var(--an-1);
+}
+
+.an-b1 {
+  background: color-mix(in srgb, var(--an-1) 28%, transparent);
+}
+
+.an-f2 {
+  color: var(--an-2);
+}
+
+.an-b2 {
+  background: color-mix(in srgb, var(--an-2) 28%, transparent);
+}
+
+.an-f3 {
+  color: var(--an-3);
+}
+
+.an-b3 {
+  background: color-mix(in srgb, var(--an-3) 28%, transparent);
+}
+
+.an-f4 {
+  color: var(--an-4);
+}
+
+.an-b4 {
+  background: color-mix(in srgb, var(--an-4) 28%, transparent);
+}
+
+.an-f5 {
+  color: var(--an-5);
+}
+
+.an-b5 {
+  background: color-mix(in srgb, var(--an-5) 28%, transparent);
+}
+
+.an-f6 {
+  color: var(--an-6);
+}
+
+.an-b6 {
+  background: color-mix(in srgb, var(--an-6) 28%, transparent);
+}
+
+.an-f7 {
+  color: var(--an-7);
+}
+
+.an-b7 {
+  background: color-mix(in srgb, var(--an-7) 28%, transparent);
+}
+
+.an-f8 {
+  color: var(--an-8);
+}
+
+.an-b8 {
+  background: color-mix(in srgb, var(--an-8) 28%, transparent);
+}
+
+.an-f9 {
+  color: var(--an-9);
+}
+
+.an-b9 {
+  background: color-mix(in srgb, var(--an-9) 28%, transparent);
+}
+
+.an-f10 {
+  color: var(--an-10);
+}
+
+.an-b10 {
+  background: color-mix(in srgb, var(--an-10) 28%, transparent);
+}
+
+.an-f11 {
+  color: var(--an-11);
+}
+
+.an-b11 {
+  background: color-mix(in srgb, var(--an-11) 28%, transparent);
+}
+
+.an-f12 {
+  color: var(--an-12);
+}
+
+.an-b12 {
+  background: color-mix(in srgb, var(--an-12) 28%, transparent);
+}
+
+.an-f13 {
+  color: var(--an-13);
+}
+
+.an-b13 {
+  background: color-mix(in srgb, var(--an-13) 28%, transparent);
+}
+
+.an-f14 {
+  color: var(--an-14);
+}
+
+.an-b14 {
+  background: color-mix(in srgb, var(--an-14) 28%, transparent);
+}
+
+.an-f15 {
+  color: var(--an-15);
+}
+
+.an-b15 {
+  background: color-mix(in srgb, var(--an-15) 28%, transparent);
+}
+
+/* ── 编辑对话框 ── */
+
+.rce {
+  height: 100%;
+}
+
+.rce-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 6px 8px;
+}
+
+.rce-form {
+  height: 100%;
+  padding: 12px 20px 20px;
+  overflow: auto;
+}
+
+.rce-form section {
+  margin-top: 10px;
+}
+
+.rce-row {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  align-items: center;
+  min-height: 28px;
+  padding: 3px 0;
+}
+
+.rce-top {
+  align-items: start;
+}
+
+.rce-top > .rce-label {
+  padding-top: 5px;
+}
+
+.rce-label {
+  padding-right: 10px;
+}
+
+.rce-control {
+  min-width: 0;
+}
+
+.rce-list,
+.rce-steps,
+.rce-import {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rce-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rce-import {
+  max-height: 50vh;
+  overflow: auto;
+}
+
+.rce-found {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* ── 主工具栏 ── */
+
+.run-widget {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  margin-right: 10px;
+}
+
+.run-widget > .widget {
+  max-width: 220px;
+}
+
+/* 窗口很窄时先让出位置：运行仍可用快捷键和运行窗口。 */
+@media (width < 1000px) {
+  .run-widget > .widget > .ellipsis {
+    display: none;
+  }
+}
+
+@media (width < 860px) {
+  .run-widget {
+    display: none;
+  }
+}
+
+.run-gutter {
+  cursor: pointer;
+}
+
+.rce-wide {
+  width: 100%;
+}

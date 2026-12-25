@@ -1,3 +1,4 @@
+import type { FileId } from './changes';
 import type { ProjectId, RepoPath, Root } from './common';
 
 export interface FileEntry {
@@ -15,6 +16,8 @@ export interface FilesCommands {
    * 项目目录自身不是仓库时，其下的仓库各有自己的根，不在这里列出。目录不存在时 code=notFound。
    */
   'files.list': { args: { project: ProjectId; root: Root; path: RepoPath }; result: FileEntry[] };
+  /** 把日志、堆栈里的文件名对应到项目里的文件；names 可以是绝对路径、相对 cwd 的路径或路径的后半段。找不到的为 null。 */
+  'files.locate': { args: { project: ProjectId; cwd?: string; names: string[] }; result: (FileId | null)[] };
 }
 
 export interface FilesEvents {
