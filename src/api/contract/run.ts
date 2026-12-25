@@ -78,6 +78,23 @@ export interface PortListener {
   program: string;
 }
 
+export interface TestCase {
+  name: string;
+  class: string;
+  /** error 是抛出了断言以外的异常。 */
+  status: 'passed' | 'failed' | 'error' | 'skipped';
+  /** 秒。 */
+  time: number;
+  message?: string;
+  detail?: string;
+}
+export interface TestSuite {
+  name: string;
+  time: number;
+  cases: TestCase[];
+  file?: FileId;
+}
+
 export interface RunCommands {
   /** problems：配置文件里读不懂的条目，逐条说明。 */
   'run.list': { args: { project: ProjectId }; result: { configs: RunItem[]; problems: string[]; sessions: RunSession[] } };
@@ -105,6 +122,8 @@ export interface RunCommands {
   'run.write': { args: { session: string; data: string | null }; result: null };
   'run.resize': { args: { session: string; cols: number; rows: number }; result: null };
   /** 从项目文件猜出可以运行的内容。只读文件，不执行。 */
+  /** 运行结束后的测试结果，来自 Maven、Gradle 留下的报告；没有时为空。 */
+  'run.tests': { args: { session: string }; result: TestSuite[] };
   /** JVM 的线程转储；只对直接启动的 Java 程序有效。错误码 notRunning、notJava、noJstack、timeout、dumpFailed。 */
   'run.threadDump': { args: { session: string }; result: string };
   'run.discover': { args: { project: ProjectId }; result: RunSuggestion[] };

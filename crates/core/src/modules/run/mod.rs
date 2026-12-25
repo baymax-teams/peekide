@@ -6,6 +6,7 @@ mod import;
 pub mod java;
 pub mod maven;
 pub mod session;
+mod results;
 mod tests_in;
 mod trust;
 pub mod vars;
@@ -158,6 +159,11 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             Ok(Value::Null)
         }
         "run.threadDump" => rpc::ok(session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?.thread_dump().await?),
+        "run.tests" => {
+            let s = session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?;
+            let p = eng.project(&s.project)?;
+            rpc::ok(tokio::task::spawn_blocking(move || results::read(&p, &s)).await.map_err(|e| RpcError::internal(e.to_string()))?)
+        }
         "run.write" => {
             let a: WriteArgs = rpc::args(a)?;
             let s = session::get(eng, &a.session)?;

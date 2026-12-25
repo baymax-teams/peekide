@@ -17,7 +17,7 @@ const STATE: Record<ThreadState, () => string> = {
 };
 const ICON: Record<ThreadState, string> = { RUNNABLE: 'stateReady', BLOCKED: 'stateFailed', WAITING: 'stateIdle', TIMED_WAITING: 'stateIdle', NEW: 'stateIdle', TERMINATED: 'stateIdle', '': 'stateIdle' };
 
-const Text = ({ value, label }: { value: string; label: string }) => {
+export const StackText = ({ value, label }: { value: string; label: string }) => {
   const extension = useMemo(linksOnly, []);
   return <CodeEditor value={value} readOnly lineNumbers={false} caretRow={false} extensions={extension} ariaLabel={label} />;
 };
@@ -60,7 +60,7 @@ function Threads({ text }: { text: string }) {
         second={
           <div className="stack-tab">
             {owner && <Banner type="info">{tr(`Waiting for a lock held by “${owner.name}”`, `在等“${owner.name}”持有的锁`)}</Banner>}
-            <div className="stack-text">{shown && <Text label={tr('Stack', '堆栈')} value={shown.threads.map((t) => t.text).join('\n\n') + (dump.deadlock ? `\n\n${dump.deadlock}` : '')} />}</div>
+            <div className="stack-text">{shown && <StackText label={tr('Stack', '堆栈')} value={shown.threads.map((t) => t.text).join('\n\n') + (dump.deadlock ? `\n\n${dump.deadlock}` : '')} />}</div>
           </div>
         }
       />
@@ -69,7 +69,7 @@ function Threads({ text }: { text: string }) {
 }
 
 function StackTab({ text }: { text: string }) {
-  return isThreadDump(text) ? <Threads text={text} /> : <div className="stack-text"><Text value={text} label={tr('Stack trace', '堆栈')} /></div>;
+  return isThreadDump(text) ? <Threads text={text} /> : <div className="stack-text"><StackText value={text} label={tr('Stack trace', '堆栈')} /></div>;
 }
 
 let seq = 0;

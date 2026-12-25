@@ -73,6 +73,10 @@ impl Session {
     pub fn ended(&self) -> bool {
         self.phase() == Phase::Exited
     }
+    /// 毫秒。
+    pub fn started(&self) -> i64 {
+        self.started
+    }
     pub fn debug_port(&self) -> Option<u16> {
         self.st.lock().debug_port
     }

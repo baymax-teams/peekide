@@ -1,6 +1,6 @@
 /** “运行”工具窗口：左侧是配置与自动发现的可运行项，右侧是选中项的控制台。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { RunItem, RunSession, RunSuggestion } from '@/api/contract';
+import type { RunItem, RunSession, RunSuggestion, TestCase, TestSuite } from '@/api/contract';
 import { useTabActive } from '@/app/toolWindowContext';
 import { tr } from '@/i18n';
 import { services } from '@/services';
@@ -21,7 +21,8 @@ import { editConfig, importConfigs } from './editor';
 import { chooseConfig, discover, isLive, reloadRuns, remove, restart, sessionOf, start, stop, useRuns } from './store';
 import type { Target } from './store';
 import { duration, phaseText, runError, stateIcon, summary, typeIcon } from './text';
-import { openStack } from './StackTab';
+import { StackText, openStack } from './StackTab';
+import { TestResults } from './TestResults';
 import './run.css';
 
 interface Node extends TreeNodeLike<Node> {
@@ -301,7 +302,12 @@ function SessionPane({ session: s, visible, hidden }: { session: RunSession; vis
   const [follow, setFollow] = useState(true);
   const [paused, setPaused] = useState(false);
   const [input, setInput] = useState<string | null>(null);
+  const [suites, setSuites] = useState<TestSuite[] | null>(null);
+  const [picked, setPicked] = useState<TestCase | null>(null);
   const live = isLive(s);
+  useEffect(() => {
+    if (s.phase === 'exited' && (s.config.type === 'maven' || s.config.type === 'gradle')) rpc('run.tests', { session: s.id }).then(setSuites, () => {});
+  }, [s.id, s.phase]);
   useEffect(() => {
     c.show(visible);
     return () => c.show(false);
@@ -336,6 +342,9 @@ function SessionPane({ session: s, visible, hidden }: { session: RunSession; vis
       { text: tr('Clear', '清空'), icon: 'delete', run: () => c.clear() },
     ];
   };
+  const console_ = (
+    <CodeEditor value="" readOnly lineNumbers={false} caretRow={false} softWrap={wrap} extensions={c.extension} onReady={onReady} ariaLabel={tr('Console', '控制台')} onContextMenu={(e) => (e.preventDefault(), openMenuAt({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, menu))} />
+  );
   return (
     <div className="run-pane" hidden={hidden} data-session={s.id}>
       <SessionHead
@@ -351,7 +360,20 @@ function SessionPane({ session: s, visible, hidden }: { session: RunSession; vis
         ]}
       />
       <div className="run-console">
-        <CodeEditor value="" readOnly lineNumbers={false} caretRow={false} softWrap={wrap} extensions={c.extension} onReady={onReady} ariaLabel={tr('Console', '控制台')} onContextMenu={(e) => (e.preventDefault(), openMenuAt({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, menu))} />
+        {suites?.length ? (
+          <Splitter
+            direction="horizontal" storageKey="run.tests" defaultSize={0.42} minFirst={200} minSecond={200} divider="line"
+            first={<TestResults session={s} suites={suites} onPick={setPicked} />}
+            second={
+              <div className="run-with-detail">
+                {picked && (picked.detail || picked.message) && <div className="run-detail"><StackText value={[picked.message && !picked.detail?.includes(picked.message) ? picked.message : '', picked.detail ?? ''].filter(Boolean).join('\n')} label={picked.name} /></div>}
+                <div className="run-with-detail" hidden={!!picked && !!(picked.detail || picked.message)}>{console_}</div>
+              </div>
+            }
+          />
+        ) : (
+          console_
+        )}
       </div>
       {input !== null && live && (
         <form

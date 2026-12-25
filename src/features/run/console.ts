@@ -233,10 +233,11 @@ export class RunConsole {
       },
       { passive: true },
     );
+    // 正在显示时换了编辑器（例如旁边多出测试结果），接着读。
+    if (this.live) void this.pump();
   }
   detach() {
     this.view = null;
-    this.live = false;
   }
 
   /** 是否正在显示。 */

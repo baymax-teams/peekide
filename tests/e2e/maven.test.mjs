@@ -63,3 +63,35 @@ test('模块、选项与执行；依赖窗口', () => {
     await shot(page, 'maven-deps');
   });
 });
+
+test('测试结果：失败的在前、看原因、跳到源码、只重跑失败的', async (t) => {
+  const { sdks } = await env().rpc('sdk.list');
+  if (!sdks.some((s) => s.kind === 'maven') || !sdks.some((s) => s.kind === 'java')) return t.skip('没有 Maven');
+  const dir = temp('maven 测试');
+  write(dir, {
+    'pom.xml': POM('<groupId>demo</groupId><artifactId>t</artifactId><version>1.0</version><properties><maven.compiler.source>8</maven.compiler.source><maven.compiler.target>8</maven.compiler.target><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties><dependencies><dependency><groupId>junit</groupId><artifactId>junit</artifactId><version>4.12</version><scope>test</scope></dependency></dependencies>'),
+    'src/test/java/demo/ATest.java': 'package demo;\n\nimport org.junit.*;\n\npublic class ATest {\n    @Test public void adds() {}\n\n    @Test public void bad() {\n        Assert.assertEquals(2, 1 + 2);\n    }\n    @Test @Ignore public void later() {}\n}\n',
+  });
+  await open(async (page) => {
+    await openDir(page, dir);
+    await page.locator('.stripe').getByRole('button', { name: 'Maven' }).waitFor({ timeout: 15000 });
+    await page.evaluate(async () => (await import('/src/features/run/store.ts')).start({ config: { name: 'tests', type: 'maven', goals: ['test'] } }));
+    const pane = page.locator('.run-pane:not([hidden])');
+    await pane.locator('.tests-bar').getByText('1 of 3 failed').waitFor({ timeout: 90000 });
+    await pane.getByText('1 skipped').waitFor();
+    await pane.getByText('BUILD FAILURE').waitFor();
+    const row = (n) => pane.locator('.tests').getByRole('treeitem').filter({ has: page.getByText(n, { exact: true }) });
+    await row('bad').click();
+    await pane.locator('.run-detail').getByText(/expected:<2> but was:<3>/).first().waitFor();
+    await shot(page, 'tests');
+    await pane.locator('.run-detail .rc-link', { hasText: 'ATest.java:9' }).click();
+    await page.locator('.statusbar').getByText('9:1').waitFor();
+    await row('bad').dblclick();
+    await page.locator('.statusbar').getByText('8:23').waitFor();
+    // 改好再只跑失败的那个。
+    const f = path.join(dir, 'src/test/java/demo/ATest.java');
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace('1 + 2', '1 + 1'));
+    await pane.getByRole('button', { name: 'Rerun Failed' }).click();
+    await pane.getByText('All 1 passed').waitFor({ timeout: 90000 });
+  });
+});
