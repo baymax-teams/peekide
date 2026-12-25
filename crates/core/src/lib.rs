@@ -11,6 +11,7 @@ pub mod helper;
 pub mod migrate;
 pub mod modules;
 pub mod platform;
+pub mod proc;
 pub mod rpc;
 pub mod selection;
 pub mod settings;

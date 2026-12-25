@@ -69,3 +69,25 @@ async fn listing_marks_ignored_and_separates_repositories() {
     assert_eq!(names(&env.ok("files.list", list(&r.path, "build")).await), ["out.txt!"]);
     assert_eq!(names(&env.ok("files.list", list(&r.path, "libs")).await), ["inner@"]);
 }
+
+/// 关闭项目后目录不能再被占用，否则用户在 Windows 上删不掉、改不了名。
+#[tokio::test(flavor = "multi_thread")]
+async fn closed_project_can_be_deleted() {
+    let env = TestEnv::new().await;
+    let dir = native(env.root_dir(), "x/我的 'repo' 1");
+    std::fs::create_dir_all(&dir).unwrap();
+    let p = env.ok("project.init", json!({"path": dir})).await;
+    std::fs::write(dir.join("a.txt"), "1").unwrap();
+    env.ok("changes.get", json!({"project": p["id"]})).await;
+    env.ok("files.list", json!({"project": p["id"], "root": dir, "path": ""})).await;
+    env.ok("project.close", json!({"project": p["id"]})).await;
+    let mut last = None;
+    for _ in 0..40 {
+        match std::fs::remove_dir_all(&dir) {
+            Ok(()) => return,
+            Err(e) => last = Some(e),
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("{last:?}");
+}

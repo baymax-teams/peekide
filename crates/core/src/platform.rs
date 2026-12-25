@@ -10,10 +10,38 @@ pub fn hide_console(c: &mut Command) {
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     c.creation_flags(CREATE_NO_WINDOW);
 }
+/// 与 [`hide_console`] 相同，但先挂起，由 [`ProcessTree::owned`] 放行。
+pub fn start_held(c: &mut Command) {
+    #[cfg(windows)]
+    c.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW | windows_sys::Win32::System::Threading::CREATE_SUSPENDED);
+    #[cfg(not(windows))]
+    hide_console(c);
+}
+
 #[cfg(not(windows))]
 pub fn hide_console(c: &mut Command) {
     // 独立进程组，取消时能连同 ssh / hook 子进程一起结束。
     c.process_group(0);
+}
+
+/// 没有声明编码的旧程序所用的编码。
+pub fn ansi_encoding() -> &'static encoding_rs::Encoding {
+    #[cfg(windows)]
+    {
+        // 新装的系统可能把它设成 UTF-8，此时按最常见的西欧编码兜底，保证总能显示。
+        let label = match unsafe { windows_sys::Win32::Globalization::GetACP() } {
+            936 | 54936 => "gbk",
+            950 => "big5",
+            932 => "shift_jis",
+            949 => "euc-kr",
+            874 => "windows-874",
+            n @ 1250..=1258 => return encoding_rs::Encoding::for_label(format!("windows-{n}").as_bytes()).unwrap_or(encoding_rs::WINDOWS_1252),
+            _ => "windows-1252",
+        };
+        encoding_rs::Encoding::for_label(label.as_bytes()).unwrap_or(encoding_rs::WINDOWS_1252)
+    }
+    #[cfg(not(windows))]
+    encoding_rs::WINDOWS_1252
 }
 
 /// 给 git 自行收尾（删除 index.lock、临时文件）的时间，超过后强杀。
@@ -37,6 +65,30 @@ impl ProcessTree {
             pid: child.id(),
             #[cfg(windows)]
             job: child.raw_handle().and_then(win::Job::with),
+        }
+    }
+
+    /// 归应用所有的长驻进程：应用无论怎样退出，系统都会一并结束它们。须配合 [`start_held`] 启动。
+    pub fn owned(child: &Child) -> Self {
+        #[cfg(windows)]
+        {
+            let job = child.raw_handle().and_then(win::Job::owning);
+            // 放进作业对象之后才放行，它启动的子进程一个也不会漏。
+            if let Some(pid) = child.id() {
+                win::resume(pid);
+            }
+            Self { pid: child.id(), job }
+        }
+        #[cfg(not(windows))]
+        Self::of(child)
+    }
+
+    /// 由其他库启动的进程（伪终端）。
+    pub fn attached(pid: u32) -> Self {
+        Self {
+            pid: Some(pid),
+            #[cfg(windows)]
+            job: win::Job::owning_pid(pid),
         }
     }
 
@@ -73,16 +125,16 @@ impl ProcessTree {
     async fn signal(&self, signal: &str) -> bool {
         self.pid.is_some() && Command::new("/bin/kill").args([signal, "--", &self.group()]).output().await.is_ok_and(|o| o.status.success())
     }
-    async fn interrupt(&self, _: &Path) -> bool {
+    pub async fn interrupt(&self, _: &Path) -> bool {
         self.signal("-INT").await
     }
     async fn exited(&self, child: &mut Child) {
         let _ = child.wait().await;
     }
-    async fn kill(&self) {
+    pub async fn kill(&self) {
         self.signal("-KILL").await;
     }
-    async fn gone(&self) {
+    pub async fn gone(&self) {
         while self.signal("-0").await {
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
@@ -100,7 +152,7 @@ impl ProcessTree {
 #[cfg(windows)]
 impl ProcessTree {
     /// 本程序是没有控制台的 GUI 进程，不能直接向子进程的隐藏控制台发事件；借助另一个自身实例附加过去再发。
-    async fn interrupt(&self, helper: &Path) -> bool {
+    pub async fn interrupt(&self, helper: &Path) -> bool {
         let Some(pid) = self.pid else { return false };
         let mut c = Command::new(helper);
         c.args([crate::helper::INTERRUPT_FLAG, &pid.to_string()]).kill_on_drop(true);
@@ -115,7 +167,7 @@ impl ProcessTree {
             self.gone().await;
         }
     }
-    async fn kill(&self) {
+    pub async fn kill(&self) {
         // 作业对象在进程启动之后才附加，极短时间内创建的子进程可能漏掉，所以两种办法都用。
         if let Some(pid) = self.pid {
             let mut k = Command::new("taskkill");
@@ -127,7 +179,7 @@ impl ProcessTree {
             j.terminate();
         }
     }
-    async fn gone(&self) {
+    pub async fn gone(&self) {
         // 没有作业对象就无法确认，保持等待直到调用处超时。
         while self.job.as_ref().is_none_or(|j| !j.is_empty()) {
             tokio::time::sleep(Duration::from_millis(25)).await;
@@ -179,7 +231,32 @@ mod win {
     use windows_sys::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
     use windows_sys::Win32::System::JobObjects::*;
     use windows_sys::Win32::System::RestartManager::*;
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
+    use windows_sys::Win32::System::Threading::{OpenProcess, OpenThread, ResumeThread, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SET_QUOTA, PROCESS_TERMINATE, THREAD_SUSPEND_RESUME};
+
+    /// 放行以挂起方式创建的进程。标准库不给出主线程的句柄，只能按进程号查找；此时它只有这一个线程。
+    pub fn resume(pid: u32) {
+        unsafe {
+            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+            if snap == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+                return;
+            }
+            let snap = OwnedHandle::from_raw_handle(snap);
+            let mut t: THREADENTRY32 = std::mem::zeroed();
+            t.dwSize = std::mem::size_of::<THREADENTRY32>() as u32;
+            let mut more = Thread32First(snap.as_raw_handle(), &mut t);
+            while more != 0 {
+                if t.th32OwnerProcessID == pid {
+                    let h = OpenThread(THREAD_SUSPEND_RESUME, 0, t.th32ThreadID);
+                    if !h.is_null() {
+                        let h = OwnedHandle::from_raw_handle(h);
+                        ResumeThread(h.as_raw_handle());
+                    }
+                }
+                more = Thread32Next(snap.as_raw_handle(), &mut t);
+            }
+        }
+    }
 
     /// 只用来跟踪后代；没有设置随句柄关闭而结束，钩子启动的后台进程不受影响。
     pub struct Job(OwnedHandle);
@@ -193,6 +270,26 @@ mod win {
                 }
                 let job = Self(OwnedHandle::from_raw_handle(h));
                 (AssignProcessToJobObject(h, process) != 0).then_some(job)
+            }
+        }
+        /// 句柄关闭（包括应用崩溃）时其中的进程全部结束。
+        pub fn owning(process: RawHandle) -> Option<Self> {
+            let job = Self::with(process)?;
+            unsafe {
+                let mut i: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+                i.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+                SetInformationJobObject(job.0.as_raw_handle(), JobObjectExtendedLimitInformation, (&raw const i).cast(), std::mem::size_of_val(&i) as u32);
+            }
+            Some(job)
+        }
+        pub fn owning_pid(pid: u32) -> Option<Self> {
+            unsafe {
+                let h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, 0, pid);
+                if h.is_null() {
+                    return None;
+                }
+                let p = OwnedHandle::from_raw_handle(h);
+                Self::owning(p.as_raw_handle())
             }
         }
         pub fn terminate(&self) {
