@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- 32 像素及以下：满幅底，线条相对更粗。 -->
+  <rect width="16" height="16" rx="3.6" fill="#FFB21A"/>
+  <path d="M3.4 12.4H9.7a2.1 2.1 0 0 0 0-4.2H6.3a2.1 2.1 0 0 1 0-4.2H7.2" fill="none" stroke="#1B1A17" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M9.9 2.3L13.1 4L9.9 5.7Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-linejoin="round"/>
+</svg>

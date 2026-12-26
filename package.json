@@ -13,8 +13,8 @@
     "tauri": "tauri",
     "devserver": "cargo run -p slimstudio-devserver --",
     "app:dev": "tauri dev",
-    "app:mac": "RUSTFLAGS=\"--remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=.\" tauri build --target universal-apple-darwin",
-    "app:win": "RUSTFLAGS=\"--remap-path-prefix=$HOME=~ --remap-path-prefix=$PWD=.\" LC_ALL=en_US.UTF-8 tauri build --runner cargo-xwin --target x86_64-pc-windows-msvc"
+    "app:build": "tauri build",
+    "icons": "node scripts/icons.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",
