@@ -22,7 +22,7 @@ export async function open(fn, { project = null, lang = 'en', theme = 'light', p
   }
   await e.rpc('app.patchSettings', { patch: { appearance: { language: lang, theme } } });
   await e.rpc('app.patchSettings', { patch: settings });
-  const ctx = await common.browser.newContext({ viewport, colorScheme: theme === 'dark' ? 'dark' : 'light' });
+  const ctx = await common.browser.newContext({ viewport, colorScheme: theme === 'dark' ? 'dark' : 'light', permissions: ['clipboard-read', 'clipboard-write'] });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   page.setDefaultNavigationTimeout(30000);

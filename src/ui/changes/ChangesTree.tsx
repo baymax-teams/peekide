@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type Keyboard
 import type { Root } from '@/api/contract';
 import { tr } from '@/i18n';
 import { isMac, isWindows } from '@/platform';
+import { services } from '@/services';
 import { useProject } from '@/state/project';
 import { fileIcon } from '@/ui/Icon';
 import type { SelectReason } from '@/ui/list/VirtualList';
@@ -196,7 +197,7 @@ export function ChangesTree(p: ChangesTreeProps) {
       e.preventDefault();
       const text = nodes.map((n) => (n.type === 'dir' ? native(n.label) : n.label)).join('\n');
       if (p.onCopy) p.onCopy(text);
-      else void navigator.clipboard?.writeText(text);
+      else void services.copyToClipboard(text);
     }
   };
 

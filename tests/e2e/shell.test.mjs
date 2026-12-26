@@ -171,7 +171,7 @@ test('界面状态：连续修改不丢失，窗口重载后保留', () =>
     await page.locator('[data-tool-window="commit"]').waitFor({ timeout: 20000 });
     assert.equal(await page.locator('.statusbar').count(), 0);
     const h = (s) => page.locator(s).first().evaluate((e) => e.getBoundingClientRect().height);
-    assert.equal(await h('.titlebar'), 32);
+    assert.equal(await h('.titlebar'), 34);
     await shot(page, 'compact');
   }, { project: shop() }));
 

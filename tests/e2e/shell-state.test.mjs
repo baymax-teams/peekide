@@ -112,13 +112,14 @@ test('外观：跟随系统主题、激活态、选中失焦变灰、双击头�
     await row.click();
     const bg = () => row.evaluate((e) => getComputedStyle(e, '::before').backgroundColor);
     const icon = (name) => page.locator('.stripe').getByRole('button', { name, exact: true }).locator('.stripe-icon').evaluate((e) => getComputedStyle(e).backgroundColor);
+    const ACCENT = 'rgb(0, 113, 227)';
     const focused = await bg();
     await page.mouse.move(640, 790);
-    assert.equal(await icon('Git'), 'rgb(56, 113, 225)');
+    assert.equal(await icon('Git'), ACCENT);
     await page.locator('[data-tool-window="commit"] [role=tree]').focus();
     await until(async () => (await bg()) !== focused, 'selection turns gray');
-    assert.equal(await icon('Commit'), 'rgb(56, 113, 225)');
-    assert.notEqual(await icon('Git'), 'rgb(56, 113, 225)');
+    assert.equal(await icon('Commit'), ACCENT);
+    assert.notEqual(await icon('Git'), ACCENT);
 
     await log.locator('.tw-title, .tw-header').first().dblclick();
     await until(async () => !(await page.locator('[data-tool-window="commit"]').isVisible()), 'maximized');

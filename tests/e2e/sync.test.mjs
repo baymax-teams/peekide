@@ -241,8 +241,9 @@ describe('update and pull', () => {
       assert.equal(app('rev-parse', 'main~2'), base.remote);
       assert.equal(read('shop-app', 'README.md'), '# local edit\n');
       await shot(page, 'update-result-dark');
-      const s = await env.rpc('app.settings');
-      assert.deepEqual([s.git.updateMethod, s.ui['sync.updateDontAsk']], ['rebase', true]);
+      // 界面状态攒一下才写盘。
+      await until(async () => (await env.rpc('app.settings')).ui['sync.updateDontAsk'] === true, 'choice saved');
+      assert.equal((await env.rpc('app.settings')).git.updateMethod, 'rebase');
       await page.keyboard.press(`${mod}+T`);
       await toast(page, 'All files are up to date');
       // 不再显示之后，按住 Shift 点击仍弹出选项框。

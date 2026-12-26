@@ -89,6 +89,8 @@ test('Java：结构窗口跳转、折叠、成对括号、补全、复制行', (
     await page.keyboard.press('Enter');
     await page.keyboard.type('siz');
     await page.locator('.cm-tooltip-autocomplete li', { hasText: 'size' }).waitFor();
+    // 列表刚弹出的 75 毫秒内按键不算确认，防止误触。
+    await page.waitForTimeout(150);
     await page.keyboard.press('Tab');
     await page.keyboard.type('(1');
     assert.match(await text(), /\{\n +size\(1\)\n/);
