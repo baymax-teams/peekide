@@ -88,7 +88,7 @@ export function mainMenu(): TopMenu[] {
   const menus: (TopMenu | false)[] = [
     isMac && {
       id: 'app', text: 'SlimStudio',
-      items: ['app.about', '-', 'app.settings', '-', system('Services', tr('Services', '服务')), '-', system('Hide', tr('Hide SlimStudio', '隐藏 SlimStudio')), system('HideOthers', tr('Hide Others', '隐藏其他')), system('ShowAll', tr('Show All', '全部显示')), '-', 'app.quit'],
+      items: ['app.about', ...only(['app.checkUpdates']), '-', 'app.settings', '-', system('Services', tr('Services', '服务')), '-', system('Hide', tr('Hide SlimStudio', '隐藏 SlimStudio')), system('HideOthers', tr('Hide Others', '隐藏其他')), system('ShowAll', tr('Show All', '全部显示')), '-', 'app.quit'],
     },
     {
       id: 'file', text: tr('File', '文件'),
@@ -153,7 +153,7 @@ export function mainMenu(): TopMenu[] {
         isMac && '-', isMac && system('BringAllToFront', tr('Bring All to Front', '前置全部窗口')),
       ]),
     },
-    { id: 'help', text: tr('Help', '帮助'), items: only(['app.findAction', 'app.keymap', '-', 'app.showDataDir', !isMac && '-', !isMac && 'app.about']) },
+    { id: 'help', text: tr('Help', '帮助'), items: only(['app.findAction', 'app.keymap', '-', 'app.showDataDir', !isMac && '-', !isMac && 'app.checkUpdates', !isMac && 'app.about']) },
   ];
   return menus.filter((m): m is TopMenu => !!m);
 }

@@ -36,7 +36,7 @@ export function settingsPages(): Page[] {
             },
           ],
         },
-        { title: tr('System Settings', '系统设置'), fields: [{ kind: 'check', path: 'appearance.reopenLastProject', label: tr('Reopen projects on startup', '启动时重新打开项目') }] },
+        { title: tr('System Settings', '系统设置'), fields: [{ kind: 'check', path: 'appearance.reopenLastProject', label: tr('Reopen projects on startup', '启动时重新打开项目') }, { kind: 'check', path: 'ui.update.autoCheck', label: tr('Check for updates automatically', '自动检查更新'), comment: tr('Asks GitHub for the latest version on startup and every 6 hours. Nothing is downloaded until you confirm', '启动时和每隔 6 小时向 GitHub 查询最新版本，确认之后才会下载') }] },
       ],
     },
     { id: 'keymap', title: tr('Keymap', '键盘快捷键'), component: KeymapPage, paths: [isMac ? 'ui.keymap.mac' : 'ui.keymap.win'], keywords: [tr('Keyboard shortcuts', '快捷键 键位')] },

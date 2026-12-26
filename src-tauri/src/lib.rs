@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
+mod update;
 #[cfg(windows)]
 mod windows_ext;
 
@@ -25,6 +26,23 @@ struct Windows {
     projects: Mutex<HashMap<String, OpenProject>>,
     /// 用户选择了退出：最后一个窗口关闭后结束进程（macOS 平时会留在程序坞）。
     quitting: AtomicBool,
+}
+
+/// 测试与测量用：换一套数据目录，和用户正在用的那一份互不影响；界面就绪时写出一个文件。
+struct Isolated {
+    data_dir: Option<std::path::PathBuf>,
+    ready_file: Option<std::path::PathBuf>,
+}
+impl Isolated {
+    fn from_env() -> Self {
+        let take = |k: &str| {
+            let v = std::env::var_os(k).filter(|v| !v.is_empty()).map(Into::into);
+            // 不能传给本程序启动的 git、终端等。
+            std::env::remove_var(k);
+            v
+        };
+        Self { data_dir: take("SLIMSTUDIO_DATA_DIR"), ready_file: take("SLIMSTUDIO_READY_FILE") }
+    }
 }
 
 #[derive(Serialize)]
@@ -86,9 +104,13 @@ fn focus_window(app: AppHandle, label: String) {
     }
 }
 
-/// 逐个请求关闭窗口，让每个窗口有机会处理未保存的内容。
 #[tauri::command]
 fn quit_app(app: AppHandle, state: State<'_, Windows>) {
+    quit(&app, &state);
+}
+
+/// 逐个请求关闭窗口，让每个窗口有机会处理未保存的内容。
+fn quit(app: &AppHandle, state: &Windows) {
     state.quitting.store(true, Ordering::SeqCst);
     let windows = app.webview_windows();
     if windows.is_empty() {
@@ -100,8 +122,17 @@ fn quit_app(app: AppHandle, state: State<'_, Windows>) {
 }
 
 #[tauri::command]
-fn cancel_quit(state: State<'_, Windows>) {
+fn cancel_quit(state: State<'_, Windows>, updates: State<'_, update::Updates>) {
     state.quitting.store(false, Ordering::SeqCst);
+    updates.cancel_install();
+}
+
+/// 前端启动完成并画出第一帧之后调用。
+#[tauri::command]
+fn window_ready(isolated: State<'_, Isolated>) {
+    if let Some(p) = &isolated.ready_file {
+        let _ = std::fs::write(p, "ready");
+    }
 }
 
 #[tauri::command]
@@ -169,6 +200,12 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
     let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(13.0, 20.0));
     #[cfg(not(target_os = "macos"))]
     let b = b.decorations(false);
+    // macOS 的 WebView 不支持指定目录。
+    #[cfg(not(target_os = "macos"))]
+    let b = match &app.state::<Isolated>().data_dir {
+        Some(d) => b.data_directory(d.join("webview")),
+        None => b,
+    };
     let w = b.build()?;
     #[cfg(windows)]
     windows_ext::disable_browser_keys(&w);
@@ -203,8 +240,10 @@ fn directory_arg(args: &[String], cwd: &std::path::Path) -> Option<String> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+    let isolated = Isolated::from_env();
+    let mut builder = tauri::Builder::default();
+    if isolated.data_dir.is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             // 再次启动：带目录则打开它，否则激活已有窗口。
             let path = directory_arg(&args, std::path::Path::new(&cwd));
             let existing = app.webview_windows().into_values().next();
@@ -218,25 +257,34 @@ pub fn run() {
                     });
                 }
             }
-        }))
-        .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(
+        }));
+        builder = builder.plugin(
             tauri_plugin_window_state::Builder::default()
                 // 标题栏样式由代码决定，不随旧状态恢复。
                 .with_state_flags(tauri_plugin_window_state::StateFlags::all() & !tauri_plugin_window_state::StateFlags::DECORATIONS & !tauri_plugin_window_state::StateFlags::VISIBLE)
                 .with_filter(|label| label == "main")
                 .build(),
-        )
+        );
+    }
+    builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Windows::default())
+        .manage(update::Updates::new())
+        .manage(isolated)
         .setup(|app| {
             #[cfg(target_os = "macos")]
             tauri::async_runtime::spawn(slimstudio_core::platform::load_shell_env());
             let handle = app.handle().clone();
-            let data_dir = app.path().app_data_dir()?;
+            let own = app.state::<Isolated>().data_dir.clone();
+            let data_dir = match &own {
+                Some(d) => d.clone(),
+                None => app.path().app_data_dir()?,
+            };
             // 复制失败不能妨碍启动；旧目录还在，下次会再试。
-            if let Err(e) = slimstudio_core::migrate::adopt_data_dir(&data_dir) {
+            if let Some(Err(e)) = own.is_none().then(|| slimstudio_core::migrate::adopt_data_dir(&data_dir)) {
                 eprintln!("cannot copy GitLoom data: {e}");
             }
             let sink = {
@@ -256,7 +304,7 @@ pub fn run() {
             create_window(&handle, directory_arg(&args, &std::env::current_dir().unwrap_or_default()), false)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, open_window, set_window_project, list_windows, focus_window, quit_app, cancel_quit, show_system_menu])
+        .invoke_handler(tauri::generate_handler![rpc, open_window, set_window_project, list_windows, focus_window, window_ready, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
         .build(tauri::generate_context!())
         .expect("error while running SlimStudio")
         .run(|app, event| match event {
@@ -272,7 +320,10 @@ pub fn run() {
                     let _ = create_window(app, None, true);
                 }
             }
-            RunEvent::Exit => tauri::async_runtime::block_on(app.state::<Core>().0.shutdown()),
+            RunEvent::Exit => {
+                tauri::async_runtime::block_on(app.state::<Core>().0.shutdown());
+                update::finish(app);
+            }
             _ => {}
         });
 }

@@ -26,7 +26,7 @@ import { initTrustWatch } from './repoTrust';
 import { provideShellServices } from './services';
 import { ConsoleTab, LogTab, registerGitToolWindows } from './shell/ToolWindows';
 import { trackToolWindows } from './toolWindows';
-import { blockBrowserKeys, initWindow, refreshWindows, useAppWindows } from './window';
+import { blockBrowserKeys, initWindow, refreshWindows, reportReady, useAppWindows } from './window';
 
 let running: Promise<void> | null = null;
 
@@ -85,6 +85,7 @@ async function start() {
   // 打开失败会自行提示并停在欢迎页，不算启动失败。
   await openInitialProject().catch(() => {});
   initGitCheck();
+  void reportReady();
 }
 
 async function openInitialProject() {

@@ -23,6 +23,7 @@ tauri-plugin-opener = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-single-instance = "2"
+tauri-plugin-updater = "2"
 
 # 版本须与 tauri / wry 所用一致，否则 COM 接口类型对不上。
 [target.'cfg(windows)'.dependencies]

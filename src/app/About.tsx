@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { getAction } from '@/actions/registry';
 import { rpc } from '@/api/client';
 import type { AppInfo } from '@/api/contract';
 import { tr } from '@/i18n';
@@ -14,9 +15,10 @@ const PLATFORM = { macos: 'macOS', windows: 'Windows', linux: 'Linux' };
 function AboutDialog({ close }: DialogProps<void>) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   useEffect(() => void rpc('app.info', {}).then(setInfo, () => {}), []);
+  const update = getAction('app.checkUpdates');
   const text = info ? [`SlimStudio ${info.version}`, `${PLATFORM[info.platform]} · Git ${info.git.version || '—'}`, info.git.path].filter(Boolean).join('\n') : '';
   return (
-    <Dialog title={tr('About SlimStudio', '关于 SlimStudio')} width={460} onOk={() => close()} okText={tr('Close', '关闭')} cancelText={null} extraButtons={[{ text: tr('Copy and Close', '复制并关闭'), run: () => (void services.copyToClipboard(text), close()) }]}>
+    <Dialog title={tr('About SlimStudio', '关于 SlimStudio')} width={460} onOk={() => close()} okText={tr('Close', '关闭')} cancelText={null} extraButtons={[...(update?.isVisible?.() ? [{ text: tr('Check for Updates…', '检查更新…'), run: () => (close(), void update.run()) }] : []), { text: tr('Copy and Close', '复制并关闭'), run: () => (void services.copyToClipboard(text), close()) }]}>
       <div className="about">
         <Logo size={56} />
         <div className="about-body selectable">

@@ -94,6 +94,12 @@ export function initWindow(beforeClose: () => Promise<boolean>) {
   void refreshWindows();
 }
 
+/** 等画面真正画出来再告诉外壳。 */
+export async function reportReady() {
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  if (isTauri) await invoke('window_ready').catch(() => {});
+}
+
 export async function refreshWindows() {
   if (isTauri) useAppWindows.setState({ windows: await invoke<AppWindow[]>('list_windows') });
 }
