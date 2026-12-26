@@ -19,6 +19,9 @@ const runs = Number(opt('runs', 5));
 const idle = Number(opt('idle', 5));
 let project = opt('project');
 const json = opt('json');
+// 整个屏幕的截图，只在流水线的机器上用。
+const shotFile = opt('shot');
+const shot = process.env.CI ? shotFile : undefined;
 const limit = Number(opt('timeout', 90));
 const exe = path.resolve(args[0] ?? '');
 if (!fs.existsSync(exe)) throw new Error('usage: measure.mjs <executable> [--runs N] [--project dir] [--idle seconds] [--json file]');
@@ -58,6 +61,17 @@ function family(root, before) {
     for (const p of all) if (ids.has(p.ppid) && !ids.has(p.pid)) grew = !!ids.add(p.pid);
   }
   return all.filter((p) => ids.has(p.pid) || (process.platform === 'darwin' && /com\.apple\.WebKit/.test(p.name) && !before.has(p.pid)));
+}
+
+function capture(file) {
+  const ps = `Add-Type -AssemblyName System.Drawing,System.Windows.Forms; $s=[Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object Drawing.Bitmap $s.Width,$s.Height; [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save('${file}')`;
+  try {
+    if (process.platform === 'win32') out('powershell', ['-NoProfile', '-Command', ps]);
+    else if (process.platform === 'darwin') out('screencapture', ['-x', file]);
+    else out('import', ['-window', 'root', file]);
+  } catch (e) {
+    console.log(`no screenshot: ${e.message.split('\n')[0]}`);
+  }
 }
 
 /** 300 个文件、40 次提交的仓库。 */
@@ -102,6 +116,7 @@ async function once(dir) {
     const { setup, page, marks } = JSON.parse(fs.readFileSync(ready, 'utf8'));
     await sleep(idle * 1000);
     if (exited !== null) throw new Error(`exited with ${exited} while idle\n${log.slice(-3000)}`);
+    if (shot && !fs.existsSync(shot)) capture(path.resolve(shot));
     const list = family(app.pid, before);
     return { startMs, steps: { setup, page, ...marks }, memoryMb: Math.round(list.reduce((s, p) => s + p.bytes, 0) / 1048576), ownMb: Math.round((list.find((p) => p.pid === app.pid)?.bytes ?? 0) / 1048576), processes: list.length };
   } finally {
