@@ -206,6 +206,7 @@ pub fn finish(app: &AppHandle) {
     }
     // Windows 上启动安装程序后本进程直接结束，由安装程序重新打开应用。
     if let Err(e) = update.install(bytes) {
+        crate::logfile::write(&format!("update: {e}"));
         std::env::set_var(FAILED, e.to_string());
     }
     tauri::process::restart(&app.env());

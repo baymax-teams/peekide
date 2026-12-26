@@ -1,7 +1,7 @@
 /** 与具体 Git 功能无关的全局动作：项目、窗口、视图、标签。 */
 import { getAction, registerActions } from '@/actions/registry';
 import type { Action, Shortcut } from '@/actions/registry';
-import { rpc } from '@/api/client';
+import { isTauri, rpc } from '@/api/client';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
 import { services } from '@/services';
@@ -132,6 +132,7 @@ const defs: Def[] = [
   { id: 'app.about', en: 'About SlimStudio', zh: '关于 SlimStudio', run: openAbout },
   { id: 'app.findAction', en: 'Find Action…', zh: '查找操作…', icon: 'search', shortcut: { mac: 'Mod+Shift+A', win: 'Ctrl+Shift+A' }, hidden: true, run: findAction },
   { id: 'app.keymap', en: 'Keyboard Shortcuts', zh: '键盘快捷键', run: () => services.openSettings('keymap') },
+  { id: 'app.showLog', en: isMac ? 'Show Log in Finder' : 'Show Log in Explorer', zh: isMac ? '在访达中显示日志' : '在资源管理器中显示日志', visible: () => isTauri, run: async () => { const { dataDir } = await rpc('app.info', {}); await rpc('app.revealInFileManager', { path: [dataDir, 'logs', 'slimstudio.log'].join(dataDir.includes('\\') ? '\\' : '/') }); } },
   { id: 'app.showDataDir', en: isMac ? 'Show Settings Folder in Finder' : 'Show Settings Folder in Explorer', zh: isMac ? '在访达中显示设置目录' : '在资源管理器中显示设置目录', run: async () => rpc('app.revealInFileManager', { path: (await rpc('app.info', {})).dataDir }) },
 
   // 工具窗口

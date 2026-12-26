@@ -62,3 +62,33 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: git --version
       - run: cargo test --workspace --no-fail-fast
+
+  # 真实后端 + 真实仓库 + 浏览器。49 个文件分成 4 份同时跑。
+  e2e:
+    name: End to end (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: e2e
+          save-if: ${{ matrix.shard == 1 }}
+      - run: cargo build -p slimstudio-devserver
+      - run: |
+          files=$(ls tests/e2e/*.test.mjs | awk "NR % 4 == ${{ matrix.shard }} - 1")
+          echo "$files"
+          node --test --test-concurrency=2 --test-reporter=spec $files
+        env:
+          SLIMSTUDIO_NO_BUILD: 1

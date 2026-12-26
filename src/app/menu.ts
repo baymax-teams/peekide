@@ -153,7 +153,7 @@ export function mainMenu(): TopMenu[] {
         isMac && '-', isMac && system('BringAllToFront', tr('Bring All to Front', '前置全部窗口')),
       ]),
     },
-    { id: 'help', text: tr('Help', '帮助'), items: only(['app.findAction', 'app.keymap', '-', 'app.showDataDir', !isMac && '-', !isMac && 'app.checkUpdates', !isMac && 'app.about']) },
+    { id: 'help', text: tr('Help', '帮助'), items: only(['app.findAction', 'app.keymap', '-', 'app.showLog', 'app.showDataDir', !isMac && '-', !isMac && 'app.checkUpdates', !isMac && 'app.about']) },
   ];
   return menus.filter((m): m is TopMenu => !!m);
 }

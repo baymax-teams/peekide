@@ -97,6 +97,14 @@ export function initWindow(beforeClose: () => Promise<boolean>) {
   void refreshWindows();
 }
 
+/** 没有接住的错误写进应用日志，方便反馈问题时附上。 */
+export function logUncaught() {
+  if (!isTauri) return;
+  const send = (message: string) => void invoke('log_error', { message }).catch(() => {});
+  window.addEventListener('error', (e) => send(e.error?.stack ?? e.message));
+  window.addEventListener('unhandledrejection', (e) => send(e.reason?.stack ?? String(e.reason?.message ?? e.reason)));
+}
+
 /** 等画面真正画出来再告诉外壳。 */
 export async function reportReady() {
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

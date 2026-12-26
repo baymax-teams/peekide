@@ -26,7 +26,7 @@ import { initTrustWatch } from './repoTrust';
 import { provideShellServices } from './services';
 import { ConsoleTab, LogTab, registerGitToolWindows } from './shell/ToolWindows';
 import { trackToolWindows } from './toolWindows';
-import { blockBrowserKeys, initWindow, refreshWindows, reportReady, useAppWindows } from './window';
+import { blockBrowserKeys, initWindow, refreshWindows, logUncaught, reportReady, useAppWindows } from './window';
 
 let running: Promise<void> | null = null;
 
@@ -49,6 +49,7 @@ async function beforeClose(): Promise<boolean> {
 }
 
 async function start() {
+  logUncaught();
   await loadSettings();
   await loadFeatures();
   initTheme();

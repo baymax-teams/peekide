@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
+mod logfile;
 mod update;
 #[cfg(windows)]
 mod windows_ext;
@@ -57,9 +58,19 @@ struct WindowInfo {
 async fn rpc(core: State<'_, Core>, cmd: String, args: Value) -> Result<Value, RpcError> {
     let eng = core.0.clone();
     // 独立任务：窗口关闭时不要在半途中断写操作。
-    tauri::async_runtime::spawn(async move { slimstudio_core::rpc::rpc(&eng, &cmd, args).await })
-        .await
-        .map_err(|e| RpcError::internal(e.to_string()))?
+    let name = cmd.clone();
+    let r = tauri::async_runtime::spawn(async move { slimstudio_core::rpc::rpc(&eng, &cmd, args).await }).await.unwrap_or_else(|e| Err(RpcError::internal(e.to_string())));
+    // 只记程序自身的问题；用户操作的正常失败（冲突、网络）界面上已经说明。
+    if let Some(e) = r.as_ref().err().filter(|e| e.code == "internal") {
+        logfile::write(&format!("{name}: {}", e.message));
+    }
+    r
+}
+
+/// 界面里没有接住的错误。
+#[tauri::command]
+fn log_error(message: String) {
+    logfile::write(&format!("ui {}", message.chars().take(4000).collect::<String>()));
 }
 
 /// 新开窗口；`path` 为空时显示欢迎页，否则直接打开该项目（已打开则切换过去）。
@@ -302,6 +313,7 @@ pub fn run() {
                 Some(d) => d.clone(),
                 None => app.path().app_data_dir()?,
             };
+            logfile::init(&data_dir);
             // 复制失败不能妨碍启动；旧目录还在，下次会再试。
             if let Some(Err(e)) = own.is_none().then(|| slimstudio_core::migrate::adopt_data_dir(&data_dir)) {
                 eprintln!("cannot copy GitLoom data: {e}");
@@ -323,7 +335,7 @@ pub fn run() {
             create_window(&handle, directory_arg(&args, &std::env::current_dir().unwrap_or_default()), false)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, open_window, set_window_project, list_windows, focus_window, has_material, window_ready, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
+        .invoke_handler(tauri::generate_handler![rpc, open_window, set_window_project, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
         .build(tauri::generate_context!())
         .expect("error while running SlimStudio")
         .run(|app, event| match event {

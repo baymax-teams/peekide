@@ -488,7 +488,9 @@ async fn stops_at<'a>(d: &'a D, file: &str, line: u32, config: Value) -> At<'a> 
         if let Some(s) = d.session().await.filter(|s| s["phase"] == "suspended") {
             return At { d, s: s["id"].clone(), seq: s["stop"]["seq"].as_u64().unwrap(), thread: s["stop"]["thread"].clone(), reason: Value::Null, frame: 0 };
         }
-        assert!(Instant::now() < end, "{}", d.output().await);
+        let list = d.env.ok("run.list", json!({"project": d.id})).await;
+        let exited = list["sessions"].as_array().unwrap().last().is_some_and(|s| s["phase"] == "exited");
+        assert!(!exited && Instant::now() < end, "{}", d.output().await);
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
