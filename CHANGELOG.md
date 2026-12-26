@@ -10,6 +10,7 @@ First public release.
 - Run and debug: Java, Maven, Gradle, Node.js, Python, Go, Rust and shell programs; breakpoints for Java
 - Edit and search: file tree, search and replace, go to definition by name, Markdown preview, local history
 - Terminal, HTTP requests, SDK management, and an optional MCP server for AI clients
+- Review what an AI changed: every file touched in a round is listed, committed or not; leave comments and send them back
 - Installers for Windows, macOS and Linux, with in-app updates
 
 ---
@@ -20,4 +21,5 @@ First public release.
 - 运行和调试：Java、Maven、Gradle、Node.js、Python、Go、Rust 和 Shell 程序；Java 支持断点
 - 编辑和查找：文件树、搜索替换、按名字跳到定义、Markdown 预览、本地历史
 - 终端、HTTP 请求、SDK 管理，以及可选的 MCP 服务，供 AI 客户端使用
+- 审查 AI 改了什么：一轮里改过的文件都列出来，提交过的也算；写下意见再交回给它
 - 提供 Windows、macOS、Linux 安装包，可在应用内更新
