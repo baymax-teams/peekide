@@ -446,6 +446,20 @@ async fn hot_swap_drop_frame_and_missing_variables() {
     d.ended().await;
 }
 
+/// 编辑器、变量窗口、监视会同时来读：都要读得到，不能互相弄失效。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a JDK"]
+async fn several_readers_at_the_same_stop() {
+    let d = D::new(|v| majors(v) >= 11).await.unwrap();
+    d.point("loop", json!({})).await;
+    d.start().await;
+    let a = d.stopped("loop", 0).await;
+    for _ in 0..5 {
+        let (x, y, z, f) = tokio::join!(a.vars(), a.vars(), a.eval("order.toString()"), a.frames());
+        assert_eq!((x.len(), y.len(), z.as_str(), f[0]["method"].as_str()), (5, 5, "\"Order#A1\"", Some("main")), "{x:?}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a JDK and Maven with JUnit 4 in the local repository or online"]
 async fn single_test_through_maven() {

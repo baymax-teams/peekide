@@ -105,10 +105,16 @@ export function logUncaught() {
   window.addEventListener('unhandledrejection', (e) => send(e.reason?.stack ?? String(e.reason?.message ?? e.reason)));
 }
 
+const marks: Record<string, number> = {};
+/** 记下启动到这一步花了多少毫秒，供 scripts/measure.mjs 查看时间花在哪里。 */
+export const mark = (step: string) => void (marks[step] = Math.round(performance.now()));
+
 /** 等画面真正画出来再告诉外壳。 */
 export async function reportReady() {
+  mark('project');
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  if (isTauri) await invoke('window_ready').catch(() => {});
+  mark('painted');
+  if (isTauri) await invoke('window_ready', { origin: performance.timeOrigin, marks }).catch(() => {});
 }
 
 export async function refreshWindows() {

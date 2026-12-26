@@ -50,9 +50,14 @@ async fn write_guarded<T, F: Future<Output = Result<T>>>(grace: Duration, writin
         outer.cancel.cancelled().await;
         let end = Instant::now() + grace;
         // 连续几次都没看到才算数：命令可能刚启动，正要去拿锁。
-        let mut free = 0;
-        while free < 4 && Instant::now() < end {
-            free = if writing() { 0 } else { free + 1 };
+        // 看着它写完的，多半马上就要正常结束，再多等一会儿；在跑钩子的才会等到头。
+        let (mut free, mut enough) = (0, 4);
+        while free < enough && Instant::now() < end {
+            if writing() {
+                (free, enough) = (0, 100);
+            } else {
+                free += 1;
+            }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     };

@@ -2,6 +2,7 @@
  * 从外部启动应用：确认能打开，并测启动时间与内存。用独立的数据目录，不影响正在使用的 SlimStudio。
  *   node scripts/measure.mjs <可执行文件> [--runs 5] [--project <目录>] [--idle 5] [--json <文件>]
  *   --project sample 现建一个固定大小的样例仓库，各机器之间才好比较
+ * steps：setup 为后端准备好、page 为开始加载页面（都从进程启动算起），其余从开始加载页面算起。
  * 启动时间：从创建进程到界面画出第一帧。第一次要新建网页数据目录，单独列出，其余取中位数。内存：静置若干秒后，本程序与它的网页进程的私有内存之和。
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -61,7 +62,10 @@ function family(root, before) {
 
 /** 300 个文件、40 次提交的仓库。 */
 function sample(dir) {
-  const git = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'ignore', env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'Sample', GIT_AUTHOR_EMAIL: 's@example.com', GIT_COMMITTER_NAME: 'Sample', GIT_COMMITTER_EMAIL: 's@example.com' } });
+  // Windows 版 git 打不开 \\.\nul，用一个真的空文件。
+  const empty = `${dir}.gitconfig`;
+  fs.writeFileSync(empty, '');
+  const git = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'ignore', env: { ...process.env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'Sample', GIT_AUTHOR_EMAIL: 's@example.com', GIT_COMMITTER_NAME: 'Sample', GIT_COMMITTER_EMAIL: 's@example.com' } });
   fs.mkdirSync(dir, { recursive: true });
   git('init', '-q', '-b', 'main');
   for (let c = 0; c < 40; c++) {
@@ -95,10 +99,11 @@ async function once(dir) {
       await sleep(5);
     }
     const startMs = Math.round(performance.now() - start);
+    const { setup, page, marks } = JSON.parse(fs.readFileSync(ready, 'utf8'));
     await sleep(idle * 1000);
     if (exited !== null) throw new Error(`exited with ${exited} while idle\n${log.slice(-3000)}`);
     const list = family(app.pid, before);
-    return { startMs, memoryMb: Math.round(list.reduce((s, p) => s + p.bytes, 0) / 1048576), ownMb: Math.round((list.find((p) => p.pid === app.pid)?.bytes ?? 0) / 1048576), processes: list.length };
+    return { startMs, steps: { setup, page, ...marks }, memoryMb: Math.round(list.reduce((s, p) => s + p.bytes, 0) / 1048576), ownMb: Math.round((list.find((p) => p.pid === app.pid)?.bytes ?? 0) / 1048576), processes: list.length };
   } finally {
     if (exited === null) {
       if (process.platform === 'win32') try { out('taskkill', ['/T', '/F', '/PID', String(app.pid)]); } catch { /* 已经退出 */ }
@@ -123,6 +128,9 @@ const summary = {
   startMs: median(results.map((r) => r.startMs)), memoryMb: median(results.map((r) => r.memoryMb)), ownMb: median(results.map((r) => r.ownMb)), processes: median(results.map((r) => r.processes)),
 };
 console.log(JSON.stringify(summary));
+// 在 GitHub 上运行时写进这次运行的摘要页，各平台一眼可比。
+if (process.env.GITHUB_STEP_SUMMARY)
+  fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `| Platform | First start | Start | Memory | Processes |\n| --- | --- | --- | --- | --- |\n| ${summary.platform} | ${summary.firstStartMs} ms | ${summary.startMs} ms | ${summary.memoryMb} MB | ${summary.processes} |\n`);
 // 网页进程要过一会儿才放开自己的文件；实在删不掉也不影响结果，它们在临时目录里。
 for (let left = 20; left && fs.existsSync(dir); left--)
   try {

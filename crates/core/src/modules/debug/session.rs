@@ -103,6 +103,8 @@ pub struct Session {
     pub pins: Mutex<Vec<u64>>,
     /// 事件逐个处理。
     handling: tokio::sync::Mutex<()>,
+    /// 读栈帧与变量要排队：显示值会调用 toString，线程因此短暂运行，别的请求手里的栈帧编号随即失效。
+    reading: tokio::sync::Mutex<()>,
     end: CancellationToken,
     sources: Mutex<HashMap<String, Option<FileId>>>,
     started: std::time::Instant,
@@ -148,7 +150,7 @@ pub fn start(eng: &Arc<Engine>, project: &str, run: Option<String>, title: Strin
             phase: Phase::Connecting, error: None, seq: 0, stop: None, queue: Default::default(), bound: Default::default(), exceptions: Default::default(), patterns: Default::default(), classes: Default::default(),
             hits: Default::default(), step: None, temp: vec![], log: Default::default(), swapped: util::now_ms(),
         }),
-        busy: Default::default(), pins: Default::default(), handling: Default::default(), end: CancellationToken::new(), sources: Default::default(), started: std::time::Instant::now(),
+        busy: Default::default(), pins: Default::default(), handling: Default::default(), reading: Default::default(), end: CancellationToken::new(), sources: Default::default(), started: std::time::Instant::now(),
     });
     *s.me.lock() = Arc::downgrade(&s);
     {
@@ -760,6 +762,7 @@ impl Session {
     }
 
     pub async fn frames(&self, seq: u64, thread: u64, start: usize, count: usize) -> Result<Json> {
+        let _g = self.reading.lock().await;
         self.current(Some(seq))?;
         let jvm = self.jvm()?;
         let total = jvm.frame_count(thread).await?;
@@ -775,6 +778,7 @@ impl Session {
 
     /// 在某一帧的环境里做事；程序在此期间恢复了就报告 `resumed`。
     pub async fn with<T>(&self, seq: u64, thread: u64, frame: usize, f: impl for<'x> FnOnce(Cx<'x>) -> Pin<Box<dyn Future<Output = Result<T>> + Send + 'x>>) -> Result<T> {
+        let _g = self.reading.lock().await;
         self.current(Some(seq))?;
         let jvm = self.jvm()?;
         let at = jvm.frame(thread, frame).await?;

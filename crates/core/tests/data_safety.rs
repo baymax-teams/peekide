@@ -543,7 +543,12 @@ fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for e in std::fs::read_dir(from).unwrap().map(|e| e.unwrap()) {
         let t = to.join(e.file_name());
-        if e.file_type().unwrap().is_dir() { copy_dir(&e.path(), &t) } else { std::fs::copy(e.path(), t).map(|_| ()).unwrap() }
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &t);
+        } else if let Err(x) = std::fs::copy(e.path(), t) {
+            // git 目录里的锁和临时文件随时会消失。
+            assert_eq!(x.kind(), std::io::ErrorKind::NotFound, "{:?}", e.path());
+        }
     }
 }
 

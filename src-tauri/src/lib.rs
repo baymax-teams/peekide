@@ -3,7 +3,7 @@ use slimstudio_core::{Engine, EngineOptions, RpcError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
@@ -33,6 +33,9 @@ struct Windows {
 struct Isolated {
     data_dir: Option<std::path::PathBuf>,
     ready_file: Option<std::path::PathBuf>,
+    /// 进程开始的时刻（毫秒时间戳）与后端准备好花的时间。
+    started: f64,
+    setup_ms: AtomicU64,
 }
 impl Isolated {
     fn from_env() -> Self {
@@ -42,7 +45,7 @@ impl Isolated {
             std::env::remove_var(k);
             v
         };
-        Self { data_dir: take("SLIMSTUDIO_DATA_DIR"), ready_file: take("SLIMSTUDIO_READY_FILE") }
+        Self { data_dir: take("SLIMSTUDIO_DATA_DIR"), ready_file: take("SLIMSTUDIO_READY_FILE"), started: now(), setup_ms: Default::default() }
     }
 }
 
@@ -156,10 +159,18 @@ fn material() -> tauri::utils::config::WindowEffectsConfig {
 
 /// 前端启动完成并画出第一帧之后调用。
 #[tauri::command]
-fn window_ready(isolated: State<'_, Isolated>) {
+fn window_ready(isolated: State<'_, Isolated>, origin: f64, marks: Value) {
     if let Some(p) = &isolated.ready_file {
-        let _ = std::fs::write(p, "ready");
+        // origin 是页面开始加载的时刻；marks 是之后各步完成时的毫秒数。
+        let report = json!({"setup": isolated.setup_ms.load(Ordering::Relaxed), "page": (origin - isolated.started).round(), "marks": marks});
+        // 先写好再改名，等在外面的人不会读到半份。
+        let tmp = p.with_extension("tmp");
+        let _ = std::fs::write(&tmp, report.to_string()).and_then(|_| std::fs::rename(&tmp, p));
     }
+}
+
+fn now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64() * 1000.0
 }
 
 #[tauri::command]
@@ -332,6 +343,8 @@ pub fn run() {
             .map_err(|e| e.to_string())?;
             app.manage(Core(eng));
             let args: Vec<String> = std::env::args().collect();
+            let isolated = app.state::<Isolated>();
+            isolated.setup_ms.store((now() - isolated.started) as u64, Ordering::Relaxed);
             create_window(&handle, directory_arg(&args, &std::env::current_dir().unwrap_or_default()), false)?;
             Ok(())
         })
