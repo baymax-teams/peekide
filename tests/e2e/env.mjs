@@ -32,6 +32,7 @@ export async function startEnv(opts = {}) {
   const exe = path.join(target, 'debug', process.platform === 'win32' ? 'slimstudio-devserver.exe' : 'slimstudio-devserver');
   if (!opts.noBuild) execFileSync('cargo', ['build', '-q', '-p', 'slimstudio-devserver'], { cwd: ROOT, stdio: 'inherit' });
   const procs = [];
+  const stop = () => procs.forEach((p) => p.kill());
   const run = (cmd, args, extra, ready) =>
     new Promise((resolve, reject) => {
       const p = spawn(cmd, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], ...extra });
@@ -44,7 +45,8 @@ export async function startEnv(opts = {}) {
       };
       p.stdout.on('data', onData);
       p.stderr.on('data', onData);
-      p.once('exit', (c) => reject(new Error(`${cmd} exited ${c}: ${out.slice(-2000)}`)));
+      // 没起来就把先起的也停掉，否则用例进程等着它们，永远不结束。
+      p.once('exit', (c) => (stop(), reject(new Error(`${cmd} exited ${c}: ${out.slice(-2000)}`))));
     });
   await run(exe, [], { env: { ...isolatedGitEnv(demo), SLIMSTUDIO_DEV_PORT: String(devPort), SLIMSTUDIO_DEV_TOKEN: token, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data'), SLIMSTUDIO_TRASH: path.join(dir, 'trash'), /* 否则用例里启动的 node --test 以为自己是子测试 */ NODE_TEST_CONTEXT: undefined } }, 'slimstudio devserver');
   // 可复用已在运行的 vite（--vite 或 SLIMSTUDIO_VITE），多套环境并行时各自只起后端。
@@ -71,7 +73,7 @@ export async function startEnv(opts = {}) {
     }
   };
   const git = (cwd, ...args) => execFileSync('git', args, { cwd: path.join(demo, cwd), env: isolatedGitEnv(demo) }).toString().trimEnd();
-  return { dir, demo, url: `${shared ?? `http://127.0.0.1:${vitePort}`}/?${q}`, rpc, trust, git, stop: () => procs.forEach((p) => p.kill()) };
+  return { dir, demo, url: `${shared ?? `http://127.0.0.1:${vitePort}`}/?${q}`, rpc, trust, git, stop };
 }
 
 /** 使用本机已缓存的 Chromium，避免重新下载浏览器。 */

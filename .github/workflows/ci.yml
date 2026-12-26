@@ -89,6 +89,6 @@ jobs:
       - run: |
           files=$(ls tests/e2e/*.test.mjs | awk "NR % 4 == ${{ matrix.shard }} - 1")
           echo "$files"
-          node --test --test-concurrency=2 --test-reporter=spec $files
+          node --test --test-concurrency=2 --test-timeout=600000 --test-reporter=spec $files
         env:
           SLIMSTUDIO_NO_BUILD: 1
