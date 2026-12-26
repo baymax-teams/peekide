@@ -6,8 +6,8 @@ use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use crate::git::{GitCmd, GitOutput};
 use crate::modules::branch::{multi::*, update_submodules};
-use crate::modules::preserve::{self, Saved};
-use crate::task;
+use crate::modules::rewrite::{is_saved, restore_saved, save_changes};
+use crate::modules::rewrite::merge::run_merge;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -258,14 +258,8 @@ async fn apply(eng: &Arc<Engine>, req: &Request, roots: &[PathBuf], started: &Ha
         // 有本地改动又要变基时先试快进：成功就不必保存改动。
         if req.method == Method::Rebase && base::has_local_changes(eng, &t.root).await? {
             let up = merge_name(eng, &t).await?;
-            let forward = async {
-                let ok = GitCmd::new(eng, &t.root, "merge").args(["--ff-only", "--no-stat", &up]).run().await?.ok();
-                if ok {
-                    record_updated(eng, &t, from.clone(), res).await?;
-                }
-                Ok(ok)
-            };
-            if task::finish_writing(task::GRACE, forward).await? {
+            if run_merge(eng, &t.root, GitCmd::new(eng, &t.root, "merge").args(["--ff-only", "--no-stat", &up])).await?.ok() {
+                uncancellable(record_updated(eng, &t, from, res)).await?;
                 continue;
             }
         }
@@ -273,7 +267,9 @@ async fn apply(eng: &Arc<Engine>, req: &Request, roots: &[PathBuf], started: &Ha
     }
 
     // 逐仓库分别保存，这样个别仓库停在冲突时其余仓库仍可恢复。
-    let mut saved: Vec<(PathBuf, Vec<Saved>)> = vec![];
+    // 停在冲突处时，这份记录供 rebase.continue / rewrite.restoreSaved 使用；中途崩溃，下次打开时据此提示。
+    let operation = if req.method == Method::Rebase { "rebase" } else { "merge" };
+    let mut saved: Vec<PathBuf> = vec![];
     let mut to_save = vec![];
     for (t, _) in &todo {
         if save_needed(eng, t, req.method).await {
@@ -286,12 +282,13 @@ async fn apply(eng: &Arc<Engine>, req: &Request, roots: &[PathBuf], started: &Ha
         }
     }
     for root in to_save {
-        match uncancellable(preserve::save(eng, std::slice::from_ref(&root), "update")).await {
-            Ok(s) => saved.push((root, s)),
+        match save_changes(eng, &root, operation).await {
+            Ok(true) => saved.push(root),
+            Ok(false) => {}
             Err(e) => {
                 res.errors.push(RootError::save_failed(&root, &e));
-                for (_, s) in saved {
-                    restore_all(eng, s, &mut res.restore_conflicts, &mut res.errors).await;
+                for root in saved {
+                    put_back(eng, &root, operation, res).await;
                 }
                 return Ok(());
             }
@@ -300,10 +297,7 @@ async fn apply(eng: &Arc<Engine>, req: &Request, roots: &[PathBuf], started: &Ha
 
     let mut outcome = Ok(());
     for (t, from) in todo {
-        let one = Box::pin(update_one(eng, &t, from, req.method, res));
-        // 变基中途可以整个放弃，合并不行。
-        let r = if req.method == Method::Merge { task::finish_writing(task::GRACE, one).await } else { one.await };
-        if let Err(e) = r {
+        if let Err(e) = Box::pin(update_one(eng, &t, from, req.method, res)).await {
             if e.is_canceled() {
                 outcome = Err(e);
                 break;
@@ -327,17 +321,21 @@ async fn apply(eng: &Arc<Engine>, req: &Request, roots: &[PathBuf], started: &Ha
         }
     }
 
-    for (root, s) in saved {
+    for root in saved {
         if uncancellable(blocked(eng, &root)).await.unwrap_or(true) {
-            res.not_restored.extend(s.iter().map(|x| NotRestored { root: root.clone(), saved_as: saved_as(x) }));
-            // 冲突解决后由 rebase.continue / rewrite.restoreSaved 恢复。记不下来不影响结果：
-            // 改动仍在 stash/shelf 中，且已列入 not_restored。
-            let _ = crate::modules::rewrite::remember(&root, if req.method == Method::Rebase { "rebase" } else { "merge" }, s);
+            res.not_restored.push(NotRestored { saved_as: is_saved(&root, operation).unwrap_or("shelf"), root });
         } else {
-            restore_all(eng, s, &mut res.restore_conflicts, &mut res.errors).await;
+            put_back(eng, &root, operation, res).await;
         }
     }
     outcome
+}
+
+async fn put_back(eng: &Arc<Engine>, root: &Path, operation: &str, res: &mut UpdateResult) {
+    match uncancellable(restore_saved(eng, root, operation)).await {
+        Ok(c) => res.restore_conflicts.extend(c),
+        Err(e) => res.errors.push(RootError::new(root, e.message).reason("restoreFailed")),
+    }
 }
 
 /// 变基只要有改动就保存；合并仅在有暂存改动或改动与传入文件重叠时保存。检查出错按需要保存处理。
@@ -401,17 +399,21 @@ async fn update_one(eng: &Arc<Engine>, t: &Tracked, from: String, method: Method
         Method::Merge => ("merge", &["--no-stat", "-v"]),
         Method::Rebase => ("rebase", &[]),
     };
-    let o = match GitCmd::new(eng, &t.root, cmd).args(args.iter().copied()).arg(&up).run().await {
-        Ok(o) => o,
-        Err(e) => {
-            if e.is_canceled() {
-                uncancellable(abort(eng, &t.root, method)).await;
+    let git = GitCmd::new(eng, &t.root, cmd).args(args.iter().copied()).arg(&up);
+    let o = match method {
+        Method::Merge => run_merge(eng, &t.root, git).await?,
+        Method::Rebase => match git.run().await {
+            Ok(o) => o,
+            Err(e) => {
+                if e.is_canceled() {
+                    uncancellable(abort_rebase(eng, &t.root)).await;
+                }
+                return Err(e);
             }
-            return Err(e);
-        }
+        },
     };
     if o.ok() {
-        return record_updated(eng, t, from, res).await;
+        return uncancellable(record_updated(eng, t, from, res)).await;
     }
     record_failure(eng, &t.root, cmd, &o, res).await?;
     if res.conflicts.last() == Some(&t.root) {
@@ -444,14 +446,10 @@ pub async fn record_failure(eng: &Arc<Engine>, root: &Path, cmd: &str, o: &GitOu
 }
 
 /// 取消后恢复到更新前的状态。
-async fn abort(eng: &Arc<Engine>, root: &Path, method: Method) {
-    let st = base::repo_state(eng, root).await;
-    let c = match method {
-        Method::Merge => GitCmd::new(eng, root, "reset").arg("--merge"),
-        Method::Rebase if matches!(st, Ok(RepoState::Rebasing)) => GitCmd::new(eng, root, "rebase").arg("--abort"),
-        Method::Rebase => return,
-    };
-    let _ = c.run().await;
+async fn abort_rebase(eng: &Arc<Engine>, root: &Path) {
+    if matches!(base::repo_state(eng, root).await, Ok(RepoState::Rebasing)) {
+        let _ = GitCmd::new(eng, root, "rebase").arg("--abort").run().await;
+    }
 }
 
 async fn update_submodule(eng: &Arc<Engine>, root: &Path, parent: &Path, path: &str, res: &mut UpdateResult) -> Result<()> {

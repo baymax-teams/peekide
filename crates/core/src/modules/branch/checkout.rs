@@ -6,7 +6,7 @@ use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use crate::git::{GitCmd, GitOutput};
 use crate::modules::changes::rollback::{endangered, Source};
-use crate::modules::preserve;
+use crate::modules::rewrite::{restore_saved, save_changes};
 use crate::task;
 use crate::types::*;
 use parking_lot::Mutex;
@@ -54,7 +54,7 @@ impl Spec {
             Some(t) => c = c.arg(t),
             None => {}
         }
-        task::finish_writing(task::GRACE, c.arg("--").run()).await
+        task::finish_writing(root, c.arg("--").run()).await
     }
 }
 
@@ -196,15 +196,20 @@ async fn predict(eng: &Arc<Engine>, root: &Path, target: Option<&str>) -> Vec<St
 
 async fn smart(eng: &Arc<Engine>, spec: &Spec, conflicting: &[RootFiles], r: &mut MultiRootResult, st: &mut Attempt) {
     let roots: Vec<PathBuf> = conflicting.iter().map(|c| c.root.clone()).collect();
-    let saved = match uncancellable(preserve::save(eng, &roots, "checkout")).await {
-        Ok(s) => s,
-        Err(e) => {
-            r.errors.push(RootError::save_failed(&roots[0], &e));
-            st.stop = true;
-            return;
-        }
-    };
+    const OPERATION: &str = "checkout";
+    let (mut saved, mut ready): (Vec<PathBuf>, bool) = (vec![], true);
     for root in &roots {
+        match save_changes(eng, root, OPERATION).await {
+            Ok(true) => saved.push(root.clone()),
+            Ok(false) => {}
+            Err(e) => {
+                r.errors.push(RootError::save_failed(root, &e));
+                (st.stop, ready) = (true, false);
+                break;
+            }
+        }
+    }
+    for root in roots.iter().filter(|_| ready) {
         match spec.run(eng, root).await {
             Ok(o) => record(eng, spec, root, &o, r, st).await,
             Err(e) => record_error(r, st, root, &e),
@@ -213,7 +218,12 @@ async fn smart(eng: &Arc<Engine>, spec: &Spec, conflicting: &[RootFiles], r: &mu
             break;
         }
     }
-    restore_all(eng, saved, &mut r.restore_conflicts, &mut r.errors).await;
+    for root in saved {
+        match uncancellable(restore_saved(eng, &root, OPERATION)).await {
+            Ok(c) => r.restore_conflicts.extend(c),
+            Err(e) => r.errors.push(RootError::new(&root, e.message).reason("restoreFailed")),
+        }
+    }
 }
 
 enum Forced {

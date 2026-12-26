@@ -4,7 +4,7 @@ use super::saved;
 use crate::base::{self, check_ref, Failure};
 use crate::engine::Engine;
 use crate::error::{Result, RpcError};
-use crate::git::{clean_error, GitCmd};
+use crate::git::{clean_error, GitCmd, GitOutput};
 use crate::modules::branch::multi::disambiguate;
 use crate::task;
 use crate::types::{MultiRootResult, RepoChangeKind, RepoState, RootError, RootFiles};
@@ -80,7 +80,7 @@ pub async fn start(eng: &Arc<Engine>, a: MergeArgs) -> Result<MergeResult> {
             }
         };
         res.base.previous.push(previous);
-        let r = task::finish_writing(task::GRACE, merge_one(eng, root, &a, &mut res)).await;
+        let r = merge_one(eng, root, &a, &mut res).await;
         use RepoChangeKind::*;
         eng.notify_repo_changed(root, &[Head, Refs, Index, Worktree, State, Stash], None);
         match r {
@@ -104,6 +104,31 @@ pub async fn start(eng: &Arc<Engine>, a: MergeArgs) -> Result<MergeResult> {
     Ok(res)
 }
 
+/// 运行一次 `git merge`。取消后暂存区与工作区恢复原样；取消得太晚、合并已经完成时按成功返回。
+pub async fn run_merge(eng: &Arc<Engine>, root: &Path, cmd: GitCmd) -> Result<GitOutput> {
+    let before = base::head(eng, root).await?;
+    // 暂存区原本就有改动时不能用 reset 撤销，那会丢掉它们；此时 git 只肯快进，写完就已经结束。
+    let clean = before.is_some() && GitCmd::new(eng, root, "diff-index").args(["--cached", "--quiet", "HEAD", "--"]).silent().run().await?.ok();
+    let run = task::finish_writing(root, cmd.run()).await;
+    let Err(e) = run else { return run };
+    if !e.is_canceled() {
+        return Err(e);
+    }
+    shield(async {
+        if base::head(eng, root).await? != before {
+            return Ok(GitOutput::default());
+        }
+        if base::repo_state(eng, root).await? == RepoState::Merging {
+            GitCmd::new(eng, root, "merge").arg("--abort").run_ok().await?;
+        } else if clean {
+            // 钩子运行时合并结果已经写进暂存区，但还没有 MERGE_HEAD，--abort 不管用。
+            GitCmd::new(eng, root, "reset").arg("--merge").run_ok().await?;
+        }
+        Err(e)
+    })
+    .await
+}
+
 /// 返回 false 表示应停止处理后续仓库。
 async fn merge_one(eng: &Arc<Engine>, root: &Path, a: &MergeArgs, res: &mut MergeResult) -> Result<bool> {
     let reference = disambiguate(eng, root, &a.reference).await?;
@@ -114,14 +139,10 @@ async fn merge_one(eng: &Arc<Engine>, root: &Path, a: &MergeArgs, res: &mut Merg
         if let Some(m) = a.message.as_deref().filter(|m| !m.trim().is_empty()) {
             cmd = cmd.arg("-m").arg(m);
         }
-        let run = cmd.arg(&reference).run().await;
-        let out = match run {
+        let out = match run_merge(eng, root, cmd.arg(&reference)).await {
             Ok(o) => o,
             Err(e) => {
                 shield(async {
-                    if e.is_canceled() && base::repo_state(eng, root).await? == RepoState::Merging {
-                        GitCmd::new(eng, root, "merge").arg("--abort").run_ok().await?;
-                    }
                     res.base.restore_conflicts.extend(saved::restore(eng, root, OPERATION).await?);
                     Ok::<_, RpcError>(())
                 })
@@ -138,7 +159,12 @@ async fn merge_one(eng: &Arc<Engine>, root: &Path, a: &MergeArgs, res: &mut Merg
         }
         break (out, failure);
     };
+    // 合并已经结束，只剩归类结果和恢复本地改动，不再响应取消。
+    shield(settle(eng, root, res, before, &reference, out, failure, saved_here)).await
+}
 
+#[allow(clippy::too_many_arguments)]
+async fn settle(eng: &Arc<Engine>, root: &Path, res: &mut MergeResult, before: Option<String>, reference: &str, out: GitOutput, failure: Failure, saved_here: bool) -> Result<bool> {
     // --no-commit / --squash 的结果还没提交，冲突也没解决；此时把本地改动混进来会污染随后的提交。
     let mut finished = true;
     let mut go_on = true;
@@ -151,7 +177,7 @@ async fn merge_one(eng: &Arc<Engine>, root: &Path, a: &MergeArgs, res: &mut Merg
             finished = false;
         } else if after == before {
             res.up_to_date.push(root.to_path_buf());
-        } else if after == base::rev_parse(eng, root, &reference).await? {
+        } else if after == base::rev_parse(eng, root, reference).await? {
             res.fast_forward.push(root.to_path_buf());
         }
     } else {

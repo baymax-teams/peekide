@@ -4,6 +4,7 @@
 //! 描述文件最后写入，没有它的目录视为未完成的残留，因此崩溃不会产生半个搁置。
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
+use crate::modules::changes::tracker::Block;
 use crate::types::FileStatus;
 use crate::util;
 use parking_lot::{Mutex, MutexGuard};
@@ -90,6 +91,9 @@ pub struct Entry {
     pub patch_modes: Option<(String, String)>,
     /// 自动保存时一并带上的未跟踪文件，恢复后不加入暂存区。
     pub untracked: bool,
+    /// 行分属不同列表时各块的归属，行号对应 base 与 patched。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<Block>,
 }
 
 impl Default for Entry {
@@ -111,6 +115,7 @@ impl Default for Entry {
             binary_patch: None,
             patch_modes: None,
             untracked: false,
+            lines: vec![],
         }
     }
 }

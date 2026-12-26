@@ -84,7 +84,7 @@ export interface UndoToken {
 
 /** 尚未恢复的已保存本地改动（操作仍停在中途、合并待提交，或操作被外部命令结束）。 */
 export interface PendingSavedChanges {
-  operation: 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'reset' | 'rewrite';
+  operation: 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'reset' | 'rewrite' | 'checkout';
   time: number;
   savedAs: 'stash' | 'shelf';
   shelfId?: string;

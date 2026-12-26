@@ -13,6 +13,7 @@ use crate::base::{self, Failure};
 use crate::engine::{Engine, Project};
 use crate::error::Result;
 use crate::git::GitCmd;
+use crate::modules::changes::store::{ownership, restore_ownership, Owned};
 use crate::modules::shelf::{self, uninterruptible};
 use crate::types::{RepoChangeKind, RestoreConflict};
 use std::collections::HashSet;
@@ -22,8 +23,8 @@ use std::sync::Arc;
 /// 某个仓库已保存的改动。
 #[derive(Debug, Clone, PartialEq)]
 pub enum Saved {
-    /// 贮藏提交的哈希。
-    Stash { root: PathBuf, hash: String },
+    /// 贮藏提交的哈希，以及贮藏本身记不下的变更列表归属。
+    Stash { root: PathBuf, hash: String, owned: Vec<Owned> },
     /// 搁置列表：project id 与 shelf id（可能同时覆盖多个仓库）。
     Shelf { project: String, shelf_id: String, roots: Vec<PathBuf> },
 }
@@ -75,10 +76,11 @@ async fn save_all(eng: &Arc<Engine>, roots: &[PathBuf], msg: &str, saved: &mut V
 
 async fn stash_one(eng: &Arc<Engine>, root: &Path, msg: &str) -> Result<Option<Saved>> {
     shelf::check_stashable(eng, root).await?;
+    let owned = Box::pin(ownership(eng, root)).await;
     let before = base::rev_parse(eng, root, "refs/stash").await?;
     GitCmd::new(eng, root, "stash").args(["push", "-m", msg]).run_ok().await?;
     match base::rev_parse(eng, root, "refs/stash").await? {
-        Some(hash) if Some(&hash) != before.as_ref() => Ok(Some(Saved::Stash { root: root.to_path_buf(), hash })),
+        Some(hash) if Some(&hash) != before.as_ref() => Ok(Some(Saved::Stash { root: root.to_path_buf(), hash, owned })),
         _ => Ok(None),
     }
 }
@@ -101,7 +103,7 @@ pub async fn restore(eng: &Arc<Engine>, saved: Vec<Saved>) -> Result<Vec<Restore
         };
         for s in saved {
             match s {
-                Saved::Stash { root, hash } => {
+                Saved::Stash { root, hash, owned } => {
                     let p = pop(eng, &root, &hash).await.unwrap_or(Popped { failed: Some(vec![]), index_only: vec![] });
                     if let Some(files) = p.failed {
                         add(root.clone(), files, "stash", &hash, false);
@@ -109,6 +111,8 @@ pub async fn restore(eng: &Arc<Engine>, saved: Vec<Saved>) -> Result<Vec<Restore
                     if !p.index_only.is_empty() {
                         add(root.clone(), p.index_only, "stash", &hash, true);
                     }
+                    // 内容已经放回，归属放不回去不能算恢复失败。
+                    let _ = Box::pin(restore_ownership(eng, &root, &owned)).await;
                     eng.notify_repo_changed(&root, &[RepoChangeKind::Worktree, RepoChangeKind::Index, RepoChangeKind::Stash], None);
                 }
                 Saved::Shelf { project, shelf_id, roots } => {

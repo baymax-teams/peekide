@@ -47,13 +47,12 @@ fn with(mut v: Value, extra: Value) -> Value {
     v
 }
 
-#[cfg(unix)]
 fn hook(dir: &std::path::Path, name: &str, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
     let p = dir.join(name);
     std::fs::create_dir_all(dir).unwrap();
     std::fs::write(&p, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&p, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -605,7 +604,6 @@ async fn pull_rebase_fetches_chosen_branch() {
     assert_eq!((len(&v["errors"]), r.git(&["rev-parse", "origin/topic"])), (0, p.theirs.head()), "{v}");
 }
 
-#[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn cancel_restores_local_changes() {
     let env = TestEnv::new().await;
@@ -617,7 +615,7 @@ async fn cancel_restores_local_changes() {
     p.incoming("a.txt", "theirs\n");
     r.write("a.txt", "edited\n");
     let mark = env.root_dir().join("mark");
-    hook(&r.path.join(".git/hooks"), "pre-merge-commit", &format!("touch '{}'; sleep 20", mark.display()));
+    hook(&r.path.join(".git/hooks"), "pre-merge-commit", &format!("touch '{}'; sleep 20", mark.display().to_string().replace('\\', "/")));
     let proj = env.open(&[r]);
     let eng = env.eng.clone();
     let m = mark.clone();

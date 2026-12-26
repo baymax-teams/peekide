@@ -10,6 +10,9 @@ mod store;
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError, RpcResult};
 use crate::git::GitCmd;
+use crate::modules::changes::store::Owned;
+use crate::modules::changes::tracker::{Block, Tracker};
+use crate::modules::content::TextPair;
 use crate::modules::{changes, patch::snapshot};
 use crate::rpc;
 use crate::task::{self, TaskCtx};
@@ -21,7 +24,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use store::{Entry, Key, ListRef, Meta, Move, Store, SYNC_LIMIT};
+use store::{Entry, Key, ListRef, Meta, Move, Side, Store, SYNC_LIMIT};
 use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
@@ -296,7 +299,7 @@ fn blob_of(x: &(String, String)) -> Option<(String, String)> {
     (!x.0.is_empty() && x.0 != "000000").then(|| x.clone())
 }
 
-async fn specs_of_items(eng: &Arc<Engine>, p: &Project, items: &[CommitItem]) -> Result<Vec<Spec>> {
+async fn specs_of_items(eng: &Arc<Engine>, p: &Arc<Project>, items: &[CommitItem]) -> Result<Vec<Spec>> {
     let lists = capture::changelists(eng, p).await;
     let mut out = vec![];
     let mut seen = HashSet::new();
@@ -349,6 +352,7 @@ async fn specs_of_items(eng: &Arc<Engine>, p: &Project, items: &[CommitItem]) ->
             changelist: list_of(&lists, &it.root, &it.path),
             file_mode: *fm,
             untracked: false,
+            lines: if it.selection.is_none() { lines_of(eng, p, &lists, &it.root, &it.path).await? } else { vec![] },
         });
     }
     Ok(out)
@@ -405,6 +409,33 @@ async fn untracked_status(eng: &Arc<Engine>, root: &Path, path: &str) -> Result<
 fn list_of(lists: &[capture::Changelist], root: &Path, path: &str) -> Option<ListRef> {
     let key = (root.to_path_buf(), path.to_string());
     lists.iter().find(|l| l.files.contains(&key)).map(|l| ListRef { id: l.id.clone(), name: l.name.clone() })
+}
+
+/// 行分属不同列表的文件，各块的归属。
+async fn lines_of(eng: &Arc<Engine>, p: &Arc<Project>, lists: &[capture::Changelist], root: &Path, path: &str) -> Result<Vec<Block>> {
+    let key = (root.to_path_buf(), path.to_string());
+    if lists.iter().filter(|l| l.files.contains(&key)).count() < 2 {
+        return Ok(vec![]);
+    }
+    let file = FileId { root: key.0, path: key.1 };
+    // 装箱：读取归属的 future 很大，这里处在保存链路的深处。
+    Ok(Box::pin(changes::store::file_blocks(eng, p, &file, true)).await?.blocks)
+}
+
+/// 文件已写回：按搁置前的样子把各行放回各自的列表，否则“不提交”的行会混进活动列表。
+async fn restore_lines(eng: &Arc<Engine>, p: &Arc<Project>, store: &Store, id: &str, entries: &[Entry]) -> Result<()> {
+    let mut by: BTreeMap<&Path, Vec<Owned>> = BTreeMap::new();
+    for e in entries.iter().filter(|e| !e.lines.is_empty()) {
+        let read = |s: &Option<Side>| s.as_ref().map_or(Ok(vec![]), |s| store.read(id, &s.blob));
+        let Some(pair) = TextPair::new(read(&e.base)?, read(&e.patched)?) else { continue };
+        let lines = Tracker { base_oid: e.base_oid.clone().unwrap_or_default(), base_text: pair.base.text, work_text: pair.work.text, blocks: e.lines.clone() };
+        let list = e.changelist.as_ref().map(|c| c.id.clone()).unwrap_or_default();
+        by.entry(&e.root).or_default().push(Owned { project: p.id.clone(), path: e.path.clone(), list, lines: Some(lines) });
+    }
+    for (root, owned) in by {
+        Box::pin(changes::store::restore_ownership(eng, root, &owned)).await?;
+    }
+    Ok(())
 }
 
 /// 写入一份搁置并校验。不改动工作区。
@@ -542,6 +573,9 @@ async fn unshelve_cmd(eng: &Arc<Engine>, a: UnshelveArgs) -> RpcResult {
         out.errors.push(RootError::new(&out.index_lost[0].root, e.message).reason("index"));
     }
     assign(eng, &p, &out.applied, a.changelist.as_deref(), Some(&name), &mut out.errors).await;
+    if a.changelist.is_none() {
+        restore_lines(eng, &p, &store, &a.id, &out.applied).await?;
+    }
     if a.remove_applied && !out.applied.is_empty() {
         store.move_files(&a.id, Some(&out.keys()), Move::Recycle)?;
     }
@@ -641,7 +675,7 @@ pub async fn load_content(eng: &Arc<Engine>, project: &str, shelf_id: &str, root
 
 /// 一处已跟踪的改动对应的待保存项。旧路径上又有了别的内容时，重命名拆成两处：
 /// 否则恢复 HEAD 会覆盖它，之后又按重命名把它删掉。
-fn tracked_specs(root: &Path, st: Status, changelist: Option<ListRef>, file_mode: bool) -> Result<Vec<Spec>> {
+fn tracked_specs(root: &Path, st: Status, changelist: Option<ListRef>, file_mode: bool, lines: Vec<Block>) -> Result<Vec<Spec>> {
     let spec = |status: Status| Spec {
         root: root.to_path_buf(),
         path: status.path.clone(),
@@ -652,6 +686,7 @@ fn tracked_specs(root: &Path, st: Status, changelist: Option<ListRef>, file_mode
         changelist: changelist.clone(),
         file_mode,
         untracked: false,
+        lines: lines.clone(),
     };
     let taken = match &st.orig {
         Some(old) => !capture::occupants(root, old)?.is_empty() || apply::exists_exact(root, old, Some(&st.path))?,
@@ -689,11 +724,12 @@ pub async fn system_save(eng: &Arc<Engine>, p: &Arc<Project>, roots: &[PathBuf],
                 for o in capture::occupants(root, p)? {
                     if known.insert(o.clone()) {
                         let status = Status { path: o.clone(), x: '?', y: '?', untracked: true, ..Default::default() };
-                        group.push(Spec { root: root.clone(), path: o, old_path: None, head: None, status, selection: None, changelist: None, file_mode: fm, untracked: true });
+                        group.push(Spec { root: root.clone(), path: o, old_path: None, head: None, status, selection: None, changelist: None, file_mode: fm, untracked: true, lines: vec![] });
                     }
                 }
             }
-            group.extend(tracked_specs(root, st, list, fm)?);
+            let lines = lines_of(eng, p, &lists, root, &st.path).await?;
+            group.extend(tracked_specs(root, st, list, fm, lines)?);
         }
     }
     let store = Store::of(p)?;
@@ -816,6 +852,8 @@ pub async fn system_restore(eng: &Arc<Engine>, project: &str, id: &str) -> Resul
     let entries = store.load(id)?.files;
     let mut out = apply::apply(eng, &store, id, entries, true, None).await?;
     assign(eng, &p, &out.applied, None, None, &mut vec![]).await;
+    // 内容已经放回，归属放不回去不能算恢复失败。
+    let _ = restore_lines(eng, &p, &store, id, &out.applied).await;
     keep_index(&store, id, &out.index_lost)?;
     if !out.applied.is_empty() {
         store.move_files(id, Some(&out.keys()), Move::Recycle)?;

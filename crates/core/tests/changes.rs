@@ -831,3 +831,83 @@ async fn ignore_files_behind_symlinks() {
     assert_eq!(std::fs::read_to_string(&real).unwrap(), "y\n/sub/log.txt\n");
     assert!(!paths(&t.get().await["unversioned"]).contains(&"sub/log.txt"));
 }
+
+/// 改动暂时搁置或贮藏再放回，同一文件里分属两个列表的行仍各归各的，否则“不提交”的行下次会被提交出去。
+#[tokio::test(flavor = "multi_thread")]
+async fn lines_keep_their_lists_across_a_smart_checkout() {
+    for policy in ["shelve", "stash"] {
+        let t = T::new().await;
+        t.env.eng.settings.patch(json!({"git": {"saveChangesPolicy": policy}})).unwrap();
+        let f = odd();
+        let base = lines(20);
+        t.r.commit(f, &base, "base");
+        t.r.commit("whole", "1\n", "whole");
+        t.r.git(&["checkout", "-q", "-b", "other"]);
+        // 目标分支改了同一个文件的另一处，并让后面的行号整体下移。
+        t.r.commit(f, &format!("new a\nnew b\n{}", base.replace("line 9\n", "line 9 theirs\n")), "theirs");
+        t.r.git(&["checkout", "-q", "main"]);
+        // 检出期间留下当时的记账，用来确认中途崩溃也找得回来。
+        let hook = t.r.path.join(".git/hooks/post-checkout");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        std::fs::write(&hook, "#!/bin/sh\n[ ! -f .git/slimstudio/saved-changes.json ] || cp .git/slimstudio/saved-changes.json .git/seen.json\n").unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+
+        t.r.write(f, &base.replace("line 3\n", "line 3 mine\n").replace("line 15\n", "line 15 local only\n"));
+        t.r.write("whole", "2\n");
+        t.get().await;
+        let b = t.create("B").await;
+        let h = t.hunks(f).await;
+        t.env.ok("changes.moveHunks", json!({"project": t.p.id, "file": t.id(f), "hunks": [{"base": h[1]["base"], "work": h[1]["work"]}], "to": b})).await;
+        t.env.ok("changes.move", json!({"project": t.p.id, "items": [t.id("whole")], "to": b})).await;
+
+        let v = t.env.ok("branch.checkout", json!({"roots": [t.r.path], "ref": "other", "mode": "smart"})).await;
+        assert_eq!((&v["succeeded"], &v["restoreConflicts"]), (&json!([t.r.path]), &json!([])), "{policy}: {v}");
+        assert!(t.r.read(f).contains("line 9 theirs\n") && t.r.read(f).contains("line 15 local only\n"));
+
+        let s = t.get().await;
+        let main = s["changelists"][0]["id"].clone();
+        let h = t.hunks(f).await;
+        let lists: Vec<(&Value, &Value)> = h.iter().map(|x| (&x["base"], &x["changelistId"])).collect();
+        assert_eq!(lists, [(&json!([4, 5]), &main), (&json!([16, 17]), &json!(b))], "{policy}");
+        assert_eq!(names(&s, "B").len(), 2, "{policy}");
+
+        let seen: Value = serde_json::from_str(&t.r.read(".git/seen.json")).unwrap();
+        assert_eq!((seen.as_array().unwrap().len(), &seen[0]["operation"]), (1, &json!("checkout")), "{policy}: {seen}");
+        assert_eq!(t.env.ok("rewrite.savedChanges", json!({"root": t.r.path})).await, json!([]));
+    }
+}
+
+/// 智能检出途中应用被杀：重新打开后仍能查到并放回改动，归属也还在。
+#[tokio::test(flavor = "multi_thread")]
+async fn changes_saved_before_a_crash_can_be_put_back() {
+    for policy in ["shelve", "stash"] {
+        let t = T::new().await;
+        t.env.eng.settings.patch(json!({"git": {"saveChangesPolicy": policy}})).unwrap();
+        let base = lines(20);
+        t.r.commit("f", &base, "base");
+        t.r.write("f", &base.replace("line 3\n", "mine\n").replace("line 15\n", "local\n"));
+        t.get().await;
+        let b = t.create("B").await;
+        let h = t.hunks("f").await;
+        t.env.ok("changes.moveHunks", json!({"project": t.p.id, "file": t.id("f"), "hunks": [{"base": h[1]["base"], "work": h[1]["work"]}], "to": b})).await;
+        {
+            let _g = t.env.eng.write_lock(&t.r.path).await.unwrap();
+            assert!(slimstudio_core::modules::rewrite::save_changes(&t.env.eng, &t.r.path, "checkout").await.unwrap());
+        }
+        assert_eq!(t.r.read("f"), base);
+        // 期间刷新过，内存里的归属已经没有了。
+        t.get().await;
+
+        let eng = slimstudio_core::Engine::new(slimstudio_core::EngineOptions { data_dir: t.env.eng.data_dir.clone(), helper_exe: "x".into(), sink: Arc::new(|_| {}) }).await.unwrap();
+        eng.register_project(&t.r.path, vec![t.r.path.clone()]);
+        let call = |cmd: &'static str, a: Value| slimstudio_core::rpc::rpc(&eng, cmd, a);
+        let pending = call("rewrite.savedChanges", json!({"root": t.r.path})).await.unwrap();
+        assert_eq!(pending[0]["operation"], "checkout", "{pending}");
+        assert_eq!(call("rewrite.restoreSaved", json!({"root": t.r.path})).await.unwrap(), json!([]));
+        assert!(t.r.read("f").contains("mine\n") && t.r.read("f").contains("local\n"));
+        let h = call("changes.hunks", json!({"project": t.p.id, "file": t.id("f")})).await.unwrap();
+        assert_eq!(h["hunks"][1]["changelistId"], json!(b), "{policy}: {h}");
+        assert_ne!(h["hunks"][0]["changelistId"], json!(b));
+    }
+}

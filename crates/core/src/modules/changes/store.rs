@@ -874,6 +874,70 @@ pub async fn set_comment(eng: &Arc<Engine>, p: &Arc<Project>, id: &str, comment:
     .await
 }
 
+/// 文件在某个项目里的归属。改动暂时离开工作区期间由保存方带着，放回后再还原。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Owned {
+    pub project: String,
+    pub path: String,
+    pub list: String,
+    /// 行分属不同列表时才有。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<Tracker>,
+}
+
+/// 各项目中这个仓库里不属于（或不完全属于）活动列表的文件。调用者须持有写锁。
+pub async fn ownership(eng: &Arc<Engine>, root: &Path) -> Vec<Owned> {
+    let mut out = vec![];
+    for p in eng.projects_of_root(root) {
+        // 外部刚做的修改监听还没报告，按现在的内容重新对应一次。读不出时按已知的保存。
+        let _ = refresh_root(eng, &p, root).await;
+        let s = store(eng, &p);
+        let d = s.data.lock();
+        let active = d.active();
+        for ((r, path), list) in d.files.iter().filter(|(k, _)| k.0 == root) {
+            let lines = d.trackers.get(&(r.clone(), path.clone())).filter(|t| t.lists().len() > 1).cloned();
+            if *list != active || lines.is_some() {
+                out.push(Owned { project: p.id.clone(), path: path.clone(), list: list.clone(), lines });
+            }
+        }
+    }
+    out
+}
+
+/// 放回归属。行号按文件现在的内容重新对应，已经不存在的列表归入活动列表。调用者须持有写锁。
+pub async fn restore_ownership(eng: &Arc<Engine>, root: &Path, owned: &[Owned]) -> Result<()> {
+    for p in eng.projects_of_root(root) {
+        let mine: Vec<&Owned> = owned.iter().filter(|o| o.project == p.id).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let s = store(eng, &p);
+        let _op = s.op.lock().await;
+        ensure_loaded(&p, &s).await?;
+        {
+            let mut d = s.data.lock();
+            let active = d.active();
+            for o in mine {
+                let k = (root.to_path_buf(), o.path.clone());
+                let list = if d.has(&o.list) { o.list.clone() } else { active.clone() };
+                d.files.insert(k.clone(), list);
+                d.trackers.remove(&k);
+                if let Some(mut t) = o.lines.clone() {
+                    for b in t.blocks.iter_mut() {
+                        if !d.has(&b.list) {
+                            b.list = active.clone();
+                        }
+                    }
+                    d.trackers.insert(k, t);
+                }
+            }
+            d.dirty.insert(root.to_path_buf());
+        }
+        refresh_locked(eng, &p, &s, false, true).await?;
+    }
+    Ok(())
+}
+
 /// 已有行跟踪且内容与给定文本一致时返回其块。
 pub fn tracked_blocks(p: &Arc<Project>, root: &Path, path: &str, base: &str, work: &str) -> Option<Vec<Block>> {
     let s = p.state.get::<Store>();

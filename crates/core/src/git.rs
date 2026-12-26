@@ -20,7 +20,7 @@ const DRAIN_QUIET: Duration = Duration::from_millis(300);
 const DRAIN_LIMIT: Duration = Duration::from_secs(5);
 
 /// 执行结果。`stdout` 保留原始字节，文件内容不可按 UTF-8 假设处理。
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct GitOutput {
     pub code: i32,
     pub stdout: Vec<u8>,

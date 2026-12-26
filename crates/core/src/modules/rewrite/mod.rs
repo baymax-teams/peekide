@@ -6,7 +6,7 @@ mod check;
 mod edit;
 mod editor;
 pub(crate) mod memory;
-mod merge;
+pub mod merge;
 mod pick;
 mod plan;
 mod rebase;
@@ -15,7 +15,7 @@ mod saved;
 mod support;
 mod todo;
 
-pub use saved::{pending_saved, remember, restore_pending};
+pub use saved::{is_saved, pending_saved, restore_pending, restore as restore_saved, save as save_changes};
 pub use support::common_ancestor;
 
 use crate::engine::Engine;

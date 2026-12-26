@@ -8,6 +8,7 @@ use crate::base;
 use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use crate::modules::branch::multi::same_path;
+use crate::modules::changes::store::Owned;
 use crate::modules::preserve::{self, Saved};
 use crate::types::RestoreConflict;
 use serde::{Deserialize, Serialize};
@@ -18,14 +19,19 @@ use std::sync::Arc;
 #[derive(Serialize, Deserialize, Clone)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 enum Entry {
-    Stash { root: PathBuf, hash: String },
+    Stash {
+        root: PathBuf,
+        hash: String,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        owned: Vec<Owned>,
+    },
     Shelf { project: String, shelf_id: String, roots: Vec<PathBuf> },
 }
 
 impl From<Saved> for Entry {
     fn from(s: Saved) -> Self {
         match s {
-            Saved::Stash { root, hash } => Entry::Stash { root, hash },
+            Saved::Stash { root, hash, owned } => Entry::Stash { root, hash, owned },
             Saved::Shelf { project, shelf_id, roots } => Entry::Shelf { project, shelf_id, roots },
         }
     }
@@ -33,7 +39,7 @@ impl From<Saved> for Entry {
 impl From<Entry> for Saved {
     fn from(s: Entry) -> Self {
         match s {
-            Entry::Stash { root, hash } => Saved::Stash { root, hash },
+            Entry::Stash { root, hash, owned } => Saved::Stash { root, hash, owned },
             Entry::Shelf { project, shelf_id, roots } => Saved::Shelf { project, shelf_id, roots },
         }
     }
@@ -82,7 +88,7 @@ pub fn remember(root: &Path, operation: &str, saved: Vec<Saved>) -> Result<()> {
     write(root, &records)
 }
 
-/// 保存本地改动并记账。没有改动时返回 false。
+/// 保存本地改动并记账：操作途中应用被关掉或崩溃，下次打开仓库时据此提示并找回。没有改动时返回 false。
 pub async fn save(eng: &Arc<Engine>, root: &Path, operation: &str) -> Result<bool> {
     shield(async {
         // 先确认记录可读：改动收走之后才发现记不下来就晚了。
@@ -113,7 +119,7 @@ async fn restore_record(eng: &Arc<Engine>, root: &Path, index: usize) -> Result<
     for e in r.saved {
         saved.push(match e {
             // 记录放在本仓库的 git 目录里，贮藏也必在本仓库；路径不同说明仓库被移动或复制过，不能去动原来那个。
-            Entry::Stash { hash, .. } => Saved::Stash { root: root.to_path_buf(), hash },
+            Entry::Stash { hash, owned, .. } => Saved::Stash { root: root.to_path_buf(), hash, owned },
             // 搁置属于原仓库，恢复会写到那里。在这里永远恢复不了，说明一次就销账，否则每次打开、每次同类操作都会重报。
             Entry::Shelf { ref roots, .. } if !roots.iter().any(|x| same_path(x, root)) => {
                 write(root, &records)?;

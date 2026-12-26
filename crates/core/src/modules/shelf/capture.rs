@@ -3,7 +3,8 @@ use super::store::{Entry, IndexState, ListRef, Side, Writer};
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
 use crate::git::GitCmd;
-use crate::modules::changes::{store::tracked_blocks, tracker};
+use crate::modules::changes::store::tracked_blocks;
+use crate::modules::changes::tracker::{self, Block};
 use crate::modules::content::{self, TextPair};
 use crate::selection;
 use crate::task;
@@ -272,6 +273,7 @@ pub struct Spec {
     pub file_mode: bool,
     /// 恢复后仍保持未跟踪。
     pub untracked: bool,
+    pub lines: Vec<Block>,
 }
 
 /// 已写入搁置的改动，以及读取时工作区内容的指纹（回滚前据此确认没有新的编辑）。
@@ -359,6 +361,7 @@ pub async fn capture(eng: Arc<Engine>, w: Arc<Writer>, n: usize, s: Spec, with_i
         base_oid: s.head.map(|h| h.1),
         changelist: s.changelist,
         untracked: s.untracked,
+        lines: s.lines,
         ..Default::default()
     };
     Ok(Some(Captured { entry, work_hash }))
