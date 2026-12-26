@@ -261,3 +261,31 @@ async fn broken_data_is_backed_up_before_reset() {
         let _ = std::fs::remove_file(&file);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn shutdown_waits_for_writes_that_cannot_be_canceled() {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    let env = TestEnv::new().await;
+    let (busy, asking) = (env.repo("busy").path.clone(), env.repo("asking").path.clone());
+    let step = Arc::new(AtomicU8::new(0));
+    let (eng, s) = (env.eng.clone(), step.clone());
+    tokio::spawn(async move {
+        let _g = eng.write_lock(&busy).await.unwrap();
+        s.store(1, Ordering::SeqCst);
+        tokio::time::sleep(Duration::from_millis(600)).await;
+        s.store(2, Ordering::SeqCst);
+    });
+    // 等人回答的操作不会自己结束，按取消处理。
+    let eng = env.eng.clone();
+    let root = asking.clone();
+    let asked = tokio::spawn(async move {
+        let _g = eng.write_lock(&root).await.unwrap();
+        eng.interact("test", Value::Null).await
+    });
+    until("both started", || step.load(Ordering::SeqCst) == 1 && !env.eng.pending_interactions().is_empty()).await;
+    tokio::time::timeout(Duration::from_secs(10), env.eng.shutdown()).await.unwrap();
+    assert_eq!(step.load(Ordering::SeqCst), 2);
+    assert!(asked.await.unwrap().unwrap_err().is_canceled());
+    // 收尾之后不能再开始新的写操作。
+    assert!(tokio::time::timeout(Duration::from_millis(200), env.eng.write_lock(&asking)).await.is_err());
+}

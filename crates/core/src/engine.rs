@@ -196,7 +196,8 @@ impl Engine {
     pub fn cancel_task(&self, id: &str) -> bool {
         self.tasks.lock().get(id).map(|t| t.cancel()).is_some()
     }
-    /// 应用退出前调用：取消进行中的任务并等 git 子进程结束，否则它们会成为孤儿继续运行。
+    /// 应用退出前调用：取消进行中的任务并等 git 子进程结束，否则它们会成为孤儿继续运行；
+    /// 不能取消的写操作（回滚、恢复搁置、保存文件……）等它们做完，免得停在半途。
     pub async fn shutdown(&self) {
         crate::modules::terminal::close(self, None);
         crate::modules::debug::shutdown(self).await;
@@ -205,10 +206,24 @@ impl Engine {
         // 中断后强杀与清理最多需要数秒，见 ProcessTree::terminate。
         for _ in 0..160 {
             if self.tasks.lock().is_empty() {
-                return;
+                break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
+        self.settle(std::time::Duration::from_secs(30)).await;
+    }
+
+    /// 等所有仓库的写操作结束。拿到的锁一直留着，之后不会再有新的写操作开始。
+    async fn settle(&self, limit: std::time::Duration) {
+        // 等人回答的操作不会自己结束。
+        self.interactions.lock().clear();
+        let locks: Vec<_> = self.locks.lock().values().cloned().collect();
+        let _ = tokio::time::timeout(limit, async {
+            for l in locks {
+                std::mem::forget(l.lock_owned().await);
+            }
+        })
+        .await;
     }
 
     /// 向前端发起交互（凭据、编辑提交消息等）并等待 `app.respond`。
