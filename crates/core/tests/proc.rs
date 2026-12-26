@@ -88,6 +88,11 @@ async fn programs_come_from_the_given_path() {
         std::fs::write(bin.join("tool"), "#!/bin/sh\necho \"[$1][$2]\"\n").unwrap();
         #[cfg(unix)]
         std::fs::set_permissions(bin.join("tool"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        // 别的用例恰好在启动子进程时，子进程会短暂继承刚才的写句柄，Linux 就不让执行（ETXTBSY）。
+        #[cfg(unix)]
+        while std::process::Command::new(bin.join("tool")).output().is_err_and(|e| e.raw_os_error() == Some(26)) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
     let mut env = environment(true, []);
     prepend_path(&mut env, &[bin]);
