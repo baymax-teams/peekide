@@ -17,6 +17,7 @@ pub mod patch;
 pub mod preserve;
 pub mod project;
 pub mod repo;
+pub mod review;
 pub mod rewrite;
 pub mod run;
 pub mod sdk;
@@ -58,6 +59,7 @@ pub async fn route(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
         "run" | "ports" => Box::pin(run::dispatch(eng, cmd, args)).await,
         "sdk" => Box::pin(sdk::dispatch(eng, cmd, args)).await,
         "search" => Box::pin(search::dispatch(eng, cmd, args)).await,
+        "review" => Box::pin(review::dispatch(eng, cmd, args)).await,
         "shelf" => Box::pin(shelf::dispatch(eng, cmd, args)).await,
         "stash" => Box::pin(stash::dispatch(eng, cmd, args)).await,
         "terminal" => Box::pin(terminal::dispatch(eng, cmd, args)).await,

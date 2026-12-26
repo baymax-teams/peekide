@@ -9,6 +9,7 @@ import { services, type DiffFile } from '@/services';
 import { notifyError } from '@/state/notifications';
 import { type MenuEntry, choose, fileIcon } from '@/ui';
 import type { Anchor } from '@/ui/Popup';
+import { diffMenuParts } from '@/app/fileHooks';
 import type { DiffController } from './controller';
 import type { Side } from './model';
 import { partialMenu } from './lst';
@@ -40,6 +41,13 @@ function applyEntries(c: DiffController): MenuEntry[] {
   });
 }
 
+/** 其他功能加在工作区那一侧的菜单项。 */
+function sourceMenu({ file, api, info }: DiffController): MenuEntry[] {
+  if (!file || !api || file.right.ref.kind !== 'worktree') return [];
+  const line = api.caret().source;
+  return diffMenuParts({ root: file.root, path: file.path }, line, info?.state.right?.text.split('\n')[line] ?? '');
+}
+
 export function contextMenu(c: DiffController, side: Side): MenuEntry[] {
   const { info, api, file } = c;
   if (!info || !api || !file) return [];
@@ -58,6 +66,7 @@ export function contextMenu(c: DiffController, side: Side): MenuEntry[] {
     tracked && { action: 'diff.commitHunk' },
     '-',
     annotatable && { text: tr('Annotate with Git Blame', '使用 Git Blame 注解'), icon: 'annotate', checked: c.annotated[side] || undefined, run: () => c.annotate(side) },
+    ...sourceMenu(c),
     'diff.editSource',
     hasService('openFileHistory') && file.status !== 'unversioned' && { text: tr('Show History', '显示历史'), icon: 'history', run: () => services.openFileHistory({ root: file.root, path: file.path }) },
   ];

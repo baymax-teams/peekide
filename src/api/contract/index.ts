@@ -15,6 +15,7 @@ export * from './run';
 export * from './search';
 export * from './sdk';
 export * from './sync';
+export * from './review';
 export * from './rewrite';
 export * from './terminal';
 export * from './tools';
@@ -31,6 +32,7 @@ import type { LocalCommands } from './local';
 import type { MavenCommands } from './maven';
 import type { McpCommands } from './mcp';
 import type { RepoCommands, RepoEvents } from './repo';
+import type { ReviewCommands, ReviewEvents } from './review';
 import type { RewriteCommands } from './rewrite';
 import type { RunCommands, RunEvents } from './run';
 import type { SearchCommands } from './search';
@@ -56,10 +58,11 @@ export interface Commands
     SearchCommands,
     SdkCommands,
     SyncCommands,
+    ReviewCommands,
     RewriteCommands,
     TerminalCommands,
     ToolsCommands {}
 export type CommandName = keyof Commands;
 
-export interface Events extends AppEvents, RepoEvents, ChangesEvents, DebugEvents, FilesEvents, LogEvents, RunEvents, SdkEvents, ToolsEvents {}
+export interface Events extends AppEvents, RepoEvents, ChangesEvents, DebugEvents, FilesEvents, LogEvents, ReviewEvents, RunEvents, SdkEvents, ToolsEvents {}
 export type EventName = keyof Events;

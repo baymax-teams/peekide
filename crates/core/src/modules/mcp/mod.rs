@@ -1,4 +1,4 @@
-//! 给 AI 客户端用的 MCP 服务：查看与启停运行配置、读控制台、看未提交的改动、搜索代码。
+//! 给 AI 客户端用的 MCP 服务：查看与启停运行配置、读控制台、看未提交的改动、搜索代码、领取用户写下的审查意见。
 //!
 //! 只能启动用户已经保存的配置，不能执行任意命令，也不能写文件。
 mod server;
@@ -173,7 +173,7 @@ async fn message(eng: &Arc<Engine>, m: Value) -> Option<Value> {
             let v = VERSIONS.iter().find(|v| **v == want).unwrap_or(&VERSIONS[0]);
             ok(json!({
                 "protocolVersion": v, "capabilities": {"tools": {}}, "serverInfo": {"name": "slimstudio", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": "SlimStudio is the user's IDE. Use these tools to start and stop the programs the user has configured, read their console output, look at uncommitted changes and search the open projects. Programs keep running in the IDE where the user can see them.",
+                "instructions": "SlimStudio is the user's IDE. Use these tools to start and stop the programs the user has configured, read their console output, look at uncommitted changes and search the open projects. Call start_round before you begin a task so the user can review exactly what you changed, and read review_comments when the user says they have left feedback. Programs keep running in the IDE where the user can see them.",
             }))
         }
         "ping" => ok(json!({})),
@@ -224,6 +224,9 @@ fn tools() -> Value {
         tool("test_results", "Results of the tests run by a Maven or Gradle configuration, with failure messages.", json!({"project": project, "name": name}), &["name"], true),
         tool("list_changes", "List files with uncommitted changes.", json!({"project": project}), &[], true),
         tool("diff", "Unified diff of uncommitted changes compared with the last commit.", json!({"project": project, "path": {"type": "string", "description": "Limit to this file or directory, relative to the repository."}}), &[], true),
+        tool("start_round", "Mark the start of a task. The user can then see everything that changed from this point, committed or not, as one set. Does not touch files, the index or branches.", json!({"project": project, "title": {"type": "string", "description": "A few words about the task."}}), &[], false),
+        tool("review_comments", "Read the review comments the user has left on lines of code, with an id, file, line and the code they refer to.", json!({"project": project}), &[], true),
+        tool("resolve_comment", "Mark a review comment as handled, with a short note on what you did.", json!({"project": project, "id": {"type": "string"}, "note": {"type": "string"}}), &["id"], false),
         tool("search", "Search text in the files of a project, respecting .gitignore.", json!({"project": project, "text": {"type": "string"}, "regex": {"type": "boolean"}, "case_sensitive": {"type": "boolean"}, "files": {"type": "string", "description": "File mask such as *.java, !*Test.java"}}), &["text"], true),
     ])
 }
@@ -242,6 +245,9 @@ struct Args {
     regex: bool,
     case_sensitive: bool,
     files: String,
+    title: String,
+    id: String,
+    note: Option<String>,
 }
 
 fn find_project(eng: &Engine, want: Option<&str>) -> Result<Arc<Project>> {
@@ -339,6 +345,18 @@ async fn call(eng: &Arc<Engine>, tool: &str, a: Value) -> Result<String> {
                 out += &util::decode_text(&c.silent().run_ok().await?.stdout).text;
             }
             Ok(if out.is_empty() { "No changes to tracked files. Use list_changes to see new files.".into() } else { out })
+        }
+        "start_round" => {
+            crate::modules::review::start(eng, &p, &a.title).await?;
+            Ok("A new round has started. The user can compare with this point.".into())
+        }
+        "review_comments" => {
+            let t = crate::modules::review::prompt(eng, &p)?;
+            Ok(if t.is_empty() { "There are no open review comments.".into() } else { t })
+        }
+        "resolve_comment" => {
+            crate::modules::review::resolve(eng, &p, a.id.trim(), a.note)?;
+            Ok("Marked as handled.".into())
         }
         "search" => {
             let q = json!({"text": a.text, "regex": a.regex, "caseSensitive": a.case_sensitive, "mask": a.files});

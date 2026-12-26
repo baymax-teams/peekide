@@ -42,7 +42,7 @@ export function McpPage() {
   );
   return (
     <div className="mcp">
-      <Checkbox checked={s.enabled} disabled={busy} onChange={(enabled) => void act(() => rpc('mcp.enable', { enabled }))} comment={tr('AI clients on this computer that have the token can start and stop your saved run configurations, read their output, see uncommitted changes and search the open projects. They cannot run other commands or write files.', '本机上持有口令的 AI 客户端可以启停你保存的运行配置、读取输出、查看未提交的改动、搜索打开的项目；不能执行其他命令，也不能写文件。')}>
+      <Checkbox checked={s.enabled} disabled={busy} onChange={(enabled) => void act(() => rpc('mcp.enable', { enabled }))} comment={tr('AI clients on this computer that have the token can start and stop your saved run configurations, read their output, see uncommitted changes, read your review comments and search the open projects. They cannot run other commands or write files.', '本机上持有口令的 AI 客户端可以启停你保存的运行配置、读取输出、查看未提交的改动、读取你写的审查意见、搜索打开的项目；不能执行其他命令，也不能写文件。')}>
         {tr('Let AI clients use SlimStudio (MCP server)', '允许 AI 客户端使用 SlimStudio（MCP 服务）')}
       </Checkbox>
       {s.enabled && (

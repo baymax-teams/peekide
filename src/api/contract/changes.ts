@@ -41,6 +41,8 @@ export interface ChangesSnapshot {
   conflicts: ConflictFile[];
   /** 合并、变基等进行中，冲突已解决的文件（可用 conflict.restore 恢复冲突）。 */
   resolved?: FileId[];
+  /** 这次没能读出状态的仓库，保留上一次的结果。 */
+  errors?: RootError[];
 }
 
 /** 相对 HEAD 的一个改动块。base 为 HEAD 行区间，work 为工作区行区间。 */

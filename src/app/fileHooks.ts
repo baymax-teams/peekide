@@ -53,4 +53,10 @@ function useStable<T>(next: T[]): T[] {
 export const useFileGutters = (c: FileContext): GutterSlot[] => useStable(gutterHooks.map((h) => h(c)).filter((s) => s !== null));
 export const useFileExtensions = (c: FileContext): Extension[] => useStable(extensionHooks.map((h) => h(c)).filter((s) => s !== null));
 
+/** 差异右侧是工作区文件时的右键菜单；line 从 0 起，code 为那一行的内容。 */
+type DiffMenuPart = (file: FileId, line: number, code: string) => MenuEntry[];
+const diffParts: DiffMenuPart[] = [];
+export const addDiffMenu = (m: DiffMenuPart) => void diffParts.push(m);
+export const diffMenuParts = (file: FileId, line: number, code: string): MenuEntry[] => diffParts.flatMap((m) => m(file, line, code));
+
 export const fileMenuParts = (files: readonly MenuFile[], where: 'editor' | 'tree', line?: number): MenuEntry[] => menuParts.flatMap((m) => m(files, where, line));
