@@ -1,4 +1,4 @@
-// 外观核对：控件逐态的尺寸与颜色、横幅、差异底色、注解色阶、行标记、通知计时、项目弹窗。数值取自规格 09。
+// 外观核对：控件逐态的尺寸与颜色、横幅、差异底色、注解色阶、行标记、通知计时、项目弹窗。数值与 src/theme/tokens.css 一致。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,7 +10,14 @@ import { env, mod, open, setup, shop, shot, teardown, temp, until } from './shel
 before(setup);
 after(teardown);
 
-const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`;
+/** 与浏览器给出的写法一致；带透明度时小数取能还原成同一个字节的最短写法。 */
+const rgb = (hex) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ');
+  if (hex.length < 9) return `rgb(${c})`;
+  const a = parseInt(hex.slice(7), 16);
+  const short = Math.round((a / 255) * 100) / 100;
+  return `rgba(${c}, ${Math.round(short * 255) === a ? short : Math.round((a / 255) * 1000) / 1000})`;
+};
 /** 计算后的样式；颜色统一为 rgb(...)。 */
 const css = (loc, ...props) => loc.evaluate((e, p) => p.map((k) => getComputedStyle(e)[k]), props);
 const git = (cwd, args, date) =>
@@ -19,14 +26,14 @@ const openFile = (page, ref, extra = {}) => page.evaluate(async ([r, x]) => void
 
 const THEMES = {
   dark: {
-    btn: ['#40434A', '#D1D3D9'], primary: ['#3871E1', '#FFFFFF'], inner: '#191A1C', offBorder: '#33353B', offText: '#4C4F56', input: ['#191A1C', '#40434A'], error: '#C54E58', errorOff: '#6D3136', warning: '#A56906', warningOff: '#583E21',
-    banners: { info: ['#233558', '#2E4D89'], success: ['#203B2A', '#29583C'], warning: ['#44321D', '#694820'], error: ['#56272B', '#80383E'] },
+    btn: ['#FFFFFF14', '#F0F0F3'], primary: ['#0A74E0', '#FFFFFF'], accent: '#0A84FF', ring: '#0A84FF80', offBorder: '#FFFFFF0D', offText: '#5F5F64', offInput: '#FFFFFF12', input: ['#FFFFFF0D', '#FFFFFF1F'], error: '#FF5C5C8C', errorOff: '#FF5C5C4D', warning: '#FFB0408C', warningOff: '#FFB0404D',
+    banners: { info: ['#17304D', '#245080'], success: ['#203B2A', '#29583C'], warning: ['#44321D', '#694820'], error: ['#56272B', '#80383E'] },
     diff: { ins: '#294436', del: '#484A4A', mod: '#385570', weak: '#25323E' },
     ann: ['#2F5194', '#22252E', '#CED0D6'], bars: { added: '#549159', modified: '#375FAD', deleted: '#868A91' },
   },
   light: {
-    btn: ['#D1D3D9', '#000000'], primary: ['#3871E1', '#FFFFFF'], inner: '#F7F8F9', offBorder: '#DDDFE4', offText: '#9FA2A8', input: ['#FFFFFF', '#D1D3D9'], error: '#E4656E', errorOff: '#FFC4C5', warning: '#C28013', warningOff: '#F4CD9A',
-    banners: { info: ['#F7F8FF', '#BDD3FF'], success: ['#F5FAF3', '#BBDBC2'], warning: ['#FFF6E9', '#F4CD9A'], error: ['#FFF6F5', '#FFC4C5'] },
+    btn: ['#0000001F', '#1D1D1F'], primary: ['#0071E3', '#FFFFFF'], accent: '#0071E3', ring: '#0071E373', offBorder: '#00000014', offText: '#A1A1A6', offInput: '#00000014', input: ['#FFFFFF', '#0000001F'], error: '#E0383E8C', errorOff: '#E0383E4D', warning: '#E0900080', warningOff: '#E090004D',
+    banners: { info: ['#F0F6FE', '#C4DEFA'], success: ['#F5FAF3', '#BBDBC2'], warning: ['#FFF6E9', '#F4CD9A'], error: ['#FFF6F5', '#FFC4C5'] },
     diff: { ins: '#BEE6BE', del: '#D6D6D6', mod: '#C2D8F2', weak: '#E7EFFA' },
     ann: ['#A1BEF7', '#F7F8FA', '#000000'], bars: { added: '#7FC784', modified: '#88ADF7', deleted: '#767A8A' },
   },
@@ -42,25 +49,27 @@ for (const [theme, t] of Object.entries(THEMES)) {
       const g = page.locator('.gallery');
       const btn = (name, n = 0) => g.getByRole('button', { name, exact: true }).nth(n);
       const cancel = btn('Cancel');
-      assert.deepEqual(await css(cancel, 'height', 'minWidth', 'paddingLeft', 'borderRadius', 'borderTopColor', 'color'), ['28px', '72px', '14px', '4px', ...t.btn.map(rgb)]);
+      assert.deepEqual(await css(cancel, 'height', 'minWidth', 'paddingLeft', 'borderRadius', 'borderTopColor', 'color'), ['28px', '72px', '14px', '7px', ...t.btn.map(rgb)]);
       assert.deepEqual(await css(btn('Commit'), 'height', 'backgroundColor', 'color'), ['28px', ...t.primary.map(rgb)]);
-      const ring = (hex) => `${rgb(hex)} 0px 0px 0px 2px`;
+      const ring = (hex) => `${rgb(hex)} 0px 0px 0px 3px`;
+      // 焦点环只给键盘用户看。
+      await page.keyboard.press('Tab');
       await cancel.focus();
-      assert.deepEqual(await css(cancel, 'borderTopColor', 'boxShadow'), [rgb(t.inner), ring('#3871E1')]);
+      assert.deepEqual(await css(cancel, 'borderTopColor', 'boxShadow'), [rgb(t.accent), ring(t.ring)]);
       // 禁用的默认按钮与禁用的普通按钮外观相同，不是变灰的蓝。
       for (const b of [btn('Commit', 1), btn('Cancel', 1)]) assert.deepEqual(await css(b, 'borderTopColor', 'color', 'backgroundColor'), [rgb(t.offBorder), rgb(t.offText), 'rgba(0, 0, 0, 0)']);
 
       const field = (label) => g.locator('.field').filter({ has: page.getByLabel(label, { exact: true }) });
-      assert.deepEqual(await css(field('plain'), 'height', 'borderRadius', 'backgroundColor', 'borderTopColor'), ['28px', '4px', ...t.input.map(rgb)]);
+      assert.deepEqual(await css(field('plain'), 'height', 'borderRadius', 'backgroundColor', 'borderTopColor'), ['28px', '7px', ...t.input.map(rgb)]);
       await page.getByLabel('plain', { exact: true }).focus();
-      assert.equal((await css(field('plain'), 'boxShadow'))[0], ring('#3871E1'));
+      assert.equal((await css(field('plain'), 'boxShadow'))[0], ring(t.ring));
       for (const kind of ['error', 'warning']) {
         await btn('Cancel').focus();
         assert.equal((await css(field(kind), 'boxShadow'))[0], ring(t[`${kind}Off`]), `${kind} 失焦`);
         await page.getByLabel(kind, { exact: true }).focus();
         assert.equal((await css(field(kind), 'boxShadow'))[0], ring(t[kind]), `${kind} 有焦点`);
       }
-      assert.equal((await css(field('disabled'), 'borderTopColor'))[0], rgb(t.offBorder));
+      assert.equal((await css(field('disabled'), 'borderTopColor'))[0], rgb(t.offInput));
       for (const l of [g.getByRole('combobox', { name: 'policy' }), g.locator('.field').filter({ has: page.getByLabel('combo', { exact: true }) })]) assert.equal((await css(l, 'height'))[0], '28px');
       const box = await g.locator('.checkbox, [role=checkbox], label').filter({ hasText: 'Checked' }).first().locator('.icon, svg, img').first().boundingBox();
       assert.deepEqual([box.width, box.height], [24, 24]);
@@ -163,7 +172,7 @@ test('通知计时：普通 10 秒，错误与带动作的 300 秒；窗口在�
     await page.locator('[data-tool-window="notifications"]').getByText('Broken').waitFor();
   }, { project: shop() }));
 
-test('项目弹窗：动作、已打开与最近项目分组，键入搜索；失焦时区分色变淡', async () => {
+test('项目弹窗：动作、已打开与最近项目分组，键入搜索；窗口退到后台时外框变淡', async () => {
   const other = temp('zebra 仓库');
   git(other, ['init', '-q']);
   git(other, ['commit', '-q', '--allow-empty', '-m', 'x']);
@@ -180,20 +189,25 @@ test('项目弹窗：动作、已打开与最近项目分组，键入搜索；�
     await until(async () => (await popup.getByRole('option').count()) === 1, '键入后只剩匹配项');
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    const tint = page.locator('.shell-tint');
-    assert.equal((await css(tint, 'opacity'))[0], '1');
+    // 项目颜色默认只用在头像上，不给整条工具栏染色。
+    assert.equal(await page.locator('.shell-tint').count(), 0);
+    const frame = page.locator('.statusbar');
+    assert.equal((await css(frame, 'opacity'))[0], '1');
     await page.evaluate(() => ((document.hasFocus = () => false), window.dispatchEvent(new Event('blur'))));
-    await until(async () => (await css(tint, 'opacity'))[0] === '0.56', '失焦变淡');
+    await until(async () => (await css(frame, 'opacity'))[0] === '0.55', '失焦变淡');
   }, { project: shop() });
 });
 
-test('界面字体：中文用系统字体，英文用 Inter', async () => {
-  for (const [lang, inter] of [['zh', false], ['en', true]]) {
+test('界面字体：拉丁字母用 Inter、中文用系统字体；macOS 上全用系统字体', async () => {
+  for (const lang of ['zh', 'en']) {
     await open(async (page) => {
-      const [font, size] = await css(page.locator('body'), 'fontFamily', 'fontSize');
-      assert.equal(font.includes('Inter'), inter, font);
-      if (!inter) assert.match(font, /^-apple-system.*Microsoft YaHei UI/);
+      const body = page.locator('body');
+      await page.evaluate(() => (document.documentElement.dataset.platform = 'windows'));
+      const [font, size] = await css(body, 'fontFamily', 'fontSize');
+      assert.match(font, /^"?Inter Variable.*Microsoft YaHei UI/);
       assert.equal(size, '13px');
+      await page.evaluate(() => (document.documentElement.dataset.platform = 'macos'));
+      assert.match((await css(body, 'fontFamily'))[0], /^-apple-system/);
     }, { project: shop(), lang });
   }
 });

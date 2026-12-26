@@ -1,11 +1,12 @@
 /*
  * 设计令牌。组件只能引用变量，不得写死颜色。
- * 数值为 IntelliJ 2026.1 Islands Dark / Islands Light 主题求值结果（见规格 09-visual）。
- * 上半部分的 :root 是尺寸与项目约定名；带 data-theme 的两块按 IDEA 主题键命名，存放实际色值。
+ * 外观遵循 Apple 的人机界面指南：外框是材质，内容区是实底；层次靠圆角、细线和柔和的投影，不靠重边框；
+ * 强调色只用在选中、焦点和主按钮上。语法高亮与差异配色沿用开发者熟悉的一套。
+ * 上半部分的 :root 是尺寸与项目约定名；带 data-theme 的两块存放实际色值。
  */
 :root {
-  /* 中日韩界面用系统字体，仅英文界面使用 Inter（与 IDEA 一致）。 */
-  --font-ui: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI', sans-serif;
+  /* 拉丁字母用 Inter：Apple 的 SF 只许用在自家系统上，Inter 与它最接近且随应用附带。中文用系统字体。macOS 上直接用系统字体，见下。 */
+  --font-ui: 'Inter Variable', Inter, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'SF Mono', Menlo, Consolas, 'Cascadia Mono', 'PingFang SC', 'Microsoft YaHei UI', monospace;
   --font-size: 13px;
   --font-size-small: 12px;
@@ -15,18 +16,21 @@
   --font-weight-bold: 600;
   --row-height: 24px;
   --log-row-height: 26px;
-  --radius-island: 10px;
-  --radius-popup: 8px;
-  --radius-control: 4px;
-  --radius-toolbar-button: 6px;
-  --gap-island: 6px;
-  --main-toolbar-height: 40px;
-  --stripe-width: 40px;
-  --statusbar-height: 32px;
+  --radius-island: 12px;
+  --radius-popup: 10px;
+  --radius-control: 7px;
+  --radius-toolbar-button: 8px;
+  --radius-dialog: 14px;
+  /* 列表选中块、菜单项：比所在容器小一圈，圆角才同心。 */
+  --radius-row: 6px;
+  --gap-island: 8px;
+  --main-toolbar-height: 44px;
+  --stripe-width: 44px;
+  --statusbar-height: 28px;
   --toolwindow-header-height: 41px;
   --control-height: 28px;
-  --focus-width: 2px;
-  --scrollbar-width: 14px;
+  --focus-width: 3px;
+  --scrollbar-width: 13px;
 
   /* 外壳 */
   --bg-editor: var(--ed-text-bg);
@@ -115,15 +119,15 @@
 
 /* 紧凑模式（规格 §2.2）；行高由 theme.ts 与字号一起设置。 */
 :root[data-compact='true'] {
-  --radius-island: 8px;
-  --gap-island: 4px;
-  --main-toolbar-height: 32px;
-  --stripe-width: 32px;
+  --radius-island: 10px;
+  --gap-island: 5px;
+  --main-toolbar-height: 34px;
+  --stripe-width: 34px;
   --toolwindow-header-height: 31px;
 }
 
-:root:lang(en) {
-  --font-ui: 'Inter Variable', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', sans-serif;
+:root[data-platform='macos'] {
+  --font-ui: -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif;
 }
 
 :root[data-theme='dark'] {
@@ -144,152 +148,152 @@
   --root-color-12: #594d36;
   --root-color-13: #494b57;
   /* 外壳与容器 */
-  --bg-window: #26282c;
-  --bg-toolbar: #26282c;
-  --bg-toolbar-inactive: #26282c;
-  --bg-stripe: #26282c;
-  --bg-statusbar: #26282c;
-  --border-toolwindow-header: #26282c;
-  --border: #26282c;
-  --border-contrast: #26282c;
-  --divider: #26282c;
-  --bg-island: #191a1c;
-  --border-island: #191a1c;
-  --bg-toolwindow-header: #191a1c;
-  --bg-editor-tabs: #191a1c;
-  --bg-panel: #191a1c;
-  --separator: #33353b;
-  --toolbar-separator: #ffffff21;
-  --titlebar-btn-hover: #ffffff17;
-  --statusbar-hover: #ffffff17;
-  --statusbar-pressed: #ffffff17;
-  --stripe-btn-hover: #ffffff17;
-  --statusbar-fg: #9fa2a8;
-  --stripe-btn-selected: #3871e1;
+  --bg-window: #28282b;
+  --bg-toolbar: #28282b;
+  --bg-toolbar-inactive: #28282b;
+  --bg-stripe: #28282b;
+  --bg-statusbar: #28282b;
+  --border-toolwindow-header: #2a2a2d;
+  --border: #2f2f32;
+  --border-contrast: #38383b;
+  --divider: #2f2f32;
+  --bg-island: #1c1c1e;
+  --border-island: #1c1c1e;
+  --bg-toolwindow-header: #1c1c1e;
+  --bg-editor-tabs: #1c1c1e;
+  --bg-panel: #29292c;
+  --separator: #39393c;
+  --toolbar-separator: #ffffff1f;
+  --titlebar-btn-hover: #ffffff14;
+  --statusbar-hover: #ffffff14;
+  --statusbar-pressed: #ffffff1f;
+  --stripe-btn-hover: #ffffff14;
+  --statusbar-fg: #a7a7ac;
+  --stripe-btn-selected: #0a74e0;
   --stripe-btn-selected-fg: #ffffff;
   /* 文字与链接 */
-  --fg: #d1d3d9;
-  --fg-muted: #9fa2a8;
-  --fg-secondary: #73767c;
-  --fg-shortcut: #73767c;
-  --fg-disabled: #4c4f56;
-  --fg-error: #f57e84;
-  --fg-warning: #d59637;
-  --fg-success: #6db083;
-  --link: #71a1fe;
-  --link-hover: #71a1fe;
+  --fg: #e8e8ed;
+  --fg-muted: #aeaeb2;
+  --fg-secondary: #8e8e93;
+  --fg-shortcut: #8e8e93;
+  --fg-disabled: #56565a;
+  --fg-error: #ff6961;
+  --fg-warning: #f0a030;
+  --fg-success: #4cc569;
+  --link: #4ba3ff;
+  --link-hover: #4ba3ff;
   /* 选中、悬停、拖放 */
-  --sel: #2a4371;
-  --tree-sel: #2a4371;
-  --table-sel: #2a4371;
-  --sel-fg: #d1d3d9;
-  --sel-inactive: #33353b;
-  --tree-sel-inactive: #33353b;
-  --tree-hash: #33353b;
-  --table-sel-inactive: #33353b;
+  --sel: #173f6c;
+  --tree-sel: #173f6c;
+  --table-sel: #173f6c;
+  --sel-fg: #f5f5f7;
+  --sel-inactive: #363639;
+  --tree-sel-inactive: #363639;
+  --tree-hash: #363639;
+  --table-sel-inactive: #363639;
   --hover-row: #ffffff10;
   --tree-hover: #ffffff10;
-  --table-grid: #26282c;
-  --table-header-sep: #26282c;
-  --table-stripe: #212326;
-  --drop-border: #3871e1;
-  --drop-row: #3573f026;
+  --table-grid: #2f2f32;
+  --table-header-sep: #2f2f32;
+  --table-stripe: #212123;
+  --drop-border: #0a84ff;
+  --drop-row: #0a84ff2e;
   /* 按钮 */
-  --btn-bg: #191a1c00;
-  --btn-border: #40434a;
-  --btn-fg: #d1d3d9;
-  --btn-border-disabled: #33353b;
-  --btn-fg-disabled: #4c4f56;
-  --btn-primary-bg: #3871e1;
-  --btn-primary-border: #3871e1;
-  --focus-ring: #3871e1;
-  --action-focus: #3871e1;
+  --btn-bg: #ffffff1a;
+  --btn-border: #ffffff14;
+  --btn-fg: #f0f0f3;
+  --btn-border-disabled: #ffffff0d;
+  --btn-fg-disabled: #5f5f64;
+  --btn-primary-bg: #0a74e0;
+  --btn-primary-border: #1b81ea;
+  --focus-ring: #0a84ff80;
+  --action-focus: #0a84ff;
   --btn-primary-fg: #ffffff;
   --btn-primary-split: #ffffff3b;
-  --btn-focus-inner: #191a1c;
-  --action-hover: #ffffff17;
-  --action-pressed: #ffffff29;
-  --run-green: #338555;
-  --run-red: #c54e58;
+  --btn-focus-inner: #0a84ff;
+  --action-hover: #ffffff14;
+  --action-pressed: #ffffff26;
+  --run-green: #30a14e;
+  --run-red: #e5484d;
   /* 输入控件 */
-  --input-bg: #191a1c;
-  --input-border: #40434a;
-  --input-bg-disabled: #191a1c;
-  --input-border-focus: #191a1c;
-  --input-border-disabled: #33353b;
-  --input-error: #c54e58;
-  --input-error-inactive: #6d3136;
-  --input-warning: #a56906;
-  --input-warning-inactive: #583e21;
-  --combo-bg: #26282c;
-  --segmented-sel: #26282c;
-  --combo-arrow: #9a9da1;
+  --input-bg: #ffffff0d;
+  --input-border: #ffffff1f;
+  --input-bg-disabled: #ffffff08;
+  --input-border-focus: #0a84ff;
+  --input-border-disabled: #ffffff12;
+  --input-error: #ff5c5c8c;
+  --input-error-inactive: #ff5c5c4d;
+  --input-warning: #ffb0408c;
+  --input-warning-inactive: #ffb0404d;
+  --combo-bg: #ffffff1a;
+  --segmented-sel: #ffffff1f;
+  --combo-arrow: #a7a7ac;
   --combo-arrow-disabled: #585858;
-  --search-bg: #212326;
-  --search-border: #26282c;
-  --search-option-on: #2e4d89;
-  --segmented-sel-focus: #2e4d89;
-  --search-option-hover: #2f5eb9;
+  --search-bg: #ffffff0d;
+  --search-border: #ffffff14;
+  --search-option-on: #1b4a7d;
+  --segmented-sel-focus: #1b4a7d;
+  --search-option-hover: #24609f;
   --search-match: #ba9752;
-  --segmented-sel-border: #5f6269;
+  --segmented-sel-border: #ffffff1f;
   /* 页签 */
-  --tab-sel-bg: #233558;
-  --tab-sel-border: #2e4d89;
-  --tab-sel-bg-inactive: #26282c;
-  --tab-row-line: #26282c;
-  --tab-sel-border-inactive: #40434a;
-  --tab-hover: #ffffff17;
+  --tab-sel-bg: #ffffff21;
+  --tab-sel-border: transparent;
+  --tab-sel-bg-inactive: #ffffff14;
+  --tab-row-line: #2a2a2d;
+  --tab-sel-border-inactive: transparent;
+  --tab-hover: #ffffff0d;
   /* 弹窗、菜单、提示 */
-  --popup-bg: #26282c;
-  --menu-bg: #26282c;
-  --popup-border: #33353b;
-  --tooltip-border: #33353b;
-  --popup-separator: #33353b;
-  --menu-separator: #33353b;
-  --popup-separator-fg: #73767c;
-  --popup-ad-fg: #73767c;
-  --popup-ad-bg: #26282c;
-  --menu-border: #33353b;
-  --menu-sel: #2a4371;
-  --menu-sel-fg: #d1d3d9;
-  --tooltip-fg: #d1d3d9;
-  --menu-fg-disabled: #4c4f56;
-  --tooltip-bg: #33353b;
-  --tooltip-info: #9fa2a8;
-  --tooltip-shortcut: #9fa2a8;
+  --popup-bg: #2d2d30;
+  --menu-bg: #2d2d30;
+  --popup-border: #ffffff1f;
+  --tooltip-border: #ffffff1a;
+  --popup-separator: #ffffff17;
+  --menu-separator: #ffffff17;
+  --popup-separator-fg: #98989d;
+  --popup-ad-fg: #98989d;
+  --popup-ad-bg: #28282b;
+  --menu-border: #ffffff1f;
+  --menu-sel: #0a74e0;
+  --menu-sel-fg: #ffffff;
+  --tooltip-fg: #f0f0f3;
+  --menu-fg-disabled: #6b6b70;
+  --tooltip-bg: #38383b;
+  --tooltip-info: #b8b8bd;
+  --tooltip-shortcut: #a7a7ac;
   --vtip-err-bg: #56272b;
   --vtip-err-border: #80383e;
   --vtip-warn-bg: #44321d;
   --vtip-warn-border: #694820;
   /* 通知、横幅、进度、角标 */
-  --noti-bg: #33353b;
-  --noti-border: #33353b;
-  --noti-fg: #d1d3d9;
-  --noti-link: #71a1fe;
-  --noti-btn-border: #ffffff3b;
-  --noti-more-bg: #191a1c;
-  --noti-more-fg: #9fa2a8;
-  --banner-info-bg: #233558;
-  --banner-info-border: #2e4d89;
+  --noti-bg: #333336;
+  --noti-border: #ffffff1a;
+  --noti-fg: #e8e8ed;
+  --noti-link: #4ba3ff;
+  --noti-btn-border: #ffffff33;
+  --noti-more-bg: #1c1c1e;
+  --noti-more-fg: #aeaeb2;
+  --banner-info-bg: #17304d;
+  --banner-info-border: #245080;
   --banner-ok-bg: #203b2a;
   --banner-ok-border: #29583c;
   --banner-warn-bg: #44321d;
   --banner-warn-border: #694820;
   --banner-err-bg: #56272b;
   --banner-err-border: #80383e;
-  --progress: #3871e1;
-  --progress-track: #40434a;
-  --progress-ind-start: #92b7ff;
-  --progress-ind-end: #366ace;
-  --progress-ok: #57965c;
-  --progress-fail: #bd5757;
-  --counter-bg: #73767c;
+  --progress: #0a84ff;
+  --progress-track: #3e3e42;
+  --progress-ind-start: #8cc4ff;
+  --progress-ind-end: #0a74e0;
+  --progress-ok: #30a14e;
+  --progress-fail: #e5484d;
+  --counter-bg: #7c7c81;
   --counter-fg: #000000;
-  --badge-blue: #538af9;
-  --badge-green: #4e9d6c;
+  --badge-blue: #3d9bff;
+  --badge-green: #3fb95f;
   /* VCS 界面 */
-  --log-current-branch-row: #1d2336;
-  --filehistory-branch-row: #1d2336;
+  --log-current-branch-row: #1b2634;
+  --filehistory-branch-row: #1b2634;
   --log-unmatched-fg: #6f737a;
   --log-ref-fg: #6f737a;
   --ref-head: #f5d273;
@@ -300,15 +304,15 @@
   --marker-popup-border: #43454a;
   --merge-ok-fg: #57965c;
   /* 欢迎页 */
-  --welcome-side-bg: #191a1c;
-  --welcome-bg: #191a1c;
-  --welcome-sep: #33353b;
-  --welcome-row-sel: #233558;
+  --welcome-side-bg: #232326;
+  --welcome-bg: #1c1c1e;
+  --welcome-sep: #2f2f32;
+  --welcome-row-sel: #173f6c;
   --welcome-row-hover: #ffffff10;
   /* 编辑器 */
-  --ed-caret: #ced0d6;
+  --ed-caret: #4ba3ff;
   --ed-annotation-last: #ced0d6;
-  --ed-caret-row: #1f2024;
+  --ed-caret-row: #232326;
   --ed-sel: #214283;
   --ed-lineno: #4b5059;
   --ed-lineno-active: #a1a3ab;
@@ -321,7 +325,7 @@
   --ed-annotation-fg: #8d9199;
   /* 编辑器属性 */
   --ed-text-fg: #bcbec4;
-  --ed-text-bg: #191a1c;
+  --ed-text-bg: #1c1c1e;
   --ed-search-bg: #2d543f;
   --ed-search-stripe: #42bd77;
   --ed-find-fg: var(--ed-text-fg);
@@ -405,14 +409,14 @@
   /* 其他 */
   --diff-separator-bg: #2b2d30;
   --diff-separator-wave: #555555;
-  --log-hover: #292a2c;
+  --log-hover: #2a2a2d;
   --rebase-graph: #87929a;
   --tag-label-bg: #393b40;
   --tag-label-fg: #868a91;
   --search-match-fg: #000000;
-  --shadow-popup: 0 8px 24px rgb(0 0 0 / 36%);
-  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 50%);
-  --checkbox-focus: #3574f0;
+  --shadow-popup: 0 0 0 1px rgb(0 0 0 / 45%), 0 12px 34px rgb(0 0 0 / 50%);
+  --shadow-dialog: 0 0 0 1px rgb(0 0 0 / 55%), 0 26px 80px rgb(0 0 0 / 62%);
+  --checkbox-focus: #0a84ff;
   --toolwindow-header-inactive: transparent;
   --syn-invalid-bg: transparent;
   --ann-1: #2f5194;
@@ -420,10 +424,18 @@
   --ann-3: #283754;
   --ann-4: #242d42;
   --ann-5: #22252e;
-  --scrollbar: #80808059;
-  --scrollbar-hover: #8080808c;
-  --ed-scrollbar: #a6a6a647;
-  --ed-scrollbar-hover: #a6a6a659;
+  --scrollbar: #ffffff3d;
+  --scrollbar-hover: #ffffff73;
+  --ed-scrollbar: #ffffff3d;
+  --ed-scrollbar-hover: #ffffff73;
+  /* 材质 */
+  --material-window: #28282bb8;
+  --material-popup: #2f2f33c7;
+  --material-tooltip: #3a3a3ed9;
+  --scrim: #00000052;
+  --shadow-island: 0 0 0 1px rgb(255 255 255 / 5%), 0 1px 3px rgb(0 0 0 / 25%);
+  --shadow-control: 0 1px 1px rgb(0 0 0 / 22%), inset 0 1px 0 rgb(255 255 255 / 6%);
+  --shadow-primary: 0 1px 2px rgb(0 0 0 / 35%), inset 0 1px 0 rgb(255 255 255 / 14%);
 }
 
 :root[data-theme='light'] {
@@ -444,152 +456,152 @@
   --root-color-12: #fdf0d7;
   --root-color-13: #ebecf0;
   /* 外壳与容器 */
-  --bg-window: #e9eaee;
-  --bg-toolbar: #e9eaee;
-  --bg-toolbar-inactive: #e9eaee;
-  --bg-stripe: #e9eaee;
-  --bg-statusbar: #e9eaee;
-  --border-toolwindow-header: #e9eaee;
-  --border: #e9eaee;
-  --border-contrast: #e9eaee;
-  --divider: #e9eaee;
+  --bg-window: #ebebef;
+  --bg-toolbar: #ebebef;
+  --bg-toolbar-inactive: #ebebef;
+  --bg-stripe: #ebebef;
+  --bg-statusbar: #ebebef;
+  --border-toolwindow-header: #ececf0;
+  --border: #e6e6ea;
+  --border-contrast: #e6e6ea;
+  --divider: #e6e6ea;
   --bg-island: #ffffff;
   --border-island: #ffffff;
   --bg-toolwindow-header: #ffffff;
   --bg-editor-tabs: #ffffff;
-  --bg-panel: #f7f8f9;
-  --separator: #e9eaee;
-  --toolbar-separator: #00000020;
-  --titlebar-btn-hover: #00000012;
-  --statusbar-hover: #00000012;
-  --statusbar-pressed: #00000012;
-  --stripe-btn-hover: #00000012;
-  --statusbar-fg: #5f6269;
-  --stripe-btn-selected: #3871e1;
+  --bg-panel: #f6f6f8;
+  --separator: #e6e6ea;
+  --toolbar-separator: #00000018;
+  --titlebar-btn-hover: #0000000f;
+  --statusbar-hover: #0000000f;
+  --statusbar-pressed: #00000018;
+  --stripe-btn-hover: #0000000f;
+  --statusbar-fg: #5c5c61;
+  --stripe-btn-selected: #0071e3;
   --stripe-btn-selected-fg: #ffffff;
   /* 文字与链接 */
-  --fg: #000000;
-  --fg-muted: #5f6269;
-  --fg-secondary: #73767c;
-  --fg-shortcut: #73767c;
-  --fg-disabled: #9fa2a8;
-  --fg-error: #c54e58;
-  --fg-warning: #a56906;
-  --fg-success: #338555;
-  --link: #2f5eb9;
-  --link-hover: #2f5eb9;
+  --fg: #1d1d1f;
+  --fg-muted: #55555a;
+  --fg-secondary: #6e6e73;
+  --fg-shortcut: #6e6e73;
+  --fg-disabled: #a1a1a6;
+  --fg-error: #c9242b;
+  --fg-warning: #9a5b00;
+  --fg-success: #1f7a37;
+  --link: #0066cc;
+  --link-hover: #0066cc;
   /* 选中、悬停、拖放 */
-  --sel: #d0dffe;
-  --tree-sel: #d0dffe;
-  --table-sel: #d0dffe;
-  --sel-fg: #000000;
-  --sel-inactive: #e9eaee;
-  --tree-sel-inactive: #e9eaee;
-  --tree-hash: #e9eaee;
-  --table-sel-inactive: #e9eaee;
+  --sel: #d2e6fb;
+  --tree-sel: #d2e6fb;
+  --table-sel: #d2e6fb;
+  --sel-fg: #1d1d1f;
+  --sel-inactive: #e6e6ea;
+  --tree-sel-inactive: #e6e6ea;
+  --tree-hash: #e6e6ea;
+  --table-sel-inactive: #e6e6ea;
   --hover-row: #00000008;
   --tree-hover: #00000008;
-  --table-grid: #e9eaee;
-  --table-header-sep: #e9eaee;
+  --table-grid: #e6e6ea;
+  --table-header-sep: #e6e6ea;
   --table-stripe: #ffffff;
-  --drop-border: #3871e1;
-  --drop-row: #3573f026;
+  --drop-border: #0071e3;
+  --drop-row: #0071e326;
   /* 按钮 */
   --btn-bg: #ffffff;
-  --btn-border: #d1d3d9;
-  --btn-fg: #000000;
-  --btn-border-disabled: #dddfe4;
-  --btn-fg-disabled: #9fa2a8;
-  --btn-primary-bg: #3871e1;
-  --btn-primary-border: #3871e1;
-  --focus-ring: #3871e1;
-  --action-focus: #3871e1;
+  --btn-border: #0000001f;
+  --btn-fg: #1d1d1f;
+  --btn-border-disabled: #00000014;
+  --btn-fg-disabled: #a1a1a6;
+  --btn-primary-bg: #0071e3;
+  --btn-primary-border: #0066cc;
+  --focus-ring: #0071e373;
+  --action-focus: #0071e3;
   --btn-primary-fg: #ffffff;
   --btn-primary-split: #ffffff45;
-  --btn-focus-inner: #f7f8f9;
-  --action-hover: #00000012;
-  --action-pressed: #00000020;
-  --run-green: #4e9d6c;
-  --run-red: #e4656e;
+  --btn-focus-inner: #0071e3;
+  --action-hover: #0000000f;
+  --action-pressed: #0000001c;
+  --run-green: #248a3d;
+  --run-red: #d93636;
   /* 输入控件 */
   --input-bg: #ffffff;
-  --input-border: #d1d3d9;
-  --input-bg-disabled: #f7f8f9;
-  --input-border-focus: #f7f8f9;
-  --input-border-disabled: #dddfe4;
-  --input-error: #e4656e;
-  --input-error-inactive: #ffc4c5;
-  --input-warning: #c28013;
-  --input-warning-inactive: #f4cd9a;
+  --input-border: #0000001f;
+  --input-bg-disabled: #f6f6f8;
+  --input-border-focus: #0071e3;
+  --input-border-disabled: #00000014;
+  --input-error: #e0383e8c;
+  --input-error-inactive: #e0383e4d;
+  --input-warning: #e0900080;
+  --input-warning-inactive: #e090004d;
   --combo-bg: #ffffff;
   --segmented-sel: #ffffff;
-  --combo-arrow: #6e6e6e;
-  --combo-arrow-disabled: #ababab;
-  --search-bg: #f7f8f9;
-  --search-border: #e9eaee;
-  --search-option-on: #d0dffe;
-  --segmented-sel-focus: #d0dffe;
-  --search-option-hover: #bdd3ff;
+  --combo-arrow: #6e6e73;
+  --combo-arrow-disabled: #b8b8bd;
+  --search-bg: #f2f2f5;
+  --search-border: #e6e6ea;
+  --search-option-on: #d2e6fb;
+  --segmented-sel-focus: #d2e6fb;
+  --search-option-hover: #bcd9f8;
   --search-match: #fee6b1;
-  --segmented-sel-border: #b5b7bd;
+  --segmented-sel-border: #0000001f;
   /* 页签 */
-  --tab-sel-bg: #e3ebfe;
-  --tab-sel-border: #a7c5ff;
-  --tab-sel-bg-inactive: #e9eaee;
-  --tab-row-line: #e9eaee;
-  --tab-sel-border-inactive: #d1d3d9;
-  --tab-hover: #00000012;
+  --tab-sel-bg: #00000012;
+  --tab-sel-border: transparent;
+  --tab-sel-bg-inactive: #0000000d;
+  --tab-row-line: #ececf0;
+  --tab-sel-border-inactive: transparent;
+  --tab-hover: #00000009;
   /* 弹窗、菜单、提示 */
-  --popup-bg: #ffffff;
-  --menu-bg: #ffffff;
-  --popup-border: #d1d3d9;
-  --tooltip-border: #d1d3d9;
-  --popup-separator: #e9eaee;
-  --menu-separator: #e9eaee;
-  --popup-separator-fg: #73767c;
-  --popup-ad-fg: #73767c;
-  --popup-ad-bg: #f7f8f9;
-  --menu-border: #e9eaee;
-  --menu-sel: #d0dffe;
-  --menu-sel-fg: #000000;
-  --tooltip-fg: #000000;
-  --menu-fg-disabled: #9fa2a8;
+  --popup-bg: #fbfbfd;
+  --menu-bg: #fbfbfd;
+  --popup-border: #0000001f;
+  --tooltip-border: #0000001a;
+  --popup-separator: #00000014;
+  --menu-separator: #00000014;
+  --popup-separator-fg: #6e6e73;
+  --popup-ad-fg: #6e6e73;
+  --popup-ad-bg: #f2f2f5;
+  --menu-border: #0000001f;
+  --menu-sel: #0071e3;
+  --menu-sel-fg: #ffffff;
+  --tooltip-fg: #1d1d1f;
+  --menu-fg-disabled: #a1a1a6;
   --tooltip-bg: #ffffff;
-  --tooltip-info: #5f6269;
-  --tooltip-shortcut: #73767c;
+  --tooltip-info: #55555a;
+  --tooltip-shortcut: #6e6e73;
   --vtip-err-bg: #fff6f5;
   --vtip-err-border: #ffc4c5;
   --vtip-warn-bg: #fff6e9;
   --vtip-warn-border: #f4cd9a;
   /* 通知、横幅、进度、角标 */
   --noti-bg: #ffffff;
-  --noti-border: #d1d3d9;
-  --noti-fg: #000000;
-  --noti-link: #2f5eb9;
-  --noti-btn-border: #d1d3d9;
-  --noti-more-bg: #f7f8f9;
-  --noti-more-fg: #5f6269;
-  --banner-info-bg: #f7f8ff;
-  --banner-info-border: #bdd3ff;
+  --noti-border: #0000001a;
+  --noti-fg: #1d1d1f;
+  --noti-link: #0066cc;
+  --noti-btn-border: #0000001f;
+  --noti-more-bg: #f6f6f8;
+  --noti-more-fg: #55555a;
+  --banner-info-bg: #f0f6fe;
+  --banner-info-border: #c4defa;
   --banner-ok-bg: #f5faf3;
   --banner-ok-border: #bbdbc2;
   --banner-warn-bg: #fff6e9;
   --banner-warn-border: #f4cd9a;
   --banner-err-bg: #fff6f5;
   --banner-err-border: #ffc4c5;
-  --progress: #3871e1;
-  --progress-track: #dddfe4;
-  --progress-ind-start: #a7c5ff;
-  --progress-ind-end: #3871e1;
-  --progress-ok: #4e9d6c;
-  --progress-fail: #e4656e;
-  --counter-bg: #8b8e94;
+  --progress: #0071e3;
+  --progress-track: #e3e3e8;
+  --progress-ind-start: #a8d0fa;
+  --progress-ind-end: #0071e3;
+  --progress-ok: #248a3d;
+  --progress-fail: #e0383e;
+  --counter-bg: #8e8e93;
   --counter-fg: #ffffff;
-  --badge-blue: #3871e1;
-  --badge-green: #338555;
+  --badge-blue: #0071e3;
+  --badge-green: #248a3d;
   /* VCS 界面 */
-  --log-current-branch-row: #edf3ff;
-  --filehistory-branch-row: #edf3ff;
+  --log-current-branch-row: #f1f7fe;
+  --filehistory-branch-row: #f1f7fe;
   --log-unmatched-fg: #818594;
   --log-ref-fg: #6c707e;
   --ref-head: #ffaf0f;
@@ -600,16 +612,16 @@
   --marker-popup-border: #dfe1e5;
   --merge-ok-fg: #1f7536;
   /* 欢迎页 */
-  --welcome-side-bg: #f7f8f9;
+  --welcome-side-bg: #f6f6f8;
   --welcome-bg: #ffffff;
-  --welcome-sep: #e9eaee;
-  --welcome-row-sel: #e3ebfe;
+  --welcome-sep: #e6e6ea;
+  --welcome-row-sel: #d2e6fb;
   --welcome-row-hover: #00000008;
   /* 编辑器 */
-  --ed-caret: #000000;
+  --ed-caret: #0071e3;
   --ed-annotation-last: #000000;
-  --ed-caret-row: #f5f8fe;
-  --ed-sel: #a6d2ff;
+  --ed-caret-row: #f5f9fe;
+  --ed-sel: #b3d7ff;
   --ed-lineno: #aeb3c2;
   --ed-lineno-active: #767a8a;
   --ed-indent: #ebecf0;
@@ -705,14 +717,14 @@
   /* 其他 */
   --diff-separator-bg: #e4e6eb;
   --diff-separator-wave: #d0d0d0;
-  --log-hover: #e9eaec;
+  --log-hover: #f0f0f3;
   --rebase-graph: #aeb9c0;
-  --tag-label-bg: #ebecf0;
-  --tag-label-fg: #494b57;
+  --tag-label-bg: #ececf0;
+  --tag-label-fg: #48484d;
   --search-match-fg: #323232;
-  --shadow-popup: 0 8px 24px rgb(0 0 0 / 16%);
-  --shadow-dialog: 0 16px 48px rgb(0 0 0 / 28%);
-  --checkbox-focus: #3574f0;
+  --shadow-popup: 0 0 1px rgb(0 0 0 / 22%), 0 10px 30px rgb(0 0 0 / 18%);
+  --shadow-dialog: 0 0 1px rgb(0 0 0 / 30%), 0 24px 70px rgb(0 0 0 / 32%);
+  --checkbox-focus: #0071e3;
   --toolwindow-header-inactive: rgb(255 255 255 / 11.8%);
   --syn-invalid-bg: #ffcccc;
   --ann-1: #a1bef7;
@@ -720,23 +732,25 @@
   --ann-3: #dee8fc;
   --ann-4: #edf2fa;
   --ann-5: #f7f8fa;
-  --scrollbar: #73737333;
-  --scrollbar-hover: #73737347;
-  --ed-scrollbar: #73737333;
-  --ed-scrollbar-hover: #73737347;
+  --scrollbar: #00000038;
+  --scrollbar-hover: #00000066;
+  --ed-scrollbar: #00000038;
+  --ed-scrollbar-hover: #00000066;
+  /* 材质 */
+  --material-window: #ebebefad;
+  --material-popup: #f8f8facc;
+  --material-tooltip: #fbfbfdd9;
+  --scrim: #00000024;
+  --shadow-island: 0 0 0 1px rgb(0 0 0 / 5%), 0 1px 3px rgb(0 0 0 / 6%);
+  --shadow-control: 0 1px 1.5px rgb(0 0 0 / 7%);
+  --shadow-primary: 0 1px 2px rgb(0 60 140 / 28%), inset 0 1px 0 rgb(255 255 255 / 18%);
 }
 
-/* 亮色菜单边框在 Windows 上更深；mac 的滑块用纯黑半透明。 */
-:root[data-theme='light'][data-platform='windows'] {
-  --menu-border: #d1d3d9;
-}
-:root[data-theme='light'][data-platform='macos'] {
-  --scrollbar: #00000033;
-  --scrollbar-hover: #00000080;
-  --ed-scrollbar: #00000033;
-  --ed-scrollbar-hover: #00000080;
-}
-:root[data-theme='dark'][data-platform='macos'] {
-  --ed-scrollbar: #ffffff26;
-  --ed-scrollbar-hover: #ffffff4d;
+/* 用户在系统里关掉了透明效果，或浏览器不支持磨砂：一律用实底。 */
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme] {
+    --material-window: var(--bg-window);
+    --material-popup: var(--popup-bg);
+    --material-tooltip: var(--tooltip-bg);
+  }
 }

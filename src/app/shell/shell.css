@@ -4,7 +4,6 @@
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  background: var(--bg-window);
 }
 
 /* 项目区分色：工具栏、条带与岛屿间隙都能透出。 */
@@ -12,8 +11,9 @@
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(to bottom, transparent, var(--bg-window) 300px),
-    linear-gradient(to right, var(--bg-window), var(--project-mid) var(--project-x, 150px), var(--bg-window) calc(var(--project-x, 150px) + 600px));
+    linear-gradient(to right, transparent, var(--project-mid) var(--project-x, 150px), transparent calc(var(--project-x, 150px) + 600px));
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent 300px);
+  mask-image: linear-gradient(to bottom, #000, transparent 300px);
   pointer-events: none;
 }
 
@@ -42,7 +42,7 @@
   align-items: center;
   gap: 4px;
   height: var(--main-toolbar-height);
-  padding-left: 5px;
+  padding-left: 7px;
 }
 
 :root[data-platform='macos'] .titlebar {
@@ -199,6 +199,7 @@
   min-width: 480px;
   padding: 0 4px;
   background: var(--bg-toolbar);
+  border-radius: var(--radius-toolbar-button);
 }
 
 /* 常驻的菜单栏参与工具栏布局，不再覆盖其他控件。 */
@@ -320,6 +321,13 @@
   min-height: 0;
 }
 
+/* 窗口退到后台：外框的内容整体变淡，和正在使用的窗口一眼可分。 */
+:root[data-inactive] .titlebar > *,
+:root[data-inactive] .stripe,
+:root[data-inactive] .statusbar {
+  opacity: 0.55;
+}
+
 .island {
   display: flex;
   flex-direction: column;
@@ -328,6 +336,7 @@
   overflow: hidden;
   border-radius: var(--radius-island);
   background: var(--bg-island);
+  box-shadow: var(--shadow-island);
 }
 
 .sash {

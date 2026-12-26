@@ -53,7 +53,7 @@
   height: 100%;
   margin-left: auto;
   padding: 0 2px 0 8px;
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--radius-row) var(--radius-row) 0;
   background: linear-gradient(var(--tr-tint), var(--tr-tint)), var(--tree-bg, var(--bg-island));
 }
 /* 横向滚动时遮住选中块右侧留白里露出的文字。 */

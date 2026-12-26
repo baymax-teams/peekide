@@ -6,7 +6,9 @@
   flex-direction: column;
   border: 1px solid var(--border-popup);
   border-radius: var(--radius-popup);
-  background: var(--bg-popup);
+  background: var(--material-popup);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
   color: var(--fg);
   box-shadow: var(--shadow-popup);
   overflow: hidden;

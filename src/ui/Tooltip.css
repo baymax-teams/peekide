@@ -4,15 +4,22 @@
   left: 0;
   z-index: 2147483000;
   max-width: 420px;
-  padding: 7px 12px 8px;
+  padding: 5px 10px 6px;
   border: 1px solid var(--tooltip-border);
-  border-radius: 4px;
-  background: var(--tooltip-bg);
+  border-radius: 8px;
+  background: var(--material-tooltip);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
   color: var(--tooltip-fg);
   box-shadow: var(--shadow-popup);
   line-height: 1.35;
   overflow-wrap: anywhere;
   white-space: pre-line;
+}
+
+/* 只是说明文字的提示不能挡住下面的东西，里面有链接的才需要点得到。 */
+.tooltip:not(:has(.tooltip-link)) {
+  pointer-events: none;
 }
 
 .tooltip-shortcut {

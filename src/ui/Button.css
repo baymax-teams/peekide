@@ -11,11 +11,12 @@
   border-radius: var(--radius-control);
   background: var(--btn-bg);
   color: var(--btn-fg);
+  box-shadow: var(--shadow-control);
   white-space: nowrap;
 }
 
 .btn:active:not([aria-disabled]) {
-  background: var(--hover-icon-bg);
+  background: linear-gradient(var(--hover-icon-bg), var(--hover-icon-bg)), var(--btn-bg);
 }
 
 .btn-primary,
@@ -24,6 +25,7 @@
   border-color: var(--btn-primary-border);
   background: var(--btn-primary-bg);
   color: var(--btn-primary-fg);
+  box-shadow: var(--shadow-primary);
 }
 
 .btn-danger {
@@ -51,7 +53,8 @@
   background: var(--run-green);
 }
 
-.btn:focus {
+/* 焦点环只给键盘用户看；用鼠标点按钮不出现。 */
+.btn:focus-visible {
   border-color: var(--btn-focus-inner);
   box-shadow: 0 0 0 var(--focus-width) var(--focus);
 }
@@ -60,6 +63,7 @@
   border-color: var(--btn-disabled-border);
   background: transparent;
   color: var(--btn-fg-disabled);
+  box-shadow: none;
 }
 
 .btn.btn-link {
@@ -67,6 +71,7 @@
   padding: 0 4px;
   border-color: transparent;
   background: none;
+  box-shadow: none;
   color: var(--fg-link);
   cursor: pointer;
 }
@@ -96,6 +101,7 @@
   border-left: 0;
   border-radius: 0 var(--radius-control) var(--radius-control) 0;
   background: var(--btn-bg);
+  box-shadow: var(--shadow-control);
 }
 
 .split-arrow::before {
@@ -130,18 +136,13 @@
   background: var(--btn-disabled-border);
 }
 
-.split:focus-within {
+.split:has(:focus-visible) {
   border-radius: var(--radius-control);
   box-shadow: 0 0 0 var(--focus-width) var(--focus);
 }
 
-.split .btn:focus {
+.split .btn:focus-visible {
   box-shadow: none;
-}
-
-.split:focus-within .btn,
-.split:focus-within .split-arrow {
-  border-color: var(--btn-focus-inner);
 }
 
 /* 图标按钮 */

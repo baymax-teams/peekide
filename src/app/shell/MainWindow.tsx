@@ -24,7 +24,7 @@ export function MainWindow() {
   const project = useProject((s) => s.project)!;
   const color = useSettings((s) => projectColor(project.path, s.ui));
   const focused = useWindowState((s) => s.focused);
-  const [tint] = useUiState('shell.projectColors', true);
+  const [tint] = useUiState('shell.projectColors', false);
   const root = useRef<HTMLDivElement>(null);
   // 区分色的中心对准项目头像。
   useEffect(() => {

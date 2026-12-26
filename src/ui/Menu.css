@@ -1,7 +1,6 @@
 .popup.menu {
   min-width: 120px;
   border-color: var(--menu-border);
-  background: var(--menu-bg);
 }
 
 .menu-list {
@@ -9,7 +8,7 @@
   flex: 0 1 auto;
   flex-direction: column;
   min-height: 0;
-  padding: 6px 0;
+  padding: 5px 0;
   overflow-x: hidden;
   overflow-y: auto;
 }
@@ -20,9 +19,9 @@
   flex: none;
   align-items: center;
   min-height: 24px;
-  margin: 0 7px;
-  padding: 0 8px;
-  border-radius: 4px;
+  margin: 0 5px;
+  padding: 0 9px;
+  border-radius: var(--radius-row);
   color: var(--fg);
   white-space: nowrap;
 }
@@ -32,7 +31,7 @@
   color: var(--menu-sel-fg);
 }
 
-.menu-item-disabled {
+.menu-item.menu-item-disabled {
   background: none;
   color: var(--menu-fg-disabled);
 }
@@ -66,9 +65,15 @@
   color: var(--fg-shortcut);
 }
 
-.menu-item-active .menu-trailing,
-.menu-item-active .menu-shortcut {
-  color: var(--fg-muted);
+.menu-item-active:not(.menu-item-disabled) .menu-trailing,
+.menu-item-active:not(.menu-item-disabled) .menu-shortcut {
+  color: inherit;
+  opacity: 0.8;
+}
+
+/* 选中项是实色底，图标统一成白色才看得清。 */
+.menu-item-active:not(.menu-item-disabled) .icon {
+  filter: brightness(0) invert(1);
 }
 
 .menu-item-disabled .menu-trailing,

@@ -1,9 +1,28 @@
+/* 对话框从略小处浮现，让人看清它从哪一层来。 */
+@media (prefers-reduced-motion: no-preference) {
+  .dlg {
+    animation: dlg-in 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+}
+
+@keyframes dlg-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
 .dlg-layer {
   display: flex;
   position: fixed;
   inset: 0;
   align-items: center;
   justify-content: center;
+}
+
+/* 只由最上层压暗背后，叠了几层也不会越来越黑。 */
+.dlg-layer:not(:has(~ .dlg-layer)) {
+  background: var(--scrim);
 }
 
 .dlg {
@@ -15,7 +34,7 @@
   max-width: calc(100vw - 16px);
   max-height: calc(100vh - 16px);
   border: 1px solid var(--border-popup);
-  border-radius: var(--radius-island);
+  border-radius: var(--radius-dialog);
   background: var(--bg-dialog);
   color: var(--fg);
   box-shadow: var(--shadow-dialog);
@@ -30,15 +49,12 @@
   touch-action: none;
 }
 
-.dlg-title-mac {
-  justify-content: center;
-  padding: 0 36px;
-  font-weight: var(--font-weight-bold);
-}
-
+.dlg-title-mac,
 .dlg-title-win {
-  height: 36px;
-  padding: 0 44px 0 12px;
+  justify-content: center;
+  height: 38px;
+  padding: 0 44px;
+  font-weight: var(--font-weight-bold);
 }
 
 .dlg-close {
@@ -48,12 +64,12 @@
 }
 
 .dlg-title-win .dlg-close {
-  top: 0;
-  right: 0;
+  top: 6px;
+  right: 7px;
   left: auto;
-  width: 40px;
-  height: 36px;
-  border-radius: 0 9px 0 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
 }
 
 .dlg-dragstrip {
@@ -70,7 +86,7 @@
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
-  padding: 8px 12px;
+  padding: 8px 16px;
   overflow: auto;
 }
 
@@ -84,7 +100,7 @@
   flex: none;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px 12px;
+  padding: 12px 16px 16px;
 }
 
 .dlg-content-flush + .dlg-footer {

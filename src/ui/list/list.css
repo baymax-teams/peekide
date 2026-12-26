@@ -61,7 +61,7 @@
   bottom: 0;
   left: var(--vl-inset);
   right: var(--vl-inset);
-  border-radius: 4px;
+  border-radius: var(--radius-row);
 }
 .vl-row:hover::before {
   background: var(--hover-bg);

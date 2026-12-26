@@ -90,7 +90,7 @@
   max-width: 384px;
   padding: 6px 10px 7px;
   border: 1px solid var(--vtip-err-border);
-  border-radius: 4px;
+  border-radius: 8px;
   background: var(--vtip-err-bg);
   color: var(--fg);
   box-shadow: var(--shadow-popup);
@@ -139,6 +139,7 @@
   border: 1px solid var(--input-border);
   border-radius: var(--radius-control);
   background: var(--combo-bg);
+  box-shadow: var(--shadow-control);
   color: var(--fg);
   text-align: left;
   white-space: nowrap;
@@ -153,6 +154,7 @@
 .select[aria-disabled='true'] {
   border-color: var(--input-border-disabled);
   background: var(--input-bg-disabled);
+  box-shadow: none;
   color: var(--fg-disabled);
 }
 

@@ -71,6 +71,9 @@ export function blockBrowserKeys() {
 }
 
 export function initWindow(beforeClose: () => Promise<boolean>) {
+  const mark = () => document.documentElement.toggleAttribute('data-inactive', !useWindowState.getState().focused);
+  mark();
+  useWindowState.subscribe(mark);
   window.addEventListener('focus', () => update({ focused: true }));
   window.addEventListener('blur', () => update({ focused: false }));
   if (!isTauri) {

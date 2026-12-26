@@ -127,6 +127,22 @@ fn cancel_quit(state: State<'_, Windows>, updates: State<'_, update::Updates>) {
     updates.cancel_install();
 }
 
+/// 系统能不能给窗口铺上取自桌面的材质。Windows 从 11 起才有。
+#[tauri::command]
+fn has_material() -> bool {
+    #[cfg(windows)]
+    return windows_version::OsVersion::current().build >= 22000;
+    #[cfg(not(windows))]
+    cfg!(target_os = "macos")
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn material() -> tauri::utils::config::WindowEffectsConfig {
+    use tauri::window::{Effect, EffectState, EffectsBuilder};
+    // 退到后台的窗口由系统换回普通底色。
+    EffectsBuilder::new().effect(if cfg!(windows) { Effect::Mica } else { Effect::Sidebar }).state(EffectState::FollowsWindowActiveState).build()
+}
+
 /// 前端启动完成并画出第一帧之后调用。
 #[tauri::command]
 fn window_ready(isolated: State<'_, Isolated>) {
@@ -200,6 +216,9 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
     let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(13.0, 20.0));
     #[cfg(not(target_os = "macos"))]
     let b = b.decorations(false);
+    // 窗口透明，由系统材质填底；界面只让外框透出来，内容区仍是实底。
+    #[cfg(any(windows, target_os = "macos"))]
+    let b = if has_material() { b.transparent(true).effects(material()) } else { b };
     // macOS 的 WebView 不支持指定目录。
     #[cfg(not(target_os = "macos"))]
     let b = match &app.state::<Isolated>().data_dir {
@@ -304,7 +323,7 @@ pub fn run() {
             create_window(&handle, directory_arg(&args, &std::env::current_dir().unwrap_or_default()), false)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, open_window, set_window_project, list_windows, focus_window, window_ready, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
+        .invoke_handler(tauri::generate_handler![rpc, open_window, set_window_project, list_windows, focus_window, has_material, window_ready, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
         .build(tauri::generate_context!())
         .expect("error while running SlimStudio")
         .run(|app, event| match event {

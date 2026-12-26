@@ -39,6 +39,7 @@ function apply() {
 
 export function initTheme() {
   apply();
+  if (isTauri) void import('@tauri-apps/api/core').then(({ invoke }) => invoke<boolean>('has_material')).then((on) => document.documentElement.toggleAttribute('data-material', on), () => {});
   media?.addEventListener('change', apply);
   useSettingsStore.subscribe((s, p) => {
     if (s.settings?.appearance !== p.settings?.appearance) apply();
