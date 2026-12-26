@@ -8,5 +8,5 @@ export default defineConfig({
   clearScreen: false,
   server: { port: 1420, strictPort: true, host: '127.0.0.1', hmr: process.env.SLIMSTUDIO_NO_HMR ? false : undefined, watch: { ignored: ['**/target/**', '**/src-tauri/**', '**/crates/**'] } },
   build: { target: ['safari15', 'chrome105'], chunkSizeWarningLimit: 4000 },
-  test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'] },
+  test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'] },
 });

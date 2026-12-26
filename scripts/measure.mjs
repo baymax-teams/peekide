@@ -1,0 +1,113 @@
+/**
+ * 从外部启动应用：确认能打开，并测启动时间与内存。用独立的数据目录，不影响正在使用的 SlimStudio。
+ *   node scripts/measure.mjs <可执行文件> [--runs 5] [--project <目录>] [--idle 5] [--json <文件>]
+ * 启动时间：从创建进程到界面画出第一帧。第一次要新建网页数据目录，单独列出，其余取中位数。内存：静置若干秒后，本程序与它的网页进程的私有内存之和。
+ */
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const args = process.argv.slice(2);
+const opt = (name, fallback) => {
+  const i = args.indexOf(`--${name}`);
+  return i < 0 ? fallback : args.splice(i, 2)[1];
+};
+const runs = Number(opt('runs', 5));
+const idle = Number(opt('idle', 5));
+const project = opt('project');
+const json = opt('json');
+const limit = Number(opt('timeout', 90));
+const exe = path.resolve(args[0] ?? '');
+if (!fs.existsSync(exe)) throw new Error('usage: measure.mjs <executable> [--runs N] [--project dir] [--idle seconds] [--json file]');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const median = (v) => v.toSorted((a, b) => a - b)[Math.floor(v.length / 2)];
+const out = (cmd, a) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 26 });
+
+/** 全部进程：[{ pid, ppid, name, bytes }]。各系统都取“只属于这个进程”的内存，加起来不会重复计算共享部分。 */
+function processes() {
+  if (process.platform === 'win32') {
+    const script = 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.PrivatePageCount) $($_.Name)" }';
+    return out('powershell', ['-NoProfile', '-Command', script]).split(/\r?\n/).filter(Boolean).map((l) => {
+      const [pid, ppid, bytes, ...name] = l.split(' ');
+      return { pid: +pid, ppid: +ppid, bytes: +bytes, name: name.join(' ') };
+    });
+  }
+  return out('ps', ['-axo', 'pid=,ppid=,rss=,comm=']).split('\n').filter(Boolean).map((l) => {
+    const [pid, ppid, rss, ...name] = l.trim().split(/\s+/);
+    let bytes = +rss * 1024;
+    if (process.platform === 'linux')
+      try {
+        const m = fs.readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8');
+        bytes = [...m.matchAll(/^Private_(?:Clean|Dirty):\s+(\d+)/gm)].reduce((s, x) => s + x[1] * 1024, 0);
+      } catch {
+        // 不是自己的进程，读不到。
+      }
+    return { pid: +pid, ppid: +ppid, bytes, name: name.join(' ') };
+  });
+}
+
+/** 应用自身、它的后代，以及 macOS 上由系统代为启动的网页进程。 */
+function family(root, before) {
+  const all = processes();
+  const ids = new Set([root]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const p of all) if (ids.has(p.ppid) && !ids.has(p.pid)) grew = !!ids.add(p.pid);
+  }
+  return all.filter((p) => ids.has(p.pid) || (process.platform === 'darwin' && /com\.apple\.WebKit/.test(p.name) && !before.has(p.pid)));
+}
+
+async function once(dir) {
+  const ready = path.join(dir, 'ready');
+  fs.rmSync(ready, { force: true });
+  const before = new Set(process.platform === 'darwin' ? processes().map((p) => p.pid) : []);
+  const start = performance.now();
+  const app = spawn(exe, project ? [path.resolve(project)] : [], { env: { ...process.env, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data'), SLIMSTUDIO_READY_FILE: ready }, stdio: ['ignore', 'pipe', 'pipe'] });
+  let log = '';
+  let exited = null;
+  app.stdout.on('data', (d) => (log += d));
+  app.stderr.on('data', (d) => (log += d));
+  const exited_ = new Promise((r) => app.once('exit', (code, signal) => r((exited = `${code ?? signal}`))));
+  try {
+    while (!fs.existsSync(ready)) {
+      if (exited !== null) throw new Error(`exited with ${exited} before the window was ready\n${log.slice(-3000)}`);
+      if (performance.now() - start > limit * 1000) throw new Error(`the window was not ready after ${limit} s\n${log.slice(-3000)}`);
+      await sleep(5);
+    }
+    const startMs = Math.round(performance.now() - start);
+    await sleep(idle * 1000);
+    if (exited !== null) throw new Error(`exited with ${exited} while idle\n${log.slice(-3000)}`);
+    const list = family(app.pid, before);
+    return { startMs, memoryMb: Math.round(list.reduce((s, p) => s + p.bytes, 0) / 1048576), ownMb: Math.round((list.find((p) => p.pid === app.pid)?.bytes ?? 0) / 1048576), processes: list.length };
+  } finally {
+    if (exited === null) {
+      if (process.platform === 'win32') try { out('taskkill', ['/T', '/F', '/PID', String(app.pid)]); } catch { /* 已经退出 */ }
+      else app.kill('SIGKILL');
+    }
+    await exited_;
+    await sleep(500);
+  }
+}
+
+const results = [];
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-measure-'));
+const first = await once(dir);
+console.log('first', JSON.stringify(first));
+for (let i = 0; i < runs; i++) {
+  results.push(await once(dir));
+  console.log(`#${i + 1}`, JSON.stringify(results.at(-1)));
+}
+const summary = {
+  platform: `${process.platform}-${process.arch}`, cpus: os.cpus().length, runs, firstStartMs: first.startMs,
+  startMs: median(results.map((r) => r.startMs)), memoryMb: median(results.map((r) => r.memoryMb)), ownMb: median(results.map((r) => r.ownMb)), processes: median(results.map((r) => r.processes)),
+};
+console.log(JSON.stringify(summary));
+// 网页进程要过一会儿才放开自己的文件；实在删不掉也不影响结果，它们在临时目录里。
+for (let left = 20; left && fs.existsSync(dir); left--)
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+  } catch {
+    await sleep(300);
+  }
+if (json) fs.writeFileSync(json, JSON.stringify(summary, null, 2) + '\n');
