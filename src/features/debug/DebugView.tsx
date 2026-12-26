@@ -80,7 +80,8 @@ function statusText(s: DebugSession): string {
 
 // ── 调用栈 ──
 
-const STATES = (): Record<DebugThread['state'], string> => ({ finished: tr('finished', '已结束'), running: tr('running', '运行中'), sleeping: tr('sleeping', '休眠'), blocked: tr('blocked', '被锁挡住'), waiting: tr('waiting', '等待') });
+/** 停下之前在做什么。列出来的线程都已暂停，正常执行中的不用标。 */
+const STATES = (): Record<DebugThread['state'], string> => ({ finished: tr('finished', '已结束'), running: '', sleeping: tr('sleeping', '休眠'), blocked: tr('blocked', '被锁挡住'), waiting: tr('waiting', '等待') });
 
 function Frames({ session }: { session: DebugSession }) {
   const { frames, total, frame, thread } = useDebug();
@@ -105,7 +106,7 @@ function Frames({ session }: { session: DebugSession }) {
   ];
   return (
     <div className="dbg-frames">
-      <Select value={thread ?? ''} options={threads.map((t) => ({ value: t.id, label: `${t.name}  ${STATES()[t.state]}` }))} onChange={(t) => void showThread(t, true)} aria-label={tr('Thread', '线程')} />
+      <Select value={thread ?? ''} options={threads.map((t) => ({ value: t.id, label: `${t.name}  ${STATES()[t.state]}`.trim() }))} onChange={(t) => void showThread(t, true)} aria-label={tr('Thread', '线程')} />
       <div
         ref={list} className="dbg-list" role="listbox" tabIndex={0} aria-label={tr('Call Stack', '调用栈')} data-tool-window-focus
         onKeyDown={(e) => {
