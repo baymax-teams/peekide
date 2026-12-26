@@ -44,10 +44,10 @@ jobs:
           tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
           releaseName: SlimStudio ${{ github.ref_name }}
           releaseBody: |
-            SlimStudio (formerly GitLoom) is a lightweight companion IDE: read, review, run and ship the code AI writes.
-            Settings, changelists and shelved changes from GitLoom are copied over on first launch. Uninstall GitLoom afterwards.
+            SlimStudio is a lightweight companion IDE: read, review, run and ship the code AI writes.
+            The installers are not signed with a paid certificate. Windows: More info → Run anyway. macOS: try to open it once, then System Settings → Privacy & Security → Open Anyway.
 
-            SlimStudio（原名 GitLoom）是一款轻量开发工具：看、审、跑、合 AI 写的代码。
-            首次启动会自动带上 GitLoom 里的设置、变更列表和搁置的改动，之后可以卸载 GitLoom。
+            SlimStudio 是一款轻量开发工具：看、审、跑、合 AI 写的代码。
+            安装包没有付费证书签名，需要自行放行。Windows：更多信息 → 仍要运行。macOS：先打开一次，再到 系统设置 → 隐私与安全性 → 仍要打开。
           releaseDraft: true
           args: ${{ matrix.args }}

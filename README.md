@@ -1,7 +1,6 @@
 <div align="center">
   <img src="docs/images/logo.png" width="112" alt="SlimStudio">
   <h1>SlimStudio</h1>
-  <p><sub>Formerly GitLoom</sub></p>
   <p>Git, run, debug and quick edits in one small app — without opening a full IDE.</p>
   <p><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
@@ -54,16 +53,14 @@ You don't need a whole IDE for that. You need its Git window, its Run window and
 
 ## Download
 
-Get both from the [latest release](https://github.com/paidaxingyo666/slimstudio/releases/latest).
+Get both from the [latest release](https://github.com/ItBayMax/slimstudio/releases/latest).
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| macOS 12 or later, Apple silicon and Intel | `SlimStudio_0.3.0_universal.dmg` | Signed and notarized by Apple. Open it and drag SlimStudio to Applications. |
+| macOS 12 or later, Apple silicon and Intel | `SlimStudio_0.3.0_universal.dmg` | Not signed with an Apple certificate, so macOS blocks it the first time. Drag SlimStudio to Applications and try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. |
 | Windows, x64 | `SlimStudio_0.3.0_x64-setup.exe` | Not code-signed yet, so SmartScreen may warn you: choose **More info → Run anyway**. Close SlimStudio before upgrading. |
 
 SlimStudio uses the Git installed on your computer. **Git 2.19 or later** is required.
-
-**Upgrading from GitLoom:** SlimStudio installs next to it. On first launch it copies your settings, changelists and shelved changes, and leaves the old data untouched. Uninstall GitLoom when you are ready.
 
 ## Build from source
 
@@ -90,7 +87,7 @@ Built with Tauri 2, Rust, React and TypeScript.
 
 ## Status
 
-This is an early release (0.3.0). Running, debugging, editing and the terminal are new in this version and have only been tested on Windows 11 (x64) so far, not yet on macOS. Bug reports are welcome in [Issues](https://github.com/paidaxingyo666/slimstudio/issues).
+This is an early release (0.3.0). Running, debugging, editing and the terminal are new in this version and have only been tested on Windows 11 (x64) so far, not yet on macOS. Bug reports are welcome in [Issues](https://github.com/ItBayMax/slimstudio/issues).
 
 ## License
 

@@ -1,7 +1,6 @@
 <div align="center">
   <img src="docs/images/logo.png" width="112" alt="SlimStudio">
   <h1>SlimStudio</h1>
-  <p><sub>原名 GitLoom</sub></p>
   <p>看改动、跑服务、断点调试、顺手改两行，一个小应用就够，不用打开整个 IDE。</p>
   <p><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
@@ -54,16 +53,14 @@
 
 ## 下载
 
-两个安装包都在[最新版本](https://github.com/paidaxingyo666/slimstudio/releases/latest)页面。
+两个安装包都在[最新版本](https://github.com/ItBayMax/slimstudio/releases/latest)页面。
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS 12 及以上，Apple 芯片与 Intel 通用 | `SlimStudio_0.3.0_universal.dmg` | 已签名并通过 Apple 公证。打开后把 SlimStudio 拖进“应用程序”。 |
+| macOS 12 及以上，Apple 芯片与 Intel 通用 | `SlimStudio_0.3.0_universal.dmg` | 没有 Apple 证书签名，首次打开会被 macOS 拦下。把 SlimStudio 拖进“应用程序”，先打开一次，再到 **系统设置 → 隐私与安全性** 点 **仍要打开**。 |
 | Windows，x64 | `SlimStudio_0.3.0_x64-setup.exe` | 暂无代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。升级前请先关闭 SlimStudio。 |
 
 SlimStudio 调用你电脑上已安装的 Git，需要 **Git 2.19 或更高版本**。
-
-**从 GitLoom 升级：** SlimStudio 会与它并存安装。首次启动时自动复制原来的设置、变更列表和搁置的更改，旧数据原样保留；确认无误后再卸载 GitLoom。
 
 ## 从源码构建
 
@@ -90,7 +87,7 @@ cargo test -p slimstudio-core
 
 ## 当前状态
 
-这是早期版本（0.3.0）。运行、调试、编辑和终端是这一版新加的，目前只在 Windows 11（x64）上测试过，还没有在 macOS 上测试。遇到问题欢迎提 [Issue](https://github.com/paidaxingyo666/slimstudio/issues)。
+这是早期版本（0.3.0）。运行、调试、编辑和终端是这一版新加的，目前只在 Windows 11（x64）上测试过，还没有在 macOS 上测试。遇到问题欢迎提 [Issue](https://github.com/ItBayMax/slimstudio/issues)。
 
 ## 许可证
 

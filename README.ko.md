@@ -1,7 +1,6 @@
 <div align="center">
   <img src="docs/images/logo.png" width="112" alt="SlimStudio">
   <h1>SlimStudio</h1>
-  <p><sub>이전 이름 GitLoom</sub></p>
   <p>Git, 실행, 디버깅, 간단한 편집을 작은 앱 하나로. IDE 전체를 열 필요가 없습니다.</p>
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b></p>
 </div>
@@ -54,16 +53,14 @@
 
 ## 다운로드
 
-두 파일 모두 [최신 릴리스](https://github.com/paidaxingyo666/slimstudio/releases/latest)에서 받을 수 있습니다.
+두 파일 모두 [최신 릴리스](https://github.com/ItBayMax/slimstudio/releases/latest)에서 받을 수 있습니다.
 
 | 플랫폼 | 파일 | 참고 |
 | --- | --- | --- |
-| macOS 12 이상(Apple Silicon, Intel 공용) | `SlimStudio_0.3.0_universal.dmg` | 서명과 Apple 공증을 마쳤습니다. 열어서 SlimStudio를 응용 프로그램 폴더로 끌어다 놓으세요. |
+| macOS 12 이상(Apple Silicon, Intel 공용) | `SlimStudio_0.3.0_universal.dmg` | Apple 인증서로 서명하지 않아 처음 열 때 macOS가 차단합니다. SlimStudio를 응용 프로그램 폴더로 끌어다 놓고 한 번 연 다음, **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 선택하세요. |
 | Windows(x64) | `SlimStudio_0.3.0_x64-setup.exe` | 아직 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. 업그레이드하기 전에 SlimStudio를 종료하세요. |
 
 SlimStudio는 컴퓨터에 설치된 Git을 사용합니다. **Git 2.19 이상**이 필요합니다.
-
-**GitLoom에서 업그레이드:** SlimStudio는 GitLoom과 함께 설치됩니다. 처음 실행할 때 설정, 변경 목록, 셸프를 자동으로 복사하며 기존 데이터는 그대로 둡니다. 문제가 없으면 GitLoom을 제거하세요.
 
 ## 소스에서 빌드
 
@@ -90,7 +87,7 @@ Tauri 2, Rust, React, TypeScript로 만들었습니다.
 
 ## 현재 상태
 
-초기 버전(0.3.0)입니다. 실행, 디버깅, 편집, 터미널은 이번 버전에서 새로 추가되었고 지금까지 Windows 11(x64)에서만 테스트했으며, macOS에서는 아직 테스트하지 않았습니다. 문제가 있으면 [Issues](https://github.com/paidaxingyo666/slimstudio/issues)에 알려 주세요.
+초기 버전(0.3.0)입니다. 실행, 디버깅, 편집, 터미널은 이번 버전에서 새로 추가되었고 지금까지 Windows 11(x64)에서만 테스트했으며, macOS에서는 아직 테스트하지 않았습니다. 문제가 있으면 [Issues](https://github.com/ItBayMax/slimstudio/issues)에 알려 주세요.
 
 ## 라이선스
 
