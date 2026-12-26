@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import { create } from 'zustand';
 import { toRpcError } from '@/api/client';
 import type { Settings } from '@/api/contract';
-import { tr } from '@/i18n';
+import { lang, tr } from '@/i18n';
 import type { DialogProps } from '@/state/dialogs';
-import { setUiState } from '@/state/settings';
+import { setUiState, useSettingsStore } from '@/state/settings';
 import { ActionLink, Banner, Checkbox, Dialog, RadioGroup, SearchField, Select, Splitter, TextField, cx } from '@/ui';
 import { Tree, TreeState } from '@/ui/tree';
 import type { TreeNodeLike } from '@/ui/tree';
@@ -41,7 +41,13 @@ function buildTree(pages: Page[], query: string): Node[] {
   return out;
 }
 
-export function SettingsDialog({ close }: DialogProps<void>) {
+/** 换语言的地方就在这里，自己要跟着换；草稿在 store 里，重建不会丢。 */
+export function SettingsDialog(props: DialogProps<void>) {
+  useSettingsStore((s) => s.settings?.appearance.language);
+  return <SettingsBody key={lang()} {...props} />;
+}
+
+function SettingsBody({ close }: DialogProps<void>) {
   const { page: pageId, query } = useSettingsView();
   const pages = useMemo(settingsPages, []);
   const tree = useMemo(() => buildTree(pages, query), [pages, query]);

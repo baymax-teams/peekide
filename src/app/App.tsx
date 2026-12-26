@@ -26,12 +26,17 @@ export function App() {
   if (typeof state === 'object') return <div className="app-frame"><TitleBar /><Failure title={tr('SlimStudio could not start', 'SlimStudio 无法启动')} message={state.error} retry={start} /></div>;
   if (!loaded) return <Loading />;
   // tr() 在渲染时取值，换语言后整树重建即可全部刷新；状态都在 store 里，不会丢失。
+  // 对话框不在其内：填了一半的内容只在它自己手里，另一个窗口换语言不能把没做完的合并丢掉。
   return (
-    <ErrorBoundary key={lang()}>
-      <Content ready={state === 'ready'} />
-      <Overlay />
-      <DialogHost />
-    </ErrorBoundary>
+    <>
+      <ErrorBoundary key={lang()}>
+        <Content ready={state === 'ready'} />
+        <Overlay />
+      </ErrorBoundary>
+      <ErrorBoundary>
+        <DialogHost />
+      </ErrorBoundary>
+    </>
   );
 }
 

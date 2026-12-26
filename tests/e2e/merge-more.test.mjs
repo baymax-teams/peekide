@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { BASE, L, MOD, OURS, SHOTS, THEIRS, button, call, close, conflicted, dialog, env, genv, icon, merge, open, repo, result, shot, simple, status, text } from './merge-lib.mjs';
+import { BASE, L, MOD, OURS, SHOTS, THEIRS, button, call, close, conflicted, dialog, env, genv, icon, merge, open, repo, result, settle, shot, simple, status, text } from './merge-lib.mjs';
 
 test('CRLF 与无末尾换行保持原样；双方新增以公共行为基准', async () => {
   const crlf = (s) => s.replace(/\n/g, '\r\n').replace(/\r\n$/, '');
@@ -366,5 +366,26 @@ test('编码无法表示时改用 UTF-8；合并期间文件被改过时确认�
   assert.equal(await result(page), true);
   assert.match(r.read('a.txt'), /\u4e2d\u6587/);
   assert.equal(r.unmerged(), '');
+  await close(page);
+});
+
+test('另一个窗口换了界面语言，没做完的合并还在', async () => {
+  const r = simple('language');
+  const page = await merge(r);
+  await button(page, 'All').click();
+  await icon(page, 'left', 'accept').click({ modifiers: ['Control'] });
+  const before = await text(page);
+  assert.notEqual(before, BASE);
+  try {
+    await env.rpc('app.patchSettings', { patch: { appearance: { language: 'zh' } } });
+    await page.waitForFunction(() => document.documentElement.lang === 'zh-CN');
+    await settle(page);
+    assert.equal(await text(page), before);
+    await page.keyboard.press(`${MOD}+Enter`);
+    assert.equal(await result(page), true);
+    assert.equal(r.read('a.txt'), before);
+  } finally {
+    await env.rpc('app.patchSettings', { patch: { appearance: { language: 'en' } } });
+  }
   await close(page);
 });
