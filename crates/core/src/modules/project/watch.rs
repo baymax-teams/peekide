@@ -81,6 +81,8 @@ struct Pending {
     /// 工作区整体标脏。
     worktree: bool,
     paths: HashSet<String>,
+    /// 路径太多时只记所在目录：装依赖、编译时的海量文件多半都在同一个被忽略的目录里。
+    dirs: HashSet<String>,
     /// 工作区里出现或消失了 `.git`，项目的根列表可能变化。
     rescan: bool,
     since: Option<Instant>,
@@ -164,7 +166,12 @@ impl Ctx {
             if classify::is_rules_file(&r) {
                 x.rules = true;
             } else if x.paths.len() >= MAX_PENDING {
-                x.worktree = true;
+                match r.rsplit_once('/') {
+                    Some((d, _)) if x.dirs.len() < MAX_PENDING => drop(x.dirs.insert(d.to_string())),
+                    // 目录也太多：只留前几层，足够判断是否在 node_modules 之类的目录里。
+                    Some((d, _)) => drop(x.dirs.insert(d.split('/').take(3).collect::<Vec<_>>().join("/"))),
+                    None => x.worktree = true,
+                }
             } else {
                 x.paths.insert(r);
             }
@@ -319,8 +326,10 @@ async fn flush(eng: &Arc<Engine>, ctx: &Ctx, mut p: Pending) {
     let mut whole = p.rules || p.worktree;
     let mut paths = vec![];
     if !whole && !p.paths.is_empty() {
+        let dirs = p.dirs.clone();
+        p.paths.extend(p.dirs);
         paths = drop_ignored(eng, ctx, p.paths).await;
-        whole = paths.len() > MAX_PATHS;
+        whole = paths.len() > MAX_PATHS || paths.iter().any(|x| dirs.contains(x));
     }
     if whole || !paths.is_empty() {
         p.kinds.insert(Worktree);

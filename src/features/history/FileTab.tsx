@@ -171,7 +171,11 @@ function Content({ id, file, rev, go, focus, annotate, payload, text, readOnly, 
     });
     return () => cancelAnimationFrame(f);
   }, [handle, go?.request]);
-  useFocusOnActivate(() => handle?.focus());
+  useFocusOnActivate(() => {
+    handle?.focus();
+    // 被忽略的文件改了没有通知，切到这个标签时重新读一次。
+    if (!rev) void openDocument(file).load();
+  });
   useEffect(() => handle?.focus(), [focus]);
   const moveLines = () => {
     if (!handle || !status || readOnly || rev) return null;

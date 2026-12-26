@@ -25,6 +25,9 @@ const compare = (left: string, right: string, words = false): Promise<LineFragme
   left === right ? Promise.resolve([]) : rpc('diff.compare', { left, right, options: { ignorePolicy: 'default', highlightPolicy: words ? 'words' : 'lines' } });
 
 const RECOMPUTE_DELAY = 60;
+/** 每次停顿都要把全文交给后端比较：大一些的文件等久一点再算，超过 1 MB 不算。 */
+const LARGE = 200_000;
+const STATUS_LIMIT = 1_000_000;
 const NONE: LineStatusRange[] = [];
 const overlapping = (hunks: readonly ChangeHunk[], r: LineStatusRange) =>
   hunks.filter(({ work: [s, e], base }) => (s === e || r.work[0] === r.work[1] ? s === r.work[0] && base[0] <= r.base[1] && r.base[0] <= base[1] : s < r.work[1] && r.work[0] < e));
@@ -52,7 +55,7 @@ export function useLineStatus(doc: FileDocument): LineStatusOptions | undefined 
   const partial = useSettings((s) => s.changes.changelistsEnabled && s.changes.partialChangelistsEnabled) && !staging;
   const [words, setWords] = useUiState('lst.highlightWords', true);
   const versioned = useProject((s) => plainRoot(s.project) !== file.root);
-  const tracked = useTracked(file) && versioned && !!disk && isEditable(disk);
+  const tracked = useTracked(file) && versioned && !!disk && isEditable(disk) && disk.size <= STATUS_LIMIT;
   const lists = useChanges((s) => s.snapshot?.changelists);
   const [base, setBase] = useState<Base | null>(null);
   const [hunks, setHunks] = useState<{ list: ChangeHunk[]; workHash: string } | null>(null);
@@ -132,7 +135,7 @@ export function useLineStatus(doc: FileDocument): LineStatusOptions | undefined 
         if (live) setStatus({ ranges: NONE, baseText: base.text });
       }
     };
-    const t = setTimeout(run, first.current ? 0 : RECOMPUTE_DELAY);
+    const t = setTimeout(run, first.current ? 0 : text.length > LARGE ? 500 : RECOMPUTE_DELAY);
     first.current = false;
     return () => {
       live = false;

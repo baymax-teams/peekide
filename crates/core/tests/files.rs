@@ -156,3 +156,18 @@ async fn create_rename_copy_and_delete() {
     env.ok("files.trash", args(json!({"files": [at("docs"), at("gone")]}))).await;
     assert!(!r.path.join("docs").exists() && std::fs::read_dir(bin).unwrap().count() == 1);
 }
+
+/// LFS 指针只有一百多字节，展开后可能有几 GB：按指针里写的大小判断，不去下载和读入。
+#[tokio::test(flavor = "multi_thread")]
+async fn large_lfs_files_are_not_loaded() {
+    let env = TestEnv::new().await;
+    let r = env.repo("r");
+    let pointer = |size: u64| format!("version https://git-lfs.github.com/spec/v1\noid sha256:{}\nsize {size}\n", "a".repeat(64));
+    r.commit("big.bin", &pointer(5_000_000_000), "big");
+    r.commit("small.bin", &pointer(12), "small");
+    let load = |p: &'static str| env.ok("content.load", json!({"ref": {"kind": "revision", "root": r.path, "rev": "HEAD", "path": p}}));
+    let v = load("big.bin").await;
+    assert_eq!((&v["tooLarge"], &v["size"]), (&json!(true), &json!(5_000_000_000u64)), "{v}");
+    // 没装 git-lfs 时如实显示指针。
+    assert!(load("small.bin").await["text"].as_str().unwrap().contains("size 12"));
+}

@@ -350,9 +350,30 @@ async fn load_object(eng: &Arc<Engine>, root: &Path, path: &str, o: &Object) -> 
         // 不为算哈希载入整个大对象；对象 id 足以判断两侧是否相同。
         return Ok(ContentPayload { exists: true, too_large: true, size, hash: o.oid.clone(), ..missing() });
     }
+    // 对象本身只是一百多字节的指针，检出后的真实大小写在指针里。
+    let real = lfs_size(eng, root, o, size).await?;
+    if real > MAX_OBJECT {
+        return Ok(ContentPayload { exists: true, too_large: true, size: real, hash: o.oid.clone(), ..missing() });
+    }
     let mut p = payload(&object_bytes(eng, root, path, o).await?, Some(path));
     p.is_symlink = o.mode == SYMLINK_MODE;
     Ok(p)
+}
+
+/// Git LFS 指针所指文件的大小；不是指针时为 0。`size` 为对象自身的大小，未知时传 0。
+pub async fn lfs_size(eng: &Arc<Engine>, root: &Path, o: &Object, size: u64) -> Result<u64> {
+    const LIMIT: u64 = 1024;
+    if size > LIMIT || o.mode == SYMLINK_MODE {
+        return Ok(0);
+    }
+    if size == 0 && GitCmd::new(eng, root, "cat-file").args(["-s", o.oid.as_str()]).silent().run_ok().await?.text().trim().parse().unwrap_or(0) > LIMIT {
+        return Ok(0);
+    }
+    let raw = GitCmd::new(eng, root, "cat-file").args(["blob", o.oid.as_str()]).silent().run_ok().await?.text();
+    if !raw.starts_with("version https://git-lfs.github.com/spec/") {
+        return Ok(0);
+    }
+    Ok(raw.lines().find_map(|l| l.strip_prefix("size ")?.trim().parse().ok()).unwrap_or(0))
 }
 
 /// 读取对象并按检出规则转换（换行、编码、LFS 等），使其可与工作区文件直接比较。

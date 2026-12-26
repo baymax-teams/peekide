@@ -94,8 +94,16 @@ export function setTransport(t: Transport) {
   t.subscribe((name, payload) => listeners.get(name)?.forEach((l) => l(payload)));
 }
 
+/** 会读取或改写工作区文件的命令。 */
+const WORKTREE = /^(branch\.(checkout|rollbackCheckout)|changes\.rollback|commit\.run|merge\.start|patch\.(apply|create|save)|pick\.start|rebase\.(start|runInteractive)|revert\.start|review\.(start|changes)|rewrite\.(applyChanges|drop|getFromRevision|reset|reword|squash|splitChanges|undoCommit)|shelf\.(create|unshelve)|stage\.(add|commit|revert)|stash\.(apply|branch|push)|sync\.(pull|update|updateBranch))$/;
+let beforeWorktree: (() => Promise<unknown>) | null = null;
+/** 登记这些命令之前要做的事：把编辑器里还没保存的内容写下去，否则会被检出覆盖，或者没被提交进去。 */
+export const onBeforeWorktree = (f: () => Promise<unknown>) => void (beforeWorktree = f);
+
 /** 调用后端命令。失败时抛出 {@link RpcError}。 */
 export async function rpc<K extends CommandName>(cmd: K, args: Commands[K]['args']): Promise<Commands[K]['result']> {
+  // 保存要等仓库锁，别的操作占着时不能无限等下去。
+  if (beforeWorktree && WORKTREE.test(cmd)) await Promise.race([beforeWorktree().catch(() => {}), new Promise((r) => setTimeout(r, 5000))]);
   try {
     return await getTransport().call(cmd, args ?? {});
   } catch (e) {

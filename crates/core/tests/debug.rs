@@ -478,3 +478,58 @@ async fn single_test_through_maven() {
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
+
+/// 启动 `config`，等它停在 `file` 的第 `line` 行（从 0 起），返回停住的位置。
+async fn stops_at<'a>(d: &'a D, file: &str, line: u32, config: Value) -> At<'a> {
+    d.env.ok("debug.setBreakpoint", json!({"project": d.id, "breakpoint": {"file": {"root": d.dir, "path": file}, "line": line}})).await;
+    d.env.ok("run.start", json!({"project": d.id, "config": config, "options": {"debug": true}})).await;
+    let end = Instant::now() + Duration::from_secs(400);
+    loop {
+        if let Some(s) = d.session().await.filter(|s| s["phase"] == "suspended") {
+            return At { d, s: s["id"].clone(), seq: s["stop"]["seq"].as_u64().unwrap(), thread: s["stop"]["thread"].clone(), reason: Value::Null, frame: 0 };
+        }
+        assert!(Instant::now() < end, "{}", d.output().await);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+/// 换成 Maven、Gradle 的目录结构。
+fn standard_layout(d: &D) {
+    std::fs::create_dir_all(d.dir.join("src/main/java/demo")).unwrap();
+    std::fs::rename(d.dir.join("src/demo/Main.java"), d.dir.join("src/main/java/demo/Main.java")).unwrap();
+}
+async fn prints(d: &D, want: &str) {
+    let end = Instant::now() + Duration::from_secs(60);
+    while !d.output().await.contains(want) {
+        assert!(Instant::now() < end, "{}", d.output().await);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// `--debug-jvm` 调试的是 Gradle 另外启动的那个 JVM。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a JDK and Gradle"]
+async fn application_through_gradle() {
+    let d = D::new(|v| majors(v) >= 17).await.unwrap();
+    standard_layout(&d);
+    std::fs::write(d.dir.join("settings.gradle"), "rootProject.name = 'demo'\n").unwrap();
+    std::fs::write(d.dir.join("build.gradle"), "plugins { id 'application' }\napplication { mainClass = 'demo.Main' }\ntasks.withType(JavaCompile) { options.encoding = 'UTF-8' }\n").unwrap();
+    let a = stops_at(&d, "src/main/java/demo/Main.java", line("sum"), json!({"name": "run", "type": "gradle", "tasks": ["run"]})).await;
+    assert_eq!((a.eval("sum").await, &a.frames().await[0]["method"]), ("30".into(), &json!("main")));
+    a.resume().await;
+    d.ended().await;
+    prints(&d, "BUILD SUCCESSFUL").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a JDK 17+, Maven and Spring Boot in the local repository or online"]
+async fn application_through_spring_boot() {
+    let d = D::new(|v| majors(v) >= 17).await.unwrap();
+    standard_layout(&d);
+    std::fs::write(d.dir.join("pom.xml"), "<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion><parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.5.16</version><relativePath/></parent><groupId>t</groupId><artifactId>t</artifactId><version>1</version><properties><java.version>17</java.version><start-class>demo.App</start-class></properties><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter</artifactId></dependency></dependencies><build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build></project>").unwrap();
+    std::fs::write(d.dir.join("src/main/java/demo/App.java"), "package demo;\nimport org.springframework.boot.*;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\nimport org.springframework.context.annotation.Bean;\n@SpringBootApplication\npublic class App {\n    public static void main(String[] a) { SpringApplication.run(App.class, a); }\n    @Bean CommandLineRunner hello() {\n        return args -> {\n            String who = \"boot\";\n            System.out.println(\"hello \" + who);\n        };\n    }\n}\n").unwrap();
+    let a = stops_at(&d, "src/main/java/demo/App.java", 10, json!({"name": "boot", "type": "maven", "goals": ["spring-boot:run"]})).await;
+    assert_eq!(a.eval("who").await, "\"boot\"");
+    a.resume().await;
+    d.ended().await;
+    prints(&d, "hello boot").await;
+}

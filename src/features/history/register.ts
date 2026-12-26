@@ -1,5 +1,6 @@
 /** 登记文件窗口、文件标签、历史、注解与比较。 */
 import { tr } from '@/i18n';
+import { onBeforeWorktree } from '@/api/client';
 import { registerActions } from '@/actions/registry';
 import { currentFile } from '@/app/actions/git';
 import { provide, services } from '@/services';
@@ -56,3 +57,4 @@ trackFocus();
 closeOrphanTabs();
 // 与 IDEA 相同：切到别的程序时保存，外部工具才能看到最新内容。
 window.addEventListener('blur', saveAllDocuments);
+onBeforeWorktree(saveAllDocuments);

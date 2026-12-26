@@ -85,14 +85,27 @@ async fn delete_one(eng: &Arc<Engine>, root: &Path, full: &str) -> Result<Option
         return Ok(Some(RootError::new(root, format!("Branch '{branch}' is protected")).reason("protectedBranch")));
     }
     let spec = format!(":refs/heads/{branch}");
-    let o = net::run(eng, root, remote, false, || GitCmd::new(eng, root, "push").args(["--porcelain", "--progress", remote, &spec])).await?;
+    // 只删除本机最近一次看到的那个版本；别人之后推上去的提交还没人看过，不能跟着一起没了。
+    let seen = base::rev_parse(eng, root, &format!("refs/remotes/{remote}/{branch}")).await?;
+    let lease = format!("--force-with-lease=refs/heads/{branch}:{}", seen.as_deref().unwrap_or_default());
+    let o = net::run(eng, root, remote, false, || GitCmd::new(eng, root, "push").args(["--porcelain", "--progress"]).arg_if(seen.is_some(), &lease).args([remote, &spec])).await?;
     if o.ok() {
         return Ok(None);
     }
-    if o.all_text().contains("remote ref does not exist") {
+    // 带着期望位置推送时，远程上“变了”和“没了”是同一条提示，要再问一次。
+    let stale = o.all_text().contains("stale info");
+    let gone = stale && {
+        let full = format!("refs/heads/{branch}");
+        let l = net::run(eng, root, remote, false, || GitCmd::new(eng, root, "ls-remote").args(["--heads", remote, &full])).await?;
+        l.ok() && l.text().trim().is_empty()
+    };
+    if gone || o.all_text().contains("remote ref does not exist") {
         // 远程上早已没有，清理本地残留的跟踪引用即可。
         let p = net::run(eng, root, remote, false, || GitCmd::new(eng, root, "remote").args(["prune", remote])).await?;
         return Ok((!p.ok()).then(|| net::root_error(root, "remote", &p)));
+    }
+    if stale {
+        return Ok(Some(RootError::new(root, format!("{full} has new commits that you have not fetched. Fetch and look at them first")).reason("remoteChanged")));
     }
     Ok(Some(net::root_error(root, "push", &o)))
 }

@@ -21,6 +21,8 @@ let push: (s: UpdateStatus) => void = () => {};
 let calls: string[] = [];
 let answer: UpdateStatus = { phase: 'upToDate' };
 const flush = () => act(async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r)); });
+/** 对话框按需加载，慢的机器上要多等一会儿。 */
+const until = async (ok: () => boolean) => { for (let i = 0; i < 400 && !ok(); i++) await act(() => new Promise<void>((r) => setTimeout(r, 25))); };
 const press = (text: string) => act(async () => { [...document.querySelectorAll('button')].find((b) => b.textContent === text)!.click(); });
 const items = () => useNotifications.getState().items.filter((i) => i.key === 'app.update');
 
@@ -77,8 +79,8 @@ it('手动检查 → 下载 → 停止或完成 → 重启安装', async () => {
   await act(async () => root.render(createElement(DialogHost)));
   answer = { phase: 'available', release };
   await act(async () => void checkNow());
-  await flush();
   const text = () => document.body.textContent!;
+  await until(() => text().includes('9.0.0'));
   expect(text()).toContain('9.0.0');
   expect(text()).toContain('中文');
   expect(text()).not.toContain('English');

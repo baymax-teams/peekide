@@ -61,6 +61,9 @@ pub struct Snapshot {
     /// 合并等操作进行中、冲突已解决的文件。
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub resolved: Vec<FileId>,
+    /// 这次没能读出状态的仓库；其余仓库照常更新，它们保留上一次的结果。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<crate::types::RootError>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -110,6 +113,7 @@ struct Data {
     pending: HashMap<Key, String>,
     roots: HashMap<PathBuf, RootStatus>,
     dirty: HashSet<PathBuf>,
+    failed: HashMap<PathBuf, String>,
     last: Snapshot,
     saved: Persisted,
     /// 已落盘的跟踪文件名 → 内容摘要，避免重复写盘。
@@ -365,7 +369,15 @@ async fn refresh_locked(eng: &Arc<Engine>, p: &Arc<Project>, s: &Store, force: b
                 let (q, root) = (p.clone(), r.clone());
                 // 读文件与压缩不必让界面等着。
                 tokio::task::spawn_blocking(move || crate::modules::local::observe(&q, &root, files));
-                s.data.lock().roots.insert(r.clone(), st);
+                let mut d = s.data.lock();
+                d.roots.insert(r.clone(), st);
+                d.failed.remove(r);
+            }
+            // 多个仓库里坏了一个，不能让其余的也停在旧状态。
+            Err(e) if roots.len() > 1 && !e.is_canceled() => {
+                let mut d = s.data.lock();
+                d.dirty.insert(r.clone());
+                d.failed.insert(r.clone(), e.message);
             }
             Err(e) => {
                 let mut d = s.data.lock();
@@ -422,7 +434,11 @@ pub async fn text_pair(eng: &Arc<Engine>, root: &Path, c: &Change) -> Result<Opt
         vec![]
     } else {
         let src = c.change.old_path.as_deref().unwrap_or(&c.change.path);
-        content::object_bytes(eng, root, src, &Object { mode: "100644".into(), oid: c.oid_head.clone() }).await?
+        let o = Object { mode: "100644".into(), oid: c.oid_head.clone() };
+        if content::lfs_size(eng, root, &o, 0).await? > content::MAX_TEXT {
+            return Ok(None);
+        }
+        content::object_bytes(eng, root, src, &o).await?
     };
     Ok(TextPair::new(base, work))
 }
@@ -572,6 +588,7 @@ fn build(eng: &Arc<Engine>, p: &Arc<Project>, d: &Data) -> Snapshot {
         }
     }
     out.changelists = lists;
+    out.errors = p.roots.read().iter().filter_map(|r| Some(crate::types::RootError::new(r, d.failed.get(r)?.clone()))).collect();
     out
 }
 

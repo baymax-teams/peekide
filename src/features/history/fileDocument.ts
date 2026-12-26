@@ -49,6 +49,9 @@ export class FileDocument {
         if (e.root === file.root && (!e.paths || e.paths.includes(file.path))) later();
       }),
     ];
+    // 被忽略的文件（.env、日志）改了不会有通知，回到窗口时重新读一次。
+    window.addEventListener('focus', later);
+    this.off.push(() => window.removeEventListener('focus', later));
   }
 
   get state() {
@@ -63,8 +66,9 @@ export class FileDocument {
       const next = await rpc('content.load', { ref: { kind: 'worktree', ...this.file } });
       if (id !== this.loading) return;
       const s = this.state;
-      if (s.disk && !s.error && next.hash === s.disk.hash && next.exists === s.disk.exists) {
-        if (s.conflict) this.use.setState({ conflict: null });
+      if (s.disk && next.hash === s.disk.hash && next.exists === s.disk.exists) {
+        // 之前读取失败过也一样：磁盘没变就不是冲突，恢复正常即可。
+        if (s.conflict || s.error) this.use.setState({ conflict: null, error: null });
         return;
       }
       if (isDirty(s) && next.text !== s.text) this.use.setState({ conflict: next });
@@ -95,7 +99,10 @@ export class FileDocument {
   keepMemory = () => {
     const c = this.state.conflict;
     if (!c) return Promise.resolve(true);
-    this.use.setState((s) => ({ disk: c, conflict: null, loads: s.loads + 1 }));
+    const old = this.state.disk;
+    // 文件被删掉时读到的编码与换行是默认值，要沿用原来的。
+    const disk = !c.exists && old ? { ...c, encoding: old.encoding, bom: old.bom, eol: old.eol } : c;
+    this.use.setState((s) => ({ disk, conflict: null, loads: s.loads + 1 }));
     return this.save(true);
   };
 

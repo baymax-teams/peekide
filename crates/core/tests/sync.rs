@@ -799,3 +799,23 @@ exit 255"#,
     env.ok("sync.fetch", args).await;
     assert_eq!(kinds(&env)[3..], ["hostKey"]);
 }
+
+/// 删除远程分支时，别人刚推上去、本机还没见过的提交不能跟着消失。
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_a_remote_branch_keeps_commits_nobody_has_seen() {
+    let env = TestEnv::new().await;
+    let p = pair(&env, "a");
+    p.theirs.git(&["checkout", "-q", "-b", "topic"]);
+    p.theirs.commit("t", "1", "topic");
+    p.theirs.git(&["push", "-q", "origin", "topic"]);
+    p.mine.git(&["fetch", "-q"]);
+    p.theirs.commit("t", "2", "unseen");
+    p.theirs.git(&["push", "-q", "origin", "topic"]);
+    let delete = || env.ok("branch.deleteRemote", json!({"roots": [p.mine.path], "remoteBranch": "origin/topic"}));
+    let v = delete().await;
+    assert_eq!(v["errors"][0]["reason"], "remoteChanged", "{v}");
+    assert!(p.theirs.git(&["ls-remote", "origin", "refs/heads/topic"]).contains(&p.theirs.head()));
+    p.mine.git(&["fetch", "-q"]);
+    let v = delete().await;
+    assert_eq!((len(&v["errors"]), p.theirs.git(&["ls-remote", "origin", "refs/heads/topic"])), (0, String::new()), "{v}");
+}

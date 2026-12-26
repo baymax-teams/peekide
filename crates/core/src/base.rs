@@ -175,6 +175,7 @@ pub fn parse_name_status(b: &[u8]) -> Vec<FileChange> {
 pub fn parse_raw_numstat(b: &[u8]) -> Vec<FileChange> {
     let toks = split_z(b);
     let mut out: Vec<FileChange> = vec![];
+    let mut at: std::collections::HashMap<String, usize> = Default::default();
     let mut i = 0;
     while i < toks.len() {
         let t = toks[i].trim_start_matches('\n');
@@ -204,7 +205,11 @@ pub fn parse_raw_numstat(b: &[u8]) -> Vec<FileChange> {
                 p.to_string()
             };
             i += 1;
-            if let Some(c) = out.iter_mut().find(|c| c.path == path) {
+            // 条目可达十万级，逐条查找会是平方级；首次用到时建一次索引。
+            if at.is_empty() {
+                at = out.iter().enumerate().rev().map(|(i, c): (usize, &FileChange)| (c.path.clone(), i)).collect();
+            }
+            if let Some(c) = at.get(&path).map(|i| &mut out[*i]) {
                 c.additions = a.parse().ok();
                 c.deletions = d.parse().ok();
             }
@@ -337,6 +342,19 @@ mod tests {
 
     fn out(stderr: &str) -> GitOutput {
         GitOutput { code: 1, stdout: vec![], stderr: stderr.into() }
+    }
+
+    #[test]
+    fn line_counts_of_a_huge_comparison() {
+        const N: usize = 100_000;
+        let mut b = String::new();
+        (0..N).for_each(|i| b += &format!(":100644 100644 a{i} b{i} M\0dir/f{i}\0"));
+        (0..N).for_each(|i| b += &format!("{i}\t1\tdir/f{i}\0"));
+        let t = std::time::Instant::now();
+        let v = parse_raw_numstat(b.as_bytes());
+        assert_eq!((v.len(), v[N - 1].additions, v[N - 1].deletions), (N, Some(N as u32 - 1), Some(1)));
+        // 逐条查找时要十几秒。
+        assert!(t.elapsed().as_secs() < 5, "{:?}", t.elapsed());
     }
 
     #[test]

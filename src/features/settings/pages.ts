@@ -76,7 +76,6 @@ export function settingsPages(): Page[] {
         {
           fields: [
             { kind: 'check', path: 'commit.clearInitialMessage', label: tr('Clear initial commit message', '清空初始提交消息') },
-            { kind: 'check', path: 'commit.forceNonEmptyMessage', label: tr('Force non-empty commit messages', '强制提交消息非空') },
             { kind: 'check', path: 'ui.commit.showMargin', label: tr('Show right margin', '显示右边距线') },
             { kind: 'check', path: 'ui.commit.wrapOnTyping', label: tr('Wrap when typing reaches right margin', '输入到达右边距时换行') },
             { kind: 'number', path: 'commit.recentMessagesLimit', label: tr('Commit message history size:', '提交消息历史条数：'), min: 1, max: 500 },
@@ -201,7 +200,6 @@ export function settingsPages(): Page[] {
             { kind: 'check', path: 'log.highlightMyCommits', label: tr('My commits', '我的提交') },
             { kind: 'check', path: 'log.highlightMergeCommits', label: tr('Merge commits', '合并提交') },
             { kind: 'check', path: 'log.highlightCurrentBranch', label: tr('Current branch', '当前分支') },
-            { kind: 'check', path: 'log.highlightCherryPicked', label: tr('Not cherry-picked commits', '未拣选的提交') },
           ],
         },
         {

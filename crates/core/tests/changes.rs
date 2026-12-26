@@ -911,3 +911,26 @@ async fn changes_saved_before_a_crash_can_be_put_back() {
         assert_ne!(h["hunks"][0]["changelistId"], json!(b));
     }
 }
+
+/// 多个仓库里坏了一个：其余照常更新，坏的那个说明原因并保留上一次的结果。
+#[tokio::test(flavor = "multi_thread")]
+async fn one_broken_repository_does_not_block_the_others() {
+    let env = TestEnv::new().await;
+    let (a, b) = (env.repo("a"), env.repo("b"));
+    for r in [&a, &b] {
+        r.commit("f", "1\n", "f");
+        r.write("f", "2\n");
+    }
+    let p = env.open(&[&a, &b]);
+    let get = || env.ok("changes.refresh", json!({"project": p.id}));
+    assert_eq!(names(&get().await, "Changes").len(), 2);
+    let index = a.path.join(".git/index");
+    std::fs::rename(&index, a.path.join(".git/index.keep")).unwrap();
+    std::fs::write(&index, "broken").unwrap();
+    b.write("g", "new\n");
+    let s = get().await;
+    assert_eq!((names(&s, "Changes").len(), paths(&s["unversioned"])), (2, vec!["g"]), "{s}");
+    assert_eq!((s["errors"].as_array().unwrap().len(), &s["errors"][0]["root"]), (1, &json!(a.path)), "{s}");
+    std::fs::rename(a.path.join(".git/index.keep"), &index).unwrap();
+    assert!(get().await.get("errors").is_none());
+}

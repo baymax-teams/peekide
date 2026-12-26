@@ -910,3 +910,40 @@ async fn branch_switch_is_seen_before_the_watcher_reports_it() {
         assert_eq!(env.ok("repo.info", json!({"root": r.path})).await["branch"], json!(name));
     }
 }
+
+/// 装依赖、编译时一口气写出上万个被忽略的文件：不该触发整仓库刷新；写在别处的照常报告。
+#[tokio::test(flavor = "multi_thread")]
+async fn storms_in_ignored_directories_are_dropped() {
+    let env = TestEnv::new().await;
+    let r = env.repo("storm");
+    r.commit(".gitignore", "node_modules/\n", "ignore");
+    r.commit("app/package.json", "{}", "app");
+    let _id = open(&env, &r.path).await["id"].clone();
+    let root = r.path.clone();
+    let fill = |base: &'static str| {
+        let dir = r.path.join(base);
+        std::thread::scope(|s| {
+            for t in 0..4 {
+                let dir = dir.clone();
+                s.spawn(move || {
+                    for i in 0..2500 {
+                        let d = dir.join(format!("pkg{t}-{}/lib", i / 10));
+                        std::fs::create_dir_all(&d).unwrap();
+                        std::fs::write(d.join(format!("{i}.js")), "1").unwrap();
+                    }
+                });
+            }
+        });
+    };
+    let from = quiet(&env).await;
+    fill("app/node_modules");
+    quiet(&env).await;
+    let got = kinds_since(&env, from, &root);
+    // 系统的监听缓冲区溢出时会整个重读，那是另一回事；没溢出就不该有任何工作区变化。
+    if !got.iter().any(|k| k == "head") {
+        assert!(!got.contains(&"worktree".to_string()), "{got:?}");
+    }
+    let from = quiet(&env).await;
+    fill("app/generated");
+    until("ordinary files", || kinds_since(&env, from, &root).contains(&"worktree".to_string())).await;
+}

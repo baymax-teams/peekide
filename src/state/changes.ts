@@ -3,7 +3,8 @@ import { create } from 'zustand';
 import { on, rpc, toRpcError } from '@/api/client';
 import type { ChangesSnapshot, FileId } from '@/api/contract';
 import { tr } from '@/i18n';
-import { notify } from './notifications';
+import { errorMessage } from '@/api/errorMessage';
+import { notify, removeNotification } from './notifications';
 import { useProject } from './project';
 
 interface State {
@@ -45,7 +46,10 @@ async function run(): Promise<void> {
     try {
       const snapshot = await rpc(mode === 'refresh' ? 'changes.refresh' : 'changes.get', { project: project.id });
       const s = useChanges.getState().snapshot;
-      if (useProject.getState().project?.id === project.id && (!s || snapshot.version >= s.version)) useChanges.setState({ snapshot });
+      if (useProject.getState().project?.id === project.id && (!s || snapshot.version >= s.version)) {
+        useChanges.setState({ snapshot });
+        reportFailed(snapshot);
+      }
     } catch (e) {
       // 项目已关闭或换掉：这次读取的失败不再有意义。
       if (!again && useProject.getState().project?.id === project.id) throw e;
@@ -53,11 +57,19 @@ async function run(): Promise<void> {
   }
 }
 
+/** 多个仓库里个别读不出来：其余照常显示，这里说明是哪一个。恢复之后收起提示。 */
+function reportFailed({ errors = [] }: ChangesSnapshot) {
+  if (!errors.length) return removeNotification('changes.failed');
+  notify({ type: 'warning', key: 'changes.failed', title: tr('Some repositories could not be read', '部分仓库的更改没有读出来'), content: errors.map((e) => `${e.root.split(/[\\/]/).pop()}：${e.message}`).join('\n'), actions: [{ text: tr('Retry', '重试'), run: () => autoReload(true) }] });
+}
+
 /** 自动刷新没有调用者处理错误；变更列表读不出来时界面会一直是空的，必须说明原因。 */
 function autoReload(force = false) {
   reloadChanges(force).catch((e) => {
     const err = toRpcError(e);
-    if (err.code !== 'changelistsUnreadable') throw e;
+    if (err.canceled) return;
+    // 不说的话，提交窗口会一直停在“正在加载更改”。
+    if (err.code !== 'changelistsUnreadable') return void notify({ type: 'error', key: 'changes.failed', title: tr('Cannot read the changes', '无法读取更改'), content: errorMessage(err), actions: [{ text: tr('Retry', '重试'), run: () => autoReload(true) }] });
     notify({ type: 'error', key: 'changes.unreadable', title: tr('Cannot load changelists', '无法读取变更列表'), content: tr(`The file cannot be read and has been left untouched:\n${err.details?.path}`, `以下文件无法读取，内容保持不变：\n${err.details?.path}`), actions: [{ text: tr('Retry', '重试'), run: () => autoReload() }] });
   });
 }
