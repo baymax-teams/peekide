@@ -53,7 +53,7 @@
 
 ## 다운로드
 
-두 파일 모두 [최신 릴리스](https://github.com/ItBayMax/slimstudio/releases/latest)에서 받을 수 있습니다.
+두 파일 모두 [최신 릴리스](https://github.com/baymax-teams/slimstudio/releases/latest)에서 받을 수 있습니다.
 
 | 플랫폼 | 파일 | 참고 |
 | --- | --- | --- |
@@ -87,7 +87,7 @@ Tauri 2, Rust, React, TypeScript로 만들었습니다.
 
 ## 현재 상태
 
-초기 버전(0.3.0)입니다. 실행, 디버깅, 편집, 터미널은 이번 버전에서 새로 추가되었고 지금까지 Windows 11(x64)에서만 테스트했으며, macOS에서는 아직 테스트하지 않았습니다. 문제가 있으면 [Issues](https://github.com/ItBayMax/slimstudio/issues)에 알려 주세요.
+초기 버전(0.3.0)입니다. 실행, 디버깅, 편집, 터미널은 이번 버전에서 새로 추가되었고 지금까지 Windows 11(x64)에서만 테스트했으며, macOS에서는 아직 테스트하지 않았습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/slimstudio/issues)에 알려 주세요.
 
 ## 라이선스
 

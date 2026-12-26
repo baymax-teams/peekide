@@ -53,7 +53,7 @@
 
 ## 下載
 
-兩個安裝檔都在[最新版本](https://github.com/ItBayMax/slimstudio/releases/latest)頁面。
+兩個安裝檔都在[最新版本](https://github.com/baymax-teams/slimstudio/releases/latest)頁面。
 
 | 平台 | 檔案 | 說明 |
 | --- | --- | --- |
@@ -87,7 +87,7 @@ cargo test -p slimstudio-core
 
 ## 目前狀態
 
-這是早期版本（0.3.0）。執行、偵錯、編輯和終端機是這一版新加的，目前只在 Windows 11（x64）上測試過，還沒有在 macOS 上測試。遇到問題歡迎提 [Issue](https://github.com/ItBayMax/slimstudio/issues)。
+這是早期版本（0.3.0）。執行、偵錯、編輯和終端機是這一版新加的，目前只在 Windows 11（x64）上測試過，還沒有在 macOS 上測試。遇到問題歡迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
 
 ## 授權條款
 

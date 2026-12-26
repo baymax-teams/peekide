@@ -53,7 +53,7 @@ You don't need a whole IDE for that. You need its Git window, its Run window and
 
 ## Download
 
-Get both from the [latest release](https://github.com/ItBayMax/slimstudio/releases/latest).
+Get both from the [latest release](https://github.com/baymax-teams/slimstudio/releases/latest).
 
 | Platform | File | Notes |
 | --- | --- | --- |
@@ -87,7 +87,7 @@ Built with Tauri 2, Rust, React and TypeScript.
 
 ## Status
 
-This is an early release (0.3.0). Running, debugging, editing and the terminal are new in this version and have only been tested on Windows 11 (x64) so far, not yet on macOS. Bug reports are welcome in [Issues](https://github.com/ItBayMax/slimstudio/issues).
+This is an early release (0.3.0). Running, debugging, editing and the terminal are new in this version and have only been tested on Windows 11 (x64) so far, not yet on macOS. Bug reports are welcome in [Issues](https://github.com/baymax-teams/slimstudio/issues).
 
 ## License
 
