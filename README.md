@@ -34,7 +34,7 @@ You don't need a whole IDE for that. You need its Git window, its Run window and
 - **Resolve conflicts**: three-way merge that can apply non-conflicting changes for you
 - **Branches and remotes**: branch popup with favorites, compare, cleanup, worktrees, tags; fetch, pull, push and Update Project across several repositories
 - **Set work aside**: shelf, stash, and patch export and import
-- **Feels familiar**: layout, icons and terms follow IDEA; light and dark themes; English and Simplified Chinese interface
+- **At home on every system**: a calm interface that follows the Apple design guidelines on Windows, macOS and Linux alike; light and dark themes; English and Simplified Chinese
 
 ### Run and debug
 
@@ -49,16 +49,22 @@ You don't need a whole IDE for that. You need its Git window, its Run window and
 - **Light editor**: syntax highlighting, folding, outline, Markdown preview, a file tree with file operations, and local history
 - **Search**: text across files with replace, files by name, and go to a definition by name
 - **Terminal and HTTP requests**: a built-in terminal; send requests straight from `.http` files, with environments
-- **For AI clients**: an optional local MCP server lets Claude Code and others start your saved configurations, read their output, see changes and search. Off by default
+- **AI review**: start a round before you let the AI work, then see everything it changed since, committed or not. Leave comments on lines and hand them back in one go
+- **For AI clients**: an optional local MCP server lets Claude Code and others start your saved configurations, read their output, see changes, pick up your review comments and search. Off by default
 
 ## Download
 
-Get both from the [latest release](https://github.com/baymax-teams/slimstudio/releases/latest).
+Get them from the [latest release](https://github.com/baymax-teams/slimstudio/releases/latest).
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| macOS 12 or later, Apple silicon and Intel | `SlimStudio_0.3.0_universal.dmg` | Not signed with an Apple certificate, so macOS blocks it the first time. Drag SlimStudio to Applications and try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. |
-| Windows, x64 | `SlimStudio_0.3.0_x64-setup.exe` | Not code-signed yet, so SmartScreen may warn you: choose **More info → Run anyway**. Close SlimStudio before upgrading. |
+| Windows 10 or later, Intel or AMD | `SlimStudio_0.3.0_windows-x86_64-setup.exe` | Not code-signed, so SmartScreen may warn you: choose **More info → Run anyway**. |
+| Windows 11, ARM | `SlimStudio_0.3.0_windows-aarch64-setup.exe` | Same as above. |
+| macOS 12 or later, Intel | `SlimStudio_0.3.0_darwin-x86_64.dmg` | Not signed with an Apple certificate, so macOS blocks it the first time. Drag SlimStudio to Applications and try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. |
+| macOS 12 or later, Apple silicon | `SlimStudio_0.3.0_darwin-aarch64.dmg` | Same as above. |
+| Linux, Intel or AMD | `SlimStudio_0.3.0_linux-x86_64.AppImage` | Works on any recent distribution. Make it executable, then run it. `.deb` and `.rpm` packages are there too. |
+
+SlimStudio checks for new versions and can install them for you: **Help → Check for Updates**. You can turn the automatic check off in Settings.
 
 SlimStudio uses the Git installed on your computer. **Git 2.19 or later** is required.
 
@@ -72,11 +78,8 @@ npm install
 # Run in development
 npm run app:dev
 
-# macOS universal package (needs both Apple Rust targets)
-npm run app:mac
-
-# Windows package (uses cargo-xwin)
-npm run app:win
+# Installer for the system you are on
+npm run app:build
 
 # Tests
 npm test
@@ -87,7 +90,7 @@ Built with Tauri 2, Rust, React and TypeScript.
 
 ## Status
 
-This is an early release (0.3.0). Running, debugging, editing and the terminal are new in this version and have only been tested on Windows 11 (x64) so far, not yet on macOS. Bug reports are welcome in [Issues](https://github.com/baymax-teams/slimstudio/issues).
+This is an early release (0.3.0). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Bug reports are welcome in [Issues](https://github.com/baymax-teams/slimstudio/issues).
 
 ## License
 

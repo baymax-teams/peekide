@@ -34,7 +34,7 @@
 - **解决冲突**：三方合并，可自动应用无冲突的更改
 - **分支与远程**：分支弹窗，支持收藏、比较、清理；工作树与标签；获取、拉取、推送，以及跨多个仓库的“更新项目”
 - **暂放工作**：搁置（Shelf）、贮藏（Stash）、补丁导出与导入
-- **熟悉的手感**：布局、图标和术语沿用 IDEA；浅色与深色主题；简体中文与英文界面
+- **各个系统上都顺手**：界面遵循 Apple 设计规范，在 Windows、macOS、Linux 上一样干净；深浅两套主题；简体中文与英文
 
 ### 运行与调试
 
@@ -49,16 +49,22 @@
 - **轻量编辑器**：语法高亮、折叠、大纲、Markdown 预览；可新建、移动、删除文件的文件树；本地历史
 - **搜索**：全文搜索与替换，按名称打开文件，按名称跳到定义
 - **终端与 HTTP 请求**：内置终端；直接发送 `.http` 文件里的请求，支持多套环境
-- **给 AI 用**：可选的本机 MCP 服务，让 Claude Code 等客户端启动你保存的配置、读取输出、查看改动、搜索代码。默认关闭
+- **AI 审查**：让 AI 动手前开始一轮，之后它改过什么一目了然，提交过的也算；在某一行写下意见，一次交还给它
+- **给 AI 用**：可选的本机 MCP 服务，让 Claude Code 等客户端启动你保存的配置、读取输出、查看改动、领取你的审查意见、搜索代码。默认关闭
 
 ## 下载
 
-两个安装包都在[最新版本](https://github.com/baymax-teams/slimstudio/releases/latest)页面。
+安装包都在[最新版本](https://github.com/baymax-teams/slimstudio/releases/latest)页面。
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| macOS 12 及以上，Apple 芯片与 Intel 通用 | `SlimStudio_0.3.0_universal.dmg` | 没有 Apple 证书签名，首次打开会被 macOS 拦下。把 SlimStudio 拖进“应用程序”，先打开一次，再到 **系统设置 → 隐私与安全性** 点 **仍要打开**。 |
-| Windows，x64 | `SlimStudio_0.3.0_x64-setup.exe` | 暂无代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。升级前请先关闭 SlimStudio。 |
+| Windows 10 及以上，Intel 或 AMD | `SlimStudio_0.3.0_windows-x86_64-setup.exe` | 没有代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。 |
+| Windows 11，ARM | `SlimStudio_0.3.0_windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 及以上，Intel | `SlimStudio_0.3.0_darwin-x86_64.dmg` | 没有 Apple 证书签名，首次打开会被 macOS 拦下。把 SlimStudio 拖进“应用程序”，先打开一次，再到 **系统设置 → 隐私与安全性** 点 **仍要打开**。 |
+| macOS 12 及以上，Apple 芯片 | `SlimStudio_0.3.0_darwin-aarch64.dmg` | 同上。 |
+| Linux，Intel 或 AMD | `SlimStudio_0.3.0_linux-x86_64.AppImage` | 较新的发行版都能用，加上可执行权限后直接运行。另有 `.deb` 和 `.rpm`。 |
+
+SlimStudio 会检查新版本并帮你装好：**帮助 → 检查更新**。自动检查可以在设置里关掉。
 
 SlimStudio 调用你电脑上已安装的 Git，需要 **Git 2.19 或更高版本**。
 
@@ -72,11 +78,8 @@ npm install
 # 开发模式运行
 npm run app:dev
 
-# macOS 通用安装包（需要两个 Apple Rust target）
-npm run app:mac
-
-# Windows 安装包（使用 cargo-xwin）
-npm run app:win
+# 打包当前系统的安装包
+npm run app:build
 
 # 测试
 npm test
@@ -87,7 +90,7 @@ cargo test -p slimstudio-core
 
 ## 当前状态
 
-这是早期版本（0.3.0）。运行、调试、编辑和终端是这一版新加的，目前只在 Windows 11（x64）上测试过，还没有在 macOS 上测试。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
+这是早期版本（0.3.0）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
 
 ## 许可证
 

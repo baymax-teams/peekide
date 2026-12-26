@@ -34,7 +34,7 @@
 - **충돌 해결**: 충돌하지 않는 변경을 자동으로 적용할 수 있는 3-way 병합
 - **브랜치와 원격**: 즐겨찾기, 비교, 정리를 지원하는 브랜치 메뉴. worktree와 태그. fetch, pull, push, 여러 저장소를 한 번에 업데이트
 - **작업 잠시 치워 두기**: 셸프(Shelf), stash, 패치 내보내기와 가져오기
-- **익숙한 사용감**: 레이아웃, 아이콘, 용어는 IDEA를 따릅니다. 라이트 및 다크 테마. 화면 언어는 영어와 중국어 간체
+- **어느 운영체제에서나 편안하게**: Apple 디자인 가이드라인을 따르는 차분한 화면을 Windows, macOS, Linux에서. 밝은 테마와 어두운 테마. 영어와 중국어 간체 화면
 
 ### 실행과 디버깅
 
@@ -49,16 +49,22 @@
 - **가벼운 편집기**: 구문 강조, 접기, 개요, Markdown 미리보기. 파일 작업이 가능한 파일 트리. 로컬 히스토리
 - **검색**: 전체 텍스트 검색과 바꾸기, 이름으로 파일 열기, 이름으로 정의로 이동
 - **터미널과 HTTP 요청**: 내장 터미널. `.http` 파일의 요청을 환경을 바꿔 가며 바로 전송
-- **AI 클라이언트용**: 선택해서 켜는 로컬 MCP 서버. Claude Code 등에서 저장된 구성을 시작하고, 출력을 읽고, 변경을 보고, 검색할 수 있습니다. 기본값은 꺼짐
+- **AI 리뷰**: AI에게 맡기기 전에 라운드를 시작하면 그 뒤에 바뀐 내용을 커밋 여부와 관계없이 한눈에 볼 수 있습니다. 줄에 의견을 남겨 한 번에 돌려주세요
+- **AI 클라이언트용**: 선택해서 켜는 로컬 MCP 서버. Claude Code 등에서 저장된 구성을 시작하고, 출력을 읽고, 변경을 보고, 리뷰 의견을 받아 가고, 검색할 수 있습니다. 기본값은 꺼짐
 
 ## 다운로드
 
-두 파일 모두 [최신 릴리스](https://github.com/baymax-teams/slimstudio/releases/latest)에서 받을 수 있습니다.
+설치 파일은 모두 [최신 릴리스](https://github.com/baymax-teams/slimstudio/releases/latest)에서 받을 수 있습니다.
 
 | 플랫폼 | 파일 | 참고 |
 | --- | --- | --- |
-| macOS 12 이상(Apple Silicon, Intel 공용) | `SlimStudio_0.3.0_universal.dmg` | Apple 인증서로 서명하지 않아 처음 열 때 macOS가 차단합니다. SlimStudio를 응용 프로그램 폴더로 끌어다 놓고 한 번 연 다음, **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 선택하세요. |
-| Windows(x64) | `SlimStudio_0.3.0_x64-setup.exe` | 아직 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. 업그레이드하기 전에 SlimStudio를 종료하세요. |
+| Windows 10 이상(Intel, AMD) | `SlimStudio_0.3.0_windows-x86_64-setup.exe` | 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. |
+| Windows 11(ARM) | `SlimStudio_0.3.0_windows-aarch64-setup.exe` | 위와 같습니다. |
+| macOS 12 이상(Intel) | `SlimStudio_0.3.0_darwin-x86_64.dmg` | Apple 인증서로 서명하지 않아 처음 열 때 macOS가 차단합니다. SlimStudio를 응용 프로그램 폴더로 끌어다 놓고 한 번 연 다음, **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 선택하세요. |
+| macOS 12 이상(Apple Silicon) | `SlimStudio_0.3.0_darwin-aarch64.dmg` | 위와 같습니다. |
+| Linux(Intel, AMD) | `SlimStudio_0.3.0_linux-x86_64.AppImage` | 최신 배포판에서 동작합니다. 실행 권한을 준 뒤 실행하세요. `.deb`와 `.rpm`도 있습니다. |
+
+새 버전 확인과 설치는 앱 안에서 할 수 있습니다(**Help → Check for Updates**). 자동 확인은 설정에서 끌 수 있습니다.
 
 SlimStudio는 컴퓨터에 설치된 Git을 사용합니다. **Git 2.19 이상**이 필요합니다.
 
@@ -72,11 +78,8 @@ npm install
 # 개발 모드로 실행
 npm run app:dev
 
-# macOS 유니버설 패키지(Apple용 Rust 타깃 2개 필요)
-npm run app:mac
-
-# Windows 패키지(cargo-xwin 사용)
-npm run app:win
+# 현재 운영체제용 설치 파일
+npm run app:build
 
 # 테스트
 npm test
@@ -87,7 +90,7 @@ Tauri 2, Rust, React, TypeScript로 만들었습니다.
 
 ## 현재 상태
 
-초기 버전(0.3.0)입니다. 실행, 디버깅, 편집, 터미널은 이번 버전에서 새로 추가되었고 지금까지 Windows 11(x64)에서만 테스트했으며, macOS에서는 아직 테스트하지 않았습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/slimstudio/issues)에 알려 주세요.
+초기 버전(0.3.0)입니다. 모든 변경은 Windows, macOS, Linux(Intel과 ARM)에서 자동으로 테스트합니다. 일상적인 사용은 지금까지 주로 Windows 11(x64)에서 이루어졌습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/slimstudio/issues)에 알려 주세요.
 
 ## 라이선스
 

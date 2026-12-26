@@ -34,7 +34,7 @@
 - **解決衝突**：三方合併，可自動套用無衝突的變更
 - **分支與遠端**：分支選單，支援收藏、比較、清理；worktree 與標籤；fetch、pull、push，以及跨多個儲存庫的「更新專案」
 - **暫放工作**：擱置（Shelf）、Stash、修補檔匯出與匯入
-- **熟悉的手感**：版面、圖示和用語沿用 IDEA；淺色與深色主題；介面語言為簡體中文與英文
+- **各個系統上都順手**：介面遵循 Apple 設計規範，在 Windows、macOS、Linux 上一樣乾淨；深淺兩套主題；簡體中文與英文介面
 
 ### 執行與偵錯
 
@@ -49,16 +49,22 @@
 - **輕量編輯器**：語法標示、摺疊、大綱、Markdown 預覽；可新增、移動、刪除檔案的檔案樹；本機歷史
 - **搜尋**：全文搜尋與取代，依名稱開啟檔案，依名稱跳到定義
 - **終端機與 HTTP 請求**：內建終端機；直接送出 `.http` 檔案裡的請求，支援多套環境
-- **給 AI 用**：可選的本機 MCP 服務，讓 Claude Code 等用戶端啟動你儲存的設定、讀取輸出、查看變更、搜尋程式碼。預設關閉
+- **AI 審查**：讓 AI 動手前開始一輪，之後它改過什麼一目了然，提交過的也算；在某一行寫下意見，一次交還給它
+- **給 AI 用**：可選的本機 MCP 服務，讓 Claude Code 等用戶端啟動你儲存的設定、讀取輸出、查看變更、領取你的審查意見、搜尋程式碼。預設關閉
 
 ## 下載
 
-兩個安裝檔都在[最新版本](https://github.com/baymax-teams/slimstudio/releases/latest)頁面。
+安裝檔都在[最新版本](https://github.com/baymax-teams/slimstudio/releases/latest)頁面。
 
 | 平台 | 檔案 | 說明 |
 | --- | --- | --- |
-| macOS 12 以上，Apple 晶片與 Intel 通用 | `SlimStudio_0.3.0_universal.dmg` | 沒有 Apple 憑證簽章，首次打開會被 macOS 擋下。把 SlimStudio 拖進「應用程式」，先打開一次，再到 **系統設定 → 隱私權與安全性** 點 **強制打開**。 |
-| Windows，x64 | `SlimStudio_0.3.0_x64-setup.exe` | 尚無程式碼簽章，SmartScreen 可能會提示風險：點 **其他資訊 → 仍要執行**。升級前請先關閉 SlimStudio。 |
+| Windows 10 以上，Intel 或 AMD | `SlimStudio_0.3.0_windows-x86_64-setup.exe` | 沒有程式碼簽章，SmartScreen 可能會提示風險：點 **其他資訊 → 仍要執行**。 |
+| Windows 11，ARM | `SlimStudio_0.3.0_windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 以上，Intel | `SlimStudio_0.3.0_darwin-x86_64.dmg` | 沒有 Apple 憑證簽章，首次打開會被 macOS 擋下。把 SlimStudio 拖進「應用程式」，先打開一次，再到 **系統設定 → 隱私權與安全性** 點 **強制打開**。 |
+| macOS 12 以上，Apple 晶片 | `SlimStudio_0.3.0_darwin-aarch64.dmg` | 同上。 |
+| Linux，Intel 或 AMD | `SlimStudio_0.3.0_linux-x86_64.AppImage` | 較新的發行版都能用，加上可執行權限後直接執行。另有 `.deb` 和 `.rpm`。 |
+
+SlimStudio 會檢查新版本並幫你裝好：在說明選單選擇檢查更新。自動檢查可以在設定裡關掉。
 
 SlimStudio 使用你電腦上已安裝的 Git，需要 **Git 2.19 或更新版本**。
 
@@ -72,11 +78,8 @@ npm install
 # 開發模式執行
 npm run app:dev
 
-# macOS 通用安裝檔（需要兩個 Apple Rust target）
-npm run app:mac
-
-# Windows 安裝檔（使用 cargo-xwin）
-npm run app:win
+# 建置目前系統的安裝檔
+npm run app:build
 
 # 測試
 npm test
@@ -87,7 +90,7 @@ cargo test -p slimstudio-core
 
 ## 目前狀態
 
-這是早期版本（0.3.0）。執行、偵錯、編輯和終端機是這一版新加的，目前只在 Windows 11（x64）上測試過，還沒有在 macOS 上測試。遇到問題歡迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
+這是早期版本（0.3.0）。每次變更都會在 Windows、macOS、Linux 上自動測試，Intel 與 ARM 都涵蓋；日常使用目前主要在 Windows 11（x64）上。遇到問題歡迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
 
 ## 授權條款
 

@@ -34,7 +34,7 @@
 - **コンフリクトの解決**: 競合しない変更を自動で適用できる 3 方向マージ
 - **ブランチとリモート**: お気に入り、比較、整理に対応したブランチメニュー。worktree とタグ。fetch、pull、push、複数リポジトリの一括更新
 - **作業の一時退避**: シェルフ、stash、パッチの書き出しと取り込み
-- **なじみのある操作感**: レイアウト、アイコン、用語は IDEA を踏襲。ライトとダークのテーマ。画面の表示言語は英語と簡体字中国語
+- **どの OS でも心地よく**: Apple のデザインガイドラインに沿った落ち着いた画面を Windows、macOS、Linux で。ライトとダークのテーマ。英語と簡体字中国語の表示
 
 ### 実行とデバッグ
 
@@ -49,16 +49,22 @@
 - **軽量エディター**: 構文ハイライト、折りたたみ、アウトライン、Markdown プレビュー。ファイル操作ができるファイルツリー。ローカル履歴
 - **検索**: 全文検索と置換、ファイル名で開く、名前で定義へ移動
 - **ターミナルと HTTP リクエスト**: 内蔵ターミナル。`.http` ファイルのリクエストを環境を切り替えて送信
-- **AI クライアント向け**: 任意で有効にできるローカルの MCP サーバー。Claude Code などから、保存済みの構成の起動、出力の読み取り、変更の確認、検索が可能。既定では無効
+- **AI レビュー**: AI に作業させる前にラウンドを開始すると、その後の変更がコミット済みのものも含めて一覧できます。行にコメントを付けて、まとめて AI に返せます
+- **AI クライアント向け**: 任意で有効にできるローカルの MCP サーバー。Claude Code などから、保存済みの構成の起動、出力の読み取り、変更の確認、レビューコメントの受け取り、検索が可能。既定では無効
 
 ## ダウンロード
 
-どちらも[最新リリース](https://github.com/baymax-teams/slimstudio/releases/latest)から入手できます。
+いずれも[最新リリース](https://github.com/baymax-teams/slimstudio/releases/latest)から入手できます。
 
 | プラットフォーム | ファイル | 補足 |
 | --- | --- | --- |
-| macOS 12 以降（Apple シリコン、Intel 両対応） | `SlimStudio_0.3.0_universal.dmg` | Apple の証明書による署名がないため、初回は macOS にブロックされます。SlimStudio を「アプリケーション」にドラッグして一度開き、**システム設定 → プライバシーとセキュリティ** で **このまま開く** を選んでください。 |
-| Windows（x64） | `SlimStudio_0.3.0_x64-setup.exe` | コード署名はまだありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。アップグレードの前に SlimStudio を終了してください。 |
+| Windows 10 以降（Intel / AMD） | `SlimStudio_0.3.0_windows-x86_64-setup.exe` | コード署名はありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。 |
+| Windows 11（ARM） | `SlimStudio_0.3.0_windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 以降（Intel） | `SlimStudio_0.3.0_darwin-x86_64.dmg` | Apple の証明書による署名がないため、初回は macOS にブロックされます。SlimStudio を「アプリケーション」にドラッグして一度開き、**システム設定 → プライバシーとセキュリティ** で **このまま開く** を選んでください。 |
+| macOS 12 以降（Apple シリコン） | `SlimStudio_0.3.0_darwin-aarch64.dmg` | 同上。 |
+| Linux（Intel / AMD） | `SlimStudio_0.3.0_linux-x86_64.AppImage` | 最近のディストリビューションで動作します。実行権限を付けて起動してください。`.deb` と `.rpm` もあります。 |
+
+新しいバージョンの確認とインストールはアプリ内で行えます（**Help → Check for Updates**）。自動確認は設定でオフにできます。
 
 SlimStudio はお使いのコンピューターにインストール済みの Git を使います。**Git 2.19 以降**が必要です。
 
@@ -72,11 +78,8 @@ npm install
 # 開発モードで実行
 npm run app:dev
 
-# macOS ユニバーサル版（Apple 向け Rust ターゲットが 2 つ必要）
-npm run app:mac
-
-# Windows 版（cargo-xwin を使用）
-npm run app:win
+# お使いの OS 向けのインストーラー
+npm run app:build
 
 # テスト
 npm test
@@ -87,7 +90,7 @@ Tauri 2、Rust、React、TypeScript で作られています。
 
 ## 現在の状況
 
-これは初期リリース（0.3.0）です。実行、デバッグ、編集、ターミナルはこのバージョンで加わった機能で、現時点では Windows 11（x64）でのみ動作を確認しており、macOS では未確認です。不具合は [Issues](https://github.com/baymax-teams/slimstudio/issues) でお知らせください。
+これは初期リリース（0.3.0）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/slimstudio/issues) でお知らせください。
 
 ## ライセンス
 
