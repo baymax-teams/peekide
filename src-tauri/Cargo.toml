@@ -26,7 +26,7 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3", features = ["NSButton", "NSControl", "NSResponder", "NSView", "NSWindow"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSButton", "NSControl", "NSLayoutConstraint", "NSResponder", "NSView", "NSWindow"] }
 
 # 版本须与 tauri / wry 所用一致，否则 COM 接口类型对不上。
 [target.'cfg(windows)'.dependencies]
