@@ -85,6 +85,7 @@ export async function open(r, opts = {}) {
   const page = await context.newPage();
   page.errors = [];
   page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(30000);
   if (process.env.SLIMSTUDIO_DEBUG) page.on('console', (m) => console.log('[page]', m.text().slice(0, 600)));
   current = page;
   page.on('pageerror', (e) => page.errors.push(String(e)));

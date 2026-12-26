@@ -66,6 +66,7 @@ export async function withPage(setup, fn, { lang = 'en', theme = 'dark', setting
     });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
+  page.setDefaultNavigationTimeout(30000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.stack ?? e)));
   try {

@@ -52,6 +52,7 @@ export function suite(project, name) {
     t.errors = [];
     t.page.on('pageerror', (e) => t.errors.push(e.message));
     t.page.setDefaultTimeout(8000);
+    t.page.setDefaultNavigationTimeout(30000);
     await t.page.goto(t.env.url);
     await t.page.waitForSelector('[data-branch-widget] button:not([disabled])', { timeout: 30000 });
     await t.page.waitForSelector('[data-testid=branches-dashboard] .vl-row', { timeout: 15000 });

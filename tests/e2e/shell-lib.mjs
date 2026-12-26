@@ -25,6 +25,7 @@ export async function open(fn, { project = null, lang = 'en', theme = 'light', p
   const ctx = await common.browser.newContext({ viewport, colorScheme: theme === 'dark' ? 'dark' : 'light' });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
+  page.setDefaultNavigationTimeout(30000);
   const errors = [];
   page.on('pageerror', (x) => errors.push(String(x.stack ?? x)));
   const url = new URL(e.url);

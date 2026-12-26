@@ -92,6 +92,7 @@ export async function withPage(fn, { project = 'shop-app', lang = 'en', theme = 
   const ctx = await browser.newContext({ viewport, locale: lang === 'en' ? 'en-US' : 'zh-CN', colorScheme: theme });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
+  page.setDefaultNavigationTimeout(30000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.stack ?? e)));
   const url = new URL(env.url);

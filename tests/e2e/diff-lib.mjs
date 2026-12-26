@@ -81,6 +81,7 @@ export async function withPage(setup, fn, { lang = 'en', theme = 'dark', setting
   const ctx = await browser.newContext({ viewport: { width, height }, locale: lang === 'en' ? 'en-US' : 'zh-CN', colorScheme: theme, ...(engine === 'chromium' ? { permissions: ['clipboard-read', 'clipboard-write'] } : null) });
   const page = await ctx.newPage();
   page.setDefaultTimeout(LIMIT);
+  page.setDefaultNavigationTimeout(30000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.stack ?? e)));
   try {

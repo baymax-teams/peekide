@@ -49,8 +49,9 @@ export async function startEnv(opts = {}) {
   await run(exe, [], { env: { ...isolatedGitEnv(demo), SLIMSTUDIO_DEV_PORT: String(devPort), SLIMSTUDIO_DEV_TOKEN: token, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data'), SLIMSTUDIO_TRASH: path.join(dir, 'trash'), /* 否则用例里启动的 node --test 以为自己是子测试 */ NODE_TEST_CONTEXT: undefined } }, 'slimstudio devserver');
   // 可复用已在运行的 vite（--vite 或 SLIMSTUDIO_VITE），多套环境并行时各自只起后端。
   const shared = opts.vite ?? process.env.SLIMSTUDIO_VITE;
+  // 几个用例文件同时运行时各起一个，不受“每个项目只许一个”的限制。
   if (!shared)
-    await run(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(vitePort), '--strictPort'], {}, `:${vitePort}`);
+    await run(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(vitePort), '--strictPort', '--bypass-lock'], {}, `:${vitePort}`);
   const project = opts.project === undefined ? path.join(demo, 'shop-app') : opts.project ? path.join(demo, opts.project) : null;
   const q = new URLSearchParams({ dev: String(devPort), token });
   if (project) q.set('project', project);

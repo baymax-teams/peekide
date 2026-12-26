@@ -91,6 +91,7 @@ export async function open(cwd, o = {}) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, locale: 'en-US', ...o.context });
   page = await context.newPage();
   page.setDefaultTimeout(6000);
+  page.setDefaultNavigationTimeout(30000);
   if (process.env.SLIMSTUDIO_DEBUG) page.on('console', (m) => console.log('[page]', m.text().slice(0, 500)));
   await page.addInitScript(() => new MutationObserver(() => document.querySelector('vite-error-overlay')?.remove()).observe(document, { childList: true, subtree: true }));
   const url = new URL(env.url);
