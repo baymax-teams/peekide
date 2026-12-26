@@ -34,6 +34,12 @@
       "icons/icon.ico"
     ],
     "category": "DeveloperTool",
+    "homepage": "https://github.com/baymax-teams/slimstudio",
+    "license": "Apache-2.0",
+    "linux": {
+      "deb": { "recommends": ["git"] },
+      "rpm": { "recommends": ["git"] }
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser",

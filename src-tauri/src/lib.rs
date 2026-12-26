@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 mod logfile;
+#[cfg(target_os = "macos")]
+mod macos_ext;
 mod update;
 #[cfg(windows)]
 mod windows_ext;
@@ -84,6 +86,9 @@ async fn open_window(app: AppHandle, path: Option<String>) -> Result<(), String>
 
 #[tauri::command]
 fn set_window_project(window: WebviewWindow, state: State<'_, Windows>, project: Option<OpenProject>) {
+    let _ = window.set_title(project.as_ref().map_or("SlimStudio", |p| &p.name));
+    #[cfg(target_os = "macos")]
+    macos_ext::align_buttons(&window);
     {
         let mut map = state.projects.lock().unwrap();
         match project {
@@ -92,6 +97,18 @@ fn set_window_project(window: WebviewWindow, state: State<'_, Windows>, project:
         };
     }
     let _ = window.app_handle().emit("windows-changed", ());
+}
+
+/// 标题栏变高变矮后，macOS 的红黄绿按钮跟着居中。其他平台的按钮由界面自己画。
+#[tauri::command]
+fn set_titlebar_height(app: AppHandle, height: u32) {
+    #[cfg(target_os = "macos")]
+    {
+        macos_ext::set_height(height);
+        app.webview_windows().values().for_each(macos_ext::align_buttons);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, height);
 }
 
 #[tauri::command]
@@ -220,6 +237,8 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
     };
     // 保持 Tauri 的拖放处理器开启：只有它能给出拖入目录的绝对路径。
     let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into())).title("SlimStudio").inner_size(1360.0, 860.0).min_inner_size(820.0, 520.0);
+    // 笔记本的可用区域常常只有 1280×672，放不下就缩小，免得底部的按钮落到任务栏后面。
+    b = b.prevent_overflow().center();
     // 新窗口相对当前窗口错开，避免完全重叠。
     if let Some((w, pos, scale)) = windows
         .values()
@@ -235,7 +254,7 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
         }
     }
     #[cfg(target_os = "macos")]
-    let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(13.0, 20.0));
+    let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(macos_ext::button_position());
     #[cfg(not(target_os = "macos"))]
     let b = b.decorations(false);
     // 窗口透明，由系统材质填底；界面只让外框透出来，内容区仍是实底。
@@ -250,6 +269,8 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
     let w = b.build()?;
     #[cfg(windows)]
     windows_ext::disable_browser_keys(&w);
+    #[cfg(target_os = "macos")]
+    macos_ext::align_buttons(&w);
     let _ = w.app_handle().emit("windows-changed", ());
     Ok(())
 }
@@ -348,11 +369,17 @@ pub fn run() {
             create_window(&handle, directory_arg(&args, &std::env::current_dir().unwrap_or_default()), false)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, open_window, set_window_project, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
+        .invoke_handler(tauri::generate_handler![rpc, open_window, set_window_project, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
         .build(tauri::generate_context!())
         .expect("error while running SlimStudio")
         .run(|app, event| match event {
             RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => on_destroyed(app, &label),
+            #[cfg(target_os = "macos")]
+            RunEvent::WindowEvent { label, event: WindowEvent::Resized(_) | WindowEvent::Focused(_) | WindowEvent::ThemeChanged(_), .. } => {
+                if let Some(w) = app.get_webview_window(&label) {
+                    macos_ext::align_buttons(&w);
+                }
+            }
             // macOS：关掉最后一个窗口后应用留在程序坞；code 有值表示主动退出。
             #[cfg(target_os = "macos")]
             RunEvent::ExitRequested { api, code: None, .. } if !app.state::<Windows>().quitting.load(Ordering::SeqCst) => api.prevent_exit(),

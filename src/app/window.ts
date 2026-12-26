@@ -81,6 +81,11 @@ export function initWindow(beforeClose: () => Promise<boolean>) {
     return;
   }
   void measure();
+  if (isMac) {
+    const height = () => void invoke('set_titlebar_height', { height: parseInt(getComputedStyle(document.documentElement).getPropertyValue('--main-toolbar-height')) });
+    new MutationObserver(height).observe(document.documentElement, { attributeFilter: ['data-compact'] });
+    height();
+  }
   let timer: ReturnType<typeof setTimeout>;
   window.addEventListener('resize', () => {
     clearTimeout(timer);
@@ -126,7 +131,6 @@ export async function setWindowProject(p: ProjectInfo | null) {
   document.title = p ? p.name : 'SlimStudio';
   if (!isTauri) return;
   await invoke('set_window_project', { project: p && { id: p.id, path: p.path, name: p.name } });
-  await (await win()).setTitle(document.title);
 }
 
 export const minimizeWindow = async () => isTauri && (await win()).minimize();
