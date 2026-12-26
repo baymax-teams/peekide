@@ -245,6 +245,11 @@ pub fn environment(inherit: bool, extra: impl IntoIterator<Item = (String, Strin
         if let Some(p) = platform::augmented_path() {
             set_env(&mut out, OsStr::new("PATH"), p);
         }
+        // 从访达或桌面启动时没有语言环境，程序会按 ASCII 输出，中文文件名都成了问号。系统终端也会补上它。
+        #[cfg(unix)]
+        if !["LC_ALL", "LC_CTYPE", "LANG"].iter().any(|k| get_env(&out, k).is_some_and(|v| !v.is_empty())) {
+            set_env(&mut out, OsStr::new("LANG"), platform::utf8_locale().into());
+        }
     } else {
         // 缺了这几个，Windows 上许多程序根本起不来。
         for k in ["SystemRoot", "SystemDrive", "ComSpec", "PATHEXT", "TEMP", "TMP", "USERPROFILE", "HOME", "APPDATA", "LOCALAPPDATA", "PATH"] {

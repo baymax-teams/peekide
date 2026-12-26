@@ -246,6 +246,16 @@ pub fn main_program(kind: Kind, home: &Path) -> Option<PathBuf> {
     }
 }
 
+/// `/usr/bin/java` 这类链接指向真正的安装目录；直接用 /usr 当作 SDK 目录会缺库文件。
+/// 虚拟环境的 python 也是链接，但它自己就是要用的那个，不能跟过去。
+pub fn real_home(kind: Kind, home: &Path, program: &Path) -> PathBuf {
+    if cfg!(windows) || kind == Kind::Python {
+        return home.to_path_buf();
+    }
+    let real = std::fs::canonicalize(program).ok().and_then(|p| Some(p.parent()?.parent()?.to_path_buf()));
+    real.filter(|h| main_program(kind, h).is_some()).unwrap_or_else(|| home.to_path_buf())
+}
+
 fn jar_version(dir: &Path, prefix: &str) -> Option<String> {
     std::fs::read_dir(dir).ok()?.flatten().find_map(|e| {
         let n = e.file_name().to_string_lossy().into_owned();

@@ -207,12 +207,14 @@ pub async fn known(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
 fn identify(kind: Option<Kind>, path: &Path) -> Result<(Kind, PathBuf)> {
     // 用户可能选中可执行文件、bin 目录或 macOS 的包。
     let mut dirs = vec![path.to_path_buf()];
-    dirs.extend(path.ancestors().skip(1).take(2).map(Path::to_path_buf));
+    let bin = path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin") || n.eq_ignore_ascii_case("Scripts"));
+    // 随便一个目录不能往上找：Linux 的 / 与 /usr 下也有 bin/java。
+    dirs.extend(path.ancestors().skip(1).take(if path.is_file() { 2 } else { bin.into() }).map(Path::to_path_buf));
     dirs.push(path.join("Contents/Home"));
     for d in dirs {
         for k in KINDS.iter().filter(|k| kind.is_none_or(|x| x == **k)) {
-            if detect::main_program(*k, &d).is_some() {
-                return Ok((*k, detect::clean(&d)));
+            if let Some(p) = detect::main_program(*k, &d) {
+                return Ok((*k, detect::clean(&detect::real_home(*k, &d, &p))));
             }
         }
     }

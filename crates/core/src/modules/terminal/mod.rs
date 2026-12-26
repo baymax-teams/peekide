@@ -160,7 +160,7 @@ fn shells(git: &Path) -> Vec<Shell> {
     let find = |n: &str| find_program(OsStr::new(n), &here, &env);
     let mut v: Vec<Shell> = vec![];
     let mut add = |id: &str, name: &str, program: Option<PathBuf>, args: &[&str]| {
-        if let Some(program) = program.filter(|p| p.is_file() && !v.iter().any(|s| s.program == *p)) {
+        if let Some(program) = program.filter(|p| p.is_file() && !v.iter().any(|s| s.program == *p || s.id == id)) {
             v.push(Shell { id: id.into(), name: name.into(), program, args: args.iter().map(|a| a.to_string()).collect() });
         }
     };

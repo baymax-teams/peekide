@@ -574,7 +574,8 @@ async fn watcher_classifies_external_changes() {
     while let Ok(c) = rx.try_recv() {
         paths.extend(c.paths.expect("only worktree paths"));
     }
-    assert!(paths.contains(&"dir 目录/新 'x'.txt".to_string()), "{paths:?}");
+    // Linux 上新目录里的第一个文件可能来不及单独报告，只有目录本身；按目录刷新同样能看到它。
+    assert!(paths.iter().any(|p| p == "dir 目录/新 'x'.txt" || p == "dir 目录"), "{paths:?}");
 
     let from = quiet(&env).await;
     r.git(&["add", "-A"]);

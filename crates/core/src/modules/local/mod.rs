@@ -162,7 +162,8 @@ impl State {
             }
             return Ok(());
         };
-        let modified = m.modified().ok();
+        // 刚写过的文件不能凭修改时间判断：同一个时钟刻度里再写一次，时间和长度都可能不变。
+        let modified = m.modified().ok().filter(|t| t.elapsed().is_ok_and(|d| d > std::time::Duration::from_secs(2)));
         if m.len() > MAX_FILE || secret(path) || self.seen.get(&key).is_some_and(|s| s.modified == modified && s.modified.is_some() && s.len == m.len()) {
             return Ok(());
         }

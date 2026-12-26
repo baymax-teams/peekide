@@ -411,6 +411,24 @@ pub async fn load_shell_env() {
     }
 }
 
+/// 系统语言对应的 UTF-8 语言环境。
+#[cfg(target_os = "macos")]
+pub fn utf8_locale() -> &'static str {
+    static LOCALE: OnceCell<String> = OnceCell::new();
+    LOCALE.get_or_init(|| {
+        let o = std::process::Command::new("/usr/bin/defaults").args(["read", "-g", "AppleLocale"]).output();
+        // 形如 zh-Hans_CN@calendar=gregorian；语言与地区的组合不一定存在，如 en_CN。
+        let id = o.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+        let (lang, region) = id.split('@').next().unwrap_or_default().split_once('_').unwrap_or_default();
+        let name = format!("{}_{region}.UTF-8", lang.split('-').next().unwrap_or_default());
+        if !region.is_empty() && Path::new("/usr/share/locale").join(&name).is_dir() { name } else { "en_US.UTF-8".into() }
+    })
+}
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn utf8_locale() -> &'static str {
+    "C.UTF-8"
+}
+
 #[cfg(unix)]
 const ENV_MARK: &str = "__SLIMSTUDIO_ENV__";
 

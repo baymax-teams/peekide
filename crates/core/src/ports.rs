@@ -147,6 +147,7 @@ mod tests {
         drop(a);
         assert!(hold(p).is_some());
         drop(l);
-        assert!(!is_open(port));
+        // 有连上却没被接收的连接时，系统要过一会儿才真正关掉。
+        assert!((0..60).any(|_| !is_open(port) || (std::thread::sleep(Duration::from_millis(50)), false).1));
     }
 }
