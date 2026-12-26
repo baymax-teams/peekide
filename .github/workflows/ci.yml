@@ -33,10 +33,10 @@ jobs:
       - run: npx vite build
 
   # 都在对应架构的机器上原生编译并运行，不做交叉编译。
-  core:
-    name: Core (${{ matrix.name }})
+  test:
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -44,27 +44,7 @@ jobs:
           - { name: Windows x64, os: windows-latest }
           - { name: Windows ARM64, os: windows-11-arm }
           - { name: macOS Intel, os: macos-15-intel }
-          - { name: macOS Apple Silicon, os: macos-15 }
-          - { name: Linux x64, os: ubuntu-22.04 }
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: Swatinem/rust-cache@v2
-      - run: git --version
-      - run: cargo test --no-fail-fast -p slimstudio-core -p slimstudio-devserver
-
-  desktop:
-    name: Desktop shell (${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: Windows x64, os: windows-latest }
-          - { name: Windows ARM64, os: windows-11-arm }
-          - { name: macOS Intel, os: macos-15-intel }
-          - { name: macOS Apple Silicon, os: macos-15 }
+          - { name: macOS Apple Silicon, os: macos-latest }
           - { name: Linux x64, os: ubuntu-22.04 }
     steps:
       - uses: actions/checkout@v7
@@ -80,4 +60,5 @@ jobs:
       - run: npm run build
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo test -p slimstudio
+      - run: git --version
+      - run: cargo test --workspace --no-fail-fast

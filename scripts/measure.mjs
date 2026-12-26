@@ -1,6 +1,7 @@
 /**
  * 从外部启动应用：确认能打开，并测启动时间与内存。用独立的数据目录，不影响正在使用的 SlimStudio。
  *   node scripts/measure.mjs <可执行文件> [--runs 5] [--project <目录>] [--idle 5] [--json <文件>]
+ *   --project sample 现建一个固定大小的样例仓库，各机器之间才好比较
  * 启动时间：从创建进程到界面画出第一帧。第一次要新建网页数据目录，单独列出，其余取中位数。内存：静置若干秒后，本程序与它的网页进程的私有内存之和。
  */
 import { execFileSync, spawn } from 'node:child_process';
@@ -15,7 +16,7 @@ const opt = (name, fallback) => {
 };
 const runs = Number(opt('runs', 5));
 const idle = Number(opt('idle', 5));
-const project = opt('project');
+let project = opt('project');
 const json = opt('json');
 const limit = Number(opt('timeout', 90));
 const exe = path.resolve(args[0] ?? '');
@@ -58,6 +59,24 @@ function family(root, before) {
   return all.filter((p) => ids.has(p.pid) || (process.platform === 'darwin' && /com\.apple\.WebKit/.test(p.name) && !before.has(p.pid)));
 }
 
+/** 300 个文件、40 次提交的仓库。 */
+function sample(dir) {
+  const git = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'ignore', env: { ...process.env, GIT_CONFIG_GLOBAL: os.devNull, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'Sample', GIT_AUTHOR_EMAIL: 's@example.com', GIT_COMMITTER_NAME: 'Sample', GIT_COMMITTER_EMAIL: 's@example.com' } });
+  fs.mkdirSync(dir, { recursive: true });
+  git('init', '-q', '-b', 'main');
+  for (let c = 0; c < 40; c++) {
+    for (let f = 0; f < 300; f += c ? 60 : 1) {
+      const p = path.join(dir, `src/module${f % 12}/file${f}.ts`);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, Array.from({ length: 80 }, (_, i) => `export const value${i} = ${i * f + (i === c ? c : 0)};`).join('\n') + '\n');
+    }
+    git('add', '-A');
+    git('commit', '-q', '--no-gpg-sign', '-m', `Change ${c}`);
+  }
+  fs.appendFileSync(path.join(dir, 'src/module0/file0.ts'), '// local change\n');
+  return dir;
+}
+
 async function once(dir) {
   const ready = path.join(dir, 'ready');
   fs.rmSync(ready, { force: true });
@@ -92,6 +111,7 @@ async function once(dir) {
 
 const results = [];
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-measure-'));
+if (project === 'sample') project = sample(path.join(dir, 'sample'));
 const first = await once(dir);
 console.log('first', JSON.stringify(first));
 for (let i = 0; i < runs; i++) {

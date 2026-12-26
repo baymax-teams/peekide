@@ -41,7 +41,7 @@ jobs:
           - { name: Windows x64, os: windows-latest, platform: windows-x86_64, bundles: nsis }
           - { name: Windows ARM64, os: windows-11-arm, platform: windows-aarch64, bundles: nsis }
           - { name: macOS Intel, os: macos-15-intel, platform: darwin-x86_64, bundles: 'app,dmg' }
-          - { name: macOS Apple Silicon, os: macos-15, platform: darwin-aarch64, bundles: 'app,dmg' }
+          - { name: macOS Apple Silicon, os: macos-latest, platform: darwin-aarch64, bundles: 'app,dmg' }
           # 用较旧的系统打包，装得上的发行版更多。
           - { name: Linux x64, os: ubuntu-22.04, platform: linux-x86_64, bundles: 'appimage,deb,rpm' }
     defaults:
@@ -72,7 +72,7 @@ jobs:
           app=target/release/slimstudio
           [ "$RUNNER_OS" = Windows ] && app=$app.exe
           [ "$RUNNER_OS" = Linux ] && run="xvfb-run -a"
-          ${run:-} node scripts/measure.mjs "$app" --runs 3 --idle 5 --project . --json measure.json
+          ${run:-} node scripts/measure.mjs "$app" --runs 3 --idle 5 --project sample --json measure.json
       - run: node scripts/release.mjs collect target/release/bundle out ${{ matrix.platform }}
       - uses: actions/upload-artifact@v7
         with:
