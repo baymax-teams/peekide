@@ -232,6 +232,16 @@ pub fn process_path(pid: u32) -> Option<String> {
         ok.then(|| String::from_utf16_lossy(&buf[..n as usize]))
     }
 }
+#[cfg(target_os = "macos")]
+pub fn process_path(pid: u32) -> Option<String> {
+    let mut buf = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+    let n = unsafe { libc::proc_pidpath(pid as i32, buf.as_mut_ptr().cast(), buf.len() as u32) };
+    (n > 0).then(|| String::from_utf8_lossy(&buf[..n as usize]).into_owned())
+}
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn process_path(pid: u32) -> Option<String> {
+    Some(std::fs::read_link(format!("/proc/{pid}/exe")).ok()?.to_string_lossy().into_owned())
+}
 
 /// “忽略 Ctrl+C”会从启动本程序的进程继承而来，并继续传给 git，使取消只能强杀；启动时恢复默认。
 pub fn allow_interrupt() {

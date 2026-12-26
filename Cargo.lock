@@ -4043,6 +4043,7 @@ dependencies = [
  "encoding_rs",
  "flate2",
  "ignore",
+ "libc",
  "notify",
  "once_cell",
  "parking_lot",

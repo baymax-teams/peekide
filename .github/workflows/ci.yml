@@ -15,6 +15,7 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
 
 jobs:
   frontend:
@@ -31,29 +32,46 @@ jobs:
       - run: npm test
       - run: npx vite build
 
+  # 都在对应架构的机器上原生编译并运行，不做交叉编译。
   core:
-    name: Core (${{ matrix.os }})
+    name: Core (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        include:
+          - { name: Windows x64, os: windows-latest }
+          - { name: Windows ARM64, os: windows-11-arm }
+          - { name: macOS Intel, os: macos-15-intel }
+          - { name: macOS Apple Silicon, os: macos-15 }
+          - { name: Linux x64, os: ubuntu-22.04 }
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
       - run: git --version
-      - run: cargo test -p slimstudio-core -p slimstudio-devserver
+      - run: cargo test --no-fail-fast -p slimstudio-core -p slimstudio-devserver
 
   desktop:
-    name: Desktop shell (${{ matrix.os }})
+    name: Desktop shell (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        include:
+          - { name: Windows x64, os: windows-latest }
+          - { name: Windows ARM64, os: windows-11-arm }
+          - { name: macOS Intel, os: macos-15-intel }
+          - { name: macOS Apple Silicon, os: macos-15 }
+          - { name: Linux x64, os: ubuntu-22.04 }
     steps:
       - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libssl-dev patchelf
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -62,4 +80,4 @@ jobs:
       - run: npm run build
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check -p slimstudio
+      - run: cargo test -p slimstudio
