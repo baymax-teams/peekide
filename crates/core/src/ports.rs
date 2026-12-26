@@ -2,7 +2,7 @@
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::collections::BTreeSet;
-use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpStream};
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -35,8 +35,18 @@ impl Drop for Held {
     }
 }
 
+/// 没人占用这个地址。只绑定、不监听：在所有网卡上监听哪怕一瞬间，Windows 防火墙也会弹窗询问用户。
+fn can_bind(ip: [u8; 4], port: u16) -> bool {
+    tokio::net::TcpSocket::new_v4().is_ok_and(|s| {
+        // 与程序监听时的做法一致，刚关闭的连接不算占用。
+        #[cfg(unix)]
+        let _ = s.set_reuseaddr(true);
+        s.bind((ip, port).into()).is_ok()
+    })
+}
+
 fn free_in(from: u16, held: &BTreeSet<u16>) -> Option<u16> {
-    (from..=from.saturating_add(500)).find(|p| !held.contains(p) && ["127.0.0.1", "0.0.0.0"].iter().all(|a| TcpListener::bind((*a, *p)).is_ok()) && !is_open(*p))
+    (from..=from.saturating_add(500)).find(|p| !held.contains(p) && [[127, 0, 0, 1], [0, 0, 0, 0]].into_iter().all(|ip| can_bind(ip, *p)) && !is_open(*p))
 }
 
 /// `from` 起第一个没人占用的端口。
@@ -130,6 +140,7 @@ fn tidy(mut v: Vec<Listener>) -> Vec<Listener> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::net::TcpListener;
 
     #[test]
     fn own_listener_is_found() {
