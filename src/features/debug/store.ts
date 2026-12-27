@@ -5,7 +5,7 @@ import type { BreakpointState, DebugAt, DebugFrame, DebugLanguage, DebugSession,
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { fileKey } from '@/state/changes';
-import { activateToolWindow } from '@/state/layout';
+import { activateToolWindow, setToolWindowVisible, useLayout } from '@/state/layout';
 import { notify, notifyError } from '@/state/notifications';
 import { currentProject, useProject } from '@/state/project';
 import { confirm } from '@/ui';
@@ -114,11 +114,10 @@ export function sessionError(e: { code: string; message: string }): string {
   return e.message;
 }
 
-/** 停下时打开调试窗口，但焦点留在编辑器里，方便接着按单步键。 */
+/** 停下时打开调试窗口。焦点在编辑器里就留在那里，方便接着按单步键；已经在调试窗口里输入表达式时也不打断。 */
 function activateDebug() {
-  const focused = document.activeElement as HTMLElement | null;
-  activateToolWindow('debug');
-  if (focused?.closest('[data-editor-area]')) requestAnimationFrame(() => requestAnimationFrame(() => focused.isConnected && focused.focus()));
+  if (!document.activeElement?.closest('[data-editor-area], [data-tool-window="debug"]')) return activateToolWindow('debug');
+  if (!useLayout.getState().visible.debug) setToolWindowVisible('debug', true);
 }
 
 export async function showThread(thread: string, navigate: boolean) {

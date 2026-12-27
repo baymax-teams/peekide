@@ -8,6 +8,7 @@ export { onGeometry, type GeometryEvent } from './events';
 export { FoldModel, computeFoldGroups, type FoldBlock, type FoldGroup } from './foldModel';
 export { collapsedFolds, hasFolds, revealLine, setAllFolds } from './folding';
 export { openGotoLine } from './gotoLine';
+export { redrawGutters } from './gutters';
 export { type LineEdit, lineAt, lineAtY, lineBottom, lineCount, lineEdits, lineEnd, lineStart, lineTop, rangeY, updateRangeOnModification } from './lines';
 export { type LineStatusRange, type LineStatusType, lineStatusType } from './lineStatus';
 export { openFind, openReplace } from './search';

@@ -12,6 +12,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Getting an old version of a file keeps its executable flag and symbolic links
 - Closing several tabs asks about all of them before closing any
 - Moving or renaming a folder always keeps its local history
+- A breakpoint set from the keyboard shows in the gutter at once, and stopping no longer takes the focus away while you type an expression
 - Error messages are translated in the Chinese interface
 
 ---
@@ -24,6 +25,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 获取文件的旧版本时保留可执行位和符号链接
 - 一次关闭多个标签时，先全部问完再关
 - 移动或重命名目录后，本地历史总能接上
+- 用键盘加的断点立即显示在行号旁；正在输入表达式时，程序停下不再抢走焦点
 - 中文界面里的错误说明也是中文
 
 ## 0.3.0

@@ -46,6 +46,12 @@ test('TypeScript：断点打在源文件里，停下看值、悬停、改值、�
   await env().rpc('run.save', { project: id, shared: false, config: { id: '', name: 'shop', type: 'node', program: 'dist/shop.js', env: { NO_COLOR: '1' } } });
   await open(async (page) => {
     const d = await start(page, dir, 'src/shop.ts');
+    // 用键盘加、去掉断点，行号旁都要马上看得见，不必等鼠标移过去。
+    await d.line(7).click();
+    for (const n of [1, 0]) {
+      await page.keyboard.press(mac ? 'Meta+F8' : 'Control+F8');
+      await until(async () => (await d.editor.locator('.dbg-gutter .dbg-point').count()) === n, `${n} points shown`);
+    }
     await d.gutter(9);
     await until(async () => (await env().rpc('debug.points', { project: id })).breakpoints.length === 1, 'set');
     await d.line(1).click();

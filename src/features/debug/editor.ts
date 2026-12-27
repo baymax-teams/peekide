@@ -11,6 +11,7 @@ import { tr } from '@/i18n';
 import { fileKey } from '@/state/changes';
 import { currentProject } from '@/state/project';
 import { openMenuAt } from '@/ui';
+import { redrawGutters } from '@/ui/editor';
 import type { GutterCell, GutterSlot } from '@/ui/editor';
 import { editBreakpoint } from './BreakpointsDialog';
 import { at, control, currentFrame, currentSession, debugLanguage, removePoints, saveBreakpoint, toggleBreakpoint, useDebug } from './store';
@@ -72,7 +73,8 @@ export function useBreakpointGutter({ file, rev, handle, text }: FileContext): G
       return m || { id: b.id, pos: state.doc.line(b.line + 1).from };
     });
     known.current = new Map(mine.map((b) => [b.id, b.line]));
-    handle.view.dispatch({ effects: setMarks.of(next) });
+    // 用键盘加的断点没有鼠标移动来触发重画。
+    handle.view.dispatch({ effects: [setMarks.of(next), redrawGutters.of(null)] });
   }, [on, handle, lines]);
   // 停止输入后把新行号记下来。
   useEffect(() => {

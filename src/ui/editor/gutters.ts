@@ -130,6 +130,9 @@ function widgetMarker(_v: EditorView, w: unknown): GutterMarker | null {
 /** 最近一次按下的键；macOS 的 Ctrl+单击会变成 contextmenu，需据此还原成单击。 */
 let lastDown = { button: 0, ctrl: false };
 
+/** 栏里的内容取自别的状态字段时，字段变了要用它要求重画。 */
+export const redrawGutters = StateEffect.define<null>();
+
 function slotColumn(id: string, side: 'before' | 'after', className: string): Extension {
   const slotOf = (view: EditorView) => view.state.field(gutterField).slots.find((s) => s.id === id);
   const lineOf = (view: EditorView, b: BlockInfo) => lineAt(view.state.doc, b.from);
@@ -153,7 +156,7 @@ function slotColumn(id: string, side: 'before' | 'after', className: string): Ex
     },
     widgetMarker,
     lineMarkerChange(u) {
-      if (u.startState.field(gutterField) !== u.state.field(gutterField)) return true;
+      if (u.startState.field(gutterField) !== u.state.field(gutterField) || u.transactions.some((t) => t.effects.some((e) => e.is(redrawGutters)))) return true;
       const a = u.startState.field(hoverField);
       const b = u.state.field(hoverField);
       return a !== b && (a?.slot === id || b?.slot === id) && !!slotOf(u.view)?.usesHover;
