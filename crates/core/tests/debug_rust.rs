@@ -41,14 +41,14 @@ fn main() {
         "read me" => println!("read {}", std::io::stdin().lock().lines().next().unwrap().unwrap()),
         "panic" => println!("{}", items[count + 5].name), // @panic
         "wait" => {
-            println!("waiting");
+            println!("at work");
             for i in 0..600 {
                 pause(i); // @wait
             }
         }
         "trap" => {
             trap();
-            println!("waiting");
+            println!("at work");
             while !ASKED.load(std::sync::atomic::Ordering::Relaxed) {
                 pause(0);
             }
@@ -291,7 +291,7 @@ async fn detach_pause_and_stop() {
     d.remove(&first).await;
     d.remove(&second).await;
     run(&d, &["wait"], false).await;
-    d.wait("waiting", async || d.output().await.contains("waiting").then_some(())).await;
+    d.wait("at work", async || d.output().await.contains("at work").then_some(())).await;
     d.env.ok("debug.pause", json!({"session": d.session().await["id"]})).await;
     let a = d.stopped(0).await;
     assert_eq!(a.reason, json!({"kind": "pause"}));
@@ -316,7 +316,7 @@ async fn asks_the_program_to_exit() {
     let Some(d) = project().await else { return };
     for terminal in [false, true] {
         run(&d, &["trap"], terminal).await;
-        d.wait("waiting", async || d.output().await.contains("waiting").then_some(())).await;
+        d.wait("at work", async || d.output().await.contains("at work").then_some(())).await;
         d.env.ok("run.stop", json!({"session": last(&d).await["id"]})).await;
         exit(&d).await;
         assert!(d.output().await.contains("bye"), "terminal {terminal}: {}", d.output().await);

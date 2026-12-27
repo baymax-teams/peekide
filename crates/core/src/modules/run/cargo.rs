@@ -61,6 +61,21 @@ fn test_name(flags: &[OsString]) -> Option<String> {
     None
 }
 
+/// 项目自己有没有调低调试信息。那样停下来看不到变量，调试时要补全，也就要另外编译一遍。
+fn trimmed(manifest: &str, release: bool) -> bool {
+    let want = if release { "[profile.release]" } else { "[profile.dev]" };
+    let mut inside = false;
+    for l in manifest.lines().map(str::trim) {
+        if l.starts_with('[') {
+            inside = l == want;
+        } else if let Some(v) = l.strip_prefix("debug").and_then(|r| r.trim_start().strip_prefix('=')).filter(|_| inside) {
+            let v = v.split('#').next().unwrap_or_default().trim().trim_matches(['"', '\'']);
+            return !matches!(v, "2" | "true" | "full");
+        }
+    }
+    release
+}
+
 /// 编译出来的一个程序。
 struct Built {
     name: String,
@@ -105,6 +120,11 @@ pub async fn debug(eng: &Arc<Engine>, s: &Arc<Session>, ctx: &mut Context<'_>, c
     let mut a: Vec<OsString> = if test { vec!["test".into(), "--no-run".into()] } else { vec!["build".into()] };
     a.extend(flags.iter().cloned());
     let terminal = std::mem::replace(&mut ctx.terminal, false);
+    let root = ask(Path::new("cargo"), &["locate-project", "--workspace", "--message-format", "plain"], Some(&ctx.env), Some(&ctx.cwd)).await;
+    let release = flags.iter().any(|f| f == "--release" || f == "-r");
+    if root.and_then(|r| std::fs::read_to_string(r).ok()).is_some_and(|t| trimmed(&t, release)) {
+        s.out.push(crate::proc::Stream::Info, "Full debug information is turned on so that variables can be shown; the first build takes longer\n");
+    }
     step(eng, s, Command::new("cargo", a.clone(), ctx)).await?;
     // 已经编译好了，这一遍只为拿到程序的位置。
     a.insert(1, "--message-format=json".into());
@@ -187,6 +207,13 @@ mod tests {
         let v = |l: &[&str]| test_name(&l.iter().map(OsString::from).collect::<Vec<_>>());
         assert_eq!(v(&["-p", "core", "--features", "a", "adds"]), Some("adds".into()));
         assert_eq!(v(&["--lib", "--profile", "dev"]), None);
+    }
+
+    #[test]
+    fn trimmed_debug_information_is_noticed() {
+        assert!(trimmed("[profile.dev]\ndebug = 1 # small\n", false) && trimmed("[profile.dev]\ndebug = \"line-tables-only\"\n", false));
+        assert!(!trimmed("[profile.dev]\ndebug = \"full\"\n", false) && !trimmed("[package]\n[profile.dev.package.\"*\"]\ndebug = false\n", false));
+        assert!(trimmed("", true) && !trimmed("[profile.release]\ndebug = true\n", true));
     }
 
     #[test]

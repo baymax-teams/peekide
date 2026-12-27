@@ -20,7 +20,7 @@ import { RunConsole } from './console';
 import { editConfig, importConfigs } from './editor';
 import { chooseConfig, discover, isLive, reloadRuns, remove, restart, sessionOf, start, stop, useRuns } from './store';
 import type { Target } from './store';
-import { duration, phaseText, runError, stateIcon, summary, typeIcon } from './text';
+import { duration, noteText, phaseText, runError, stateIcon, summary, typeIcon } from './text';
 import { StackText, openStack } from './StackTab';
 import { TestResults } from './TestResults';
 import './run.css';
@@ -244,7 +244,7 @@ function TerminalPaneView({ session: s, visible, hidden }: { session: RunSession
         // 应用自己写进去的说明行只有换行符。
         read: async (from) => {
           const r = await rpc('run.read', { session: s.id, from, wait: true });
-          return { ...r, exit: null, chunks: r.chunks.map((c) => (c.stream === 'info' ? { text: c.text.replace(/\n/g, '\r\n') } : c)) };
+          return { ...r, exit: null, chunks: r.chunks.map((c) => (c.stream === 'info' ? { text: noteText(c.text).replace(/\n/g, '\r\n') } : c)) };
         },
         write: (data) => rpc('run.write', { session: s.id, data }),
         resize: (cols, rows) => rpc('run.resize', { session: s.id, cols, rows }),

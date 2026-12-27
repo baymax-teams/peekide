@@ -11,7 +11,7 @@
 
 做这些不需要一整个 IDE，只需要它的 Git 窗口、运行窗口，再加一个轻量的编辑器。
 
-**那就来用 SlimStudio 吧。** 提交图、逐行追溯、并排对比、三方合并、变更列表、交互式变基，都是你熟悉的样子；再加上运行配置、Java / Node.js / Python 断点调试、终端和搜索。代码让 AI 去写，历史由你说了算。
+**那就来用 SlimStudio 吧。** 提交图、逐行追溯、并排对比、三方合并、变更列表、交互式变基，都是你熟悉的样子；再加上运行配置、Java / Node.js / Python / Go / Rust 断点调试、终端和搜索。代码让 AI 去写，历史由你说了算。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-zh-dark.png">
@@ -39,7 +39,7 @@
 ### 运行与调试
 
 - **运行配置**：Java 主类、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、Shell 命令，以及一次启动多个的复合配置。可自动发现，可从 IntelliJ IDEA、VS Code、Claude 导入，也可点 `main` 旁的图标直接运行
-- **断点调试**：支持 Java、Node.js（JavaScript 与 TypeScript）和 Python；条件断点、日志断点、异常断点；单步、调用栈、变量、监视和求值；npm 脚本与子进程；附加到正在运行的程序；Java 可热替换
+- **断点调试**：支持 Java、Node.js（JavaScript 与 TypeScript）、Python、Go 和 Rust；条件断点、日志断点、异常断点；单步、调用栈、变量、监视和求值；npm 脚本与子进程；附加到正在运行的程序；Java 可热替换
 - **控制台**：点堆栈跳到源码，折叠框架堆栈，端口就绪提示，测试结果，线程转储，查看端口被谁占用
 - **Maven**：生命周期、Profile、跳过测试、离线模式、依赖树
 - **SDK**：自动找到已安装的 JDK、Maven、Gradle、Node.js、Python、Go 和 Rust，每个项目可以各选各的版本
@@ -59,11 +59,11 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 及以上，Intel 或 AMD | `SlimStudio_0.4.0_windows-x86_64-setup.exe` | 没有代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。 |
-| Windows 11，ARM | `SlimStudio_0.4.0_windows-aarch64-setup.exe` | 同上。 |
-| macOS 12 及以上，Intel | `SlimStudio_0.4.0_macos-x86_64.dmg` | 没有 Apple 证书签名，首次打开会被 macOS 拦下。把 SlimStudio 拖进“应用程序”，先打开一次，再到 **系统设置 → 隐私与安全性** 点 **仍要打开**。 |
-| macOS 12 及以上，Apple 芯片 | `SlimStudio_0.4.0_macos-aarch64.dmg` | 同上。 |
-| Linux，Intel 或 AMD | `SlimStudio_0.4.0_linux-x86_64.AppImage` | 较新的发行版都能用，加上可执行权限后直接运行。另有 `.deb` 和 `.rpm`。 |
+| Windows 10 及以上，Intel 或 AMD | `SlimStudio_0.5.0_windows-x86_64-setup.exe` | 没有代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。 |
+| Windows 11，ARM | `SlimStudio_0.5.0_windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 及以上，Intel | `SlimStudio_0.5.0_macos-x86_64.dmg` | 没有 Apple 证书签名，首次打开会被 macOS 拦下。把 SlimStudio 拖进“应用程序”，先打开一次，再到 **系统设置 → 隐私与安全性** 点 **仍要打开**。 |
+| macOS 12 及以上，Apple 芯片 | `SlimStudio_0.5.0_macos-aarch64.dmg` | 同上。 |
+| Linux，Intel 或 AMD | `SlimStudio_0.5.0_linux-x86_64.AppImage` | 较新的发行版都能用，加上可执行权限后直接运行。另有 `.deb` 和 `.rpm`。 |
 
 SlimStudio 会检查新版本并帮你装好：**帮助 → 检查更新**。自动检查可以在设置里关掉。
 
@@ -91,7 +91,7 @@ cargo test -p slimstudio-core
 
 ## 当前状态
 
-这是早期版本（0.4.0）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
+这是早期版本（0.5.0）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
 
 ## 许可证
 

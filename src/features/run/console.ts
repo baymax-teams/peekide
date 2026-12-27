@@ -13,6 +13,7 @@ import { AnsiText } from './ansi';
 import type { Span } from './ansi';
 import { findLinks, foldFrames, isFrame } from './links';
 import type { Link } from './links';
+import { noteText } from './text';
 
 /** 超过上限时从开头裁掉一截。 */
 const MAX_CHARS = 6_000_000;
@@ -302,7 +303,7 @@ export class RunConsole {
         // 暂停期间到达的内容不显示；位置没有前进，恢复后会重新取到。
         if (this.paused) break;
         if (page.truncated && this.next > 0) this.append(`\n… ${tr('some output was skipped', '部分输出已略过')} …\n`, 'info');
-        for (const c of page.chunks) this.append(c.text, c.stream);
+        for (const c of page.chunks) this.append(c.stream === 'info' ? noteText(c.text) : c.text, c.stream);
         this.next = page.next;
         if (page.chunks.length) void this.fold();
         else if (page.ended) {

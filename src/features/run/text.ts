@@ -1,5 +1,6 @@
 /** 运行相关的文案：类型名称、状态、错误说明。 */
 import type { RunConfig, RunSession, RunType } from '@/api/contract';
+import { translateError } from '@/api/errorText';
 import { displayPath } from '@/app/paths';
 import { kindTitle } from '@/features/sdk/model';
 import { tr } from '@/i18n';
@@ -92,3 +93,6 @@ export function portQuestion(d: { port: number; owner?: { pid: number; program: 
     extra: d.owner ? anyway : undefined,
   };
 }
+
+/** 应用自己写进控制台的说明；命令行原样显示。 */
+export const noteText = (text: string) => tr(text, text.split('\n').map((l) => translateError(l) ?? l).join('\n'));

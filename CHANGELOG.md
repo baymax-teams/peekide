@@ -2,6 +2,24 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
+## 0.5.0
+
+- Debug Go and Rust programs and single tests: conditions, hit counts, logging breakpoints, stepping, variables, changing values, and stopping at a panic. Attaching to a running Delve works too
+- Go uses Delve, built with your own Go; Rust uses CodeLLDB, about 50 MB. Neither comes with the app: you are asked the first time, and a suitable Delve you already have is used as is
+- There is no Rust debugger for Windows on ARM, because CodeLLDB does not offer one
+- Run configurations for Go can run tests
+- Run to Cursor also works on a line that has a breakpoint
+- A long message in the debug toolbar no longer pushes the Debugger tab out of view
+
+---
+
+- 可以断点调试 Go 与 Rust，程序和单个测试都行：条件、次数、日志断点，单步，看变量，改值，panic 时停下。也能附加到已经开着的 Delve
+- Go 用 Delve，由你自己的 Go 编译；Rust 用 CodeLLDB，约 50 MB。都不随应用自带，第一次用到时先问你；本机已有合适的 Delve 就直接用
+- Windows ARM 上不能调试 Rust，因为 CodeLLDB 没有提供这个版本
+- Go 的运行配置可以运行测试
+- “运行到光标处”在有断点的行上也能用
+- 调试工具栏里的说明太长时，不再把“调试器”标签挤掉
+
 ## 0.4.0
 
 - Debug Node.js and Python as well as Java: JavaScript, TypeScript through source maps, npm scripts, tests and child processes. Python uses debugpy, downloaded only after you agree

@@ -11,7 +11,7 @@
 
 그 일에 IDE 전체는 필요 없습니다. 그 Git 창과 실행 창, 그리고 가벼운 편집기면 됩니다.
 
-**그래서 SlimStudio입니다.** 커밋 그래프, 줄 단위 blame, 나란히 보는 diff, 3-way 병합, 변경 목록, 대화형 리베이스까지 익숙한 기능에 실행 구성, Java·Node.js·Python 디버거, 터미널, 검색을 더했습니다. 코드는 AI에게 맡기고, 히스토리는 직접 챙기세요.
+**그래서 SlimStudio입니다.** 커밋 그래프, 줄 단위 blame, 나란히 보는 diff, 3-way 병합, 변경 목록, 대화형 리베이스까지 익숙한 기능에 실행 구성, Java·Node.js·Python·Go·Rust 디버거, 터미널, 검색을 더했습니다. 코드는 AI에게 맡기고, 히스토리는 직접 챙기세요.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-en-dark.png">
@@ -39,7 +39,7 @@
 ### 실행과 디버깅
 
 - **실행 구성**: Java 메인 클래스, JAR, Maven, Gradle, npm, Node.js, Python, Go, Cargo, 셸 명령, 여러 개를 한 번에 시작하는 복합 구성. 자동으로 찾고, IntelliJ IDEA, VS Code, Claude에서 가져오거나, `main` 옆 아이콘으로 바로 실행
-- **디버거**: Java, Node.js(JavaScript와 TypeScript), Python 지원. 조건부, 로그, 예외 중단점. 단계별 실행, 호출 스택, 변수, 조사식, 식 계산. npm 스크립트와 자식 프로세스. 실행 중인 프로그램에 연결. Java는 핫스왑도 지원
+- **디버거**: Java, Node.js(JavaScript와 TypeScript), Python, Go, Rust 지원. 조건부, 로그, 예외 중단점. 단계별 실행, 호출 스택, 변수, 조사식, 식 계산. npm 스크립트와 자식 프로세스. 실행 중인 프로그램에 연결. Java는 핫스왑도 지원
 - **콘솔**: 스택 트레이스에서 소스로 이동, 프레임워크 프레임 접기, 포트 준비 표시, 테스트 결과, 스레드 덤프, 포트를 쓰는 프로세스 확인
 - **Maven**: 수명 주기, 프로필, 테스트 건너뛰기, 오프라인 모드, 의존성 트리
 - **SDK**: 설치된 JDK, Maven, Gradle, Node.js, Python, Go, Rust를 자동으로 찾고, 프로젝트마다 버전을 선택
@@ -59,11 +59,11 @@
 
 | 플랫폼 | 파일 | 참고 |
 | --- | --- | --- |
-| Windows 10 이상(Intel, AMD) | `SlimStudio_0.4.0_windows-x86_64-setup.exe` | 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. |
-| Windows 11(ARM) | `SlimStudio_0.4.0_windows-aarch64-setup.exe` | 위와 같습니다. |
-| macOS 12 이상(Intel) | `SlimStudio_0.4.0_macos-x86_64.dmg` | Apple 인증서로 서명하지 않아 처음 열 때 macOS가 차단합니다. SlimStudio를 응용 프로그램 폴더로 끌어다 놓고 한 번 연 다음, **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 선택하세요. |
-| macOS 12 이상(Apple Silicon) | `SlimStudio_0.4.0_macos-aarch64.dmg` | 위와 같습니다. |
-| Linux(Intel, AMD) | `SlimStudio_0.4.0_linux-x86_64.AppImage` | 최신 배포판에서 동작합니다. 실행 권한을 준 뒤 실행하세요. `.deb`와 `.rpm`도 있습니다. |
+| Windows 10 이상(Intel, AMD) | `SlimStudio_0.5.0_windows-x86_64-setup.exe` | 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. |
+| Windows 11(ARM) | `SlimStudio_0.5.0_windows-aarch64-setup.exe` | 위와 같습니다. |
+| macOS 12 이상(Intel) | `SlimStudio_0.5.0_macos-x86_64.dmg` | Apple 인증서로 서명하지 않아 처음 열 때 macOS가 차단합니다. SlimStudio를 응용 프로그램 폴더로 끌어다 놓고 한 번 연 다음, **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 선택하세요. |
+| macOS 12 이상(Apple Silicon) | `SlimStudio_0.5.0_macos-aarch64.dmg` | 위와 같습니다. |
+| Linux(Intel, AMD) | `SlimStudio_0.5.0_linux-x86_64.AppImage` | 최신 배포판에서 동작합니다. 실행 권한을 준 뒤 실행하세요. `.deb`와 `.rpm`도 있습니다. |
 
 새 버전 확인과 설치는 앱 안에서 할 수 있습니다(**Help → Check for Updates**). 자동 확인은 설정에서 끌 수 있습니다.
 
@@ -91,7 +91,7 @@ Tauri 2, Rust, React, TypeScript로 만들었습니다.
 
 ## 현재 상태
 
-초기 버전(0.4.0)입니다. 모든 변경은 Windows, macOS, Linux(Intel과 ARM)에서 자동으로 테스트합니다. 일상적인 사용은 지금까지 주로 Windows 11(x64)에서 이루어졌습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/slimstudio/issues)에 알려 주세요.
+초기 버전(0.5.0)입니다. 모든 변경은 Windows, macOS, Linux(Intel과 ARM)에서 자동으로 테스트합니다. 일상적인 사용은 지금까지 주로 Windows 11(x64)에서 이루어졌습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/slimstudio/issues)에 알려 주세요.
 
 ## 라이선스
 
