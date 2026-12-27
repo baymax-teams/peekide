@@ -50,7 +50,10 @@ impl Python {
     /// debugpy 包所在的目录。
     pub fn debugpy(&self, eng: &Engine) -> Option<PathBuf> {
         let own = self.own(eng).join("debugpy");
-        self.installed.clone().or_else(|| own.join("__main__.py").is_file().then_some(own))
+        let dir = self.installed.clone().or_else(|| own.join("__main__.py").is_file().then_some(own))?;
+        // Windows 的短文件名（RUNNER~1）会让它报一大段警告，换成完整的写法。
+        let full = std::fs::canonicalize(&dir).ok().map(|p| PathBuf::from(p.to_string_lossy().trim_start_matches(r"\\?\").to_string()));
+        Some(full.unwrap_or(dir))
     }
     /// 安装命令与安装到的临时目录。
     pub fn install(&self, eng: &Engine) -> Result<(PathBuf, Vec<OsString>, PathBuf)> {
