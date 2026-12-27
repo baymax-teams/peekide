@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before } from 'node:test';
-import { launchChromium, remove, startEnv } from './env.mjs';
+import { explain, launchChromium, remove, startEnv } from './env.mjs';
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 export let env, browser, root, repo;
@@ -53,6 +53,9 @@ export async function withPage(fn, keep = []) {
     root = await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().repos[0].root);
     await fn(page);
     assert.deepEqual(errors, []);
+  } catch (e) {
+    await explain(e, page);
+    throw e;
   } finally {
     await ctx.close();
     for (const [p, s] of saved) s === null ? fs.rmSync(path.join(repo, p), { force: true }) : write(p, s);

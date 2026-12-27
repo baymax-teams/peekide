@@ -101,6 +101,7 @@ export async function explain(error, page) {
     return {
       age: Math.round(performance.now()),
       focus: a && `${a.tagName}.${a.getAttribute('class') ?? ''} in ${a.closest('[role=dialog],[role=alertdialog]') ? 'dialog' : (a.closest('[data-tool-window]')?.dataset.toolWindow ?? 'page')}`,
+      tabs: all('[data-editor-area] [role=tab]'),
       dialogs: all('[role=dialog],[role=alertdialog]'),
       menus: all('[role=menu]'),
       notifications: all('.noti-balloon'),

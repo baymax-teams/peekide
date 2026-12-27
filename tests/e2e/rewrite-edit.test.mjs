@@ -136,7 +136,8 @@ describe('拣选、重置与提交编辑', { concurrency: 3 }, () => {
     });
   });
 
-  describe('重置', () => {
+  // 重置方式会记住上次选的，几条同时跑会互相改掉默认值。
+  describe('重置', { concurrency: 1 }, () => {
     it('混合重置保留文件；硬重置丢弃改动', async () => {
       const r = five();
       const target = r.git('rev-parse', 'HEAD~2');

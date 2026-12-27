@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before } from 'node:test';
 import { webkit } from '@playwright/test';
-import { launchChromium, remove, startEnv } from './env.mjs';
+import { explain, launchChromium, remove, startEnv } from './env.mjs';
 
 const mac = process.platform === 'darwin';
 export const mod = mac ? 'Meta' : 'Control';
@@ -90,6 +90,7 @@ export async function withPage(setup, fn, { lang = 'en', theme = 'dark', setting
     assert.deepEqual(errors, []);
   } catch (e) {
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'failed.png') });
+    await explain(e, page);
     throw e;
   } finally {
     await ctx.close();
