@@ -1,25 +1,17 @@
-//! 断点调试。目前支持 Java（及其他 JVM 语言），直接使用 JDWP 协议。设计见 docs/08。
-pub mod attach;
-mod conn;
-mod eval;
-mod expr;
-mod jvm;
+//! 断点调试。Java 直接使用 JDWP 协议。设计见 docs/08、docs/12。
+pub mod java;
 pub mod points;
 pub mod session;
-mod swap;
-mod value;
-mod wire;
 
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError, RpcResult};
 use crate::modules::files::check_root;
 use crate::rpc;
 use crate::types::FileId;
-use jvm::Depth;
 use points::{Breakpoint, ExceptionPoint};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use session::{Phase, Session};
+use session::{At, Debugger, Lang, Origin, Phase, Step};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -41,15 +33,15 @@ struct FrameArgs {
     frame: usize,
 }
 impl FrameArgs {
-    fn thread(&self) -> Result<u64> {
-        self.thread.parse().map_err(|_| RpcError::invalid("Bad thread"))
+    fn at(&self) -> Result<At> {
+        Ok(At { stop: self.stop, thread: self.thread.parse().map_err(|_| RpcError::invalid("Bad thread"))?, frame: self.frame })
     }
 }
 
 /// 断点改动之后：通知界面，并让所有正在进行的调试跟上。
 fn apply(eng: &Arc<Engine>, p: &Arc<Project>) {
     eng.emit("debug.breakpoints", json!({"project": p.id}));
-    for s in session::of_project(eng, &p.id).into_iter().filter(|s| matches!(s.phase(), Phase::Running | Phase::Suspended)) {
+    for s in session::of_project(eng, &p.id).into_iter().filter(|s| s.base().live()) {
         let (eng, id) = (eng.clone(), p.id.clone());
         tokio::spawn(async move {
             if s.sync().await.is_ok() {
@@ -74,8 +66,11 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let mut a: A = rpc::args(a)?;
             let p = eng.project(&a.project)?;
             check_root(&p, &a.breakpoint.file.root)?;
-            for e in [&a.breakpoint.condition, &a.breakpoint.log].into_iter().flatten().filter(|e| !e.trim().is_empty()) {
-                expr::parse(e)?;
+            // 其他语言的表达式由程序自己解释，写错了会在命中时说明。
+            if Lang::of(&a.breakpoint.file.path) == Some(Lang::Java) {
+                for e in [&a.breakpoint.condition, &a.breakpoint.log].into_iter().flatten().filter(|e| !e.trim().is_empty()) {
+                    java::expr::parse(e)?;
+                }
             }
             if a.breakpoint.id.is_empty() {
                 a.breakpoint.id = crate::util::random_id();
@@ -180,11 +175,11 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
 
         "debug.sessions" => {
             let p = eng.project(&rpc::args::<ProjectArgs>(a)?.project)?;
-            Ok(Value::Array(session::of_project(eng, &p.id).iter().map(|s| s.info()).collect()))
+            Ok(Value::Array(session::of_project(eng, &p.id).iter().map(|s| session::info(&**s)).collect()))
         }
         "debug.jvms" => {
             let p = eng.project(&rpc::args::<ProjectArgs>(a)?.project)?;
-            rpc::ok(attach::list(eng, &p).await?)
+            rpc::ok(java::attach::list(eng, &p).await?)
         }
         "debug.attach" => {
             #[derive(Deserialize)]
@@ -198,18 +193,18 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let p = eng.project(&a.project)?;
             let host = a.host.trim().to_string();
             let title = a.title.unwrap_or_else(|| format!("{host}:{}", a.port));
-            Ok(session::start(eng, &p.id, None, title, host, a.port, None).info())
+            Ok(session::info(&*java::start(eng, &p.id, None, title, host, a.port)))
         }
         "debug.detach" => {
-            session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?.detach().await;
+            session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?.detach().await?;
             Ok(Value::Null)
         }
         // 从列表移除已结束的。
         "debug.forget" => {
             let a: SessionArgs = rpc::args(a)?;
             let s = session::get(eng, &a.session)?;
-            eng.state.get::<session::Sessions>().0.lock().retain(|x| x.id != a.session || x.phase() != Phase::Ended);
-            eng.emit("debug.changed", json!({"project": s.project}));
+            eng.state.get::<session::Sessions>().0.lock().retain(|x| x.base().id != a.session || x.base().phase() != Phase::Ended);
+            eng.emit("debug.changed", json!({"project": s.base().project}));
             Ok(Value::Null)
         }
         "debug.resume" => rpc::ok(session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?.resume().await?),
@@ -222,9 +217,9 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             }
             let a: A = rpc::args(a)?;
             let d = match &*a.kind {
-                "into" => Depth::Into,
-                "over" => Depth::Over,
-                "out" => Depth::Out,
+                "into" => Step::Into,
+                "over" => Step::Over,
+                "out" => Step::Out,
                 _ => return Err(RpcError::invalid("Bad step")),
             };
             rpc::ok(session::get(eng, &a.session)?.step(d).await?)
@@ -259,12 +254,12 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 count: Option<usize>,
             }
             let a: A = rpc::args(a)?;
-            session::get(eng, &a.at.session)?.frames(a.at.stop, a.at.thread()?, a.start, a.count.unwrap_or(100)).await
+            let at = a.at.at()?;
+            session::get(eng, &a.at.session)?.frames(at.stop, at.thread, a.start, a.count.unwrap_or(100)).await
         }
         "debug.variables" => {
             let a: FrameArgs = rpc::args(a)?;
-            let v = session::get(eng, &a.session)?.with(a.stop, a.thread()?, a.frame, |cx| Box::pin(async move { cx.variables().await })).await?;
-            rpc::ok(v)
+            rpc::ok(session::get(eng, &a.session)?.variables(a.at()?).await?)
         }
         "debug.children" => {
             #[derive(Deserialize)]
@@ -275,8 +270,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 reference: String,
             }
             let a: A = rpc::args(a)?;
-            let v = session::get(eng, &a.at.session)?.with(a.at.stop, a.at.thread()?, a.at.frame, |cx| Box::pin(async move { cx.children(&a.reference).await })).await?;
-            rpc::ok(v)
+            rpc::ok(session::get(eng, &a.at.session)?.children(a.at.at()?, &a.reference).await?)
         }
         "debug.evaluate" => {
             #[derive(Deserialize)]
@@ -289,20 +283,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 pure: bool,
             }
             let a: A = rpc::args(a)?;
-            let e = expr::parse(&a.expression)?;
-            if a.pure && !harmless(&e) {
-                return Err(RpcError::new("notPure", "The expression calls methods"));
-            }
-            let v = session::get(eng, &a.at.session)?
-                .with(a.at.stop, a.at.thread()?, a.at.frame, |mut cx| {
-                    Box::pin(async move {
-                        cx.load = !a.pure;
-                        let v = cx.eval(&e).await?;
-                        Ok(cx.show(&v).await?.var(a.expression.clone(), "local"))
-                    })
-                })
-                .await?;
-            rpc::ok(v)
+            rpc::ok(session::get(eng, &a.at.session)?.evaluate(a.at.at()?, &a.expression, a.pure).await?)
         }
         "debug.setValue" => {
             #[derive(Deserialize)]
@@ -314,17 +295,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 expression: String,
             }
             let a: A = rpc::args(a)?;
-            let e = expr::parse(&a.expression)?;
-            let v = session::get(eng, &a.at.session)?
-                .with(a.at.stop, a.at.thread()?, a.at.frame, |cx| {
-                    Box::pin(async move {
-                        let v = cx.eval(&e).await?;
-                        let v = cx.store(&a.target, v).await?;
-                        Ok(cx.show(&v).await?.var("", "local"))
-                    })
-                })
-                .await?;
-            rpc::ok(v)
+            rpc::ok(session::get(eng, &a.at.session)?.set_value(a.at.at()?, &a.target, &a.expression).await?)
         }
         // 对象的 toString()，或长字符串的完整内容。
         "debug.text" => {
@@ -336,9 +307,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 reference: String,
             }
             let a: A = rpc::args(a)?;
-            let id: u64 = a.reference.strip_prefix("obj:").and_then(|s| s.parse().ok()).ok_or_else(|| RpcError::invalid("Bad reference"))?;
-            let v = session::get(eng, &a.at.session)?.with(a.at.stop, a.at.thread()?, a.at.frame, |cx| Box::pin(async move { cx.object_text(id).await })).await?;
-            rpc::ok(v)
+            rpc::ok(session::get(eng, &a.at.session)?.text(a.at.at()?, &a.reference).await?)
         }
         "debug.hotSwap" => {
             #[derive(Deserialize)]
@@ -349,35 +318,24 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 build: bool,
             }
             let a: A = rpc::args(a)?;
-            let s = session::get(eng, &a.session)?;
-            rpc::ok(swap::run(eng, &s, a.build).await?)
+            session::get(eng, &a.session)?.hot_swap(a.build).await
         }
         _ => rpc::unknown(cmd),
     }
 }
 
-fn harmless(e: &expr::Expr) -> bool {
-    use expr::Expr::*;
-    match e {
-        Lit(_) | Name(_) | This => true,
-        Field(a, _) | Unary(_, a) | InstanceOf(a, _) | Cast(_, a) => harmless(a),
-        Index(a, b) | Binary(_, a, b) => harmless(a) && harmless(b),
-        Cond(a, b, c) => harmless(a) && harmless(b) && harmless(c),
-        Call(..) | New(..) | Assign(..) => false,
-    }
-}
-
 fn points(eng: &Arc<Engine>, p: &Arc<Project>) -> Value {
     let x = points::get(p);
-    let live: Vec<Arc<Session>> = session::of_project(eng, &p.id).into_iter().filter(|s| matches!(s.phase(), Phase::Running | Phase::Suspended)).collect();
+    let live: Vec<Arc<dyn Debugger>> = session::of_project(eng, &p.id).into_iter().filter(|s| s.base().live()).collect();
     let list: Vec<Value> = x
         .breakpoints
         .iter()
         .map(|b| {
             let mut v = json!(b);
-            // 有调试在进行时才说得出断点有没有生效。
-            if !live.is_empty() {
-                let at = live.iter().find_map(|s| s.bound_line(&b.id));
+            // 有同一种语言的调试在进行时才说得出断点有没有生效。
+            let lang = Lang::of(&b.file.path);
+            if live.iter().any(|s| Some(s.base().lang) == lang) {
+                let at = live.iter().filter(|s| Some(s.base().lang) == lang).find_map(|s| s.bound_line(&b.id));
                 v["bound"] = json!(at.is_some());
                 v["actual"] = json!(at);
             }
@@ -387,26 +345,45 @@ fn points(eng: &Arc<Engine>, p: &Arc<Project>) -> Value {
     json!({"breakpoints": list, "exceptions": x.exceptions, "muted": x.muted, "watches": x.watches})
 }
 
+/// 运行会话怎样配合调试。
+pub enum Launch {
+    /// 程序启动时开着这个调试端口，等调试器连上才往下走。
+    Jvm(u16),
+}
+impl Launch {
+    pub fn port(&self) -> Option<u16> {
+        match self {
+            Self::Jvm(p) => Some(*p),
+        }
+    }
+}
+/// 程序已经启动，连上去。
+pub fn begin(eng: &Arc<Engine>, project: &str, launch: &Launch, origin: Origin, title: String) {
+    match launch {
+        Launch::Jvm(port) => drop(java::start(eng, project, Some(origin), title, "127.0.0.1".into(), *port)),
+    }
+}
+
 /// 运行会话要停止程序之前调用：停在断点上的程序收到停止信号也动不了。
 pub async fn let_go(eng: &Engine, run: &str) {
-    let s = eng.state.get::<session::Sessions>().0.lock().iter().find(|s| s.run.as_deref() == Some(run) && s.phase() != Phase::Ended).cloned();
+    let s = eng.state.get::<session::Sessions>().0.lock().iter().find(|s| s.base().run.as_deref() == Some(run) && s.base().phase() != Phase::Ended).cloned();
     if let Some(s) = s {
-        s.detach().await;
+        let _ = s.detach().await;
     }
 }
 /// 运行会话的程序已经退出。
 pub fn ended(eng: &Engine, run: &str) {
-    for s in eng.state.get::<session::Sessions>().0.lock().iter().filter(|s| s.run.as_deref() == Some(run)) {
+    for s in eng.state.get::<session::Sessions>().0.lock().iter().filter(|s| s.base().run.as_deref() == Some(run)) {
         s.gone();
     }
 }
 /// 应用退出：附加上去的程序恢复运行。
 pub async fn shutdown(eng: &Engine) {
-    let all: Vec<_> = eng.state.get::<session::Sessions>().0.lock().iter().filter(|s| s.phase() != Phase::Ended).cloned().collect();
+    let all: Vec<_> = eng.state.get::<session::Sessions>().0.lock().iter().filter(|s| s.base().phase() != Phase::Ended).cloned().collect();
     // 每个最多等两秒，几个一起断开。
     let mut set = tokio::task::JoinSet::new();
     for s in all {
-        set.spawn(async move { s.detach().await });
+        set.spawn(async move { drop(s.detach().await) });
     }
     while set.join_next().await.is_some() {}
 }

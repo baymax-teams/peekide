@@ -392,6 +392,7 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
     // 从挑好端口到程序真正监听，中间可能要编译几分钟；同时启动的几个程序不能挑中同一个。
     let held = if s.debug { Some(debug_port(&s.config)?) } else { None };
     let debug = held.as_ref().map(|h| h.port());
+    let how = debug.map(debug::Launch::Jvm);
     let mut ctx = Context::new(eng, p, &s.config, s.port, debug)?;
     let cmd = assemble(eng, s, &mut ctx, &s.config).await?;
     let command = cmd.display.clone();
@@ -404,8 +405,8 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
         st.command = command;
         st.debug_port = debug;
     });
-    if let Some(port) = debug {
-        debug::session::start(eng, &p.id, Some(s.id.clone()), s.config.name.clone(), "127.0.0.1".into(), port, Some(s.out.clone()));
+    if let Some(l) = &how {
+        debug::begin(eng, &p.id, l, debug::session::Origin { run: s.id.clone(), out: s.out.clone() }, s.config.name.clone());
     }
     if let Some(port) = s.port.filter(|_| !o.ignore_port) {
         let (eng, s, proc) = (eng.clone(), s.clone(), proc.clone());

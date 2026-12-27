@@ -6,34 +6,12 @@ use super::eval::Cx;
 use super::jvm::{readable, short, Class, Target};
 use super::wire::{tag, Value};
 use crate::error::{Result, RpcError};
-use serde::Serialize;
+use crate::modules::debug::session::Var;
 
 /// 一次列出多少个元素。
 const PAGE: usize = 100;
 /// 列表里的字符串只显示这么长，完整内容另取。
 const TEXT: usize = 500;
-
-#[derive(Debug, Clone, Serialize, Default, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Var {
-    pub name: String,
-    #[serde(rename = "type")]
-    pub type_: String,
-    pub value: String,
-    /// this、arg、local、field、static、element、entry、more、note
-    pub kind: &'static str,
-    #[serde(rename = "ref", skip_serializing_if = "Option::is_none")]
-    pub reference: Option<String>,
-    /// 可以改的写明改哪里，见 [`Cx::store`]。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub set: Option<String>,
-    /// 程序自己的类有 `toString()`，要用户点了才调用。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub lazy: Option<String>,
-    /// value 只是开头一段的字符串。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub long: Option<String>,
-}
 
 #[derive(Default)]
 pub struct Shown {
@@ -45,7 +23,7 @@ pub struct Shown {
 }
 impl Shown {
     pub fn var(self, name: impl Into<String>, kind: &'static str) -> Var {
-        Var { name: name.into(), type_: self.type_, value: self.text, kind, reference: self.reference, lazy: self.lazy, long: self.long, set: None }
+        Var { name: name.into(), type_: self.type_, value: self.text, kind, reference: self.reference, lazy: self.lazy, long: self.long, ..Default::default() }
     }
 }
 

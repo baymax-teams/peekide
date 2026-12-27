@@ -1,27 +1,19 @@
 //! 热替换：把重新编译过的类换进正在调试的程序。
-use super::session::Session;
-use crate::engine::Engine;
+use super::Session;
 use crate::error::{Result, RpcError};
 use crate::modules::run;
-use serde::Serialize;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
-
-#[derive(Serialize)]
-pub struct Swapped {
-    /// 换进去的类。
-    classes: Vec<String>,
-}
 
 /// 各构建工具的编译输出目录。
 const OUTPUTS: [&str; 8] = ["target/classes", "target/test-classes", "build/classes/java/main", "build/classes/java/test", "build/classes/kotlin/main", "build/classes/kotlin/test", "out/production/classes", "bin/main"];
 
-pub async fn run(eng: &Arc<Engine>, s: &Session, build: bool) -> Result<Swapped> {
-    let p = eng.project(&s.project)?;
+/// 返回换进去的类。
+pub async fn run(s: &Session, build: bool) -> Result<Vec<String>> {
+    let (eng, p) = (s.base.engine()?, s.base.project()?);
     if build {
-        if let Some(r) = &s.run {
-            run::session::rebuild(eng, &p, r).await?;
+        if let Some(r) = &s.base.run {
+            run::session::rebuild(&eng, &p, r).await?;
         }
     }
     let since = s.swapped_at();
@@ -37,7 +29,7 @@ pub async fn run(eng: &Arc<Engine>, s: &Session, build: bool) -> Result<Swapped>
     })
     .await
     .map_err(|e| RpcError::internal(e.to_string()))?;
-    Ok(Swapped { classes: s.redefine(files).await? })
+    s.redefine(files).await
 }
 
 /// `dir` 下比 `since` 新的类文件。

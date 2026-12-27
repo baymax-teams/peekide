@@ -1,26 +1,33 @@
-//! 一次调试：连接、断点、停下与恢复、单步。状态的含义见设计文档第 3 至 5 节。
-use super::conn::Conn;
-use super::eval::{Cx, Names};
-use super::expr;
-use super::jvm::{event, readable, short, Class, Depth, Event, Jvm, Modifier, Suspend};
+//! Java（及其他 JVM 语言），直接使用 JDWP 协议：连接、断点、停下与恢复、单步。
+//! 状态的含义见设计文档第 3 至 5 节。
+pub mod attach;
+mod conn;
+mod eval;
+pub mod expr;
+mod jvm;
+mod swap;
+mod value;
+mod wire;
+
 use super::points::{self, Breakpoint, ExceptionPoint};
-use super::wire::Location;
-use crate::engine::{Engine, Project};
+use super::session::{self, At, Base, Debugger, FrameInfo, Fut, Lang, Origin, Phase, Reason, Step, Var};
+use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use crate::modules::files::index::{self, Owner};
-use crate::proc::{Output, Stream};
 use crate::types::FileId;
 use crate::util;
+use conn::Conn;
+use eval::{Cx, Names};
+use jvm::{event, readable, short, Class, Depth, Event, Jvm, Modifier, Suspend};
 use parking_lot::Mutex;
-use serde::Serialize;
 use serde_json::{json, Value as Json};
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedReceiver;
-use tokio_util::sync::CancellationToken;
+use wire::Location;
 
 /// 程序启动到调试端口可连，最多等多久。
 const CONNECT: Duration = Duration::from_secs(1200);
@@ -28,37 +35,6 @@ const CONNECT: Duration = Duration::from_secs(1200);
 const SLIDE: i32 = 10;
 /// 单步进入时跳过的类。
 const SKIP: [&str; 13] = ["java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*", "kotlin.*", "kotlinx.*", "groovy.*", "org.codehaus.groovy.*", "org.springframework.cglib.*", "org.springframework.aop.*", "org.springframework.util.*", "net.bytebuddy.*"];
-const LOG_LINES: usize = 300;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Phase {
-    Connecting,
-    Running,
-    Suspended,
-    Ended,
-}
-
-/// 为什么停下。
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase", tag = "kind")]
-pub enum Reason {
-    #[serde(rename_all = "camelCase")]
-    Breakpoint { id: String, #[serde(skip_serializing_if = "Option::is_none")] error: Option<String> },
-    Exception { class: String, message: String, caught: bool },
-    Step,
-    /// 运行到光标处、丢弃帧。
-    Goto,
-    Pause,
-}
-
-#[derive(Clone)]
-struct Stop {
-    seq: u64,
-    thread: u64,
-    whole: bool,
-    reason: Reason,
-}
 
 #[derive(Default, Clone)]
 struct Bound {
@@ -66,12 +42,8 @@ struct Bound {
     at: Vec<(i32, Location, i32, bool)>,
 }
 
+#[derive(Default)]
 struct State {
-    phase: Phase,
-    error: Option<RpcError>,
-    seq: u64,
-    stop: Option<Stop>,
-    queue: VecDeque<Stop>,
     bound: HashMap<String, Bound>,
     exceptions: HashMap<i32, String>,
     /// 已登记加载事件的类名模式。
@@ -82,21 +54,14 @@ struct State {
     step: Option<i32>,
     /// 单步要把哪些类当透明的；用户在库代码里单步时不再跳过。
     temp: Vec<i32>,
-    log: VecDeque<String>,
     swapped: i64,
 }
 
 pub struct Session {
-    pub id: String,
-    pub project: String,
-    /// 对应的运行会话；附加的没有。
-    pub run: Option<String>,
-    pub title: String,
+    pub base: Base,
     host: String,
     port: u16,
-    eng: Weak<Engine>,
     me: Mutex<Weak<Session>>,
-    out: Option<Arc<Output>>,
     jvm: Mutex<Option<Arc<Jvm>>>,
     st: Mutex<State>,
     pub busy: Mutex<HashSet<u64>>,
@@ -105,67 +70,24 @@ pub struct Session {
     handling: tokio::sync::Mutex<()>,
     /// 读栈帧与变量要排队：显示值会调用 toString，线程因此短暂运行，别的请求手里的栈帧编号随即失效。
     reading: tokio::sync::Mutex<()>,
-    end: CancellationToken,
     sources: Mutex<HashMap<String, Option<FileId>>>,
     started: std::time::Instant,
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FrameInfo {
-    pub index: usize,
-    pub class: String,
-    pub method: String,
-    /// 0 起；没有行号信息时为空。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub line: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub source: Option<String>,
-    /// 所在方法的第一行（0 起），用来决定行尾的变量值从哪里开始显示。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub from: Option<i32>,
-    /// 项目里的源文件；库里的代码为空。
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub file: Option<FileId>,
-}
-
-#[derive(Default)]
-pub struct Sessions(pub Mutex<Vec<Arc<Session>>>);
-
-pub fn of_project(eng: &Engine, project: &str) -> Vec<Arc<Session>> {
-    eng.state.get::<Sessions>().0.lock().iter().filter(|s| s.project == project).cloned().collect()
-}
-pub fn get(eng: &Engine, id: &str) -> Result<Arc<Session>> {
-    eng.state.get::<Sessions>().0.lock().iter().find(|s| s.id == id).cloned().ok_or_else(|| RpcError::not_found("The debug session has ended"))
-}
-fn emit(eng: &Engine, project: &str) {
-    eng.emit("debug.changed", json!({"project": project}));
-}
-
-/// 开始一次调试。`launched` 为真时程序由本应用以 suspend=y 启动，配置好断点后要放它运行。
-pub fn start(eng: &Arc<Engine>, project: &str, run: Option<String>, title: String, host: String, port: u16, out: Option<Arc<Output>>) -> Arc<Session> {
+/// 开始一次调试。有 `origin` 时程序由本应用以 suspend=y 启动，配置好断点后要放它运行。
+pub fn start(eng: &Arc<Engine>, project: &str, origin: Option<Origin>, title: String, host: String, port: u16) -> Arc<Session> {
     let s = Arc::new(Session {
-        id: util::random_id(), project: project.into(), run, title, host, port, eng: Arc::downgrade(eng), me: Default::default(), out, jvm: Default::default(),
-        st: Mutex::new(State {
-            phase: Phase::Connecting, error: None, seq: 0, stop: None, queue: Default::default(), bound: Default::default(), exceptions: Default::default(), patterns: Default::default(), classes: Default::default(),
-            hits: Default::default(), step: None, temp: vec![], log: Default::default(), swapped: util::now_ms(),
-        }),
-        busy: Default::default(), pins: Default::default(), handling: Default::default(), reading: Default::default(), end: CancellationToken::new(), sources: Default::default(), started: std::time::Instant::now(),
+        base: Base::new(eng, project, origin, title, format!("{host}:{port}"), Lang::Java),
+        host, port, me: Default::default(), jvm: Default::default(), st: Mutex::new(State { swapped: util::now_ms(), ..Default::default() }),
+        busy: Default::default(), pins: Default::default(), handling: Default::default(), reading: Default::default(), sources: Default::default(), started: std::time::Instant::now(),
     });
     *s.me.lock() = Arc::downgrade(&s);
-    {
-        let all = eng.state.get::<Sessions>();
-        let mut all = all.0.lock();
-        // 上一次已经结束的同名会话不再留着。
-        all.retain(|x| x.phase() != Phase::Ended || x.project != s.project || x.title != s.title);
-        all.push(s.clone());
-    }
-    emit(eng, project);
+    session::register(eng, s.clone());
     let me = s.clone();
     tokio::spawn(async move {
         let r = tokio::select! {
             r = me.drive() => r,
-            _ = me.end.cancelled() => Ok(()),
+            _ = me.base.end.cancelled() => Ok(()),
         };
         me.finish(r.err());
     });
@@ -173,48 +95,14 @@ pub fn start(eng: &Arc<Engine>, project: &str, run: Option<String>, title: Strin
 }
 
 impl Session {
-    pub fn phase(&self) -> Phase {
-        self.st.lock().phase
-    }
-    fn changed(&self) {
-        if let Some(e) = self.eng.upgrade() {
-            emit(&e, &self.project);
-        }
-    }
-    fn project(&self) -> Result<Arc<Project>> {
-        self.eng.upgrade().ok_or_else(RpcError::canceled)?.project(&self.project)
-    }
     fn finish(&self, error: Option<RpcError>) {
-        {
-            let mut st = self.st.lock();
-            if st.phase == Phase::Ended {
-                return;
-            }
-            st.phase = Phase::Ended;
-            // 程序自己退出引起的断开不是错误。
-            st.error = error.filter(|e| e.code != "debuggeeGone" && e.code != "canceled");
-            st.stop = None;
-            st.queue.clear();
+        if !self.base.finish(error) {
+            return;
         }
-        self.end.cancel();
         if let Some(j) = self.jvm.lock().take() {
             j.conn.closed.cancel();
         }
-        self.changed();
-    }
-    pub fn info(&self) -> Json {
-        let st = self.st.lock();
-        let caps = self.jvm.lock().as_ref().map(|j| json!({"popFrames": j.caps.pop_frames, "hotSwap": j.caps.redefine, "version": j.version}));
-        json!({
-            "id": self.id, "run": self.run, "title": self.title, "address": format!("{}:{}", self.host, self.port), "phase": st.phase, "error": st.error, "capabilities": caps,
-            "stop": st.stop.as_ref().map(|s| json!({"seq": s.seq, "thread": s.thread.to_string(), "whole": s.whole, "reason": s.reason})),
-            "log": if self.out.is_none() { st.log.iter().cloned().collect::<Vec<_>>() } else { vec![] },
-        })
-    }
-    /// 某个断点在这次调试里的情况：实际行号；None 表示类还没加载或这里放不了。
-    pub fn bound_line(&self, id: &str) -> Option<i32> {
-        let st = self.st.lock();
-        st.bound.get(id)?.at.first().map(|b| b.2 - 1)
+        self.base.changed();
     }
     fn jvm(&self) -> Result<Arc<Jvm>> {
         self.jvm.lock().clone().ok_or_else(|| RpcError::new("debuggeeGone", "The debugged program is not connected"))
@@ -224,7 +112,7 @@ impl Session {
 
     async fn drive(self: &Arc<Self>) -> Result<()> {
         // Maven、Gradle 要先编译才会启动真正要调试的程序；进程退出时会话随之结束，不会一直等。
-        let end = tokio::time::Instant::now() + if self.run.is_some() { CONNECT } else { Duration::from_secs(5) };
+        let end = tokio::time::Instant::now() + if self.base.run.is_some() { CONNECT } else { Duration::from_secs(5) };
         let (conn, events) = loop {
             match Conn::open(&self.host, self.port).await {
                 Ok(c) => break c,
@@ -242,8 +130,8 @@ impl Session {
                 self.remember(c);
             }
             self.sync().await?;
-            self.st.lock().phase = Phase::Running;
-            if self.run.is_some() {
+            self.base.connected();
+            if self.base.run.is_some() {
                 jvm.resume().await?;
             }
             Ok::<_, RpcError>(())
@@ -251,7 +139,7 @@ impl Session {
         let ready = setup.await;
         drop(guard);
         ready?;
-        self.changed();
+        self.base.changed();
         conn.closed.cancelled().await;
         Ok(())
     }
@@ -262,7 +150,7 @@ impl Session {
             let (policy, list) = match jvm.events(&b) {
                 Ok(x) => x,
                 Err(e) => {
-                    self.say(&e.message);
+                    self.base.say(&e.message);
                     continue;
                 }
             };
@@ -286,7 +174,7 @@ impl Session {
                 let _g = me.handling.lock().await;
                 if let Err(e) = me.handle(&jvm, policy, list, thread).await {
                     if e.code != "debuggeeGone" {
-                        me.say(&e.message);
+                        me.base.say(&e.message);
                     }
                 }
             });
@@ -319,7 +207,7 @@ impl Session {
                     }
                     let id = self.st.lock().bound.iter().find(|(_, b)| b.at.iter().any(|a| a.0 == request)).map(|x| x.0.clone());
                     let Some(id) = id else { continue };
-                    let bp = points::get(&*self.project()?).breakpoints.into_iter().find(|b| b.id == id);
+                    let bp = points::get(&*self.base.project()?).breakpoints.into_iter().find(|b| b.id == id);
                     if let Some(r) = match bp {
                         Some(b) => self.decide(jvm, &b, thread).await,
                         None => None,
@@ -356,26 +244,11 @@ impl Session {
         match (stop, thread) {
             (Some(reason), Some(t)) => {
                 self.clear_step(jvm).await;
-                self.halt(t, policy == Suspend::All, reason);
+                self.base.halt(t, policy == Suspend::All, reason);
                 Ok(())
             }
             _ => self.release(jvm, policy, thread).await,
         }
-    }
-
-    fn halt(&self, thread: u64, whole: bool, reason: Reason) {
-        let mut st = self.st.lock();
-        st.seq += 1;
-        let s = Stop { seq: st.seq, thread, whole, reason };
-        if st.stop.is_some() {
-            // 几个线程几乎同时停下：依次给用户看。
-            st.queue.push_back(s);
-            return;
-        }
-        st.stop = Some(s);
-        st.phase = Phase::Suspended;
-        drop(st);
-        self.changed();
     }
 
     /// 命中断点后要不要停。日志断点在这里输出。
@@ -412,26 +285,10 @@ impl Session {
                 },
                 Err(e) => Err(e),
             };
-            self.say(&format!("{}:{}  {}", b.file.path.rsplit('/').next().unwrap_or(""), b.line + 1, r.unwrap_or_else(|e| format!("({})", e.message))));
+            self.base.log(b, r.map_err(|e| e.message));
             return None;
         }
         stop(None)
-    }
-
-    /// 写进程序的控制台；附加的程序没有控制台，留在会话里显示。
-    fn say(&self, text: &str) {
-        match &self.out {
-            Some(o) => o.push(Stream::Info, &format!("{text}\n")),
-            None => {
-                let mut st = self.st.lock();
-                st.log.push_back(text.to_string());
-                if st.log.len() > LOG_LINES {
-                    st.log.pop_front();
-                }
-                drop(st);
-                self.changed();
-            }
-        }
     }
 
     pub fn cx<'a>(&'a self, jvm: &'a Jvm, thread: u64, frame: usize, names: Names) -> Cx<'a> {
@@ -455,7 +312,7 @@ impl Session {
 
     async fn prepared(&self, jvm: &Arc<Jvm>, c: Class) {
         self.remember(c.clone());
-        let Ok(p) = self.project() else { return };
+        let (Ok(p), Ok(mine)) = (self.base.project(), self.base.breakpoints()) else { return };
         let all = points::get(&p);
         if all.muted {
             return;
@@ -464,16 +321,16 @@ impl Session {
         for e in all.exceptions.iter().filter(|e| e.enabled && e.class == name) {
             let _ = self.watch_exception(jvm, e, c.id).await;
         }
-        for b in all.breakpoints.iter().filter(|b| b.enabled) {
+        for b in &mine {
             let _ = self.bind(jvm, b).await;
         }
-        self.changed();
+        self.base.changed();
     }
 
     /// 让 JVM 里的断点与设置一致：用户改动断点后、连接时调用。
     pub async fn sync(&self) -> Result<()> {
         let jvm = self.jvm()?;
-        let all = points::get(&*self.project()?);
+        let all = points::get(&*self.base.project()?);
         let (old, gone) = {
             let mut st = self.st.lock();
             (std::mem::take(&mut st.bound), std::mem::take(&mut st.exceptions))
@@ -497,7 +354,7 @@ impl Session {
                 }
             }
         }
-        for b in all.breakpoints.iter().filter(|b| b.enabled) {
+        for b in &self.base.breakpoints()? {
             self.bind(&jvm, b).await?;
         }
         Ok(())
@@ -583,19 +440,9 @@ impl Session {
 
     // ── 控制 ──
 
-    fn current(&self, seq: Option<u64>) -> Result<Stop> {
-        let st = self.st.lock();
-        st.stop.clone().filter(|s| seq.is_none_or(|q| q == s.seq)).ok_or_else(|| RpcError::new("resumed", "The program is running"))
-    }
-
     pub async fn resume(&self) -> Result<()> {
         let jvm = self.jvm()?;
-        let stop = {
-            let mut st = self.st.lock();
-            let Some(s) = st.stop.take() else { return Ok(()) };
-            st.phase = Phase::Running;
-            s
-        };
+        let Some(stop) = self.base.take_stop() else { return Ok(()) };
         let pins = std::mem::take(&mut *self.pins.lock());
         for id in pins {
             jvm.unpin(id).await;
@@ -603,19 +450,15 @@ impl Session {
         let r = if stop.whole { jvm.resume().await } else { jvm.resume_thread(stop.thread).await };
         self.busy.lock().clear();
         if r.is_ok() {
-            let mut st = self.st.lock();
-            if let Some(next) = st.queue.pop_front() {
-                st.stop = Some(next);
-                st.phase = Phase::Suspended;
-            }
+            self.base.next_stop();
         }
-        self.changed();
+        self.base.changed();
         r
     }
 
     pub async fn pause(&self) -> Result<()> {
         let jvm = self.jvm()?;
-        if self.phase() != Phase::Running {
+        if self.base.phase() != Phase::Running {
             return Ok(());
         }
         jvm.suspend().await?;
@@ -636,7 +479,7 @@ impl Session {
             }
         }
         match pick {
-            Some(t) => self.halt(t, true, Reason::Pause),
+            Some(t) => self.base.halt(t, true, Reason::Pause),
             None => jvm.resume().await?,
         }
         Ok(())
@@ -670,13 +513,13 @@ impl Session {
     }
     pub async fn step(&self, depth: Depth) -> Result<()> {
         let jvm = self.jvm()?;
-        let s = self.current(None)?;
+        let s = self.base.current(None)?;
         self.request_step(&jvm, s.thread, depth, if s.whole { Suspend::All } else { Suspend::Thread }).await?;
         self.resume().await
     }
     pub async fn run_to(&self, f: &FileId, line: u32) -> Result<()> {
         let jvm = self.jvm()?;
-        let s = self.current(None)?;
+        let s = self.base.current(None)?;
         let at = self.locate(&jvm, f, line).await?;
         if at.is_empty() {
             return Err(RpcError::new("noCode", "There is no executable code on this line, or its class is not loaded yet"));
@@ -691,19 +534,11 @@ impl Session {
     /// 回到某一帧的调用处。
     pub async fn pop(&self, index: usize) -> Result<()> {
         let jvm = self.jvm()?;
-        let s = self.current(None)?;
+        let s = self.base.current(None)?;
         let f = jvm.frame(s.thread, index).await?;
         jvm.pop_frame(s.thread, f.id).await?;
-        {
-            let mut st = self.st.lock();
-            st.seq += 1;
-            let seq = st.seq;
-            if let Some(x) = &mut st.stop {
-                x.seq = seq;
-                x.reason = Reason::Goto;
-            }
-        }
-        self.changed();
+        self.base.moved(Reason::Goto);
+        self.base.changed();
         Ok(())
     }
     /// 程序已经退出：不再等它的调试端口。稍等片刻，让最后的事件处理完。
@@ -736,7 +571,7 @@ impl Session {
         if let Some(hit) = self.sources.lock().get(&path) {
             return (source, hit.clone());
         }
-        let found = self.project().ok().and_then(|p| {
+        let found = self.base.project().ok().and_then(|p| {
             // 要开始调试之后扫描的列表：刚建好就调试的类也要能找到源码。每次调试最多多扫一遍。
             let i = index::files(&p, self.started.elapsed());
             // Kotlin 允许目录与包名不一致，只凭文件名唯一时也认。
@@ -750,7 +585,7 @@ impl Session {
 
     pub async fn threads(&self) -> Result<Json> {
         let jvm = self.jvm()?;
-        let current = self.st.lock().stop.as_ref().map(|s| s.thread);
+        let current = self.base.current(None).ok().map(|s| s.thread);
         let mut v = vec![];
         for t in jvm.threads().await? {
             let Ok(name) = jvm.thread_name(t).await else { continue };
@@ -763,7 +598,7 @@ impl Session {
 
     pub async fn frames(&self, seq: u64, thread: u64, start: usize, count: usize) -> Result<Json> {
         let _g = self.reading.lock().await;
-        self.current(Some(seq))?;
+        self.base.current(Some(seq))?;
         let jvm = self.jvm()?;
         let total = jvm.frame_count(thread).await?;
         let mut v = vec![];
@@ -779,12 +614,12 @@ impl Session {
     /// 在某一帧的环境里做事；程序在此期间恢复了就报告 `resumed`。
     pub async fn with<T>(&self, seq: u64, thread: u64, frame: usize, f: impl for<'x> FnOnce(Cx<'x>) -> Pin<Box<dyn Future<Output = Result<T>> + Send + 'x>>) -> Result<T> {
         let _g = self.reading.lock().await;
-        self.current(Some(seq))?;
+        self.base.current(Some(seq))?;
         let jvm = self.jvm()?;
         let at = jvm.frame(thread, frame).await?;
         let names = self.source_of(&jvm, at.at.class).await.1.map(|f| self.names(&f)).unwrap_or_default();
         let r = f(self.cx(&jvm, thread, frame, names)).await;
-        self.current(Some(seq))?;
+        self.base.current(Some(seq))?;
         r
     }
 
@@ -812,11 +647,107 @@ impl Session {
             self.sync().await?;
         }
         self.st.lock().swapped = util::now_ms();
-        self.changed();
+        self.base.changed();
         Ok(names)
     }
     pub fn swapped_at(&self) -> i64 {
         self.st.lock().swapped
+    }
+}
+
+impl Debugger for Session {
+    fn base(&self) -> &Base {
+        &self.base
+    }
+    fn capabilities(&self) -> Option<Json> {
+        self.jvm.lock().as_ref().map(|j| json!({"popFrames": j.caps.pop_frames, "hotSwap": j.caps.redefine, "version": j.version}))
+    }
+    fn bound_line(&self, id: &str) -> Option<i32> {
+        self.st.lock().bound.get(id)?.at.first().map(|b| b.2 - 1)
+    }
+    fn sync(&self) -> Fut<'_, ()> {
+        Box::pin(self.sync())
+    }
+    fn resume(&self) -> Fut<'_, ()> {
+        Box::pin(self.resume())
+    }
+    fn pause(&self) -> Fut<'_, ()> {
+        Box::pin(self.pause())
+    }
+    fn step(&self, kind: Step) -> Fut<'_, ()> {
+        Box::pin(self.step(match kind {
+            Step::Into => Depth::Into,
+            Step::Over => Depth::Over,
+            Step::Out => Depth::Out,
+        }))
+    }
+    fn run_to<'a>(&'a self, f: &'a FileId, line: u32) -> Fut<'a, ()> {
+        Box::pin(self.run_to(f, line))
+    }
+    fn pop(&self, frame: usize) -> Fut<'_, ()> {
+        Box::pin(self.pop(frame))
+    }
+    fn detach(&self) -> Fut<'_, ()> {
+        Box::pin(async {
+            self.detach().await;
+            Ok(())
+        })
+    }
+    fn gone(&self) {
+        self.gone();
+    }
+    fn threads(&self) -> Fut<'_, Json> {
+        Box::pin(self.threads())
+    }
+    fn frames(&self, stop: u64, thread: u64, start: usize, count: usize) -> Fut<'_, Json> {
+        Box::pin(self.frames(stop, thread, start, count))
+    }
+    fn variables(&self, at: At) -> Fut<'_, Vec<Var>> {
+        Box::pin(self.with(at.stop, at.thread, at.frame, |cx| Box::pin(async move { cx.variables().await })))
+    }
+    fn children<'a>(&'a self, at: At, reference: &'a str) -> Fut<'a, Vec<Var>> {
+        let r = reference.to_string();
+        Box::pin(self.with(at.stop, at.thread, at.frame, |cx| Box::pin(async move { cx.children(&r).await })))
+    }
+    fn evaluate<'a>(&'a self, at: At, expression: &'a str, pure: bool) -> Fut<'a, Var> {
+        Box::pin(async move {
+            let e = expr::parse(expression)?;
+            if pure && !e.harmless() {
+                return Err(RpcError::new("notPure", "The expression calls methods"));
+            }
+            let name = expression.to_string();
+            self.with(at.stop, at.thread, at.frame, |mut cx| {
+                Box::pin(async move {
+                    cx.load = !pure;
+                    let v = cx.eval(&e).await?;
+                    Ok(cx.show(&v).await?.var(name, "local"))
+                })
+            })
+            .await
+        })
+    }
+    fn set_value<'a>(&'a self, at: At, target: &'a str, expression: &'a str) -> Fut<'a, Var> {
+        Box::pin(async move {
+            let e = expr::parse(expression)?;
+            let target = target.to_string();
+            self.with(at.stop, at.thread, at.frame, |cx| {
+                Box::pin(async move {
+                    let v = cx.eval(&e).await?;
+                    let v = cx.store(&target, v).await?;
+                    Ok(cx.show(&v).await?.var("", "local"))
+                })
+            })
+            .await
+        })
+    }
+    fn text<'a>(&'a self, at: At, reference: &'a str) -> Fut<'a, String> {
+        Box::pin(async move {
+            let id: u64 = reference.strip_prefix("obj:").and_then(|s| s.parse().ok()).ok_or_else(|| RpcError::invalid("Bad reference"))?;
+            self.with(at.stop, at.thread, at.frame, |cx| Box::pin(async move { cx.object_text(id).await })).await
+        })
+    }
+    fn hot_swap(&self, build: bool) -> Fut<'_, Json> {
+        Box::pin(async move { Ok(json!({"classes": swap::run(self, build).await?})) })
     }
 }
 

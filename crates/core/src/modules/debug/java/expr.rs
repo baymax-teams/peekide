@@ -29,6 +29,19 @@ pub enum Expr {
     New(String, Vec<Expr>),
     Assign(Box<Expr>, Box<Expr>),
 }
+impl Expr {
+    /// 不会调用方法，也不改变任何东西。
+    pub fn harmless(&self) -> bool {
+        use Expr::*;
+        match self {
+            Lit(_) | Name(_) | This => true,
+            Field(a, _) | Unary(_, a) | InstanceOf(a, _) | Cast(_, a) => a.harmless(),
+            Index(a, b) | Binary(_, a, b) => a.harmless() && b.harmless(),
+            Cond(a, b, c) => a.harmless() && b.harmless() && c.harmless(),
+            Call(..) | New(..) | Assign(..) => false,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 enum Tok {
