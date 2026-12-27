@@ -58,6 +58,41 @@ pub struct ProcessTree {
     job: Option<win::Job>,
 }
 
+/// 调用方中途放弃等待（请求被取消、超时）时结束整棵树。
+/// 标准库只会结束直接启动的那个进程；Windows 上它通常只是 git.exe 的包装器，真正的 git 会继续跑完。
+pub struct KillOnDrop {
+    tree: ProcessTree,
+    armed: bool,
+}
+
+impl KillOnDrop {
+    pub fn new(tree: ProcessTree, armed: bool) -> Self {
+        Self { tree, armed }
+    }
+    pub fn tree(&self) -> &ProcessTree {
+        &self.tree
+    }
+    /// 命令已经结束：钩子留下的后台进程不受影响。
+    pub fn release(mut self) {
+        self.armed = false;
+    }
+}
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        #[cfg(windows)]
+        if let Some(j) = &self.tree.job {
+            j.terminate();
+        }
+        #[cfg(unix)]
+        if let Some(pid) = self.tree.pid {
+            let _ = std::process::Command::new("/bin/kill").args(["-KILL", "--", &format!("-{pid}")]).stderr(std::process::Stdio::null()).status();
+        }
+    }
+}
+
 impl ProcessTree {
     /// 紧跟在启动之后调用。
     pub fn of(child: &Child) -> Self {

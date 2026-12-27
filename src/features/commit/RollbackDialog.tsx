@@ -136,8 +136,7 @@ async function performRollback(project: string, items: CommitItem[], deleteAdded
   else if (patch || kept.length)
     notify({
       title: items.length === 1 ? tr('Rolled back 1 file', '已回滚 1 个文件') : tr(`Rolled back ${items.length} files`, `已回滚 ${items.length} 个文件`),
-      key: 'commit.rollback',
-      sticky: false,
+
       actions: [{ text: tr('Undo', '撤销'), run: () => undoRollback(project, patch?.text, kept) }],
     });
   if (listIds.length && changelistsOn()) await askRemoveEmpty(listIds, project);

@@ -1,6 +1,7 @@
 //! 暂存区模式。
 use crate::engine::Engine;
 use crate::error::{Result, RpcError, RpcResult};
+use crate::git::GitCmd;
 use crate::modules::changes::rollback::{endangered, would_overwrite, Source};
 use crate::modules::changes::status::{self, Opts, Status};
 use crate::modules::conflict::ConflictFile;
@@ -154,7 +155,7 @@ async fn each_root(eng: &Arc<Engine>, args: Value, op: Op) -> RpcResult {
 
 async fn apply(eng: &Arc<Engine>, root: &Path, mut paths: Vec<String>, op: Op) -> Result<()> {
     let (cmd, args): (&str, &[&str]) = match op {
-        Op::Add => ("add", &["--ignore-errors", "-A", "-f"]),
+        Op::Add => return status::add_all(|c| GitCmd::new(eng, root, c), &["--ignore-errors", "-A", "-f"], &paths).await,
         Op::Intent => ("add", &["-N", "-f"]),
         Op::Unstage => {
             // 取消暂存重命名要同时还原两侧，否则会留下半个重命名。

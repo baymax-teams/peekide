@@ -6,7 +6,7 @@ import { closeEditor, openEditor, useLayout } from '@/state/layout';
 import { getRepo, plainRoot, useProject } from '@/state/project';
 import { fileIcon } from '@/ui';
 import { FileTab } from './FileTab';
-import { closeDocument, openDocument } from './fileDocument';
+import { closeDocument, keepDocument, openDocument, settleDocument } from './fileDocument';
 import { fileName } from './format';
 
 const isHash = (rev: string) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(rev);
@@ -31,6 +31,8 @@ export const openFile: Services['openFile'] = ({ ref, line, column, annotate }) 
     tooltip: rev ? `${displayPath(file)} (${tr('revision', '修订')} ${revText(rev)})` : displayPath(file),
     component: FileTab,
     props: { id, file, rev, go: line === undefined ? undefined : { line, column, request }, focus: request, annotate: annotate ? request : undefined },
+    mayClose: rev ? undefined : () => settleDocument(file),
+    onStay: rev ? undefined : () => keepDocument(file),
     beforeClose: rev ? undefined : () => closeDocument(file),
   });
 };

@@ -23,6 +23,10 @@ export interface EditorTab {
   preview?: boolean;
   /** 返回 false 阻止关闭（例如有未保存内容）。 */
   beforeClose?: () => boolean | Promise<boolean>;
+  /** 一次关几个标签时先问这个：只处理未保存的内容，不释放资源。返回 false 表示要留下。 */
+  mayClose?: () => boolean | Promise<boolean>;
+  /** 问过之后又决定留下。 */
+  onStay?: () => void;
 }
 
 /** Git 工具窗口中的标签：主日志固定存在，其余可关闭。 */
@@ -115,6 +119,19 @@ export async function closeEditor(id: string): Promise<boolean> {
     const editors = s.editors.filter((e) => e.id !== id);
     return { editors, activeEditor: s.activeEditor === id ? (editors[Math.min(i, editors.length - 1)]?.id ?? null) : s.activeEditor };
   });
+  return true;
+}
+
+/** 一起关掉：先逐个问完，都同意了才关。途中有一个选择留下，就一个也不关。 */
+export async function closeEditors(ids: readonly string[]): Promise<boolean> {
+  for (const id of ids) {
+    const tab = useLayout.getState().editors.find((e) => e.id === id);
+    if (tab?.mayClose && !(await tab.mayClose())) {
+      for (const e of useLayout.getState().editors) if (ids.includes(e.id)) e.onStay?.();
+      return false;
+    }
+  }
+  for (const id of ids) if (!(await closeEditor(id))) return false;
   return true;
 }
 

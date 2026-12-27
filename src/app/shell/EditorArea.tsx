@@ -5,7 +5,7 @@ import { tr } from '@/i18n';
 import { rpc } from '@/api/client';
 import { isMac } from '@/platform';
 import { services } from '@/services';
-import { activateEditor, closeEditor, useLayout } from '@/state/layout';
+import { activateEditor, closeEditor, closeEditors, useLayout } from '@/state/layout';
 import { getRepo, useProject } from '@/state/project';
 import { Tabs, cx } from '@/ui';
 import type { MenuEntry, TabItem } from '@/ui';
@@ -35,7 +35,7 @@ export function EditorArea({ style }: { style: CSSProperties }) {
         text: tr('Close Tabs to the Right', '关闭右侧标签'),
         disabled: editors[editors.length - 1]?.id === t.id,
         run: async () => {
-          for (const e of editors.slice(editors.findIndex((x) => x.id === t.id) + 1)) if (!(await closeEditor(e.id))) return;
+          await closeEditors(editors.slice(editors.findIndex((x) => x.id === t.id) + 1).map((e) => e.id));
         },
       },
       '-',

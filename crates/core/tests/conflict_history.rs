@@ -528,7 +528,7 @@ async fn tree_and_search() {
     let env = TestEnv::new().await;
     let r = env.repo("r");
     let r2 = env.repo("第二 repo");
-    let p = env.open(&[&r, &r2]);
+    let _p = env.open(&[&r, &r2]);
     let tree = |rev: Value, path: &str| json!({"root": r.path, "rev": rev, "path": path});
     assert_eq!(env.ok("history.tree", tree(json!(null), "")).await, json!([]));
     r.write(".gitignore", "ignored\n");
@@ -562,14 +562,6 @@ async fn tree_and_search() {
     for (rev, path, code) in [(json!("HEAD"), "nope", "notFound"), (json!("bad"), "", "notFound"), (json!(null), "nope", "notFound"), (json!(null), "../", "invalidArgs")] {
         assert_eq!(env.rpc("history.tree", tree(rev, path)).await.unwrap_err().code, code);
     }
-
-    let find = |q: &str, limit: usize| json!({"project": p.id, "query": q, "limit": limit});
-    let v = env.ok("history.searchFiles", find("gitmerge", 10)).await;
-    assert_eq!(col(v.as_array().unwrap(), "path"), ["other/gitMerge.txt", "d ir/子/GitMergeProvider.rs"]);
-    assert_eq!(v[0]["root"], r2.root());
-    assert_eq!(env.ok("history.searchFiles", find("gmp", 10)).await[0]["path"], json!("d ir/子/GitMergeProvider.rs"));
-    assert_eq!(env.ok("history.searchFiles", find("git", 1)).await.as_array().unwrap().len(), 1);
-    assert_eq!(env.ok("history.searchFiles", find(" ", 10)).await, json!([]));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -9,7 +9,7 @@ use crate::types::*;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tokio::sync::OwnedMutexGuard;
+use crate::engine::WriteGuard;
 use tokio_util::sync::CancellationToken;
 
 /// 去重并让嵌套在内层的仓库（子模块）排在外层之前，与 IDEA 的 sortByDependency 一致。
@@ -26,7 +26,7 @@ pub fn sort_roots(roots: &[PathBuf]) -> Vec<PathBuf> {
 }
 
 /// 按固定顺序取所有仓库的写锁，避免两个多仓库操作互相等待。
-pub async fn lock_all(eng: &Arc<Engine>, roots: &[PathBuf]) -> Result<Vec<OwnedMutexGuard<()>>> {
+pub async fn lock_all(eng: &Arc<Engine>, roots: &[PathBuf]) -> Result<Vec<WriteGuard>> {
     let mut v = roots.to_vec();
     v.sort();
     v.dedup();

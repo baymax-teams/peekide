@@ -1,7 +1,7 @@
 //! git 命令执行层。所有 git 进程都必须经由 [`GitCmd`] 启动。
 use crate::engine::Engine;
 use crate::error::{Result, RpcError};
-use crate::platform::ProcessTree;
+use crate::platform::{KillOnDrop, ProcessTree};
 use crate::task;
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -18,6 +18,8 @@ use tokio::process::Command;
 /// git 退出后，多久没有新输出就不再等管道关闭，以及最多等多久。
 const DRAIN_QUIET: Duration = Duration::from_millis(300);
 const DRAIN_LIMIT: Duration = Duration::from_secs(5);
+/// 只读的命令：没人等结果了就可以直接结束。
+const READS: [&str; 21] = ["blame", "cat-file", "check-attr", "check-ignore", "count-objects", "describe", "diff", "diff-index", "diff-tree", "for-each-ref", "grep", "log", "ls-files", "ls-remote", "ls-tree", "merge-base", "name-rev", "rev-list", "rev-parse", "show", "status"];
 
 /// 执行结果。`stdout` 保留原始字节，文件内容不可按 UTF-8 假设处理。
 #[derive(Debug, Clone, Default)]
@@ -309,7 +311,8 @@ impl GitCmd {
                 RpcError::from(e)
             }
         })?;
-        let tree = ProcessTree::of(&child);
+        // 写命令被放弃时让它自己做完：强杀会留下锁文件和写了一半的内容。
+        let tree = KillOnDrop::new(ProcessTree::of(&child), READS.contains(&self.command.as_str()));
         let mut stdin = child.stdin.take();
         let data = self.stdin.clone();
         let mut stdout = child.stdout.take().unwrap();
@@ -375,11 +378,13 @@ impl GitCmd {
                 s = child.wait() => break s?,
                 _ = ctx.cancel.cancelled() => {
                     drop(io);
-                    tree.terminate(&mut child, &self.eng.helper.exe, &self.locks()).await;
+                    tree.tree().terminate(&mut child, &self.eng.helper.exe, &self.locks()).await;
+                    tree.release();
                     return Err(RpcError::canceled());
                 }
             }
         };
+        tree.release();
         // 钩子留下的后台进程会一直占着管道。git 自己的输出在它退出时已全部写入，
         // 因此读到不再有新数据即可，不必等管道关闭。
         let deadline = Instant::now() + DRAIN_LIMIT;

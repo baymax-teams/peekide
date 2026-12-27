@@ -5,7 +5,7 @@ vi.mock('@/api/client', () => ({ rpc, on: () => () => {}, isTauri: false, toRpcE
 const confirm = vi.hoisted(() => vi.fn());
 vi.mock('@/ui', () => ({ confirm }));
 vi.mock('@/state/notifications', () => ({ notify: vi.fn(), notifyError: vi.fn() }));
-const { closeDocument, openDocument } = await import('./fileDocument');
+const { closeDocument, keepDocument, openDocument, settleDocument } = await import('./fileDocument');
 
 const file = { root: '/r', path: 'f' };
 let disk = '';
@@ -53,4 +53,18 @@ it('保存失败时询问：取消则留下编辑，确认才放弃', async () =
   expect(await closeDocument(file)).toBe(true);
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(disk).toBe('one');
+});
+
+it('先问后关：同意放弃的不再问第二遍，决定留下后要重新问', async () => {
+  const d = await open();
+  d.edit('two');
+  fail = true;
+  confirm.mockResolvedValue('ok');
+  expect(await settleDocument(file)).toBe(true);
+  expect(openDocument(file)).toBe(d);
+  keepDocument(file);
+  expect(await settleDocument(file)).toBe(true);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(await closeDocument(file)).toBe(true);
+  expect(confirm).toHaveBeenCalledTimes(2);
 });

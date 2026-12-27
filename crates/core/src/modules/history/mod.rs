@@ -118,13 +118,6 @@ struct TreeArgs {
     path: String,
 }
 
-#[derive(Deserialize)]
-struct SearchArgs {
-    project: String,
-    query: String,
-    limit: usize,
-}
-
 pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
     match cmd {
         "history.open" => open(eng, rpc::args(args)?).await,
@@ -147,10 +140,6 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
         "history.tree" => {
             let a: TreeArgs = rpc::args(args)?;
             rpc::ok(browse::tree(eng, &a.root, a.rev.as_deref(), &a.path).await?)
-        }
-        "history.searchFiles" => {
-            let a: SearchArgs = rpc::args(args)?;
-            rpc::ok(browse::search(eng, &eng.project(&a.project)?, &a.query, a.limit).await?)
         }
         _ => rpc::unknown(cmd),
     }

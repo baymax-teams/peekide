@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { rpc, toRpcError } from '@/api/client';
 import type { ProjectInfo, RecentProject } from '@/api/contract';
 import { tr } from '@/i18n';
-import { activateToolWindow, closeEditor, useLayout } from '@/state/layout';
+import { activateToolWindow, closeEditors, useLayout } from '@/state/layout';
 import { type LeaveKind, canLeave } from '@/state/leave';
 import { notify, notifyError } from '@/state/notifications';
 import { closeProject, openProject, reloadRepos, useProject } from '@/state/project';
@@ -38,8 +38,7 @@ export const useOpening = create<{ path: string | null }>(() => ({ path: null })
 
 /** 依次关闭编辑器标签；有标签拒绝（未保存）时返回 false。 */
 export async function closeAllEditors(keep?: string): Promise<boolean> {
-  for (const e of [...useLayout.getState().editors]) if (e.id !== keep && !(await closeEditor(e.id))) return false;
-  return true;
+  return closeEditors(useLayout.getState().editors.filter((e) => e.id !== keep).map((e) => e.id));
 }
 
 function resetTabs() {

@@ -9,7 +9,7 @@ use crate::git::GitCmd;
 use parking_lot::Mutex;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
@@ -393,12 +393,14 @@ pub fn is_open(eng: &Engine, root: &Path) -> bool {
 pub async fn check_nested(eng: &Arc<Engine>, root: &Path) -> Result<Vec<Untrusted>> {
     let mut out = vec![];
     let mut queue = vec![root.to_path_buf()];
+    // 子仓库可以是指回上层的符号链接，路径越走越长却总在原地打转。
+    let mut seen: HashSet<PathBuf> = std::fs::canonicalize(root).into_iter().collect();
     while let Some(dir) = queue.pop() {
         let o = GitCmd::new(eng, &dir, "ls-files").args(["-s", "-z"]).silent().run().await?;
         for e in split_z(&o.stdout) {
             let Some(path) = e.strip_prefix("160000 ").and_then(|e| e.split_once('\t')).map(|e| e.1) else { continue };
             let Ok(p) = crate::util::join_repo_path(&dir, path) else { continue };
-            if p.join(".git").symlink_metadata().is_err() {
+            if p.join(".git").symlink_metadata().is_err() || !std::fs::canonicalize(&p).is_ok_and(|real| seen.insert(real)) {
                 continue;
             }
             match check(eng, &p) {

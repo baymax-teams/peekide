@@ -601,7 +601,8 @@ async fn git_commit(eng: &Arc<Engine>, root: &Path, message: &str, opts: &Commit
     if let Some(d) = &opts.date {
         c = c.arg(format!("--date={d}"));
     }
-    let o = c.arg("--").run().await?;
+    // 提交内容已经在索引里；钩子可能要跑几分钟，期间照样可以保存文件。
+    let o = eng.leaving_files(root, c.arg("--").run()).await?;
     if o.ok() {
         return Ok(o);
     }

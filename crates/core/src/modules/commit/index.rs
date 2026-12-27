@@ -92,11 +92,7 @@ impl Staging {
 
     /// 把工作区内容加入临时索引。
     pub async fn add(&self, eng: &Arc<Engine>, paths: &[String]) -> Result<()> {
-        let outs = status::run_batched(|| self.cmd(eng, "add").args(["--ignore-errors", "-A", "-f"]), paths, false).await?;
-        match outs.last() {
-            Some(o) if !o.ok() => Err(o.to_error("add")),
-            _ => Ok(()),
-        }
+        status::add_all(|c| self.cmd(eng, c), &["--ignore-errors", "-A", "-f"], paths).await
     }
 
     /// 开始提交前调用：此后即使应用崩溃，也能在 git 完成提交后补做同步。
@@ -195,7 +191,7 @@ async fn sync(eng: &Arc<Engine>, root: &Path, dir: &Path) -> Result<()> {
             Ok(()) => {
                 // 新条目没有文件状态信息；不补上的话，之后每次查询状态都要重新读取并过滤这些文件。
                 let paths: Vec<String> = lines.into_iter().filter(|l| l.mode != "0").map(|l| l.path).collect();
-                let _ = status::run_batched(|| GitCmd::new(eng, root, "add").arg("--refresh"), &paths, true).await;
+                status::refresh(eng, root, &paths).await;
                 return Ok(());
             }
             Err(e) if attempt >= 4 || !e.message.contains("index.lock") => return Err(e),

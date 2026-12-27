@@ -6,6 +6,7 @@ use crate::error::{Result, RpcError};
 use crate::git::GitCmd;
 use crate::modules::changes::rollback::would_overwrite;
 use crate::modules::content;
+use crate::modules::shelf::apply as shelf;
 use crate::types::RepoChangeKind;
 use crate::util::{is_case_alias, join_repo_path};
 use serde::Deserialize;
@@ -61,9 +62,10 @@ pub(super) async fn get(eng: &Arc<Engine>, a: GetArgs) -> Result<()> {
                 }
                 git("mv").paths([&a.local_path, &a.path]).run_ok().await?;
             }
-            content::write_worktree(&target, &bytes)?;
+            shelf::write_version(&target, &bytes, &o.mode)?;
             if !exists {
-                git("add").paths([&a.path]).run_ok().await?;
+                // Windows 的文件系统没有可执行位，只能直接记进索引。
+                git("add").arg_if(cfg!(windows) && o.mode == "100755", "--chmod=+x").paths([&a.path]).run_ok().await?;
             }
         }
     }

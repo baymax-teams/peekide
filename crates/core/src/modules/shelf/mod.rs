@@ -1,7 +1,7 @@
 //! 搁置：把改动保存到应用数据目录并从工作区移除，之后可在任意提交上恢复。
 //!
 //! 与 IDEA 一样不依赖 git stash；每个文件保存 base 与 patched 的原始字节，恢复时做真正的三方合并。
-mod apply;
+pub mod apply;
 mod capture;
 mod location;
 mod patches;
@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use store::{Entry, Key, ListRef, Meta, Move, Side, Store, SYNC_LIMIT};
-use tokio::sync::OwnedMutexGuard;
+use crate::engine::WriteGuard;
 use tokio_util::sync::CancellationToken;
 
 #[derive(Deserialize)]
@@ -234,7 +234,7 @@ fn move_cmd(eng: &Engine, a: FilesArgs, how: Move) -> RpcResult {
 }
 
 /// 按固定顺序加锁，避免两个多仓库操作互相等待。
-async fn lock_roots(eng: &Arc<Engine>, roots: impl IntoIterator<Item = PathBuf>) -> Result<Vec<OwnedMutexGuard<()>>> {
+async fn lock_roots(eng: &Arc<Engine>, roots: impl IntoIterator<Item = PathBuf>) -> Result<Vec<WriteGuard>> {
     let mut v: Vec<PathBuf> = roots.into_iter().collect();
     v.sort();
     v.dedup();

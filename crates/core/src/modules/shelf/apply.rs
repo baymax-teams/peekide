@@ -336,6 +336,11 @@ fn other<'a>(e: &'a Entry, path: &str) -> Option<&'a str> {
     if path == e.path { e.old_path.as_deref() } else { Some(&e.path) }
 }
 
+/// 按提交里记录的类型写出文件：符号链接、可执行位都照原样。
+pub fn write_version(abs: &Path, bytes: &[u8], mode: &str) -> Result<()> {
+    write_file(abs, &Write { bytes: bytes.to_vec(), link: mode == "120000", exec: matches!(mode, "100755" | "100644").then_some(mode == "100755") })
+}
+
 fn write_file(abs: &Path, w: &Write) -> Result<()> {
     if w.link {
         if let Some(d) = abs.parent() {

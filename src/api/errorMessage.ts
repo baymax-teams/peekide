@@ -1,6 +1,7 @@
 /** 后端只给出英文说明、又需要用户动手处理的错误，在这里换成界面语言的说明。 */
 import { tr } from '@/i18n';
 import type { RootError } from './contract';
+import { translateError } from './errorText';
 
 interface Failure {
   code?: string;
@@ -57,7 +58,8 @@ function explain({ code, message, details }: Failure): string {
       `The data file cannot be read, so nothing was changed. Check its permissions and try again:\n${details?.path ?? ''}`,
       `无法读取数据文件，因此没有做任何修改。请检查该文件的权限后重试：\n${details?.path ?? ''}`,
     );
-  return message.trim();
+  const text = message.trim();
+  return tr(text, translateError(text) ?? text);
 }
 
 export const rootErrorMessage = (e: Pick<RootError, 'reason' | 'message' | 'files'>) => errorMessage({ code: e.reason, message: e.message, details: { files: e.files } });

@@ -76,14 +76,18 @@ async fn pull_locked(eng: &Arc<Engine>, a: &PullArgs, target: &Target) -> Result
     }
     let before = base::head(eng, root).await?;
     let staged_before = staged(eng, root).await?;
-    let o = net::run(eng, root, &a.remote, false, || {
-        GitCmd::new(eng, root, "pull")
-            .arg("--no-stat")
-            .args(a.options.iter())
-            .arg_if(!configured, "--no-rebase")
-            .args(["-v", "--progress", &a.remote, &target.full()])
-    })
-    .await;
+    let o = eng
+        .leaving_files(
+            root,
+            net::run(eng, root, &a.remote, false, || {
+                GitCmd::new(eng, root, "pull")
+                    .arg("--no-stat")
+                    .args(a.options.iter())
+                    .arg_if(!configured, "--no-rebase")
+                    .args(["-v", "--progress", &a.remote, &target.full()])
+            }),
+        )
+        .await;
     let o = match o {
         Ok(o) => o,
         Err(e) => {

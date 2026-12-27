@@ -43,6 +43,7 @@ const tabOf = (request: DiffRequest, focusToken?: number) => ({
   props: { request, focusToken } satisfies TabProps,
   preview: request.preview,
   beforeClose: () => settleDocs(request.key),
+  mayClose: () => settleDocs(request.key),
 });
 
 /** 原地更新标签而不激活它。 */

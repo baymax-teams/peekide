@@ -13,7 +13,7 @@ use crate::rpc;
 use crate::types::{CommitItem, FileId, LineRange, RepoChangeKind, RootError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -249,17 +249,15 @@ async fn add_to_vcs(eng: &Arc<Engine>, files: &[FileId], force: bool) -> Result<
             crate::util::join_repo_path(&root, p)?;
         }
         let _g = eng.write_lock(&root).await?;
-        let mut args = vec!["--ignore-errors", "-A"];
-        if force {
-            args.push("-f");
-        } else {
-            let mut ignored = vec![];
-            for o in status::run_on_paths(eng, &root, "ls-files", &["-z", "--ignored", "--others", "--exclude-standard"], &paths, true).await? {
-                ignored.extend(crate::base::split_z(&o.stdout));
-            }
+        if !force {
+            // 已跟踪的文件不会列出；一个都没有时退出码是 1。
+            let o = GitCmd::new(eng, &root, "check-ignore").args(["-z", "--stdin"]).stdin(paths.join("\0") + "\0").silent().run().await?;
+            let ignored: HashSet<String> = crate::base::split_z(&o.stdout).into_iter().collect();
             paths.retain(|p| !ignored.contains(p));
         }
-        let r = status::run_on_paths_ok(eng, &root, "add", &args, &paths).await;
+        // 选中的可能是目录：里面被忽略的文件由 git 跳过。
+        let args: &[&str] = if force { &["--ignore-errors", "-A", "-f"] } else { &["--ignore-errors", "-A"] };
+        let r = status::add_all(|c| GitCmd::new(eng, &root, c), args, &paths).await;
         eng.notify_repo_changed(&root, &[RepoChangeKind::Index], None);
         r?;
     }

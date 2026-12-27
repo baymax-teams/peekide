@@ -48,6 +48,25 @@ pub struct Project {
     pub state: StateMap,
 }
 
+/// 一个仓库的锁。`op` 归整个操作所有；`files` 平时跟着它，只在操作不碰工作区的那一段让出来。
+#[derive(Default)]
+struct RepoLock {
+    op: Arc<tokio::sync::Mutex<()>>,
+    files: Arc<tokio::sync::Mutex<()>>,
+    held: Mutex<Option<OwnedMutexGuard<()>>>,
+}
+
+/// 仓库写锁，丢弃时释放。
+pub struct WriteGuard {
+    lock: Arc<RepoLock>,
+    _op: OwnedMutexGuard<()>,
+}
+impl Drop for WriteGuard {
+    fn drop(&mut self) {
+        self.lock.held.lock().take();
+    }
+}
+
 pub struct Engine {
     sink: EventSink,
     pub data_dir: PathBuf,
@@ -60,7 +79,7 @@ pub struct Engine {
     tasks: Mutex<HashMap<String, CancellationToken>>,
     /// 未应答的交互：应答通道与事件内容。
     interactions: Mutex<HashMap<String, (oneshot::Sender<Value>, Value)>>,
-    locks: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+    locks: Mutex<HashMap<PathBuf, Arc<RepoLock>>>,
     /// 仓库变化的内部广播，模块据此失效缓存。
     pub repo_changes: broadcast::Sender<RepoChanged>,
     detected_git: once_cell::sync::OnceCell<PathBuf>,
@@ -169,20 +188,48 @@ impl Engine {
 
     /// 是否有写操作正在进行；文件监听据此推迟刷新，避免中间态闪烁。
     pub fn is_write_locked(&self, root: &Path) -> bool {
-        self.locks.lock().get(root).map(|m| m.try_lock().is_err()).unwrap_or(false)
+        self.locks.lock().get(root).map(|l| l.op.try_lock().is_err()).unwrap_or(false)
     }
 
     /// 仓库写锁。只允许在 rpc 处理函数的最外层获取一次；内部辅助函数不要再次获取，否则死锁。
     ///
     /// 排队期间任务被取消时返回 canceled；锁空闲时即使已取消也照常取得，由后续的 git 命令报告取消。
-    pub async fn write_lock(&self, root: &Path) -> Result<OwnedMutexGuard<()>> {
-        let m = self.locks.lock().entry(root.to_path_buf()).or_default().clone();
+    pub async fn write_lock(&self, root: &Path) -> Result<WriteGuard> {
+        let l = self.locks.lock().entry(root.to_path_buf()).or_default().clone();
+        let cancel = crate::task::current().cancel;
+        let both = async {
+            let op = l.op.clone().lock_owned().await;
+            let files = l.files.clone().lock_owned().await;
+            *l.held.lock() = Some(files);
+            WriteGuard { lock: l.clone(), _op: op }
+        };
+        tokio::select! {
+            biased;
+            g = both => Ok(g),
+            _ = cancel.cancelled() => Err(RpcError::canceled()),
+        }
+    }
+
+    /// 只保存一个文件时用：不必等仓库里不碰文件的操作（联网、钩子），见 [`Engine::leaving_files`]。
+    pub async fn file_lock(&self, root: &Path) -> Result<OwnedMutexGuard<()>> {
+        let l = self.locks.lock().entry(root.to_path_buf()).or_default().clone();
         let cancel = crate::task::current().cancel;
         tokio::select! {
             biased;
-            g = m.lock_owned() => Ok(g),
+            g = l.files.clone().lock_owned() => Ok(g),
             _ = cancel.cancelled() => Err(RpcError::canceled()),
         }
+    }
+
+    /// 持有 [`Engine::write_lock`] 期间执行一条主要在等网络或钩子的 git 命令：允许编辑器同时保存文件。
+    /// 命令真要写工作区时会先核对文件有没有变，与用户在别的编辑器里保存是同一回事。
+    pub async fn leaving_files<F: std::future::Future>(&self, root: &Path, f: F) -> F::Output {
+        let l = self.locks.lock().get(root).cloned();
+        let Some(l) = l.filter(|l| l.held.lock().take().is_some()) else { return f.await };
+        let r = f.await;
+        let files = l.files.clone().lock_owned().await;
+        *l.held.lock() = Some(files);
+        r
     }
 
     pub fn begin_task(&self, id: &str) -> CancellationToken {
@@ -220,7 +267,8 @@ impl Engine {
         let locks: Vec<_> = self.locks.lock().values().cloned().collect();
         let _ = tokio::time::timeout(limit, async {
             for l in locks {
-                std::mem::forget(l.lock_owned().await);
+                std::mem::forget(l.op.clone().lock_owned().await);
+                std::mem::forget(l.files.clone().lock_owned().await);
             }
         })
         .await;

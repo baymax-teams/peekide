@@ -70,7 +70,18 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
         "content.save" => {
             let a: SaveArgs = rpc::args(args)?;
             let hash = {
-                let _g = eng.write_lock(&a.file.root).await?;
+                let _g = eng.file_lock(&a.file.root).await?;
+                // 联网的操作走到合并那一步时会锁住索引，等它写完。
+                if eng.is_write_locked(&a.file.root) {
+                    if let Ok(lock) = crate::base::git_dir(&a.file.root).map(|d| d.join("index.lock")) {
+                        for _ in 0..200 {
+                            if !lock.exists() {
+                                break;
+                            }
+                            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                        }
+                    }
+                }
                 local::note(eng, &a.file.root, [&*a.file.path], local::Kind::Change);
                 let hash = save(&a)?;
                 local::note(eng, &a.file.root, [&*a.file.path], local::Kind::Edit);

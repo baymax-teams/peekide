@@ -643,3 +643,158 @@ async fn failed_counts_are_computed_again() {
     std::fs::rename(&away, &obj).unwrap();
     assert_eq!(ahead(&env.ok("repo.refresh", json!({"project": id})).await), 2);
 }
+
+/// 钩子还在跑的时候，编辑器照样能保存；别的写操作仍然要等。
+#[tokio::test(flavor = "multi_thread")]
+async fn saving_does_not_wait_for_hooks() {
+    let env = TestEnv::new().await;
+    let r = env.repo("r");
+    r.commit("a", "1\n", "one");
+    let p = env.open(&[&r]);
+    let gate = r.path.join(".git/gate");
+    let hook = r.path.join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "#!/bin/sh\ntouch .git/started\nwhile [ ! -e .git/gate ]; do sleep 0.05; done\n").unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    r.write("a", "2\n");
+    let (eng, id, root) = (env.eng.clone(), p.id.clone(), r.root());
+    let commit = tokio::spawn(async move { slimstudio_core::rpc::rpc(&eng, "commit.run", json!({"project": id, "items": [{"root": root, "path": "a", "status": "modified"}], "message": "two", "options": {}})).await });
+    for _ in 0..200 {
+        if r.path.join(".git/started").exists() || commit.is_finished() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(!commit.is_finished(), "{:?}", commit.await);
+    let save = env.ok("content.save", json!({"file": {"root": r.root(), "path": "b"}, "text": "saved\n", "encoding": "UTF-8", "bom": false, "eol": "lf", "expectedHash": null}));
+    tokio::time::timeout(std::time::Duration::from_secs(5), save).await.expect("saving waited for the hook");
+    assert_eq!(r.read("b"), "saved\n");
+    assert!(env.eng.is_write_locked(&r.path));
+    std::fs::write(&gate, "").unwrap();
+    commit.await.unwrap().unwrap();
+    assert_eq!(r.git(&["log", "-1", "--format=%s"]), "two");
+    assert!(!env.eng.is_write_locked(&r.path));
+}
+
+/// 几千个文件一次提交：新增、修改、删除、被忽略的都在内。
+#[tokio::test(flavor = "multi_thread")]
+async fn commits_thousands_of_files_at_once() {
+    let env = TestEnv::new().await;
+    let r = env.repo("r");
+    let name = |i: usize| format!("dir {}/文件-{i} [x].txt", i % 7);
+    for i in 0..1200 {
+        r.write(&name(i), "1\n");
+    }
+    r.write(".gitignore", "*.log\n");
+    r.git(&["add", "-A"]);
+    r.git(&["commit", "-qm", "base"]);
+    let p = env.open(&[&r]);
+    let mut items = vec![];
+    for i in 0..1200 {
+        let status = match i % 3 {
+            0 => {
+                std::fs::remove_file(r.path.join(name(i))).unwrap();
+                "deleted"
+            }
+            _ => {
+                r.write(&name(i), "22\n");
+                "modified"
+            }
+        };
+        items.push(json!({"root": r.root(), "path": name(i), "status": status}));
+    }
+    r.write("new.txt", "n\n");
+    r.write("x.log", "l\n");
+    env.ok("changes.addToVcs", json!({"project": p.id, "files": [{"root": r.root(), "path": "new.txt"}, {"root": r.root(), "path": "x.log"}], "force": false})).await;
+    assert_eq!(r.git(&["ls-files", "new.txt", "x.log"]), "new.txt");
+    items.push(json!({"root": r.root(), "path": "new.txt", "status": "added"}));
+    env.ok("commit.run", json!({"project": p.id, "items": items, "message": "many", "options": {}})).await;
+    assert_eq!(r.git(&["status", "--porcelain"]), "");
+    assert_eq!(r.git(&["ls-tree", "-r", "--name-only", "HEAD"]).lines().count(), 800 + 2);
+}
+
+/// 目录被整体复制后索引里的时间全部作废：慢过一次就把核对结果存下来，之后不再重读。
+#[tokio::test(flavor = "multi_thread")]
+async fn status_can_save_what_it_verified() {
+    use slimstudio_core::modules::changes::status;
+    let env = TestEnv::new().await;
+    let r = env.repo("r");
+    r.commit("a", "1\n", "one");
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(5000);
+    std::fs::File::options().write(true).open(r.path.join("a")).unwrap().set_modified(old).unwrap();
+    let index = || std::fs::read(r.path.join(".git/index")).unwrap();
+    let before = index();
+    status::read(&env.eng, &r.path, status::TRACKED).await.unwrap();
+    assert!(index() == before, "a normal query must not write the index");
+    status::read_with(&env.eng, &r.path, status::TRACKED, true).await.unwrap();
+    assert!(index() != before);
+}
+
+/// 子仓库是指回上层的链接时，检查要能结束。
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_submodule_pointing_back_is_checked_once() {
+    let env = TestEnv::new().await;
+    let r = env.repo("r");
+    let head = r.commit("a", "1\n", "one");
+    r.git(&["update-index", "--add", "--cacheinfo", &format!("160000,{head},loop")]);
+    r.git(&["commit", "-qm", "loop"]);
+    std::os::unix::fs::symlink(".", r.path.join("loop")).unwrap();
+    let check = slimstudio_core::modules::project::trust::check_nested(&env.eng, &r.path);
+    assert!(tokio::time::timeout(std::time::Duration::from_secs(10), check).await.expect("never ends").unwrap().is_empty());
+}
+
+/// 取回旧版本时，可执行位与符号链接也要还原。
+#[tokio::test(flavor = "multi_thread")]
+async fn get_restores_the_file_type() {
+    let env = TestEnv::new().await;
+    let r = env.repo("r");
+    r.write("run.sh", "#!/bin/sh\n");
+    r.write("target", "t\n");
+    r.git(&["add", "-A"]);
+    r.git(&["update-index", "--chmod=+x", "run.sh"]);
+    let blob = r.git(&["rev-parse", ":target"]);
+    // 链接的内容是目标路径。
+    let link = {
+        r.write("tmp", "target");
+        let h = r.git(&["hash-object", "-w", "tmp"]);
+        std::fs::remove_file(r.path.join("tmp")).unwrap();
+        h
+    };
+    assert_ne!(blob, link);
+    r.git(&["update-index", "--add", "--cacheinfo", &format!("120000,{link},link")]);
+    r.git(&["commit", "-qm", "one"]);
+    let old = r.head();
+    r.git(&["rm", "-q", "-f", "--cached", "run.sh", "link"]);
+    let _ = std::fs::remove_file(r.path.join("run.sh"));
+    r.git(&["commit", "-qm", "gone"]);
+    for f in ["run.sh", "link"] {
+        env.ok("history.get", json!({"root": r.root(), "rev": old, "path": f, "localPath": f, "overwrite": true})).await;
+    }
+    assert!(r.git(&["ls-files", "-s", "run.sh"]).starts_with("100755"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_ne!(std::fs::metadata(r.path.join("run.sh")).unwrap().permissions().mode() & 0o111, 0);
+        assert_eq!(std::fs::read_link(r.path.join("link")).unwrap(), std::path::Path::new("target"));
+    }
+}
+
+/// 没人等结果的只读命令，真正干活的 git 进程也要一起结束。
+#[tokio::test(flavor = "multi_thread")]
+async fn an_abandoned_read_stops_git() {
+    use slimstudio_core::git::GitCmd;
+    let env = TestEnv::new().await;
+    let r = env.repo("r");
+    r.commit("a", "1\n", "one");
+    // git 查询状态时会运行这条命令；命令做完说明 git 一直在跑。
+    r.git(&["config", "core.fsmonitor", "sleep 2; touch ran; false"]);
+    GitCmd::new(&env.eng, &r.path, "status").run().await.unwrap();
+    assert!(r.exists("ran"));
+    std::fs::remove_file(r.path.join("ran")).unwrap();
+    let q = GitCmd::new(&env.eng, &r.path, "status").run();
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(1000), q).await.is_err());
+    tokio::time::sleep(std::time::Duration::from_millis(3000)).await;
+    assert!(!r.exists("ran"));
+}

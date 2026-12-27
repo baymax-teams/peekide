@@ -208,8 +208,6 @@ export interface ToolsCommands {
   'history.blame': { args: { root: Root; path: RepoPath; rev?: string; ignoreWhitespace?: boolean; detectMoves?: boolean; detectCopies?: boolean } & TaskArg; result: BlameResult };
   /** 浏览某版本的目录；rev 为 null 表示工作区已跟踪与未忽略的文件。 */
   'history.tree': { args: { root: Root; rev: string | null; path: RepoPath }; result: TreeEntry[] };
-  /** 按名称搜索文件（用于打开历史/注解/过滤）。 */
-  'history.searchFiles': { args: { project: ProjectId; query: string; limit: number }; result: FileId[] };
 }
 
 export interface ToolsEvents {

@@ -1,10 +1,9 @@
 //! 按版本浏览目录、按名称搜索文件。
 use super::file_log::LITERAL;
 use crate::base::{self, split_z};
-use crate::engine::{Engine, Project};
+use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use crate::git::GitCmd;
-use crate::types::FileId;
 use crate::util;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -111,97 +110,4 @@ async fn worktree(eng: &Arc<Engine>, root: &Path, prefix: &str) -> Result<Vec<Tr
         v.push(TreeEntry { name, path, kind, size });
     }
     Ok(v)
-}
-
-/// 匹配得分，越大越好；None 表示不匹配。依次偏好：整名相同、前缀、单词边界子串、子串、驼峰/子序列。
-fn score(path: &str, query: &str) -> Option<i64> {
-    let name = path.rsplit('/').next().unwrap_or(path);
-    // 查询含 `/` 时按路径匹配，否则先匹配文件名，再退回整个路径。
-    let target = if query.contains('/') { path } else { name };
-    let short = |base: i64, t: &str| base * 10_000 - t.chars().count() as i64 * 4 - path.chars().count() as i64;
-    if let Some(s) = match_one(target, query) {
-        return Some(short(s, target));
-    }
-    (target != path).then(|| match_one(path, query)).flatten().map(|s| short(s.min(30), path) - 300_000)
-}
-
-fn match_one(target: &str, query: &str) -> Option<i64> {
-    let t: Vec<char> = target.chars().collect();
-    let low: Vec<char> = t.iter().map(|c| lower(*c)).collect();
-    let q: Vec<char> = query.chars().map(lower).collect();
-    if low == q {
-        return Some(100);
-    }
-    let boundary = |i: usize| i == 0 || !t[i - 1].is_alphanumeric() || (t[i].is_uppercase() && !t[i - 1].is_uppercase());
-    let hits: Vec<usize> = if q.len() <= low.len() { (0..=low.len() - q.len()).filter(|i| low[*i..*i + q.len()] == q[..]).collect() } else { vec![] };
-    if let Some(first) = hits.first() {
-        return Some(if *first == 0 { 90 } else if hits.iter().any(|i| boundary(*i)) { 80 } else { 60 });
-    }
-    let at_boundary = subsequence(&low, &q, |i, run| run || boundary(i));
-    if at_boundary {
-        return Some(50);
-    }
-    subsequence(&low, &q, |_, _| true).then_some(10)
-}
-
-fn lower(c: char) -> char {
-    c.to_lowercase().next().unwrap_or(c)
-}
-
-/// 贪婪子序列匹配；`ok(i, contiguous)` 决定某位置能否承接下一个查询字符。
-fn subsequence(t: &[char], q: &[char], ok: impl Fn(usize, bool) -> bool) -> bool {
-    let (mut j, mut prev) = (0, None);
-    for i in 0..t.len() {
-        if j < q.len() && t[i] == q[j] && ok(i, i > 0 && prev == Some(i - 1)) {
-            j += 1;
-            prev = Some(i);
-        }
-    }
-    j == q.len()
-}
-
-pub(super) async fn search(eng: &Arc<Engine>, project: &Arc<Project>, query: &str, limit: usize) -> Result<Vec<FileId>> {
-    let query = query.trim().replace('\\', "/");
-    if query.is_empty() || limit == 0 {
-        return Ok(vec![]);
-    }
-    let roots = project.roots.read().clone();
-    let mut found: Vec<(i64, String, usize)> = vec![];
-    for (i, root) in roots.iter().enumerate() {
-        let o = GitCmd::new(eng, root, "ls-files").arg("-z").silent().run_ok().await?;
-        let mut last = String::new();
-        for p in split_z(&o.stdout) {
-            // 未合并的文件会按 stage 重复出现。
-            if p == last {
-                continue;
-            }
-            if let Some(s) = score(&p, &query) {
-                found.push((s, p.clone(), i));
-            }
-            last = p;
-        }
-    }
-    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| (&a.1, a.2).cmp(&(&b.1, b.2))));
-    found.truncate(limit);
-    Ok(found.into_iter().map(|(_, path, i)| FileId { root: roots[i].clone(), path }).collect())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ranking() {
-        let order = |q: &str, mut v: Vec<&'static str>| {
-            v.retain(|p| score(p, q).is_some());
-            v.sort_by_key(|p| -score(p, q).unwrap());
-            v
-        };
-        let files = vec!["src/remain.rs", "main.rs", "src/domain/x.rs", "a/main", "src/mainWindow.rs", "zzz"];
-        assert_eq!(order("main", files), ["a/main", "main.rs", "src/mainWindow.rs", "src/remain.rs", "src/domain/x.rs"]);
-        assert!(score("src/GitMergeProvider.java", "gmp").unwrap() > score("src/augmented_palp.rs", "gmp").unwrap());
-        assert!(score("src/api/client.ts", "api/cl").is_some());
-        assert!(score("文档/说明 书.md", "说明").is_some());
-        assert_eq!(score("abc", "abcd"), None);
-    }
 }

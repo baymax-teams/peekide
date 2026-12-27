@@ -3,9 +3,11 @@ use crate::engine::Engine;
 use crate::error::Result;
 use crate::git::{GitCmd, GitOutput};
 use crate::types::{FileChange, FileStatus};
-use std::collections::HashSet;
-use std::path::Path;
+use parking_lot::Mutex;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 pub const NULL_MODE: &str = "000000";
 pub const SUBMODULE_MODE: &str = "160000";
@@ -55,8 +57,30 @@ pub struct Opts {
 }
 pub const TRACKED: Opts = Opts { untracked: false, ignored: false, renames: true };
 
+/// 状态查询超过这个时间就算慢。
+const SLOW: Duration = Duration::from_secs(2);
+/// 存过一次还是慢，说明慢在别处，隔一阵再试。
+const SAVE_AGAIN: Duration = Duration::from_secs(600);
+
+/// 每个仓库上次查询用了多久、上次请 git 保存文件状态是什么时候。
+#[derive(Default)]
+struct Pace(Mutex<HashMap<PathBuf, (Duration, Option<Instant>)>>);
+
 pub async fn read(eng: &Arc<Engine>, root: &Path, o: Opts) -> Result<Status> {
+    let pace = eng.state.get::<Pace>();
+    let last = pace.0.lock().get(root).copied().unwrap_or_default();
+    let save = last.0 > SLOW && last.1.is_none_or(|t| t.elapsed() > SAVE_AGAIN);
+    let start = Instant::now();
+    let st = read_with(eng, root, o, save).await?;
+    pace.0.lock().insert(root.to_path_buf(), (start.elapsed(), if save { Some(start) } else { last.1 }));
+    Ok(st)
+}
+
+/// `save`：把核对过的文件时间写回索引。整个目录被复制之后，索引里记的时间全部作废，
+/// 不写回的话每次查询都要把所有文件重新读一遍。平时不写，免得与终端里的 git 抢索引锁。
+pub async fn read_with(eng: &Arc<Engine>, root: &Path, o: Opts, save: bool) -> Result<Status> {
     let out = GitCmd::new(eng, root, "status")
+        .env("GIT_OPTIONAL_LOCKS", if save { "1" } else { "0" })
         .args(["--porcelain=v2", "-z"])
         .arg(if o.renames { "--find-renames" } else { "--no-renames" })
         .arg(if o.untracked { "--untracked-files=all" } else { "--untracked-files=no" })
@@ -214,6 +238,35 @@ pub async fn run_batched(cmd: impl Fn() -> GitCmd, paths: &[String], silent: boo
         }
     }
     Ok(outs)
+}
+
+/// 超过这么多个文件就不再逐批执行 `git add`。
+const MANY: usize = 500;
+
+/// 按工作区现状登记文件（包括删除）。`cmd` 用给出的子命令构造命令。
+///
+/// `git add <路径…>` 要分几百批，每批都重读索引、重启 LFS 过滤程序，还要把路径两两比对；
+/// 从标准输入交给 `update-index` 只扫一遍。它遇到一个问题就整个停下，那时仍退回逐批执行，能加的都加上。
+pub async fn add_all(cmd: impl Fn(&str) -> GitCmd, args: &[&str], paths: &[String]) -> Result<()> {
+    if paths.len() > MANY {
+        let o = cmd("update-index").args(["--add", "--remove", "--replace", "-z", "--stdin"]).stdin(paths.join("\0") + "\0").run().await?;
+        if o.ok() {
+            return Ok(());
+        }
+    }
+    match run_batched(|| cmd("add").args(args.iter().copied()), paths, false).await?.last() {
+        Some(o) if !o.ok() => Err(o.to_error("add")),
+        _ => Ok(()),
+    }
+}
+
+/// 只更新索引里的文件时间，让之后的状态查询不必重读内容。失败无妨。
+pub async fn refresh(eng: &Arc<Engine>, root: &Path, paths: &[String]) {
+    if paths.len() > MANY {
+        let _ = GitCmd::new(eng, root, "update-index").args(["-q", "--refresh"]).silent().run().await;
+    } else {
+        let _ = run_batched(|| GitCmd::new(eng, root, "add").arg("--refresh"), paths, true).await;
+    }
 }
 
 /// 同 [`run_on_paths`]，任一批失败即返回 git 错误。

@@ -32,6 +32,8 @@ export class FileDocument {
   private refresh: ReturnType<typeof setTimeout> | undefined;
   /** 自动保存失败过的文本；同样的内容不反复弹错误。 */
   private failed: string | null = null;
+  /** 用户同意放弃的那一份编辑；之后又改过就要重新问。 */
+  abandoned: string | null = null;
   private loading = 0;
   private off: (() => void)[];
 
@@ -175,13 +177,12 @@ export function openDocument(file: FileId): FileDocument {
   return d;
 }
 
-/** 标签关闭前调用：保存失败时询问是否放弃。返回 false 阻止关闭。 */
-export async function closeDocument(file: FileId): Promise<boolean> {
-  const key = fileKey(file);
-  const d = docs.get(key);
+/** 保存；保存失败时询问是否放弃。返回 false 表示用户要留下。文档仍然打开着。 */
+export async function settleDocument(file: FileId): Promise<boolean> {
+  const d = docs.get(fileKey(file));
   if (!d) return true;
-  // 保存期间标签仍可输入，直到没有未保存的内容才释放。
-  while (isDirty(d.state)) {
+  // 保存期间标签仍可输入，直到没有未保存的内容才算完。
+  while (isDirty(d.state) && d.abandoned !== d.state.text) {
     if (await d.save(true)) continue;
     const drop = await confirm({
       title: tr('Unsaved Changes', '未保存的更改'),
@@ -191,9 +192,22 @@ export async function closeDocument(file: FileId): Promise<boolean> {
       danger: true,
     });
     if (!drop) return false;
-    break;
+    d.abandoned = d.state.text;
   }
-  d.dispose();
+  return true;
+}
+
+/** 用户最终留下了：之前同意放弃的编辑，下次关闭时要重新问。 */
+export const keepDocument = (file: FileId) => {
+  const d = docs.get(fileKey(file));
+  if (d) d.abandoned = null;
+};
+
+/** 标签关闭前调用。返回 false 阻止关闭。 */
+export async function closeDocument(file: FileId): Promise<boolean> {
+  if (!(await settleDocument(file))) return false;
+  const key = fileKey(file);
+  docs.get(key)?.dispose();
   docs.delete(key);
   return true;
 }
