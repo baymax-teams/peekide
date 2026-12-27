@@ -4,7 +4,7 @@ mod classify;
 mod clone;
 mod poll;
 pub mod roots;
-mod trust;
+pub mod trust;
 pub mod watch;
 
 use crate::engine::{Engine, Project};

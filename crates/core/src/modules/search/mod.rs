@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub mod fuzzy;
+pub mod resolve;
 pub mod symbols;
 pub mod text;
 
@@ -51,6 +52,27 @@ struct DefinitionArgs {
     file: FileId,
     /// `userService.save` 中的 `userService`。
     qualifier: Option<String>,
+    /// 编辑器里现在的内容与光标位置；给出时先按类型推断。
+    text: Option<String>,
+    #[serde(default)]
+    line: usize,
+    #[serde(default)]
+    column: usize,
+}
+#[derive(Deserialize)]
+struct CompleteArgs {
+    project: String,
+    file: FileId,
+    text: String,
+    line: usize,
+    column: usize,
+}
+#[derive(Serialize)]
+struct Completion {
+    name: String,
+    kind: symbols::Kind,
+    detail: String,
+    owner: String,
 }
 #[derive(Deserialize)]
 struct OutlineArgs {
@@ -108,6 +130,14 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let a: DefinitionArgs = rpc::args(a)?;
             let p = eng.project(&a.project)?;
             rpc::ok(blocking(move || definition(&p, &a)).await?)
+        }
+        // 点号后面能写的成员；推不出类型时为空。
+        "search.complete" => {
+            let a: CompleteArgs = rpc::args(a)?;
+            let p = eng.project(&a.project)?;
+            let path = crate::util::join_repo_path(&a.file.root, &a.file.path)?;
+            let list = blocking(move || resolve::Resolver::new(&p, path, &a.text).and_then(|r| r.complete(a.line, a.column)).unwrap_or_default()).await?;
+            rpc::ok(list.into_iter().map(|m| Completion { name: m.name, kind: m.kind, detail: m.detail, owner: m.owner }).collect::<Vec<_>>())
         }
         "search.outline" => {
             let a: OutlineArgs = rpc::args(a)?;
@@ -184,9 +214,19 @@ fn find_symbols(p: &Project, query: &str, limit: usize, types: bool) -> Vec<Symb
     top(v, limit).into_iter().filter_map(|(path, s, h)| Some(SymbolHit { file: owner.file_id(path)?, symbol: s.clone(), score: h.score, positions: h.positions })).collect()
 }
 
-/// 名字完全相同的定义，最可能的在前。
+/// 能推出类型时只给那一处；否则列出名字完全相同的定义，最可能的在前。
 fn definition(p: &Project, a: &DefinitionArgs) -> Vec<SymbolHit> {
     let owner = Owner::new(p);
+    let typed = a.text.as_ref().and_then(|t| {
+        let path = crate::util::join_repo_path(&a.file.root, &a.file.path).ok()?;
+        resolve::Resolver::new(p, path, t)?.definition(&a.name, a.line, a.column)?.pop()
+    });
+    if let Some(m) = typed {
+        if let Some(file) = owner.file_id(&m.path) {
+            let symbol = Symbol { name: a.name.clone(), kind: m.kind, line: m.line, column: m.column, container: Some(m.owner).filter(|o| !o.is_empty()), depth: 0 };
+            return vec![SymbolHit { file, symbol, score: 200, positions: vec![] }];
+        }
+    }
     let lang = Lang::of(Path::new(&a.file.path));
     let near = |f: &FileId| f.path.split('/').zip(a.file.path.split('/')).take_while(|(x, y)| x == y).count() as i32;
     let qualifier = a.qualifier.as_deref().map(str::to_lowercase);

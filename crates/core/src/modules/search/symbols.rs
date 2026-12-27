@@ -169,14 +169,16 @@ rules!(MAPPER,
 );
 
 /// 方法调用、控制语句会被当成定义，这些词出现在名字或返回类型的位置就不是。
-const NOT_NAMES: [&str; 24] = ["if", "for", "while", "switch", "catch", "return", "new", "else", "throw", "do", "try", "synchronized", "function", "super", "this", "case", "assert", "in", "of", "typeof", "await", "yield", "delete", "using"];
+const NOT_NAMES: [&str; 17] = ["if", "for", "while", "switch", "catch", "return", "new", "else", "throw", "do", "try", "synchronized", "super", "this", "case", "assert", "await"];
+/// 只在 JavaScript 里是关键字；Java 的 `List.of` 就是普通方法。
+const SCRIPT_NOT_NAMES: [&str; 7] = ["function", "in", "of", "typeof", "yield", "delete", "using"];
 
 fn u16s(s: &str) -> u32 {
     s.encode_utf16().count() as u32
 }
 
 /// 去掉注释与字符串的内容（换成空格），位置不变。`block` 记住跨行的块注释。
-fn blank(line: &str, lang: Lang, block: &mut bool) -> String {
+pub fn blank(line: &str, lang: Lang, block: &mut bool) -> String {
     let b = line.as_bytes();
     let mut out = b.to_vec();
     let slash = !matches!(lang, Lang::Python | Lang::Mapper | Lang::Markdown);
@@ -261,7 +263,9 @@ pub fn parse(text: &str, lang: Lang) -> Vec<Symbol> {
             let c = r.re.captures(line)?;
             let m = c.get(1)?;
             let first = line.trim_start().split(|c: char| !c.is_alphanumeric() && c != '_').next().unwrap_or("");
-            let bad = NOT_NAMES.contains(&m.as_str()) || matches!(r.kind, Kind::Method | Kind::Field) && NOT_NAMES.contains(&first);
+            // 其余语言的定义前面都有 fn、def、func，不会认错；Rust 的 `fn new` 是正经名字。
+            let reserved = |w: &str| matches!(lang, Lang::Java | Lang::Script | Lang::C) && NOT_NAMES.contains(&w) || lang == Lang::Script && SCRIPT_NOT_NAMES.contains(&w);
+            let bad = reserved(m.as_str()) || matches!(r.kind, Kind::Method | Kind::Field) && reserved(first);
             (!bad).then_some((r.kind, m))
         }) else {
             continue;
@@ -332,7 +336,7 @@ fn headings(text: &str) -> Vec<Symbol> {
     out
 }
 
-type Entry = (SystemTime, u64, Arc<Vec<Symbol>>);
+pub type Entry = (SystemTime, u64, Arc<Vec<Symbol>>);
 #[derive(Default)]
 struct Cache(Mutex<(Option<Instant>, Arc<HashMap<PathBuf, Entry>>)>);
 
