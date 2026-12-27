@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium, webkit } from '@playwright/test';
-import { browserExecutable, startEnv } from './env.mjs';
+import { browserExecutable, remove, startEnv } from './env.mjs';
 
 export const mac = process.platform === 'darwin';
 export const mod = mac ? 'Meta' : 'Control';
@@ -49,7 +49,7 @@ export async function setup() {
 export async function teardown() {
   await browser?.close();
   env?.stop();
-  if (env) fs.rmSync(env.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  if (env) remove(env.dir);
 }
 
 /** 每个用例从相同状态开始：本地与远程各领先两个提交，工作区干净。 */

@@ -76,6 +76,22 @@ export async function startEnv(opts = {}) {
   return { dir, demo, url: `${shared ?? `http://127.0.0.1:${vitePort}`}/?${q}`, rpc, trust, git, stop };
 }
 
+/**
+ * 删掉用例的目录。刚结束的进程在 Windows 上可能还占着它；fs.rmSync 自带的重试不管目录被占用的情况。
+ * 十秒还放不开就是有进程没退，要报错。
+ */
+export function remove(dir) {
+  const end = Date.now() + 10_000;
+  for (;;) {
+    try {
+      return fs.rmSync(dir, { recursive: true, force: true });
+    } catch (e) {
+      if (Date.now() > end || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
+}
+
 /** 用例失败时页面是什么样子，附在错误后面：偶发的失败往往只有这一次机会看清。 */
 export async function explain(error, page) {
   const read = page.evaluate(() => {

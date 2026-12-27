@@ -79,8 +79,8 @@ test('测试结果：失败的在前、看原因、跳到源码、只重跑失�
     const pane = page.locator('.run-pane:not([hidden])');
     await pane.locator('.tests-bar').getByText('1 of 3 failed').waitFor({ timeout: 90000 });
     await pane.getByText('1 skipped').waitFor();
-    // 报告出来之后 Maven 还要收尾，第一次运行时可能还在下载插件。
-    await pane.getByText('BUILD FAILURE').waitFor({ timeout: 60000 });
+    // 报告出来之后 Maven 还要收尾。输出只画看得见的几行，不能靠等某一行出现来判断。
+    await until(() => page.evaluate(async () => (await import('/src/features/run/store.ts')).useRuns.getState().sessions.every((s) => s.phase === 'exited')), 'maven exited', 60000);
     const row = (n) => pane.locator('.tests').getByRole('treeitem').filter({ has: page.getByText(n, { exact: true }) });
     await row('bad').click();
     await pane.locator('.run-detail').getByText(/expected:<2> but was:<3>/).first().waitFor();

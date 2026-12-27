@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { chromium } from '@playwright/test';
-import { browserExecutable, startEnv } from './env.mjs';
+import { browserExecutable, remove, startEnv } from './env.mjs';
 
 const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 const mac = process.platform === 'darwin';
@@ -22,7 +22,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   env?.stop();
-  if (env) fs.rmSync(env.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  if (env) remove(env.dir);
 });
 beforeEach(async () => {
   await context?.close();

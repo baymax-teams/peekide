@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, afterEach, before } from 'node:test';
 import { chromium, webkit } from '@playwright/test';
-import { browserExecutable, startEnv } from './env.mjs';
+import { browserExecutable, remove, startEnv } from './env.mjs';
 import { isolatedGitEnv } from './fixture.mjs';
 
 const WEBKIT = process.env.SLIMSTUDIO_WEBKIT;
@@ -21,7 +21,7 @@ let current;
 
 before(async () => {
   // 上次运行留下的界面偏好（例如按目录分组）会影响用例。
-  if (process.env.SLIMSTUDIO_E2E_DIR) fs.rmSync(path.join(process.env.SLIMSTUDIO_E2E_DIR, 'data'), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  if (process.env.SLIMSTUDIO_E2E_DIR) remove(path.join(process.env.SLIMSTUDIO_E2E_DIR, 'data'));
   env = await startEnv({ vite: process.env.SLIMSTUDIO_VITE, dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD, project: null });
   genv = { ...isolatedGitEnv(env.demo), GIT_EDITOR: 'true' };
   browser = WEBKIT ? await webkit.launch({ executablePath: WEBKIT }) : await chromium.launch({ executablePath: browserExecutable() });

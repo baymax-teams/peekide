@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { api, app, bare, base, branches, button, call, dialog, env, file, link, loaded, mac, mod, other, pushTree, read, reset, row, setup, shot, SHOTS, teardown, toast, until, upstreamCommit, upToRemote, withPage, write } from './sync-lib.mjs';
+import { api, app, bare, base, branches, button, call, dialog, env, file, link, loaded, mac, mod, other, pushTree, read, reset, row, setup, shot, SHOTS, teardown, toast, until, upstreamCommit, upToRemote, withPage, write } from './sync-lib.mjs';
+import { remove } from './env.mjs';
 
 before(setup);
 after(teardown);
@@ -193,7 +194,7 @@ describe('push', () => {
     reset();
     upToRemote();
     const target = path.join(env.dir, 'e2e-api.git');
-    fs.rmSync(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    remove(target);
     execFileSync('git', ['init', '-q', '--bare', target]);
     fs.writeFileSync(file('shop-app.git', 'hooks/pre-receive'), '#!/bin/sh\necho "closed for maintenance"\nexit 1\n', { mode: 0o755 });
     await withPage(

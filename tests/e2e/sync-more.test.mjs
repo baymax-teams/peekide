@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
-import { api, app, bare, base, branches, button, call, dialog, env, file, link, loaded, other, pushTree, read, reset, row, setup, shot, teardown, toast, until, upstreamCommit, upToRemote, withPage, write } from './sync-lib.mjs';
+import { api, app, bare, base, branches, button, call, dialog, env, file, link, loaded, other, pushTree, read, reset, row, setup, shot, teardown, toast, until, upstreamCommit, upToRemote, withPage, write } from './sync-lib.mjs';
+import { remove } from './env.mjs';
 
 before(setup);
 after(teardown);
@@ -152,7 +153,7 @@ describe('fetch', () => {
   it('取消浅克隆后入口消失', async () => {
     reset();
     const dir = path.join(env.demo, 'e2e-shallow');
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    remove(dir);
     execFileSync('git', ['clone', '-q', '--depth=2', `file://${file('shop-app.git', '')}`, dir]);
     await withPage(
       async (page) => {

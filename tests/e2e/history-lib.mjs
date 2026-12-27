@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before } from 'node:test';
 import { chromium } from '@playwright/test';
-import { browserExecutable, startEnv } from './env.mjs';
+import { browserExecutable, remove, startEnv } from './env.mjs';
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 export let env, browser, root, repo;
@@ -17,7 +17,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   env?.stop();
-  if (env) fs.rmSync(env.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  if (env) remove(env.dir);
 });
 
 export const read = (p) => fs.readFileSync(path.join(repo, p), 'utf8');

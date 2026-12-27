@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { explain } from './env.mjs';
+import { explain, remove } from './env.mjs';
 import * as common from './sync-lib.mjs';
 
 export const { until, dialog, button, shot, setup, teardown, mod } = common;
@@ -64,7 +64,7 @@ export const shop = () => path.join(common.env.demo, 'shop-app');
 /** 工作目录下的临时目录，名称含空格、引号与中文。 */
 export const temp = (name) => {
   const d = path.join(common.env.dir, 'tmp', name);
-  fs.rmSync(d, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  remove(d);
   fs.mkdirSync(d, { recursive: true });
   return fs.realpathSync(d);
 };

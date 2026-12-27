@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, afterEach, before, beforeEach } from 'node:test';
 import { chromium } from '@playwright/test';
-import { browserExecutable, startEnv } from './env.mjs';
+import { browserExecutable, remove, startEnv } from './env.mjs';
 
 const vite = process.env.SLIMSTUDIO_VITE;
 const base = process.env.SLIMSTUDIO_E2E_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-branches-'));
@@ -22,7 +22,7 @@ export function suite(project, name) {
   const git = (...a) => t.env.git('shop-app', ...a);
   before(async () => {
     const dir = path.join(base, name);
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+    remove(dir);
     t.env = await startEnv({ dir, vite, noBuild: !!vite, project });
     await t.env.rpc('app.patchSettings', { patch: { appearance: { language: 'en' }, git: { autoFetch: false } } });
     git('reset', '-q', '--hard');
