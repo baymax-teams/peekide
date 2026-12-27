@@ -40,7 +40,8 @@ describe('状态与选项', { concurrency: 3 }, () => {
           await shot(page, 'restore-local');
           await act(page, n, 'Unstash');
           await until(() => r.read('base.txt') === 'local\n');
-          await until(() => r.git('stash', 'list') === '');
+          // 引用刚被删掉的瞬间 stash list 会报错。
+          await until(() => r.git('for-each-ref', 'refs/stash') === '');
         }, { server: own });
       } finally {
         own.stop();

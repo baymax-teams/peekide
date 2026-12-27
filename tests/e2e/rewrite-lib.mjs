@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from '@playwright/test';
-import { browserExecutable, startEnv } from './env.mjs';
+import { browserExecutable, explain, startEnv } from './env.mjs';
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 const shots = process.env.SLIMSTUDIO_SHOTS;
@@ -25,7 +25,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   env?.stop();
-  if (env) fs.rmSync(env.dir, { recursive: true, force: true });
+  if (env) fs.rmSync(env.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 /** 每个用例使用自己新建的仓库，互不影响。 */
@@ -88,6 +88,7 @@ export async function open(r, fn, { ui = {}, theme, query = {}, size = [1360, 86
   } catch (e) {
     if (shots) await page.screenshot({ path: path.join(shots, `failed-${r.name.split('-').at(-1)}.png`) }).catch(() => {});
     if (errors.length) e.message += `\n${errors.join('\n')}`;
+    await explain(e, page);
     throw e;
   } finally {
     await ctx.close();

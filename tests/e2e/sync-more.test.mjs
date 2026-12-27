@@ -152,7 +152,7 @@ describe('fetch', () => {
   it('取消浅克隆后入口消失', async () => {
     reset();
     const dir = path.join(env.demo, 'e2e-shallow');
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     execFileSync('git', ['clone', '-q', '--depth=2', `file://${file('shop-app.git', '')}`, dir]);
     await withPage(
       async (page) => {

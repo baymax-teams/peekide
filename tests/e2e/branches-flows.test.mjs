@@ -38,8 +38,9 @@ describe('分支流程', { concurrency: 1 }, () => {
     await until(() => name.evaluate((e) => e === document.activeElement));
     await name.fill('upstream');
     await t.button('OK').click();
-    await until(() => t.git('remote') === 'upstream');
-    assert.equal(t.git('rev-parse', '--abbrev-ref', 'main@{u}'), 'upstream/main');
+    // git 先改配置再搬引用，两步之间上游读不出来。
+    await until(() => /^upstream\/main(?!.*gone)/.test(t.git('for-each-ref', '--format=%(upstream:short)%(upstream:track)', 'refs/heads/main')));
+    assert.equal(t.git('remote'), 'upstream');
   });
 
   test('签出远程分支时变基到远程', async () => {

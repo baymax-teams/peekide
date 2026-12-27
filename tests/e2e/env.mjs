@@ -76,6 +76,29 @@ export async function startEnv(opts = {}) {
   return { dir, demo, url: `${shared ?? `http://127.0.0.1:${vitePort}`}/?${q}`, rpc, trust, git, stop };
 }
 
+/** 用例失败时页面是什么样子，附在错误后面：偶发的失败往往只有这一次机会看清。 */
+export async function explain(error, page) {
+  const read = page.evaluate(() => {
+    const text = (e, n = 160) => (e.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+    const all = (s) => [...document.querySelectorAll(s)].map((e) => text(e));
+    const a = document.activeElement;
+    return {
+      age: Math.round(performance.now()),
+      focus: a && `${a.tagName}.${a.getAttribute('class') ?? ''} in ${a.closest('[role=dialog],[role=alertdialog]') ? 'dialog' : (a.closest('[data-tool-window]')?.dataset.toolWindow ?? 'page')}`,
+      dialogs: all('[role=dialog],[role=alertdialog]'),
+      menus: all('[role=menu]'),
+      notifications: all('.noti-balloon'),
+    };
+  });
+  read.catch(() => {});
+  const hung = new Promise((r) => setTimeout(r, 3000, 'page does not respond').unref());
+  const state = await Promise.race([read, hung]).then((s) => JSON.stringify(s, null, 1), String);
+  const stack = error.stack;
+  error.message += `\n${state}`;
+  // spec 报告打印的是 stack，它在创建时就定下了。
+  error.stack = `${stack}\n${state}`;
+}
+
 /** 使用本机已缓存的 Chromium，避免重新下载浏览器。 */
 export function browserExecutable() {
   if (process.env.PW_EXE) return process.env.PW_EXE;

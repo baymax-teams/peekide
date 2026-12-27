@@ -86,9 +86,16 @@ impl L {
     }
 }
 
+/// 本机没装就跳过；流水线上列明必须有的（`SLIMSTUDIO_REQUIRE_LANG`），缺了要报错，不能悄悄算通过。
+fn missing(name: &str, yes: bool) -> bool {
+    let must = std::env::var("SLIMSTUDIO_REQUIRE_LANG").is_ok_and(|v| v.split_whitespace().any(|n| n == name));
+    assert!(!(yes && must), "{name} is required here but was not found");
+    yes
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn typescript() {
-    if !repo().join("node_modules/typescript").is_dir() {
+    if missing("typescript", !repo().join("node_modules/typescript").is_dir()) {
         return;
     }
     let lib = "/** 一件商品。 */\nexport interface Item { name: string; qty: number }\nexport const pick = <T extends Item>(xs: T[]) => xs.filter((x) => x.qty > 0);\n";
@@ -137,7 +144,7 @@ async fn typescript() {
 async fn go() {
     let main = "package main\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n)\n\ntype Shop struct{ name string }\n\nfunc (s Shop) Title() string { return strings.ToUpper(s.name) }\n\nfunc main() {\n\tm := map[string]Shop{\"a\": {\"x\"}}\n\tfor _, v := range m {\n\t\tfmt.Println(v.Title())\n\t}\n}\n";
     let l = L::new("go", &[("go.mod", "module shop\n\ngo 1.21\n"), ("main.go", main)]).await;
-    if l.status().await["found"].is_null() {
+    if missing("go", l.status().await["found"].is_null()) {
         return;
     }
     l.enable().await;
@@ -150,7 +157,7 @@ async fn go() {
 async fn rust() {
     let main = "struct Shop { items: Vec<Item> }\nstruct Item { qty: u32 }\nimpl Shop {\n    fn total(&self) -> u32 { self.items.iter().map(|i| i.qty).sum() }\n}\nfn main() {\n    let s = Shop { items: vec![Item { qty: 1 }] };\n    println!(\"{}\", s.total());\n    let first = s.items.first().map(|x| x.qty);\n    let _ = first;\n}\n";
     let l = L::new("rust", &[("Cargo.toml", "[package]\nname = \"shop\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"), ("src/main.rs", main)]).await;
-    if l.status().await["found"].is_null() {
+    if missing("rust", l.status().await["found"].is_null()) {
         return;
     }
     l.enable().await;
@@ -165,7 +172,7 @@ async fn python_with_installation() {
     let main = "from lib import shops\n\nfor key, group in shops().items():\n    for s in group:\n        s.title().upper()\n";
     let l = L::new("python", &[("lib.py", lib), ("main.py", main)]).await;
     let s = l.status().await;
-    if !s["lacks"].is_null() {
+    if missing("python", !s["lacks"].is_null()) {
         return;
     }
     let (home, saved) = (l.env.eng.data_dir.join("tools/ty").components().collect::<PathBuf>(), cache("ty"));
@@ -206,7 +213,7 @@ fn copy(from: &Path, to: &Path) {
 /// 在别的项目里打开过，不等于可以在这个项目里运行它自带的程序。
 #[tokio::test(flavor = "multi_thread")]
 async fn every_project_is_asked_once() {
-    if !repo().join("node_modules/typescript").is_dir() {
+    if missing("typescript", !repo().join("node_modules/typescript").is_dir()) {
         return;
     }
     let l = L::new("typescript", &[("a.ts", "const a = 1;\na;\n")]).await;

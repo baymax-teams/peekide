@@ -21,7 +21,7 @@ let current;
 
 before(async () => {
   // 上次运行留下的界面偏好（例如按目录分组）会影响用例。
-  if (process.env.SLIMSTUDIO_E2E_DIR) fs.rmSync(path.join(process.env.SLIMSTUDIO_E2E_DIR, 'data'), { recursive: true, force: true });
+  if (process.env.SLIMSTUDIO_E2E_DIR) fs.rmSync(path.join(process.env.SLIMSTUDIO_E2E_DIR, 'data'), { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   env = await startEnv({ vite: process.env.SLIMSTUDIO_VITE, dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD, project: null });
   genv = { ...isolatedGitEnv(env.demo), GIT_EDITOR: 'true' };
   browser = WEBKIT ? await webkit.launch({ executablePath: WEBKIT }) : await chromium.launch({ executablePath: browserExecutable() });

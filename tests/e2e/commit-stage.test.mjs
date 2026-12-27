@@ -108,6 +108,8 @@ test('空仓库的暂存、取消暂存与首次提交', async () => {
   await row('x.txt').click();
   await page.keyboard.press('Control+Alt+a');
   await until(() => r.git('ls-files') === 'x.txt');
+  // 索引变了，界面还要刷新一次才知道有东西可提交。
+  await until(async () => (await group('Staged').innerText()).includes('1 file'));
   await type('initial');
   await commitButton('Commit').click();
   await until(() => r.git('log', '--format=%s') === 'initial');

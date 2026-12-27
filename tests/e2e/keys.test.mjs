@@ -122,7 +122,7 @@ describe('快捷键', () => {
       // CodeMirror 按浏览器报告的系统选键位，不看地址参数。
       await context.addInitScript((v) => Object.defineProperty(navigator, 'platform', { get: () => v, configurable: true }), platform === 'windows' ? 'Win32' : 'MacIntel');
       const ui = await open(r.name, { platform });
-      const box = ui.page.locator('[data-tool-window=commit] .cm-content');
+      const box = ui.page.locator('[data-tool-window=commit] .cm-content:not([aria-readonly])');
       await box.click();
       await ui.page.keyboard.type('hello world');
       await until(async () => (await box.innerText()).trim() === 'hello world');
@@ -244,7 +244,7 @@ describe('快捷键', () => {
   it('重新格式化提交消息可以改键', async () => {
     const r = newRepo();
     const ui = await open(r.name, { platform: 'windows' });
-    const box = ui.page.locator('[data-tool-window=commit] .cm-content');
+    const box = ui.page.locator('[data-tool-window=commit] .cm-content:not([aria-readonly])');
     const long = 'word '.repeat(30).trim();
     const lines = () => box.locator('.cm-line').count();
     const fill = async () => {

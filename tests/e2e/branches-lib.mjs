@@ -22,7 +22,7 @@ export function suite(project, name) {
   const git = (...a) => t.env.git('shop-app', ...a);
   before(async () => {
     const dir = path.join(base, name);
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     t.env = await startEnv({ dir, vite, noBuild: !!vite, project });
     await t.env.rpc('app.patchSettings', { patch: { appearance: { language: 'en' }, git: { autoFetch: false } } });
     git('reset', '-q', '--hard');

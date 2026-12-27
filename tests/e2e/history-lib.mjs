@@ -17,7 +17,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   env?.stop();
-  if (env) fs.rmSync(env.dir, { recursive: true, force: true });
+  if (env) fs.rmSync(env.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 export const read = (p) => fs.readFileSync(path.join(repo, p), 'utf8');

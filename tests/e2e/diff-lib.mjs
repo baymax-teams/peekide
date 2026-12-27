@@ -39,7 +39,7 @@ before(async () => {
 after(async () => {
   await browser?.close();
   env?.stop();
-  if (env && !process.env.SLIMSTUDIO_E2E_DIR) fs.rmSync(env.dir, { recursive: true, force: true });
+  if (env && !process.env.SLIMSTUDIO_E2E_DIR) fs.rmSync(env.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 });
 
 export const abs = (p) => path.join(repo, p);

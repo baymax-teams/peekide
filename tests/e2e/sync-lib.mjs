@@ -49,7 +49,7 @@ export async function setup() {
 export async function teardown() {
   await browser?.close();
   env?.stop();
-  if (env) fs.rmSync(env.dir, { recursive: true, force: true });
+  if (env) fs.rmSync(env.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 }
 
 /** 每个用例从相同状态开始：本地与远程各领先两个提交，工作区干净。 */

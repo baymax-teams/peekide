@@ -36,7 +36,7 @@ test('保存、外部修改后逐个比较并恢复；目录里删除的文件�
     await page.locator('[data-editor-active] .cm-content').click();
     await action(page, 'file.localHistory');
     const tab = page.locator('[data-editor-active]');
-    await tab.getByText('Today').waitFor();
+    await tab.getByText('Today', { exact: true }).waitFor();
     assert.equal(await tab.getByRole('treeitem').count(), 4);
     await tab.getByRole('treeitem').filter({ hasText: 'Edited' }).click();
     await tab.locator('.local-diff').getByText('one two').first().waitFor();

@@ -193,7 +193,7 @@ describe('push', () => {
     reset();
     upToRemote();
     const target = path.join(env.dir, 'e2e-api.git');
-    fs.rmSync(target, { recursive: true, force: true });
+    fs.rmSync(target, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
     execFileSync('git', ['init', '-q', '--bare', target]);
     fs.writeFileSync(file('shop-app.git', 'hooks/pre-receive'), '#!/bin/sh\necho "closed for maintenance"\nexit 1\n', { mode: 0o755 });
     await withPage(
