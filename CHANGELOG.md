@@ -2,6 +2,14 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
+## 0.4.0
+
+In development.
+
+---
+
+开发中。
+
 ## 0.3.0
 
 First public release.
