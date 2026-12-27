@@ -95,7 +95,7 @@ function own(t: RunType): FieldDef[] {
         { key: 'interpreterArgs', kind: 'args', more: true, label: tr('Interpreter options:', '解释器选项：') },
         { key: 'projectPath', kind: 'check', on: true, more: true, label: tr('Add the project folder to PYTHONPATH', '把项目目录加进 PYTHONPATH') },
       ];
-    case 'go': return [{ key: 'package', kind: 'text', label: tr('Package or file:', '包或文件：'), placeholder: './cmd/app' }, args(), sdk('go', 'Go：'), { key: 'buildArgs', kind: 'args', more: true, label: tr('Go tool arguments:', 'go 工具参数：'), placeholder: '-race' }];
+    case 'go': return [{ key: 'command', kind: 'select', label: tr('Command:', '命令：'), options: [{ value: '', label: 'run' }, { value: 'test', label: 'test' }] }, { key: 'package', kind: 'text', label: tr('Package or file:', '包或文件：'), placeholder: './cmd/app' }, args(), sdk('go', 'Go：'), { key: 'buildArgs', kind: 'args', more: true, label: tr('Go tool arguments:', 'go 工具参数：'), placeholder: '-race' }];
     case 'cargo':
       return [
         { key: 'command', kind: 'text', label: tr('Command:', '命令：'), placeholder: 'run' },

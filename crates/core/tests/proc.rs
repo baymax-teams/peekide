@@ -13,7 +13,7 @@ fn shell(script: &str) -> (OsString, Vec<OsString>) {
 }
 fn spec(script: &str, dir: &Path) -> Spec {
     let (program, args) = shell(script);
-    Spec { program, args, cwd: dir.into(), env: environment(true, [("SLIM_X".into(), "值 1".into())]), encoding: Some(encoding_rs::UTF_8), pty: None }
+    Spec { program, args, cwd: dir.into(), env: environment(true, [("SLIM_X".into(), "值 1".into())]), encoding: Some(encoding_rs::UTF_8), pty: None, deep: false }
 }
 fn start(s: Spec) -> (Arc<Proc>, Arc<Output>) {
     // 引擎启动时会做；否则“忽略 Ctrl+C”会从运行测试的外壳继承下来。
@@ -96,7 +96,7 @@ async fn programs_come_from_the_given_path() {
     }
     let mut env = environment(true, []);
     prepend_path(&mut env, &[bin]);
-    let (p, out) = start(Spec { program: "tool".into(), args: vec!["a b".into(), "x&y".into()], cwd: d.path().into(), env, encoding: Some(encoding_rs::UTF_8), pty: None });
+    let (p, out) = start(Spec { program: "tool".into(), args: vec!["a b".into(), "x&y".into()], cwd: d.path().into(), env, encoding: Some(encoding_rs::UTF_8), pty: None, deep: false });
     assert_eq!(wait(&p).await.code, Some(0));
     assert_eq!(out.text().trim(), if cfg!(windows) { "[\"a b\"][\"x&y\"]" } else { "[a b][x&y]" });
 }

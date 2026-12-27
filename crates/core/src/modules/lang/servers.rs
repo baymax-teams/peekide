@@ -2,8 +2,7 @@
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
 use crate::modules::sdk::{self, version, Kind, Sdk};
-use crate::proc::{environment, find_program, set_env};
-use crate::util;
+use crate::proc::{ask, environment, find_program, set_env};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 use std::ffi::{OsStr, OsString};
@@ -53,18 +52,6 @@ fn exe(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.into() }
 }
 
-/// 运行一条很快的命令取它的输出。
-async fn ask(program: &Path, args: &[&str], env: Option<&[(OsString, OsString)]>) -> Option<String> {
-    let mut c = tokio::process::Command::new(program);
-    c.args(args).stdin(Stdio::null()).kill_on_drop(true);
-    if let Some(e) = env {
-        c.env_clear().envs(e.iter().map(|(k, v)| (k, v)));
-    }
-    crate::platform::hide_console(&mut c);
-    let o = tokio::time::timeout(Duration::from_secs(10), c.output()).await.ok()?.ok()?;
-    let text = util::decode_text(&o.stdout).text.trim().to_string();
-    (o.status.success() && !text.is_empty()).then_some(text)
-}
 /// 一段文字里的版本号。
 fn number(text: &str) -> String {
     text.split(|c: char| c.is_whitespace() || c == '@' || c == ',').map(|w| w.trim_start_matches('v')).find(|w| w.starts_with(|c: char| c.is_ascii_digit()) && w.contains('.')).unwrap_or(text).to_string()
@@ -145,7 +132,7 @@ impl Server {
                 // rustup 会放一个同名的转发程序，没装组件时它只会报错，所以要真的运行一下。
                 let mut list = vec![];
                 if let Some(up) = find_program(OsStr::new("rustup"), &p.path, &env) {
-                    list.extend(ask(&up, &["which", "rust-analyzer"], None).await.map(|f| (PathBuf::from(f), "system")));
+                    list.extend(ask(&up, &["which", "rust-analyzer"], None, None).await.map(|f| (PathBuf::from(f), "system")));
                 }
                 list.extend(find_program(OsStr::new("rust-analyzer"), &p.path, &env).map(|f| (f, "system")));
                 first(list, &["--version"]).await
@@ -259,7 +246,7 @@ impl Server {
 async fn first(list: Vec<(PathBuf, &'static str)>, version: &[&str]) -> Option<Found> {
     for (path, source) in list {
         if path.is_file() {
-            if let Some(v) = ask(&path, version, None).await {
+            if let Some(v) = ask(&path, version, None, None).await {
                 return Some(Found { version: number(&v), path, source });
             }
         }
@@ -379,7 +366,7 @@ async fn jdtls(tmp: &Path, env: &[(OsString, OsString)], say: &(dyn Fn(String) +
     let fail = |m: String| RpcError::new("installFailed", m);
     let curl = find_program(OsStr::new("curl"), tmp, env).ok_or_else(|| RpcError::new("noCurl", "curl was not found"))?;
     // 校验和取自同一个官方站点，防的是下载不完整。
-    let sum = ask(&curl, &["-fsSL", "--retry", "2", &format!("{url}.sha256")], Some(env)).await.ok_or_else(|| fail(format!("Cannot download {url}")))?;
+    let sum = ask(&curl, &["-fsSL", "--retry", "2", &format!("{url}.sha256")], Some(env), None).await.ok_or_else(|| fail(format!("Cannot download {url}")))?;
     let want = sum.split_whitespace().next().unwrap_or_default().to_ascii_lowercase();
     let file = tmp.join("download.tar.gz");
     let (f, done) = (file.clone(), tokio_util::sync::CancellationToken::new());

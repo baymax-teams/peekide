@@ -133,7 +133,7 @@ async fn open(eng: &Arc<Engine>, terms: &Terms, a: OpenArgs) -> Result<Value> {
         set_env(&mut env, OsStr::new("CHERE_INVOKING"), "1".into());
     }
     let out = Arc::new(Output::default());
-    let spec = Spec { program: shell.program.clone().into(), args: shell.args.iter().map(OsString::from).collect(), cwd: a.cwd, env, encoding: None, pty: Some((a.cols, a.rows)) };
+    let spec = Spec { program: shell.program.clone().into(), args: shell.args.iter().map(OsString::from).collect(), cwd: a.cwd, env, encoding: None, pty: Some((a.cols, a.rows)), deep: false };
     let proc = proc::spawn(spec, out.clone(), &eng.helper.exe)?;
     let id = crate::util::random_id();
     terms.0.lock().insert(id.clone(), Arc::new(Term { project: a.project, out, proc }));

@@ -31,7 +31,7 @@ export type StopReason =
   | { kind: 'exception'; class: string; message: string; caught: boolean }
   | { kind: 'step' | 'goto' | 'pause' };
 
-export type DebugLanguage = 'java' | 'node' | 'python';
+export type DebugLanguage = 'java' | 'node' | 'python' | 'go' | 'rust';
 export interface DebugSession {
   id: string;
   language: DebugLanguage;

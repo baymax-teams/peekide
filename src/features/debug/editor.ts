@@ -179,8 +179,9 @@ export function inlineValues(lines: readonly string[], from: number, current: nu
   const out = new Map<number, string>();
   if (!by.size) return out;
   for (let i = Math.max(from, current - 300); i <= current && i < lines.length; i++) {
-    // 单引号在 Java 里是字符，在别处是字符串，去掉都没有影响。
-    const code = lines[i].replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""').replace(language === 'python' ? /#.*$/ : /\/\/.*$/, '');
+    // 单引号在 Java 里是字符，在别处是字符串，去掉都没有影响；在 Rust 里还用来写生命周期，只有成对的单个字符才是字符。
+    const quoted = language === 'rust' ? /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)'|'\w+/g : /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g;
+    const code = lines[i].replace(quoted, '""').replace(language === 'python' ? /#.*$/ : /\/\/.*$/, '');
     const seen = new Set<string>();
     for (const m of code.matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/g)) if (by.has(m[0])) seen.add(m[0]);
     if (seen.size) out.set(i, [...seen].slice(0, 5).map((n) => `${n}: ${by.get(n)}`).join('  '));

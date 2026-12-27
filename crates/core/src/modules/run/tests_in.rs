@@ -164,10 +164,8 @@ fn go(path: &Path, project: &Path, text: &str) -> Vec<(usize, Config)> {
         .enumerate()
         .filter_map(|(n, l)| {
             let name = GO_TEST.captures(l)?[1].to_string();
-            let command = if name.starts_with("Benchmark") { format!("go test -run ^$ -bench ^{name}$ {pkg}") } else { format!("go test -v -count=1 -run ^{name}$ {pkg}") };
-            // cmd 里 `^` 是转义符，放进引号才原样传过去。
-            let command = command.split(' ').map(|w| if w.contains('^') { format!("\"{w}\"") } else { w.to_string() }).collect::<Vec<_>>().join(" ");
-            Some((n, make(name, "shell", json!({"command": command, "cwd": dir_of(root, project)}))))
+            let flags: Vec<String> = if name.starts_with("Benchmark") { vec!["-run".into(), "^$".into(), "-bench".into(), format!("^{name}$")] } else { vec!["-v".into(), "-count=1".into(), "-run".into(), format!("^{name}$")] };
+            Some((n, make(name, "go", json!({"command": "test", "package": pkg, "buildArgs": flags, "cwd": dir_of(root, project)}))))
         })
         .collect()
 }
@@ -271,7 +269,7 @@ mod tests {
 
         std::fs::write(d.path().join("go.mod"), "module m").unwrap();
         let v = at(d.path(), "pkg/a_test.go", "package pkg\nfunc TestAdd(t *testing.T) {}\nfunc helper() {}\nfunc BenchmarkX(b *testing.B) {}\n");
-        assert_eq!(v[0].1["command"], "go test -v -count=1 -run \"^TestAdd$\" ./pkg");
+        assert_eq!((&v[0].1["command"], &v[0].1["package"], &v[0].1["buildArgs"]), (&json!("test"), &json!("./pkg"), &json!(["-v", "-count=1", "-run", "^TestAdd$"])));
         assert_eq!(names(&v), [(1, "TestAdd".into()), (3, "BenchmarkX".into())]);
 
         std::fs::write(d.path().join("Cargo.toml"), "").unwrap();

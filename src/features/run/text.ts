@@ -28,7 +28,7 @@ export function summary(c: Omit<RunConfig, 'id'>): string {
     case 'npm': return [c.manager ?? 'npm', c.command ?? 'run', c.script].filter(Boolean).join(' ');
     case 'node': return `node ${c.program ?? ''}`;
     case 'python': return c.module ? `python -m ${c.module}` : `python ${c.program ?? ''}`;
-    case 'go': return `go run ${c.package || '.'}`;
+    case 'go': return `go ${c.command || 'run'} ${c.package || '.'}`;
     case 'cargo': return ['cargo', c.command ?? 'run', c.package && `-p ${c.package}`, c.bin && `--bin ${c.bin}`].filter(Boolean).join(' ');
     case 'shell': return (c.command ?? '').split('\n')[0];
     case 'compound': return (c.configurations ?? []).join(' + ');

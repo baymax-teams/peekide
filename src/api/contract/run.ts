@@ -106,7 +106,7 @@ export interface RunCommands {
    * 需要用户决定的情况以错误返回，确认后带对应选项重试：
    * untrustedRun（details={configs}，先调用 run.trust）、portBusy（{port, owner, name} → ignorePort）、
    * dependenciesMissing（{kind, path, command, name} → install 或 ignoreDependencies）、
-   * debuggerMissing（{kind, name, path} → installDebugger，用用户的 pip 下载到 path）。
+   * debuggerMissing（{kind, name, path} → installDebugger，下载到 path；kind 为 debugpy、delve 或 codelldb）。
    */
   'run.start': {
     args: { project: ProjectId; id?: string; config?: RunConfig; options?: { debug?: boolean; ignorePort?: boolean; install?: boolean; ignoreDependencies?: boolean; installDebugger?: boolean } };

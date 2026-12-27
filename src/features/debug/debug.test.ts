@@ -12,6 +12,7 @@ it('行尾显示这一行提到的变量，跳过字段、字符串与注释', (
   expect([...out]).toEqual([[0, 'times: 2'], [1, 'r: 6  times: 2']]);
   expect(inlineValues(src, 1, 1, [v('r', 'x'.repeat(99))]).get(1)).toBe(`r: ${'x'.repeat(60)}…`);
   expect([...inlineValues(["s += n  # r 'n'", "print('n', s // 2)"], 0, 1, [v('n', '1'), v('s', '3'), v('r', '0')], 'python')]).toEqual([[0, 's: 3  n: 1'], [1, 's: 3']]);
+  expect([...inlineValues(["fn f<'a>(x: &'a str, c: char) {", "  if c == 'x' { g(x) } // c"], 0, 1, [v('x', '"q"'), v('c', "'x'"), v('a', '0')], 'rust')]).toEqual([[0, `x: "q"  c: 'x'`], [1, `c: 'x'  x: "q"`]]);
 });
 
 it('光标处的路径', () => {
@@ -37,6 +38,6 @@ it('调试器给出路径时照用，没给的不硬拼', () => {
 
 it('哪些配置能调试', () => {
   const c = (o: any) => canDebug(o);
-  expect([c({ type: 'node' }), c({ type: 'python' }), c({ type: 'npm', script: 'dev' }), c({ type: 'npm', command: 'test' }), c({ type: 'go' })]).toEqual([true, true, true, true, false]);
+  expect([c({ type: 'node' }), c({ type: 'python' }), c({ type: 'npm', script: 'dev' }), c({ type: 'npm', command: 'test' }), c({ type: 'go' }), c({ type: 'go', command: 'test' }), c({ type: 'cargo' }), c({ type: 'cargo', command: 'test' }), c({ type: 'cargo', command: 'clippy' }), c({ type: 'shell' })]).toEqual([true, true, true, true, true, true, true, true, false, false]);
   expect([c({ type: 'java' }), c({ type: 'npm', command: 'install' }), c({ type: 'maven', goals: ['clean', 'test'] }), c({ type: 'maven', goals: ['clean'] }), c({ type: 'maven', goals: ['org.x:spring-boot:run'] }), c({ type: 'gradle', tasks: [':app:bootRun'] }), c({ type: 'gradle', tasks: ['build'] })]).toEqual([true, false, true, false, true, true, false]);
 });

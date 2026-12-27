@@ -1,9 +1,11 @@
-//! 断点调试。Java 直接使用 JDWP 协议。设计见 docs/08、docs/12。
+//! 断点调试。Java 与 Node.js 直接使用各自的调试协议，Python、Go、Rust 经由 DAP。
 pub mod dap;
+pub mod go;
 pub mod java;
 pub mod node;
 pub mod points;
 pub mod python;
+pub mod rust;
 pub mod session;
 
 use crate::engine::{Engine, Project};
@@ -209,6 +211,8 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 Lang::Java => java::start(eng, &p.id, None, title, host, a.port),
                 Lang::Node => node::attach(eng, &p.id, title, host, a.port),
                 Lang::Python => python::start(eng, &p.id, None, title, host, a.port),
+                Lang::Go => go::start(eng, &p.id, None, title, host, a.port),
+                Lang::Rust => return Err(RpcError::new("unsupported", "Not supported for this language")),
             };
             Ok(session::info(&*s))
         }
@@ -370,6 +374,10 @@ pub enum Launch {
     Node { dir: std::path::PathBuf, options: std::ffi::OsString },
     /// 由 debugpy（所在目录）带着程序启动，听在这个端口上。
     Python { port: u16, debugpy: std::path::PathBuf },
+    /// 编译好的程序由 Delve 启动，听在这个端口上。
+    Go { port: u16, dlv: std::path::PathBuf },
+    /// 由 CodeLLDB 启动。要启动什么，编译之后才知道。
+    Rust { port: u16, adapter: std::path::PathBuf, open: parking_lot::Mutex<Option<dap::Opening>> },
 }
 impl Launch {
     pub fn node(eng: &Engine) -> Result<Self> {
@@ -386,6 +394,7 @@ impl Launch {
     pub fn noise(&self) -> &'static [&'static str] {
         match self {
             Self::Node { .. } => &node::NOISE,
+            Self::Go { .. } => &go::NOISE,
             _ => &[],
         }
     }
@@ -396,6 +405,12 @@ pub fn begin(eng: &Arc<Engine>, project: &str, launch: &Launch, origin: Origin, 
         Launch::Jvm(port) => drop(java::start(eng, project, Some(origin), title, "127.0.0.1".into(), *port)),
         Launch::Node { dir, .. } => drop(node::start(eng, project, origin, title, dir.clone())),
         Launch::Python { port, .. } => drop(python::start(eng, project, Some(origin), title, "127.0.0.1".into(), *port)),
+        Launch::Rust { port, open, .. } => {
+            if let Some(open) = open.lock().take() {
+                rust::start(eng, project, origin, title, *port, open);
+            }
+        }
+        Launch::Go { port, .. } => drop(go::start(eng, project, Some(origin), title, "127.0.0.1".into(), *port)),
     }
 }
 
@@ -406,11 +421,14 @@ pub async fn let_go(eng: &Engine, run: &str) {
         let _ = s.detach().await;
     }
 }
-/// 运行会话的程序已经退出。
-pub fn ended(eng: &Engine, run: &str) {
-    for s in eng.state.get::<session::Sessions>().0.lock().iter().filter(|s| s.base().run.as_deref() == Some(run)) {
+/// 运行会话的程序已经退出。返回调试器转告的退出码：由调试器启动的程序，看到的是调试器自己的退出码。
+pub fn ended(eng: &Engine, run: &str) -> Option<i32> {
+    let all = eng.state.get::<session::Sessions>();
+    let all = all.0.lock();
+    all.iter().filter(|s| s.base().run.as_deref() == Some(run)).fold(None, |code, s| {
         s.gone();
-    }
+        code.or(s.exit_code())
+    })
 }
 /// 应用退出：附加上去的程序恢复运行。
 pub async fn shutdown(eng: &Engine) {

@@ -25,6 +25,8 @@ const ENV_AUTH: &str = "SLIMSTUDIO_HELPER_AUTH";
 const EDITOR_FLAG: &str = "--slimstudio-editor";
 /// 仅 Windows：代主进程中断另一个控制台里的 git，见 `platform::interrupt_console`。
 pub const INTERRUPT_FLAG: &str = "--slimstudio-interrupt";
+/// 仅 macOS 与 Linux：代主进程启动调试器，见 `relay`。
+pub const RELAY_FLAG: &str = "--slimstudio-relay";
 
 #[derive(Serialize, Deserialize, Debug)]
 struct Request {
@@ -163,6 +165,9 @@ pub fn maybe_run_helper() {
     if args.get(1).is_some_and(|a| a == INTERRUPT_FLAG) {
         let sent = args.get(2).and_then(|p| p.parse().ok()).is_some_and(crate::platform::interrupt_console);
         std::process::exit(if sent { 0 } else { 1 });
+    }
+    if args.get(1).is_some_and(|a| a == RELAY_FLAG) {
+        std::process::exit(crate::relay::main(&args[2..]));
     }
     if crate::gpg::is_gpg_call(&args) {
         std::process::exit(crate::gpg::main(&args, |prompt| request("askpass", ENV_AUTH, prompt.into())));

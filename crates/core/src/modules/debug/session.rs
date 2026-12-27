@@ -63,6 +63,8 @@ pub enum Lang {
     Java,
     Node,
     Python,
+    Go,
+    Rust,
 }
 impl Lang {
     /// 断点所在的文件归哪种语言管。
@@ -72,6 +74,8 @@ impl Lang {
             "java" | "kt" | "groovy" | "scala" => Self::Java,
             "js" | "mjs" | "cjs" | "jsx" | "ts" | "mts" | "cts" | "tsx" | "vue" | "svelte" => Self::Node,
             "py" | "pyw" => Self::Python,
+            "go" => Self::Go,
+            "rs" => Self::Rust,
             _ => return None,
         })
     }
@@ -231,6 +235,10 @@ impl Base {
                 self.changed();
             }
         }
+    }
+    /// 程序最近的输出，最多这么多字节。
+    pub fn recent(&self, most: u64) -> String {
+        self.out.as_ref().map(|o| o.text_since(o.end().saturating_sub(most))).unwrap_or_default()
     }
     /// 日志断点的一行输出。
     pub fn log(&self, b: &Breakpoint, value: std::result::Result<String, String>) {

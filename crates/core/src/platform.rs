@@ -54,6 +54,9 @@ const GRACE: Duration = Duration::from_secs(3);
 /// 确认进程都已结束后只删除这些。仅凭锁文件存在不能断定归属，它可能属于终端里的另一个 git。
 pub struct ProcessTree {
     pid: Option<u32>,
+    /// 强制结束时连同不在同一个进程组里的后代。
+    #[cfg(unix)]
+    deep: bool,
     #[cfg(windows)]
     job: Option<win::Job>,
 }
@@ -98,6 +101,8 @@ impl ProcessTree {
     pub fn of(child: &Child) -> Self {
         Self {
             pid: child.id(),
+            #[cfg(unix)]
+            deep: false,
             #[cfg(windows)]
             job: child.raw_handle().and_then(win::Job::with),
         }
@@ -122,9 +127,22 @@ impl ProcessTree {
     pub fn attached(pid: u32) -> Self {
         Self {
             pid: Some(pid),
+            #[cfg(unix)]
+            deep: false,
             #[cfg(windows)]
             job: win::Job::owning_pid(pid),
         }
+    }
+
+    /// 调试器与它启动的程序各在自己的进程组里；Windows 的作业对象本来就包含全部后代。
+    pub fn deep(mut self, on: bool) -> Self {
+        #[cfg(unix)]
+        {
+            self.deep = on;
+        }
+        #[cfg(windows)]
+        let _ = (&mut self, on);
+        self
     }
 
     /// `helper` 是应用自身的可执行文件；`locks` 为该命令可能创建的锁文件。
@@ -167,6 +185,11 @@ impl ProcessTree {
         let _ = child.wait().await;
     }
     pub async fn kill(&self) {
+        if self.deep {
+            for (pid, _) in descendants(self.pid.unwrap_or_default()) {
+                unsafe { libc::kill(pid as i32, libc::SIGKILL) };
+            }
+        }
         self.signal("-KILL").await;
     }
     pub async fn gone(&self) {
@@ -248,6 +271,38 @@ pub fn interrupt_console(pid: u32) -> bool {
 #[cfg(not(windows))]
 pub fn interrupt_console(_: u32) -> bool {
     false
+}
+
+/// 某个进程的全部后代：(进程号, 程序名)，父进程在前。
+#[cfg(unix)]
+pub fn descendants(pid: u32) -> Vec<(u32, String)> {
+    // (进程号, 父进程号, 程序名)
+    let all: Vec<(u32, u32, String)> = if cfg!(target_os = "linux") {
+        let stat = |p: u32| {
+            let t = std::fs::read_to_string(format!("/proc/{p}/stat")).ok()?;
+            // 程序名在括号里，本身也可能有空格与括号。
+            let (head, rest) = (t.get(t.find('(')? + 1..t.rfind(')')?)?, t.get(t.rfind(')')? + 2..)?);
+            Some((p, rest.split(' ').nth(1)?.parse().ok()?, head.to_string()))
+        };
+        std::fs::read_dir("/proc").into_iter().flatten().flatten().filter_map(|e| stat(e.file_name().to_str()?.parse().ok()?)).collect()
+    } else {
+        let o = std::process::Command::new("/bin/ps").args(["-A", "-o", "pid=,ppid=,comm="]).output().map(|o| o.stdout).unwrap_or_default();
+        let line = |l: &str| {
+            let (p, l) = l.trim_start().split_once(' ')?;
+            let (pp, name) = l.trim_start().split_once(' ')?;
+            Some((p.parse().ok()?, pp.parse().ok()?, name.trim().rsplit('/').next()?.to_string()))
+        };
+        String::from_utf8_lossy(&o).lines().filter_map(line).collect()
+    };
+    let mut out: Vec<(u32, String)> = vec![];
+    let mut next = vec![pid];
+    while let Some(p) = next.pop() {
+        for x in all.iter().filter(|x| x.1 == p && x.0 != p) {
+            out.push((x.0, x.2.clone()));
+            next.push(x.0);
+        }
+    }
+    out
 }
 
 /// 进程的程序路径；权限不足或进程已结束时返回 None。

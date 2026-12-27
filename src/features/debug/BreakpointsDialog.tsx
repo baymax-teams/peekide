@@ -16,7 +16,7 @@ import { breakpointIcon } from './editor';
 import { debugLanguage, describeBreakpoint, removePoints, saveBreakpoint, useDebug } from './store';
 import './debug.css';
 
-const LOGS: Record<DebugLanguage, string> = { java: '"i=" + i', node: '`i=${i}`', python: 'f"i={i}"' };
+const LOGS: Record<DebugLanguage, string> = { java: '"i=" + i', node: '`i=${i}`', python: 'f"i={i}"', go: 'i', rust: 'i' };
 
 function Fields({ value: b, onChange, autoFocus }: { value: BreakpointState; onChange: (b: BreakpointState) => void; autoFocus?: boolean }) {
   const language = debugLanguage(b.file.path) ?? 'java';
@@ -95,7 +95,7 @@ function AllDialog() {
     return { icon: e.enabled ? 'breakpoint' : 'breakpointOff', check: { state: e.enabled ? 'on' : 'off' }, text: [{ text: e.class ? e.class.split('.').pop()! : tr('Any exception', '任意异常'), main: true }, { text: `  ${[e.caught && tr('caught', '已捕获'), e.uncaught && tr('uncaught', '未捕获')].filter(Boolean).join(' · ')}`, gray: true }], tooltip: e.class || undefined };
   }, []);
   const addException = async () => {
-    const name = await prompt({ title: tr('Add Exception Breakpoint', '添加异常断点'), message: tr('Exception class. Java needs the full name; for Node.js and Python give the name alone, such as TypeError:', '异常的类名。Java 写完整类名；Node.js、Python 只写名字，如 TypeError：'), placeholder: 'java.lang.NullPointerException', mono: true, width: 460, validate: (v) => (/^[\w$]+(\.[\w$]+)*$/.test(v.trim()) ? null : tr('Not a class name', '不是类名')) });
+    const name = await prompt({ title: tr('Add Exception Breakpoint', '添加异常断点'), message: tr('Exception class. Java needs the full name; for Node.js and Python give the name alone, such as TypeError; for Go and Rust write panic:', '异常的类名。Java 写完整类名；Node.js、Python 只写名字，如 TypeError；Go、Rust 写 panic：'), placeholder: 'java.lang.NullPointerException', mono: true, width: 460, validate: (v) => (/^[\w$]+(\.[\w$]+)*$/.test(v.trim()) ? null : tr('Not a class name', '不是类名')) });
     if (name) await saveException({ class: name.trim(), caught: true, uncaught: true, enabled: true });
   };
   return (
@@ -164,15 +164,17 @@ export const showBreakpoints = () => openDialog(AllDialog, {});
 
 // ── 附加 ──
 
-/** 各语言惯用的端口与启动办法。 */
-const HOW: Record<DebugLanguage, { title: string; port: string; command: string }> = {
+/** 各语言惯用的端口与启动办法。Rust 没有让程序等着附加的惯例。 */
+type Attachable = Exclude<DebugLanguage, 'rust'>;
+const HOW: Record<Attachable, { title: string; port: string; command: string }> = {
   java: { title: 'Java', port: '5005', command: 'java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5005 …' },
   node: { title: 'Node.js', port: '9229', command: 'node --inspect=127.0.0.1:9229 …' },
   python: { title: 'Python', port: '5678', command: 'python -m debugpy --listen 127.0.0.1:5678 …' },
+  go: { title: 'Go', port: '2345', command: 'dlv exec --headless --accept-multiclient --continue --listen=127.0.0.1:2345 ./app' },
 };
 
 function AttachDialog({ close }: DialogProps<void>) {
-  const [language, setLanguage] = useUiState<DebugLanguage>('debug.attachLanguage', 'java');
+  const [language, setLanguage] = useUiState<Attachable>('debug.attachLanguage', 'java');
   const [list, setList] = useState<{ pid: number; name: string; port?: number }[] | null>(null);
   const [host, setHost] = useState('127.0.0.1');
   const [port, setPort] = useState(HOW[language].port);
@@ -197,7 +199,7 @@ function AttachDialog({ close }: DialogProps<void>) {
       <div className="dbg-attach">
         <div className="dbg-address">
           <label>{tr('Language:', '语言：')}</label>
-          <Select value={language} options={(Object.keys(HOW) as DebugLanguage[]).map((l) => ({ value: l, label: HOW[l].title }))} onChange={(l) => (setLanguage(l as DebugLanguage), setPort(HOW[l as DebugLanguage].port))} aria-label={tr('Language', '语言')} />
+          <Select value={language} options={(Object.keys(HOW) as Attachable[]).map((l) => ({ value: l, label: HOW[l].title }))} onChange={(l) => (setLanguage(l as Attachable), setPort(HOW[l as Attachable].port))} aria-label={tr('Language', '语言')} />
         </div>
         {language === 'java' && <><div className="dbg-jvms">
           {!list ? <Spinner /> : !list.length ? <span className="secondary">{tr('No Java program is running on this computer', '这台电脑上没有正在运行的 Java 程序')}</span> : list.map((p) => (

@@ -70,8 +70,15 @@
   white-space: nowrap;
 }
 
-.dbg-bar > .toolbar {
+/* 位置不够时先缩短状态文字，标签要一直看得见。 */
+.dbg-bar > .toolbar,
+.dbg-bar > .tabs {
   flex: none;
+}
+
+.dbg-bar > .dbg-status {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .dbg-bad {

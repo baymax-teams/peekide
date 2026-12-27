@@ -20,6 +20,8 @@ pub struct Command {
     pub terminal: bool,
     /// 给人看的命令行；脚本类配置显示用户写的内容而不是临时文件。
     pub display: String,
+    /// 见 [`crate::proc::Spec::deep`]。
+    pub deep: bool,
 }
 
 pub fn quote(s: &str) -> String {
@@ -30,7 +32,7 @@ impl Command {
     pub fn new(program: impl Into<OsString>, args: Vec<OsString>, c: &Context) -> Self {
         let program = program.into();
         let display = std::iter::once(&program).chain(&args).map(|a| quote(&a.to_string_lossy())).collect::<Vec<_>>().join(" ");
-        Self { program, args, cwd: c.cwd.clone(), env: c.env.clone(), encoding: c.encoding, terminal: c.terminal, display }
+        Self { program, args, cwd: c.cwd.clone(), env: c.env.clone(), encoding: c.encoding, terminal: c.terminal, display, deep: false }
     }
     /// 绕开 `npm.cmd`，做它做的事：找到该用的 npm 再交给 node。
     /// 经过批处理时，启动瞬间按下的 Ctrl+C 只会结束批处理里的某一步，后面照样把程序启动起来；参数里的 `%` 也会被改写。
@@ -65,7 +67,7 @@ impl Command {
         self
     }
     pub fn spec(self) -> crate::proc::Spec {
-        crate::proc::Spec { program: self.program, args: self.args, cwd: self.cwd, env: self.env, encoding: self.encoding, pty: self.terminal.then_some((160, 40)) }
+        crate::proc::Spec { program: self.program, args: self.args, cwd: self.cwd, env: self.env, encoding: self.encoding, pty: self.terminal.then_some((160, 40)), deep: self.deep }
     }
 }
 
@@ -325,32 +327,21 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
             a.extend(ctx.vars().list(args));
             Ok(Command::new(py.program().unwrap_or("python".into()), a, ctx))
         }
-        Target::Go { package, build_args, args, sdk } => {
+        Target::Go { command, package, build_args, args, sdk } => {
             let go = ctx.sdk(Kind::Go, sdk, &cwd).await?;
-            let mut a: Vec<OsString> = vec!["run".into()];
+            let test = super::golang::is_test(command);
+            let mut a: Vec<OsString> = vec![if test { "test".into() } else { "run".into() }];
             a.extend(ctx.vars().list(build_args));
-            a.push(if package.trim().is_empty() { ".".into() } else { ctx.vars().expand(package.trim()).into() });
-            a.extend(ctx.vars().list(args));
+            a.push(super::golang::package(ctx, package));
+            let extra = ctx.vars().list(args);
+            a.extend((test && !extra.is_empty()).then(|| "-args".into()));
+            a.extend(extra);
             Ok(Command::new(go.program().unwrap_or("go".into()), a, ctx))
         }
-        Target::Cargo { command, package, bin, features, release, cargo_args, args, sdk } => {
-            // 没装 rustup 也可能有 cargo；只有明确指定工具链时才必须找到它。
-            let r = sdk::resolve(ctx.eng, ctx.project, &cwd, Kind::Rust, sdk.as_deref()).await?;
-            if r.sdk.is_some() || r.spec.is_some() {
-                r.require()?.apply(&mut ctx.env);
-            }
-            ctx.default_env("CARGO_TERM_COLOR", "always");
+        Target::Cargo { command, args, sdk, .. } => {
+            super::cargo::toolchain(ctx, sdk).await?;
             let mut a: Vec<OsString> = vec![command.as_deref().filter(|c| !c.trim().is_empty()).unwrap_or("run").into()];
-            for (k, v) in [("-p", package), ("--bin", bin)] {
-                if let Some(v) = v.as_deref().filter(|v| !v.trim().is_empty()) {
-                    a.extend([k.into(), v.into()]);
-                }
-            }
-            if !features.is_empty() {
-                a.extend(["--features".into(), features.join(",").into()]);
-            }
-            a.extend(release.then(|| "--release".into()));
-            a.extend(ctx.vars().list(cargo_args));
+            a.extend(super::cargo::flags(ctx, &c.target));
             let extra = ctx.vars().list(args);
             if !extra.is_empty() {
                 a.push("--".into());

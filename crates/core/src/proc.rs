@@ -193,6 +193,8 @@ pub struct Spec {
     pub encoding: Option<&'static encoding_rs::Encoding>,
     /// 列、行。给出时在伪终端里运行，程序会认为自己连着真正的终端。
     pub pty: Option<(u16, u16)>,
+    /// 程序由另一个进程（调试器）启动，不在同一个进程组里，强制结束时要逐个找出来。
+    pub deep: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -323,6 +325,22 @@ pub fn find_program(name: &OsStr, cwd: &Path, env: &[(OsString, OsString)]) -> O
     std::env::split_paths(get_env(env, "PATH")?).filter(|d| d.is_absolute()).find_map(|d| candidates(d.join(p)))
 }
 
+/// 运行一个很快就结束的查询命令，返回它的输出；失败、没有输出或太久没结束时返回 None。
+pub async fn ask(program: &Path, args: &[&str], env: Option<&[(OsString, OsString)]>, dir: Option<&Path>) -> Option<String> {
+    let mut c = tokio::process::Command::new(program);
+    c.args(args).stdin(std::process::Stdio::null()).kill_on_drop(true);
+    if let Some(e) = env {
+        c.env_clear().envs(e.iter().map(|(k, v)| (k, v)));
+    }
+    if let Some(d) = dir {
+        c.current_dir(d);
+    }
+    platform::hide_console(&mut c);
+    let o = tokio::time::timeout(Duration::from_secs(10), c.output()).await.ok()?.ok()?;
+    let text = crate::util::decode_text(&o.stdout).text.trim().to_string();
+    (o.status.success() && !text.is_empty()).then_some(text)
+}
+
 fn start_error(program: &Path, e: impl std::fmt::Display) -> RpcError {
     RpcError::new("startFailed", format!("Cannot start {}: {e}", program.display())).with(serde_json::json!({"program": program}))
 }
@@ -349,7 +367,7 @@ fn spawn_piped(spec: Spec, program: &Path, out: Arc<Output>, helper: &Path) -> R
     c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     platform::start_held(&mut c);
     let mut child = c.spawn().map_err(|e| start_error(program, e))?;
-    let tree = ProcessTree::owned(&child);
+    let tree = ProcessTree::owned(&child).deep(spec.deep);
     let pid = child.id().unwrap_or_default();
     let readers = [
         tokio::spawn(pump(child.stdout.take().expect("piped"), Stream::Out, spec.encoding, out.clone())),
@@ -504,7 +522,7 @@ fn spawn_pty(spec: Spec, program: &Path, (cols, rows): (u16, u16), out: Arc<Outp
     let mut child = pair.slave.spawn_command(c).map_err(fail)?;
     drop(pair.slave);
     let pid = child.process_id().unwrap_or_default();
-    let tree = ProcessTree::attached(pid);
+    let tree = ProcessTree::attached(pid).deep(spec.deep);
     let mut reader = pair.master.try_clone_reader().map_err(fail)?;
     let mut writer = pair.master.take_writer().map_err(fail)?;
     let (input, mut input_rx) = mpsc::unbounded_channel::<Option<Vec<u8>>>();

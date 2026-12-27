@@ -1,7 +1,10 @@
 //! 运行配置：定义、启动、控制台、自动发现与导入。
 pub mod build;
+mod cargo;
 pub mod config;
+mod debugger;
 pub mod discover;
+mod golang;
 mod import;
 pub mod java;
 pub mod maven;

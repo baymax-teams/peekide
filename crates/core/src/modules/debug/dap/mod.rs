@@ -99,6 +99,8 @@ pub struct Conn {
     /// 设过断点的文件。
     files: Mutex<Vec<PathBuf>>,
     syncing: tokio::sync::Mutex<()>,
+    /// 断开之后程序会继续运行。
+    leaves: AtomicBool,
 }
 
 pub struct Session {
@@ -109,6 +111,8 @@ pub struct Session {
     next: AtomicU64,
     /// 用户已经断开，但程序要靠这条连接活着：去掉断点让它自己跑完。
     released: AtomicBool,
+    /// 用户点了暂停，正等着停下。有的调试器说不清停下是因为暂停。
+    pausing: AtomicBool,
     exit: Mutex<Option<i32>>,
 }
 
@@ -122,7 +126,7 @@ pub struct Opening {
 pub fn start(eng: &Arc<Engine>, project: &str, origin: Option<Origin>, title: String, host: String, port: u16, how: Arc<dyn Dialect>, open: Opening) -> Arc<Session> {
     let launched = origin.is_some();
     let base = Base::new(eng, project, origin, title, format!("{host}:{port}"), how.lang());
-    let s = Arc::new(Session { base, how, me: Default::default(), conns: Default::default(), next: AtomicU64::new(1), released: Default::default(), exit: Default::default() });
+    let s = Arc::new(Session { base, how, me: Default::default(), conns: Default::default(), next: AtomicU64::new(1), released: Default::default(), pausing: Default::default(), exit: Default::default() });
     *s.me.lock() = Arc::downgrade(&s);
     session::register(eng, s.clone());
     let me = s.clone();
@@ -248,9 +252,9 @@ impl Session {
             }
         };
         let (dap, mut events) = Dap::new(stream);
-        let c = Arc::new(Conn { id: self.next.fetch_add(1, Relaxed), name: Default::default(), dap: dap.clone(), st: Default::default(), files: Default::default(), syncing: Default::default() });
+        let c = Arc::new(Conn { id: self.next.fetch_add(1, Relaxed), name: Default::default(), dap: dap.clone(), st: Default::default(), files: Default::default(), syncing: Default::default(), leaves: AtomicBool::new(!self.how.hosts()) });
         // 别的服务也可能在听这个端口，等不到应答。
-        let hello = dap.call("initialize", json!({"clientID": "slimstudio", "adapterID": self.how.adapter(), "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path", "supportsVariableType": true}));
+        let hello = dap.call("initialize", json!({"clientID": "slimstudio", "adapterID": self.how.adapter(), "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path", "supportsVariableType": true, "supportsRunInTerminalRequest": true}));
         tokio::time::timeout(Duration::from_secs(20), hello).await.map_err(|_| self.how.wrong())??;
         let ready = async {
             // 配置完成之后才会应答。
@@ -259,6 +263,11 @@ impl Session {
                 tokio::select! {
                     e = events.recv() => match e {
                         Some((n, _)) if n == "initialized" => break,
+                        Some((n, b)) if n == "capabilities" => {
+                            if b["capabilities"]["supportTerminateDebuggee"] == true {
+                                c.leaves.store(true, Relaxed);
+                            }
+                        }
                         Some((_, b)) => self.how.output(&c, &b),
                         None => return Err(RpcError::new("debuggeeGone", "The debugged program is no longer connected")),
                     },
@@ -268,7 +277,12 @@ impl Session {
             dap.call("configurationDone", json!({})).await?;
             Dap::finish(opened).await
         };
-        tokio::time::timeout(Duration::from_secs(60), ready).await.map_err(|_| self.how.wrong())??;
+        let r = tokio::time::timeout(Duration::from_secs(60), ready).await.map_err(|_| self.how.wrong()).and_then(|r| r);
+        if let Err(e) = r {
+            // 还连着的话，调试器会一直等下去。
+            dap.closed.cancel();
+            return Err(e);
+        }
         self.conns.lock().push(c.clone());
         tokio::spawn(self.clone().pump(c, events));
         self.base.connected();
@@ -350,10 +364,11 @@ impl Session {
     // ── 停下 ──
 
     async fn stopped(&self, c: &Arc<Conn>, b: &Json) -> Result<()> {
+        let pausing = self.pausing.swap(false, Relaxed) && self.how.hosts() && b["hitBreakpointIds"].as_array().is_none_or(Vec::is_empty);
         let tid = match b["threadId"].as_u64() {
-            Some(t) if t > 0 => t,
-            // 暂停时不一定说得出是哪个线程，取第一个。
-            _ => c.dap.call("threads", json!({})).await?["threads"].as_array().into_iter().flatten().filter_map(|t| t["id"].as_u64()).min().unwrap_or(1),
+            Some(t) if t > 0 && !pausing => t,
+            // 暂停时给出的可能是调试器插进来的线程，也可能说不出是哪个。
+            t => self.own_thread(c).await?.or(t).unwrap_or(1),
         };
         if self.released.load(Relaxed) {
             return c.dap.call("continue", json!({"threadId": tid})).await.map(drop);
@@ -364,7 +379,9 @@ impl Session {
             st.stopped = Some(tid);
             st.frames.clear();
             let temp = st.temp.take();
-            (st.points.iter().find(|p| ids.contains(&p.1.0)).map(|p| p.0.clone()), temp)
+            // “运行到光标处”的那一行恰好有断点时，两者是同一个编号。
+            let mine = st.points.iter().find(|p| ids.contains(&p.1.0) && Some(p.1.0) != temp).map(|p| p.0.clone());
+            (mine, temp)
         };
         if temp.is_some() {
             self.sync_conn(c).await?;
@@ -373,12 +390,30 @@ impl Session {
             Some(id) => points::get(&*self.base.project()?).breakpoints.into_iter().find(|b| b.id == id),
             None => None,
         };
-        let Some(reason) = self.how.reason(self, c, tid, b, point).await? else {
+        let reason = if pausing { Some(Reason::Pause) } else { self.how.reason(self, c, tid, b, point).await? };
+        let Some(reason) = reason else {
             c.st.lock().stopped = None;
             return c.dap.call("continue", json!({"threadId": tid})).await.map(drop);
         };
         self.base.halt(c.thread(tid), true, reason);
         Ok(())
+    }
+
+    /// 第一个正在执行项目里的代码的线程；都不是时取第一个。
+    async fn own_thread(&self, c: &Conn) -> Result<Option<u64>> {
+        let r = c.dap.call("threads", json!({})).await?;
+        let mut all: Vec<(u64, String)> = r["threads"].as_array().into_iter().flatten().filter_map(|t| Some((t["id"].as_u64()?, t["name"].as_str().unwrap_or_default().to_string()))).collect();
+        // CodeLLDB 的名字以序号开头，主线程是 1；Go 的主协程编号是 1。
+        all.sort_by_key(|(id, name)| (name.split(':').next().and_then(|n| n.parse::<u64>().ok()).unwrap_or(*id), *id));
+        let owner = Owner::new(&*self.base.project()?);
+        for (id, _) in all.iter().take(32) {
+            let Ok(r) = c.dap.call("stackTrace", json!({"threadId": id, "startFrame": 0, "levels": 50})).await else { continue };
+            let own = |f: &Json| f["source"]["path"].as_str().map(Path::new).is_some_and(|p| !self.how.library(p) && p.is_file() && owner.file_id(p).is_some());
+            if r["stackFrames"].as_array().into_iter().flatten().any(own) {
+                return Ok(Some(*id));
+            }
+        }
+        Ok(all.first().map(|t| t.0))
     }
 
     // ── 断点 ──
@@ -460,17 +495,20 @@ impl Session {
             args["count"] = json!(PAGE);
         }
         let r = c.dap.call("variables", args).await?;
-        let all = r["variables"].as_array().map(Vec::as_slice).unwrap_or_default();
-        let whole = self.how.unpaged() && all.len() > PAGE;
-        let from = if whole { (start as usize).min(all.len()) } else { 0 };
-        let page = if whole { &all[from..all.len().min(from + PAGE)] } else { all };
-        let mut out: Vec<Var> = page.iter().filter_map(|v| self.how.var(v, kind)).collect();
+        let mut out: Vec<Var> = r["variables"].as_array().into_iter().flatten().filter_map(|v| self.how.var(v, kind)).collect();
+        let mut count = out.len() as u64;
+        let mut total = total.unwrap_or(0);
+        if self.how.unpaged() && out.len() > PAGE {
+            total = count;
+            out = out.into_iter().skip(start as usize).take(PAGE).collect();
+            count = out.len() as u64;
+        }
         for v in &mut out {
             // 有些调试器只能按“哪一组里的哪一项”来改。
             v.set = v.set.take().map(|s| s.replace('\u{2}', &id.to_string()));
         }
-        let (next, total) = (start + page.len() as u64, if whole { all.len() as u64 } else { total.unwrap_or(0) });
-        if next < total && !page.is_empty() {
+        let next = start + count;
+        if next < total && count > 0 {
             out.push(Var { name: format!("{} more", total - next), kind: "more", reference: Some(format!("{id}/{total}/{next}")), ..Default::default() });
         }
         Ok(out)
@@ -574,6 +612,7 @@ impl Debugger for Session {
         Box::pin(async {
             let all = self.conns.lock().clone();
             for c in all.iter().filter(|c| c.st.lock().stopped.is_none()) {
+                self.pausing.store(true, Relaxed);
                 c.dap.call("pause", json!({"threadId": 1})).await?;
             }
             Ok(())
@@ -606,23 +645,25 @@ impl Debugger for Session {
     fn detach(&self) -> Fut<'_, ()> {
         Box::pin(async {
             let all = self.conns.lock().clone();
-            if self.how.hosts() && self.base.run.is_some() {
+            if self.how.hosts() {
                 self.released.store(true, Relaxed);
-                for c in &all {
-                    let _ = tokio::time::timeout(Duration::from_secs(2), async {
-                        self.sync_conn(c).await?;
+            }
+            for c in all {
+                let _ = tokio::time::timeout(Duration::from_secs(2), async {
+                    if self.how.hosts() {
+                        self.sync_conn(&c).await?;
                         let stopped = c.st.lock().stopped.take();
-                        match stopped {
-                            Some(t) => c.dap.call("continue", json!({"threadId": t})).await.map(drop),
-                            None => Ok(()),
+                        if let Some(t) = stopped {
+                            c.dap.call("continue", json!({"threadId": t})).await?;
                         }
-                    })
-                    .await;
-                }
-            } else {
-                for c in all {
-                    let _ = tokio::time::timeout(Duration::from_secs(2), c.dap.call("disconnect", json!({"restart": false, "terminateDebuggee": false}))).await;
-                }
+                    }
+                    if c.leaves.load(Relaxed) {
+                        c.dap.call("disconnect", json!({"restart": false, "terminateDebuggee": false})).await?;
+                        c.dap.closed.cancel();
+                    }
+                    Ok::<_, RpcError>(())
+                })
+                .await;
             }
             self.finish(None);
             Ok(())
@@ -640,6 +681,9 @@ impl Debugger for Session {
             tokio::time::sleep(Duration::from_millis(200)).await;
             if let Some(s) = me {
                 s.finish(None);
+                for c in std::mem::take(&mut *s.conns.lock()) {
+                    c.dap.closed.cancel();
+                }
             }
         });
     }

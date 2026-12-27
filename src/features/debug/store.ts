@@ -54,6 +54,8 @@ const LANGUAGES: [RegExp, DebugLanguage][] = [
   [/\.(java|kt|groovy|scala)$/i, 'java'],
   [/\.[cm]?[jt]sx?$/i, 'node'],
   [/\.pyw?$/i, 'python'],
+  [/\.go$/i, 'go'],
+  [/\.rs$/i, 'rust'],
 ];
 /** 文件归哪种语言的调试器管；不能打断点的为 null。 */
 export const debugLanguage = (path: string): DebugLanguage | null => LANGUAGES.find(([re]) => re.test(path))?.[1] ?? null;
@@ -110,6 +112,7 @@ export function sessionError(e: { code: string; message: string }): string {
   if (e.code === 'noHandshake') return tr('The port does not answer as a Java debug port, or another debugger is already attached', '这个端口不是 Java 调试端口，或者已经有别的调试器连着');
   if (e.code === 'notNode') return tr('The port does not answer as a Node.js debug port', '这个端口不是 Node.js 调试端口');
   if (e.code === 'notPython') return tr('The port does not answer as a debugpy port', '这个端口不是 debugpy 的调试端口');
+  if (e.code === 'notDelve') return tr('The port does not answer as a Delve port', '这个端口不是 Delve 的调试端口');
   if (e.code === 'noConnection') return tr(`Nothing is listening there. ${e.message}`, `没有程序在监听这个端口。${e.message}`);
   return e.message;
 }
@@ -127,9 +130,10 @@ export async function showThread(thread: string, navigate: boolean) {
   try {
     const { frames, total } = await rpc('debug.frames', { session: s.id, stop: seq, thread });
     if (currentSession()?.stop?.seq !== seq) return;
-    // 停在库代码里时先给看自己的代码；异常抛出处、单步的位置除外。
+    // 停在库代码里时先给看自己的代码；异常抛出处、单步的位置除外。Go 与 Rust 的 panic 总是停在运行时里。
     const own = frames.findIndex((f) => f.file);
-    const frame = s.stop.reason.kind === 'pause' && own > 0 ? own : 0;
+    const { kind } = s.stop.reason;
+    const frame = (kind === 'pause' || (kind === 'exception' && (s.language === 'go' || s.language === 'rust'))) && own > 0 ? own : 0;
     useDebug.setState((x) => ({ thread, frames, total, frame, version: x.version + 1 }));
     if (navigate) openFrame(frames[frame] ?? null);
   } catch (e) {
@@ -210,7 +214,8 @@ export const onRestart = (f: typeof restartRun) => void (restartRun = f);
 
 /** 可以断点调试的配置，与后端的判断一致。 */
 export function canDebug(c: Omit<RunConfig, 'id'>): boolean {
-  if (c.type === 'java' || c.type === 'jar' || c.type === 'node' || c.type === 'python') return true;
+  if (c.type === 'java' || c.type === 'jar' || c.type === 'node' || c.type === 'python' || c.type === 'go') return true;
+  if (c.type === 'cargo') return ['', 'run', 'r', 'test', 't'].includes(String(c.command ?? '').trim());
   if (c.type === 'npm') return ['', 'run', 'test', 'start', 'exec'].includes(String(c.command ?? '').trim());
   if (c.type === 'maven') return ((c.goals ?? []) as string[]).some((g) => ['test', 'package', 'verify', 'install', 'integration-test', 'surefire:test'].includes(g) || g.endsWith('spring-boot:run'));
   if (c.type === 'gradle') return ((c.tasks ?? []) as string[]).some((t) => ['test', 'run', 'bootRun'].includes(t.split(':').pop()!));

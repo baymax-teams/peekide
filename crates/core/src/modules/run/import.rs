@@ -176,7 +176,7 @@ fn vscode(name: String, kind: &str, c: &Value) -> Option<Config> {
             }
         }
         "python" | "debugpy" => ("python", json!({"program": program, "module": text(&c["module"]), "args": args})),
-        "go" => ("go", json!({"package": program?, "args": args, "buildArgs": strings(&c["buildFlags"])})),
+        "go" if c["request"] != "attach" => ("go", json!({"command": (c["mode"] == "test").then_some("test"), "package": program?, "args": args, "buildArgs": strings(&c["buildFlags"])})),
         "lldb" | "cppvsdbg" if c["cargo"].is_object() => {
             let a = strings(&c["cargo"]["args"]);
             let value = |k: &str| a.iter().enumerate().find_map(|(i, x)| x.strip_prefix(&format!("{k}=")).map(str::to_string).or_else(|| (x == k).then(|| a.get(i + 1).cloned()).flatten()));

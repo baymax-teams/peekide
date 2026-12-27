@@ -52,7 +52,7 @@ export function DebugView() {
           ]}
         />
         {s.sessions.length > 1 ? <Select value={session.id} options={s.sessions.map((x) => ({ value: x.id, label: `${x.title}${x.phase === 'ended' ? tr(' (ended)', '（已结束）') : ''}` }))} onChange={selectSession} aria-label={tr('Session', '会话')} /> : <b className="ellipsis">{session.title}</b>}
-        <span className={session.stop?.reason.kind === 'exception' ? 'dbg-status dbg-bad ellipsis' : 'dbg-status secondary ellipsis'}>{statusText(session)}</span>
+        <span className={session.stop?.reason.kind === 'exception' ? 'dbg-status dbg-bad ellipsis' : 'dbg-status secondary ellipsis'} title={statusText(session)}>{statusText(session)}</span>
         <span className="tw-spacer" />
         <Tabs variant="tool" tabs={[{ id: 'debugger', title: tr('Debugger', '调试器'), closable: false }, { id: 'console', title: tr('Console', '控制台'), closable: false }]} active={tab} onSelect={(t) => setTab(t as typeof tab)} onClose={() => {}} label={tr('Views', '视图')} />
       </div>

@@ -115,6 +115,68 @@ pub fn random_id() -> String {
     format!("{:016x}", rand::random::<u64>())
 }
 
+/// 解开 zip 里名字符合 `wanted` 的部分。只认常见的写法：不加密、不压缩或 deflate、小于 4 GB。
+pub fn unzip(b: &[u8], to: &Path, wanted: impl Fn(&str) -> bool) -> Result<()> {
+    use std::io::Read;
+    let bad = || crate::error::RpcError::new("installFailed", "The downloaded file is damaged; try again");
+    let n16 = |i: usize| b.get(i..i + 2).map(|x| u16::from_le_bytes([x[0], x[1]]) as usize).ok_or_else(bad);
+    let n32 = |i: usize| b.get(i..i + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]) as usize).ok_or_else(bad);
+    // 目录在末尾，后面最多还有 64 KB 的注释。
+    let end = (0..=b.len().checked_sub(22).ok_or_else(bad)?).rev().take(65536 + 22).find(|i| b[*i..].starts_with(b"PK\x05\x06")).ok_or_else(bad)?;
+    let (count, mut at) = (n16(end + 10)?, n32(end + 16)?);
+    for _ in 0..count {
+        if !b.get(at..).is_some_and(|x| x.starts_with(b"PK\x01\x02")) {
+            return Err(bad());
+        }
+        let (method, packed, size) = (n16(at + 10)?, n32(at + 20)?, n32(at + 24)?);
+        let (length, extra, comment) = (n16(at + 28)?, n16(at + 30)?, n16(at + 32)?);
+        let (mode, local) = (n32(at + 38)? >> 16, n32(at + 42)?);
+        let name = String::from_utf8_lossy(b.get(at + 46..at + 46 + length).ok_or_else(bad)?).into_owned();
+        at += 46 + length + extra + comment;
+        if !wanted(&name) {
+            continue;
+        }
+        let rel = Path::new(&name);
+        if !rel.components().all(|c| matches!(c, std::path::Component::Normal(_))) {
+            return Err(bad());
+        }
+        let path = to.join(rel);
+        if name.ends_with('/') {
+            std::fs::create_dir_all(&path)?;
+            continue;
+        }
+        let from = local + 30 + n16(local + 26)? + n16(local + 28)?;
+        let data = b.get(from..from + packed).ok_or_else(bad)?;
+        let mut out = Vec::with_capacity(size);
+        match method {
+            0 => out.extend_from_slice(data),
+            8 => drop(flate2::read::DeflateDecoder::new(data).read_to_end(&mut out)?),
+            _ => return Err(bad()),
+        }
+        if let Some(p) = path.parent() {
+            std::fs::create_dir_all(p)?;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if mode & 0o170000 == 0o120000 {
+                std::os::unix::fs::symlink(String::from_utf8_lossy(&out).as_ref(), &path)?;
+                continue;
+            }
+            std::fs::write(&path, &out)?;
+            if mode & 0o111 != 0 {
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = mode;
+            std::fs::write(&path, &out)?;
+        }
+    }
+    Ok(())
+}
+
 /// 先写临时文件再改名，避免中途崩溃留下半个文件。
 pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
     if let Some(p) = path.parent() {

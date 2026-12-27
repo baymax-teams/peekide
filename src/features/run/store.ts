@@ -10,6 +10,7 @@ import { notify, notifyError } from '@/state/notifications';
 import { useProject } from '@/state/project';
 import { getSettings, setUiState } from '@/state/settings';
 import { confirm, openExternal } from '@/ui';
+import type { ConfirmOptions } from '@/ui';
 import { confirmTrust } from './TrustDialog';
 import { portQuestion } from './text';
 
@@ -96,6 +97,29 @@ export function showSession(s: Pick<RunSession, 'configId'>) {
 
 // ── 启动与停止 ──
 
+/** 调试器不随应用自带，第一次用到时说明是什么、多大、放在哪里。 */
+function debuggerQuestion(d: Record<string, any>): ConfirmOptions {
+  const text: Record<string, [string, string, string]> = {
+    debugpy: [
+      'Python',
+      `Debugging “${d.name}” needs debugpy, Microsoft's debugger for Python (about 20 MB). It is downloaded with your own pip into the application's folder; the project's environment is not changed:`,
+      `调试“${d.name}”需要 debugpy，微软官方的 Python 调试器，约 20 MB。会用你自己的 pip 下载到本应用的目录，不改动项目的环境：`,
+    ],
+    delve: [
+      'Go',
+      `Debugging “${d.name}” needs Delve, the debugger recommended by the Go project (about 20 MB). It is built with your own Go into the application's folder, which takes a minute or two; the project is not changed:`,
+      `调试“${d.name}”需要 Delve，Go 官方推荐的调试器，约 20 MB。会用你自己的 Go 编译到本应用的目录，大约要一两分钟，不改动项目：`,
+    ],
+    codelldb: [
+      'Rust',
+      `Debugging “${d.name}” needs CodeLLDB, an open-source debugger built on LLDB (about 50 MB to download, 150 MB on disk). It is downloaded from its GitHub releases, verified, and kept in the application's folder:`,
+      `调试“${d.name}”需要 CodeLLDB，基于 LLDB 的开源调试器，下载约 50 MB，解开后约 150 MB。会从它的 GitHub 发布页下载，核对校验和后放到本应用的目录：`,
+    ],
+  };
+  const [language, en, zh] = text[d.kind] ?? text.debugpy;
+  return { title: tr(`Download the ${language} Debugger?`, `下载 ${language} 调试器？`), message: `${tr(en, zh)}\n\n${d.path}`, okText: tr('Download and Debug', '下载并调试') };
+}
+
 /** 启动；需要用户决定时先问，再带着答案重试。返回是否真的启动了。 */
 export async function start(target: Target, options: StartOptions = {}): Promise<boolean> {
   const project = useProject.getState().project?.id;
@@ -141,14 +165,7 @@ export async function start(target: Target, options: StartOptions = {}): Promise
         if (!r) return false;
         options = { ...options, ...(r === 'extra' ? { ignoreDependencies: true } : { install: true }) };
       } else if (err.code === 'debuggerMissing') {
-        const r = await confirm({
-          title: tr('Download the Python Debugger?', '下载 Python 调试器？'),
-          message: tr(
-            `Debugging “${d.name}” needs debugpy, Microsoft's debugger for Python (about 20 MB). It is downloaded with your own pip into the application's folder; the project's environment is not changed:\n\n${d.path}`,
-            `调试“${d.name}”需要 debugpy，微软官方的 Python 调试器，约 20 MB。会用你自己的 pip 下载到本应用的目录，不改动项目的环境：\n\n${d.path}`,
-          ),
-          okText: tr('Download and Debug', '下载并调试'),
-        });
+        const r = await confirm(debuggerQuestion(d));
         if (!r) return false;
         options = { ...options, installDebugger: true };
       } else {

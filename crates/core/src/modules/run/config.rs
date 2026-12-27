@@ -200,6 +200,9 @@ pub enum Target {
         project_path: bool,
     },
     Go {
+        /// `test`，或者空着表示运行。
+        #[serde(default, skip_serializing_if = "blank")]
+        command: Option<String>,
         /// 包、目录或文件，例如 `./cmd/app`。
         #[serde(default)]
         package: String,

@@ -1,6 +1,7 @@
 //! 运行中的配置：依次执行启动前任务、准备步骤与主程序，跟踪状态，负责停止。
 use super::build::{self, package_manager, upward, Command, Context};
 use super::config::{self, Config, Item, Step, Target};
+use super::{cargo, debugger, golang};
 use super::java;
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
@@ -181,13 +182,13 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
             check_dependencies(eng, p, &item.config).await?;
         }
         if o.debug && !o.install_debugger {
-            check_debugger(eng, p, &item.config).await?;
+            debugger::check(eng, p, &item.config).await?;
         }
         ready.push((item, group, linked, port));
     }
     let mut ids = vec![];
     for (item, group, linked, port) in ready {
-        let debug = o.debug && debuggable(&item.config.target);
+        let debug = o.debug && debugger::debuggable(&item.config.target);
         let env = proc::environment(true, []);
         let vars = super::vars::Vars { project: &p.path, port, env: &env };
         let url = item.config.url.as_deref().filter(|u| !u.trim().is_empty()).map(|u| vars.expand(u)).or_else(|| port.map(|p| format!("http://localhost:{p}")));
@@ -222,6 +223,9 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
         tokio::spawn(async move {
             let r = drive(&eng, &p, &s, &o).await;
             *s.current.lock() = None;
+            if s.debug {
+                let _ = std::fs::remove_dir_all(eng.data_dir.join("tmp").join("debug-build").join(&s.id));
+            }
             s.update(&eng, |st| {
                 st.phase = Phase::Exited;
                 st.ended = Some(util::now_ms());
@@ -337,33 +341,6 @@ async fn check_dependencies(eng: &Arc<Engine>, p: &Arc<Project>, c: &Config) -> 
     }
 }
 
-/// 这项配置要用的 Python；不是 Python 配置时返回 None。
-async fn python(eng: &Arc<Engine>, p: &Arc<Project>, c: &Config) -> Result<Option<debug::python::setup::Python>> {
-    let Target::Python { sdk, .. } = &c.target else { return Ok(None) };
-    let mut ctx = context(eng, p, c, None)?;
-    let cwd = ctx.cwd.clone();
-    let program = ctx.sdk(Kind::Python, sdk, &cwd).await?.program().unwrap_or("python".into());
-    Ok(Some(debug::python::setup::probe(&program).await?))
-}
-/// 调试 Python 要用 debugpy；没有时先问过用户再下载。
-async fn check_debugger(eng: &Arc<Engine>, p: &Arc<Project>, c: &Config) -> Result<()> {
-    match python(eng, p, c).await? {
-        Some(py) if py.debugpy(eng).is_none() => Err(RpcError::new("debuggerMissing", "debugpy is not installed").with(json!({"kind": "debugpy", "name": c.name, "path": eng.data_dir.join("tools")}))),
-        _ => Ok(()),
-    }
-}
-async fn install_debugger(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>) -> Result<PathBuf> {
-    let py = python(eng, p, &s.config).await?.ok_or_else(|| RpcError::internal("Not a Python configuration"))?;
-    if let Some(d) = py.debugpy(eng) {
-        return Ok(d);
-    }
-    let (program, args, to) = py.install(eng)?;
-    let mut ctx = context(eng, p, &s.config, None)?;
-    ctx.terminal = false;
-    step(eng, s, Command::new(program, args, &ctx)).await?;
-    py.installed(eng, &to)
-}
-
 async fn install(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, c: &Config) -> Result<()> {
     let Some(i) = install_plan(eng, p, c).await? else { return Ok(()) };
     let mut ctx = context(eng, p, c, None)?;
@@ -406,7 +383,7 @@ async fn launch(eng: &Arc<Engine>, s: &Arc<Session>, cmd: Command) -> Result<Arc
 }
 
 /// 执行一步准备工作；失败则整个启动终止。
-async fn step(eng: &Arc<Engine>, s: &Arc<Session>, cmd: Command) -> Result<()> {
+pub async fn step(eng: &Arc<Engine>, s: &Arc<Session>, cmd: Command) -> Result<()> {
     let display = cmd.display.clone();
     let exit = launch(eng, s, cmd).await?.wait().await;
     canceled(s)?;
@@ -420,13 +397,10 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
     if o.install {
         install(eng, p, s, &s.config).await?;
     }
-    let debugpy = match &s.config.target {
-        Target::Python { .. } if s.debug => Some(install_debugger(eng, p, s).await?),
-        _ => None,
-    };
+    let tool = if s.debug { debugger::provide(eng, p, s).await? } else { None };
     before(eng, p, s, &s.config, &mut vec![s.config.name.clone()]).await?;
     // 从挑好端口到程序真正监听，中间可能要编译几分钟；同时启动的几个程序不能挑中同一个。
-    let (how, _held) = if s.debug { debug_launch(eng, &s.config, debugpy).map(|(l, h)| (Some(Arc::new(l)), h))? } else { (None, None) };
+    let (how, _held) = if s.debug { debugger::launch(eng, &s.config, tool).map(|(l, h)| (Some(Arc::new(l)), h))? } else { (None, None) };
     let mut ctx = Context::new(eng, p, &s.config, s.port, how.clone())?;
     let cmd = assemble(eng, s, &mut ctx, &s.config).await?;
     let command = cmd.display.clone();
@@ -463,46 +437,16 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
     }
     let code = proc.wait().await.code;
     // 还没连上就退出的，调试不必再等。
-    debug::ended(eng, &s.id);
-    Ok(code)
-}
-
-/// 能不能断点调试。Maven、Gradle 只有会另外启动 JVM 的目标才行。
-fn debuggable(t: &Target) -> bool {
-    let any = |l: &[String], f: &dyn Fn(&str) -> bool| l.iter().any(|g| f(g));
-    match t {
-        Target::Java { .. } | Target::Jar { .. } | Target::Node { .. } | Target::Python { .. } => true,
-        Target::Npm { command, .. } => command.as_deref().is_none_or(|c| matches!(c.trim(), "" | "run" | "test" | "start" | "exec")),
-        Target::Maven { goals, .. } => any(goals, &|g| matches!(g, "test" | "package" | "verify" | "install" | "integration-test" | "surefire:test") || g.ends_with("spring-boot:run")),
-        Target::Gradle { tasks, .. } => any(tasks, &|t| matches!(t.rsplit(':').next(), Some("test" | "run" | "bootRun"))),
-        _ => false,
-    }
-}
-
-/// 怎样以调试方式启动，以及要一直占到程序监听为止的端口。
-fn debug_launch(eng: &Engine, c: &Config, debugpy: Option<PathBuf>) -> Result<(debug::Launch, Option<ports::Held>)> {
-    if let Some(debugpy) = debugpy {
-        // 不从常用的 5678 开始：用户自己的程序或别的编辑器可能正要用它。
-        let held = ports::hold_from(rand::random_range(20_000..40_000)).ok_or_else(|| RpcError::new("debugPortBusy", "No free port for debugging"))?;
-        return Ok((debug::Launch::Python { port: held.port(), debugpy }, Some(held)));
-    }
-    if matches!(c.target, Target::Node { .. } | Target::Npm { .. }) {
-        return Ok((debug::Launch::node(eng)?, None));
-    }
-    let held = debug_port(c)?;
-    Ok((debug::Launch::Jvm(held.port()), Some(held)))
-}
-
-/// Gradle 的 `--debug-jvm` 端口写死在 5005；其余的找一个空闲的。
-fn debug_port(c: &Config) -> Result<ports::Held> {
-    if matches!(c.target, Target::Gradle { .. }) {
-        return ports::hold(5005).ok_or_else(|| RpcError::new("debugPortBusy", "Gradle always debugs on port 5005, which is in use").with(json!({"port": 5005})));
-    }
-    ports::hold_from(5005).ok_or_else(|| RpcError::new("debugPortBusy", "No free port for debugging"))
+    Ok(debug::ended(eng, &s.id).or(code))
 }
 
 /// 得到主程序的命令；Java 需要先编译并取得 classpath。
 async fn assemble(eng: &Arc<Engine>, s: &Arc<Session>, ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
+    match ctx.debug.clone().as_deref() {
+        Some(debug::Launch::Go { port, dlv }) => return golang::debug(eng, s, ctx, c, dlv, *port, &debugger::scratch(eng, &s.id)?).await,
+        Some(debug::Launch::Rust { port, adapter, open }) => return cargo::debug(eng, s, ctx, c, adapter, *port, open, &debugger::scratch(eng, &s.id)?).await,
+        _ => {}
+    }
     let Target::Java { main_class, module, .. } = &c.target else { return build::command(ctx, c).await };
     if main_class.trim().is_empty() {
         return Err(build::missing("mainClass"));

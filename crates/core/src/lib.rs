@@ -14,6 +14,7 @@ pub mod modules;
 pub mod platform;
 pub mod ports;
 pub mod proc;
+pub mod relay;
 pub mod rpc;
 pub mod selection;
 pub mod settings;
