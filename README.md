@@ -61,8 +61,8 @@ Get them from the [latest release](https://github.com/baymax-teams/slimstudio/re
 | --- | --- | --- |
 | Windows 10 or later, Intel or AMD | `SlimStudio_0.4.0_windows-x86_64-setup.exe` | Not code-signed, so SmartScreen may warn you: choose **More info → Run anyway**. |
 | Windows 11, ARM | `SlimStudio_0.4.0_windows-aarch64-setup.exe` | Same as above. |
-| macOS 12 or later, Intel | `SlimStudio_0.4.0_darwin-x86_64.dmg` | Not signed with an Apple certificate, so macOS blocks it the first time. Drag SlimStudio to Applications and try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. |
-| macOS 12 or later, Apple silicon | `SlimStudio_0.4.0_darwin-aarch64.dmg` | Same as above. |
+| macOS 12 or later, Intel | `SlimStudio_0.4.0_macos-x86_64.dmg` | Not signed with an Apple certificate, so macOS blocks it the first time. Drag SlimStudio to Applications and try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. |
+| macOS 12 or later, Apple silicon | `SlimStudio_0.4.0_macos-aarch64.dmg` | Same as above. |
 | Linux, Intel or AMD | `SlimStudio_0.4.0_linux-x86_64.AppImage` | Works on any recent distribution. Make it executable, then run it. `.deb` and `.rpm` packages are there too. |
 
 SlimStudio checks for new versions and can install them for you: **Help → Check for Updates**. You can turn the automatic check off in Settings.

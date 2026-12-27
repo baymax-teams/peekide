@@ -4,8 +4,8 @@
 | --- | --- |
 | Windows, Intel or AMD | `windows-x86_64-setup.exe` |
 | Windows, ARM | `windows-aarch64-setup.exe` |
-| macOS, Intel | `darwin-x86_64.dmg` |
-| macOS, Apple silicon | `darwin-aarch64.dmg` |
+| macOS, Intel | `macos-x86_64.dmg` |
+| macOS, Apple silicon | `macos-aarch64.dmg` |
 | Linux, any distribution / 任意发行版 | `linux-x86_64.AppImage` |
 | Debian, Ubuntu / Fedora, openSUSE | `linux-x86_64.deb` / `linux-x86_64.rpm` |
 

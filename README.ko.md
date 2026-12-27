@@ -61,8 +61,8 @@
 | --- | --- | --- |
 | Windows 10 이상(Intel, AMD) | `SlimStudio_0.4.0_windows-x86_64-setup.exe` | 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. |
 | Windows 11(ARM) | `SlimStudio_0.4.0_windows-aarch64-setup.exe` | 위와 같습니다. |
-| macOS 12 이상(Intel) | `SlimStudio_0.4.0_darwin-x86_64.dmg` | Apple 인증서로 서명하지 않아 처음 열 때 macOS가 차단합니다. SlimStudio를 응용 프로그램 폴더로 끌어다 놓고 한 번 연 다음, **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 선택하세요. |
-| macOS 12 이상(Apple Silicon) | `SlimStudio_0.4.0_darwin-aarch64.dmg` | 위와 같습니다. |
+| macOS 12 이상(Intel) | `SlimStudio_0.4.0_macos-x86_64.dmg` | Apple 인증서로 서명하지 않아 처음 열 때 macOS가 차단합니다. SlimStudio를 응용 프로그램 폴더로 끌어다 놓고 한 번 연 다음, **시스템 설정 → 개인정보 보호 및 보안**에서 **그래도 열기**를 선택하세요. |
+| macOS 12 이상(Apple Silicon) | `SlimStudio_0.4.0_macos-aarch64.dmg` | 위와 같습니다. |
 | Linux(Intel, AMD) | `SlimStudio_0.4.0_linux-x86_64.AppImage` | 최신 배포판에서 동작합니다. 실행 권한을 준 뒤 실행하세요. `.deb`와 `.rpm`도 있습니다. |
 
 새 버전 확인과 설치는 앱 안에서 할 수 있습니다(**Help → Check for Updates**). 자동 확인은 설정에서 끌 수 있습니다.

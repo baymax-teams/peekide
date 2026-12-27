@@ -34,9 +34,10 @@ export function notes(version, text = read('CHANGELOG.md')) {
 /**
  * 更新程序先找 `系统-架构-安装方式`，找不到再退回 `系统-架构`。
  * deb、rpm 必须单独列出，否则会拿 AppImage 去装。
+ * macOS 在清单里只能叫 darwin（Tauri 的约定），文件名给人看，写 macos。
  */
 export function targets(file) {
-  const m = /(windows|darwin|linux)-(x86_64|aarch64)/.exec(file)?.[0];
+  const m = /(windows|macos|linux)-(x86_64|aarch64)/.exec(file)?.[0].replace('macos', 'darwin');
   if (!m) return [];
   if (/-setup\.exe$/.test(file)) return [m];
   if (/\.app\.tar\.gz$/.test(file)) return [m];
@@ -49,7 +50,7 @@ export function targets(file) {
 /** 下载页上按系统和架构一眼能认出来；两种 macOS 架构的更新包原本同名，也在这里分开。 */
 export function publicName(file, version, platform) {
   const ext = /(-setup\.exe|\.app\.tar\.gz|\.AppImage|\.deb|\.rpm|\.dmg)(\.sig)?$/.exec(file);
-  return ext && `SlimStudio_${version}_${platform}${ext[0]}`;
+  return ext && `SlimStudio_${version}_${platform.replace('darwin', 'macos')}${ext[0]}`;
 }
 
 function walk(dir) {

@@ -61,8 +61,8 @@
 | --- | --- | --- |
 | Windows 10 以降（Intel / AMD） | `SlimStudio_0.4.0_windows-x86_64-setup.exe` | コード署名はありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。 |
 | Windows 11（ARM） | `SlimStudio_0.4.0_windows-aarch64-setup.exe` | 同上。 |
-| macOS 12 以降（Intel） | `SlimStudio_0.4.0_darwin-x86_64.dmg` | Apple の証明書による署名がないため、初回は macOS にブロックされます。SlimStudio を「アプリケーション」にドラッグして一度開き、**システム設定 → プライバシーとセキュリティ** で **このまま開く** を選んでください。 |
-| macOS 12 以降（Apple シリコン） | `SlimStudio_0.4.0_darwin-aarch64.dmg` | 同上。 |
+| macOS 12 以降（Intel） | `SlimStudio_0.4.0_macos-x86_64.dmg` | Apple の証明書による署名がないため、初回は macOS にブロックされます。SlimStudio を「アプリケーション」にドラッグして一度開き、**システム設定 → プライバシーとセキュリティ** で **このまま開く** を選んでください。 |
+| macOS 12 以降（Apple シリコン） | `SlimStudio_0.4.0_macos-aarch64.dmg` | 同上。 |
 | Linux（Intel / AMD） | `SlimStudio_0.4.0_linux-x86_64.AppImage` | 最近のディストリビューションで動作します。実行権限を付けて起動してください。`.deb` と `.rpm` もあります。 |
 
 新しいバージョンの確認とインストールはアプリ内で行えます（**Help → Check for Updates**）。自動確認は設定でオフにできます。
