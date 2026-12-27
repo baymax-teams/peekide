@@ -10,6 +10,8 @@ import { useProject } from '@/state/project';
 export interface Place {
   file: FileId;
   line: number;
+  /** 项目之外的文件，只能看。 */
+  external?: boolean;
 }
 const LIMIT = 100;
 /** 同一个文件里相距不远的算同一处。 */
@@ -49,16 +51,16 @@ const placeOf = (id: string | null): Place | null => {
   const tab = useLayout.getState().editors.find((e) => e.id === id);
   if (tab?.component !== FileTab || tab.props.rev) return null;
   const { root, path } = tab.props.file as FileId;
-  return { file: { root, path }, line: openFiles.get(tab.id)?.handle?.cursorLine() ?? 0 };
+  return { file: { root, path }, line: openFiles.get(tab.id)?.handle?.cursorLine() ?? 0, external: tab.props.external };
 };
 export const here = () => placeOf(useLayout.getState().activeEditor);
 
 /** 打开文件的某处，并能用“后退”回来。 */
-export function jump(file: FileId, line?: number, column?: number) {
+export function jump(file: FileId, line?: number, column?: number, external?: boolean) {
   const from = here();
   if (from) history.leave(from);
   moving = true;
-  services.openFile({ ref: { kind: 'worktree', ...file }, line, column });
+  services.openFile({ ref: { kind: 'worktree', ...file }, line, column, external });
   moving = false;
 }
 
@@ -67,7 +69,7 @@ export function navigate(dir: 1 | -1) {
   const to = history.go(dir, here());
   if (!to) return;
   moving = true;
-  services.openFile({ ref: { kind: 'worktree', ...to.file }, line: to.line });
+  services.openFile({ ref: { kind: 'worktree', ...to.file }, line: to.line, external: to.external });
   moving = false;
 }
 

@@ -15,7 +15,7 @@ import { CodeEditor } from '@/ui/editor';
 import type { CodeEditorHandle } from '@/ui/editor';
 import { Tree, TreeState } from '@/ui/tree';
 import type { NodeView, TextFragment, TreeHandle, TreeNodeLike } from '@/ui/tree';
-import { exclude, matchKey, remaining, replace, runSearch, setQuery, useSearch } from './store';
+import { closeUsages, exclude, matchKey, remaining, replace, runSearch, setQuery, useSearch } from './store';
 import './search.css';
 
 interface Node extends TreeNodeLike<Node> {
@@ -31,7 +31,9 @@ const nameOf = (p: string) => p.split('/').pop()!;
 const DELAY = 250;
 
 export function SearchView() {
-  const { query, replacing, replacement, result, busy, error, excluded, focus } = useSearch();
+  const { query, replacing: replaceOn, replacement, result: found, busy, error, excluded, focus, usages } = useSearch();
+  const result = usages?.result ?? found;
+  const replacing = replaceOn && !usages;
   const active = useTabActive();
   const input = useRef<HTMLInputElement>(null);
   const [masks, setMask] = useUiState('search.mask', '');
@@ -51,7 +53,7 @@ export function SearchView() {
     if ((query.mask ?? '') !== masks) setQuery({ mask: masks });
   }, [masks]);
   const signature = JSON.stringify([query, replacing && replacement, replacing]);
-  const last = useRef(result ? signature : '');
+  const last = useRef(found ? signature : '');
   useEffect(() => {
     if (last.current === signature) return;
     const t = setTimeout(() => {
@@ -117,11 +119,17 @@ export function SearchView() {
     void runSearch();
   };
   const stale = busy && !!result;
-  const word = query.text && !busy && !error;
+  const word = usages || (query.text && !busy && !error);
 
   return (
     <div className="srch">
-      <div className="srch-form">
+      {usages && (
+        <div className="srch-usages">
+          <b className="ellipsis">{tr(`Usages of “${usages.name}”`, `“${usages.name}”的用法`)}</b>
+          <Button variant="link" onClick={closeUsages}>{tr('Back to Find', '返回查找')}</Button>
+        </div>
+      )}
+      <div className="srch-form" hidden={!!usages}>
         <IconButton icon={replacing ? 'chevronDown' : 'chevronRight'} text={replacing ? tr('Hide Replace', '收起替换') : tr('Show Replace', '展开替换')} onClick={() => useSearch.setState({ replacing: !replacing })} />
         <div className="srch-fields">
           <SearchField
@@ -155,7 +163,7 @@ export function SearchView() {
         {replacing && <Button disabled={!total || busy} onClick={() => void replace(files, true)}>{tr('Replace All', '全部替换')}</Button>}
       </div>
       <div className="srch-info secondary">
-        {query.dir && (
+        {query.dir && !usages && (
           <span className="srch-dir">
             {tr('In', '范围：')} {query.dir.path || tr('project root', '项目根目录')}
             <IconButton size="inline" icon="closeSmall" text={tr('Search the Whole Project', '搜索整个项目')} onClick={() => setQuery({ dir: undefined })} />

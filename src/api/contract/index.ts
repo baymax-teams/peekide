@@ -8,6 +8,7 @@ export * from './diff';
 export * from './files';
 export * from './branch';
 export * from './http';
+export * from './lang';
 export * from './local';
 export * from './maven';
 export * from './mcp';
@@ -28,6 +29,7 @@ import type { DiffCommands } from './diff';
 import type { FilesCommands, FilesEvents } from './files';
 import type { LogCommands, LogEvents } from './log';
 import type { HttpCommands } from './http';
+import type { LangCommands, LangEvents } from './lang';
 import type { LocalCommands } from './local';
 import type { MavenCommands } from './maven';
 import type { McpCommands } from './mcp';
@@ -46,6 +48,7 @@ export interface Commands
     RepoCommands,
     ChangesCommands,
     HttpCommands,
+    LangCommands,
     LocalCommands,
     LogCommands,
     MavenCommands,
@@ -64,5 +67,5 @@ export interface Commands
     ToolsCommands {}
 export type CommandName = keyof Commands;
 
-export interface Events extends AppEvents, RepoEvents, ChangesEvents, DebugEvents, FilesEvents, LogEvents, ReviewEvents, RunEvents, SdkEvents, ToolsEvents {}
+export interface Events extends AppEvents, RepoEvents, ChangesEvents, DebugEvents, FilesEvents, LangEvents, LogEvents, ReviewEvents, RunEvents, SdkEvents, ToolsEvents {}
 export type EventName = keyof Events;

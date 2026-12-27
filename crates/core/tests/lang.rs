@@ -214,3 +214,38 @@ async fn a_crashing_server_is_given_up() {
     let s = l.status().await;
     assert_eq!((&s["error"]["code"], &s["found"]), (&json!("serverMissing"), &Value::Null), "{s}");
 }
+
+/// Eclipse JDT LS：下载约 48 MB，要 JDK 21 以上才能运行（可用 SLIMSTUDIO_JDTLS_JAVA 指定）。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "downloads Eclipse JDT LS and needs JDK 21"]
+async fn java() {
+    let order = "package shop;\n\nimport java.util.*;\n\npublic class Order {\n    private final List<String> tags = new ArrayList<>();\n    /** 总数。 */\n    public int total(int times) { return tags.size() * times; }\n    public Optional<Order> parent() { return Optional.empty(); }\n}\n";
+    let app = "package shop;\n\npublic class App {\n    public static void main(String[] args) {\n        Order o = new Order();\n        o.parent().map(p -> p.total(2)).orElse(0).byteValue();\n        System.out.println(o);\n    }\n}\n";
+    let pom = "<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion><groupId>t</groupId><artifactId>t</artifactId><version>1</version><properties><maven.compiler.source>8</maven.compiler.source><maven.compiler.target>8</maven.compiler.target></properties></project>";
+    let l = L::new("java", &[("pom.xml", pom), ("src/main/java/shop/Order.java", order), ("src/main/java/shop/App.java", app)]).await;
+    let s = l.status().await;
+    assert_eq!(s["lacks"], Value::Null, "{s}");
+    let (home, saved) = (l.env.eng.data_dir.join("tools/jdtls").components().collect::<PathBuf>(), cache("jdtls"));
+    if saved.is_dir() {
+        link(&saved, &home);
+        l.env.ok("lang.restart", json!({"server": "java"})).await;
+    } else {
+        l.env.ok("lang.install", json!({"server": "java"})).await;
+        copy(&home, &saved.with_extension("tmp"));
+        std::fs::rename(saved.with_extension("tmp"), &saved).unwrap();
+    }
+    l.enable().await;
+    let f = "src/main/java/shop/App.java";
+    let t = Instant::now();
+    assert_eq!(l.definition(f, "p.§total(2)").await, "Order.java: public int total(int times) { return tags.size() * times; }");
+    eprintln!("first answer after {:?}", t.elapsed());
+    let d = l.definition(f, "orElse(0).§byteValue()").await;
+    assert!(d.starts_with("external Integer.java: public byte byteValue()"), "{d}");
+    l.complete(f, &app.replace("System.out.println(o);", "o.§"), "", "total").await;
+    let i = l.complete(f, &app.replace("System.out.println(o);", "ArrayLis§"), "ArrayLis", "ArrayList").await;
+    let r = l.env.ok("lang.resolve", json!({"project": l.id, "file": {"root": l.dir, "path": f}, "id": i["id"]})).await;
+    assert!(i["more"].to_string().contains("java.util") || r["more"].to_string().contains("java.util"), "{i} {r}");
+    let h = l.env.ok("lang.hover", l.find(f, "p.§total(2)")).await;
+    assert!(h["markdown"].as_str().unwrap().contains("总数"), "{h}");
+    eprintln!("{}", l.status().await);
+}

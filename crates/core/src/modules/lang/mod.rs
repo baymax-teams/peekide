@@ -266,7 +266,7 @@ async fn targets(eng: &Arc<Engine>, p: &Arc<Project>, c: &Client, v: Json) -> Ve
 /// 依赖包里的类：JDT LS 给出源码或反编译的结果，写成临时文件供查看。
 async fn class_file(eng: &Engine, c: &Client, uri: &str) -> Option<PathBuf> {
     let text = c.request("java/classFileContents", json!({"uri": uri})).await.ok()?.as_str()?.to_string();
-    let name = uri.split('?').next()?.rsplit('/').next()?.trim_end_matches(".class");
+    let name = uri.split('?').next()?.rsplit('/').next()?.trim_end_matches(".class").trim_end_matches(".java");
     let dir = eng.data_dir.join("tmp").join("classes").join(&util::sha1_hex(uri.split('?').next()?.as_bytes())[..12]);
     std::fs::create_dir_all(&dir).ok()?;
     let f = dir.join(format!("{}.java", name.replace(['$', ':', '<', '>', '|', '*', '?', '"'], "_")));

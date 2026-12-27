@@ -14,7 +14,7 @@ import { registerToolWindow } from '@/state/toolWindows';
 import { SearchView } from './SearchView';
 import { StructureView, structurePopup } from './StructureView';
 import { pickProjectFile, quickOpen } from './QuickOpen';
-import { definitionLinks, findUsages, goToDefinition, wordAtCursor } from './definition';
+import { definitionLinks, goToDefinition, usagesAt } from './definition';
 import { canNavigate, navigate, trackPlaces } from './nav';
 import { trackRecent } from './recent';
 import { initSearch, openSearch } from './store';
@@ -54,9 +54,9 @@ registerActions(
   {
     id: 'go.usages', text: () => tr('Find Usages', '查找用法'), shortcut: { mac: 'Alt+F7', win: 'Alt+F7' }, isEnabled: () => !!currentFile() && !!editor(),
     run: () => {
+      const f = currentFile();
       const v = editor();
-      const w = v && wordAtCursor(v);
-      if (w) findUsages(w.text);
+      if (f && v) return usagesAt(f, v);
     },
   },
   { id: 'go.structure', text: () => tr('File Structure…', '文件结构…'), shortcut: { mac: 'Mod+F12', win: 'Ctrl+F12' }, isEnabled: () => !!currentFile(), run: structurePopup },

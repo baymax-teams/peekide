@@ -7,17 +7,20 @@ import { cancelTask, useTasks } from '@/state/tasks';
 import type { Task } from '@/state/tasks';
 import { ActionLink, Icon, IconButton, Popup, ProgressBar, tip } from '@/ui';
 import { operationText } from '../repoOps';
+import { useSlot } from '../slots';
 import { useEditorStatusStore } from '../toolWindowContext';
 
 /** 通知在状态栏停留的时间。 */
 const MESSAGE_MS = 60_000;
 
 export function StatusBar() {
+  const Item = useSlot('statusItem');
   return (
     <footer className="statusbar" role="contentinfo">
       <Message />
       <span className="statusbar-space" />
       <Progress />
+      {Item && <Item />}
       <EditorInfo />
       <RepoState />
     </footer>

@@ -36,6 +36,8 @@ export interface FileTabProps {
   file: FileId;
   /** 只读查看的版本；缺省为工作区文件。 */
   rev?: string;
+  /** 项目之外的文件（标准库、依赖包），只能看。 */
+  external?: boolean;
   /** 跳转请求；request 变化时执行一次。 */
   go?: { line: number; column?: number; request: number };
   /** 每次打开都不同：标签已存在时也要把焦点移进编辑器。 */
@@ -83,7 +85,7 @@ function WorktreeFile(p: FileTabProps) {
       )}
       {disk.lossy && <Banner type="warning">{lossyText(disk.encoding)}</Banner>}
       <ListConflictBanner file={p.file} text={text} />
-      <Content {...p} payload={disk} text={text} readOnly={!isEditable(disk)} onChange={doc.edit} onBlur={() => void doc.save()} status={status} />
+      <Content {...p} payload={disk} text={text} readOnly={!!p.external || !isEditable(disk)} onChange={doc.edit} onBlur={() => void doc.save()} status={status} />
     </>
   );
 }

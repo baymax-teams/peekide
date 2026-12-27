@@ -1,0 +1,88 @@
+import type { FileId } from './changes';
+import type { ProjectId, TaskArg } from './common';
+import type { SymbolKind } from './search';
+
+export type LangServer = 'java' | 'typescript' | 'python' | 'go' | 'rust';
+
+export interface LangStatus {
+  server: LangServer;
+  /** 程序的名字，如 gopls。 */
+  program: string;
+  enabled: boolean;
+  /**
+   * off 没打开；missing 打开了但没安装；idle 装好了，打开相应的文件时启动；
+   * starting、busy（正在建索引，见 progress）、ready、failed（见 error）。
+   */
+  state: 'off' | 'missing' | 'idle' | 'starting' | 'busy' | 'ready' | 'failed';
+  /** source：project 项目自带，system 本机已装，app 装在应用目录里。 */
+  found: { version: string; path: string; source: 'project' | 'system' | 'app' } | null;
+  /** 安装或运行还缺什么。 */
+  lacks: 'jdk21' | 'node' | 'python' | 'go' | 'rustup' | null;
+  /** 安装时执行的命令或下载地址。 */
+  plan: string;
+  progress: string | null;
+  /** 占用的内存，字节。 */
+  memory: number | null;
+  error: { code: string; message: string } | null;
+}
+
+/** 编辑器里现在的内容与位置；行列从 0 起。 */
+export interface LangPlace {
+  project: ProjectId;
+  file: FileId;
+  text: string;
+  line: number;
+  column: number;
+}
+export interface LangTarget {
+  file: FileId;
+  line: number;
+  column: number;
+  /** 项目之外的文件（标准库、依赖包），只能看。 */
+  external?: boolean;
+  text: string;
+}
+export interface LangEdit {
+  from: [number, number];
+  to: [number, number];
+  text: string;
+}
+export interface LangItem {
+  id: number;
+  label: string;
+  /** LSP 的类别名：method、field、class、keyword…… */
+  kind: string;
+  detail: string;
+  filter: string;
+  text: string;
+  edit?: LangEdit;
+  /** 自动导入之类要顺带做的改动。 */
+  more?: LangEdit[];
+  deprecated: boolean;
+}
+
+export interface LangCommands {
+  'lang.status': { args: { project: ProjectId }; result: LangStatus[] };
+  'lang.setEnabled': { args: { server: LangServer; enabled: boolean }; result: null };
+  /** 进度通过 task.progress 给出。失败时 code=installFailed、programNotFound。 */
+  'lang.install': { args: { server: LangServer } & TaskArg; result: null };
+  /** 只删除应用目录里的那一份。 */
+  'lang.uninstall': { args: { server: LangServer }; result: null };
+  'lang.restart': { args: { server: LangServer; project?: ProjectId }; result: null };
+  /** 打开文件时提前启动服务器。 */
+  'lang.open': { args: LangPlace; result: null };
+  'lang.close': { args: { project: ProjectId; file: FileId }; result: null };
+  /** 以下几条返回 null 表示没有服务器可问，改用内置的推断。 */
+  'lang.definition': { args: LangPlace; result: LangTarget[] | null };
+  'lang.references': { args: LangPlace; result: LangTarget[] | null };
+  'lang.hover': { args: LangPlace; result: { markdown: string } | null };
+  'lang.complete': { args: LangPlace & { typed: string; trigger?: string }; result: { items: LangItem[]; incomplete: boolean } | null };
+  'lang.resolve': { args: { project: ProjectId; file: FileId; id: number }; result: { detail: string; markdown: string; more: LangEdit[] } | null };
+
+  /** 不用服务器：点号后面能写的成员；推不出类型时为空。 */
+  'search.complete': { args: LangPlace; result: { name: string; kind: SymbolKind; detail: string; owner: string }[] };
+}
+export interface LangEvents {
+  /** 没有 project 时与所有项目有关。 */
+  'lang.changed': { project?: ProjectId };
+}

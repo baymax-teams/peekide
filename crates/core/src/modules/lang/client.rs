@@ -241,7 +241,13 @@ impl Client {
                         if let Some(x) = st.progress.iter_mut().find(|x| x.0 == token) {
                             // 标题保留，后面换成最新的。
                             let title = x.1.split(" · ").next().unwrap_or_default().trim_end_matches(|c: char| c.is_ascii_digit() || c == '%' || c == ' ').to_string();
-                            x.1 = [Some(title), Some(text("message")).filter(|m| !m.is_empty() && m.len() < 60), percent].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
+                            let message = text("message");
+                            x.1 = if message.len() < 60 && !title.is_empty() && message.starts_with(&title) {
+                                // 说明里已经带着标题与百分比。
+                                message
+                            } else {
+                                [Some(title), Some(message).filter(|m| m.len() < 60), percent].into_iter().flatten().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ")
+                            };
                         }
                     }
                 }

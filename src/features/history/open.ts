@@ -17,7 +17,7 @@ export const displayPath = (f: FileId) => [getRepo(f.root)?.name, f.path].filter
 
 let seq = 0;
 
-export const openFile: Services['openFile'] = ({ ref, line, column, annotate }) => {
+export const openFile: Services['openFile'] = ({ ref, line, column, annotate, external }) => {
   const file: FileId = { root: ref.root, path: ref.path };
   const rev = ref.kind === 'revision' ? ref.rev : undefined;
   const id = `file:${file.root}:${file.path}${rev ? `@${rev}` : ''}`;
@@ -30,7 +30,7 @@ export const openFile: Services['openFile'] = ({ ref, line, column, annotate }) 
     icon: fileIcon(name),
     tooltip: rev ? `${displayPath(file)} (${tr('revision', '修订')} ${revText(rev)})` : displayPath(file),
     component: FileTab,
-    props: { id, file, rev, go: line === undefined ? undefined : { line, column, request }, focus: request, annotate: annotate ? request : undefined },
+    props: { id, file, rev, external, go: line === undefined ? undefined : { line, column, request }, focus: request, annotate: annotate ? request : undefined },
     mayClose: rev ? undefined : () => settleDocument(file),
     onStay: rev ? undefined : () => keepDocument(file),
     beforeClose: rev ? undefined : () => closeDocument(file),
@@ -48,7 +48,7 @@ export function closeOrphanTabs() {
   return useProject.subscribe((s, prev) => {
     if (s.repos === prev.repos || !s.ready || !prev.ready) return;
     const roots = new Set([...s.repos.map((r) => r.root), plainRoot(s.project)]);
-    const gone = useLayout.getState().editors.filter((e) => e.component === FileTab && !roots.has(e.props.file.root));
+    const gone = useLayout.getState().editors.filter((e) => e.component === FileTab && !e.props.external && !roots.has(e.props.file.root));
     for (const t of gone) void closeEditor(t.id);
   });
 }

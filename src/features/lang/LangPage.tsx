@@ -1,0 +1,106 @@
+/** 设置页“代码理解”：按语言打开语言服务器，改动立即生效。 */
+import { useEffect, useState } from 'react';
+import { rpc } from '@/api/client';
+import type { LangStatus } from '@/api/contract';
+import { tr } from '@/i18n';
+import { notifyError } from '@/state/notifications';
+import { useProject } from '@/state/project';
+import { Button, Checkbox, EmptyState, Spinner, confirm, tip } from '@/ui';
+import { installServer, languageName, reloadLang, useLang } from './store';
+import './lang.css';
+
+const LACKS = (): Record<NonNullable<LangStatus['lacks']>, string> => ({
+  jdk21: tr('Needs JDK 21 or later to run. Your project can keep using its own JDK. Add one on the SDK page', '需要 JDK 21 以上才能运行，项目仍用自己的 JDK。可以在“SDK”页添加'),
+  node: tr('Needs Node.js', '需要 Node.js'),
+  python: tr('Needs Python', '需要 Python'),
+  go: tr('Needs Go', '需要 Go'),
+  rustup: tr('Needs rustup', '需要 rustup'),
+});
+const ABOUT = (): Record<LangStatus['server'], string> => ({
+  java: tr('About 1 GB of memory. Imports the whole Maven or Gradle project the first time', '约占 1 GB 内存，第一次要导入整个 Maven 或 Gradle 工程'),
+  typescript: tr('Part of TypeScript 7. Uses the one in the project when there is one', '随 TypeScript 7 提供，项目里有就用项目的'),
+  python: tr('By Astral. Finds packages in the environment chosen for the project', 'Astral 出品，能找到项目所选环境里的包'),
+  go: tr('The official Go language server', 'Go 官方的语言服务器'),
+  rust: tr('Added to your toolchain with rustup', '通过 rustup 装进你的工具链'),
+});
+const SOURCE = () => ({ project: tr('from the project', '项目自带'), system: tr('installed on this computer', '本机已安装'), app: tr('installed by SlimStudio', '由 SlimStudio 安装') });
+const size = (n: number) => (n > 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${Math.round(n / (1 << 20))} MB`);
+
+function stateText(s: LangStatus): string {
+  switch (s.state) {
+    case 'starting': return tr('Starting…', '正在启动…');
+    case 'busy': return s.progress ?? tr('Working…', '正在准备…');
+    case 'ready': return tr('Running', '运行中');
+    case 'idle': return tr('Starts when you open a file', '打开相应的文件时启动');
+    case 'failed': return tr('Failed', '出错');
+    case 'missing':
+    case 'off': return '';
+  }
+}
+
+export function LangPage() {
+  const { servers, loaded } = useLang();
+  const project = useProject((s) => s.project);
+  useEffect(() => {
+    void reloadLang();
+    // 内存占用会变。
+    const t = setInterval(() => void reloadLang(), 5000);
+    return () => clearInterval(t);
+  }, []);
+  if (!project) return <EmptyState lines={[tr('Open a project first', '请先打开一个项目')]} />;
+  if (!loaded) return <Spinner />;
+  return (
+    <div className="lang">
+      <p className="set-comment">
+        {tr(
+          'Go to Definition and member completion already work from your source files. For exact results, including generics and libraries, turn on the language server of the languages you use. It runs as a separate program and stops after 15 minutes without use.',
+          '跳到定义和成员补全默认就能用，依据的是项目里的源码。想要完全准确，包括泛型和第三方库，可以为常用的语言打开语言服务器。它是单独的程序，15 分钟不用会自动停掉。',
+        )}
+      </p>
+      {servers.map((s) => <Row key={s.server} s={s} />)}
+    </div>
+  );
+}
+
+function Row({ s }: { s: LangStatus }) {
+  const [busy, setBusy] = useState(false);
+  const name = languageName(s.server);
+  const act = async (f: () => Promise<unknown>) => {
+    setBusy(true);
+    try {
+      await f();
+    } catch (e) {
+      notifyError(name, e);
+    }
+    await reloadLang();
+    setBusy(false);
+  };
+  const install = async () => {
+    const where = s.server === 'rust' ? tr('This changes your Rust toolchain:', '会改动你的 Rust 工具链：') : tr("It goes into the application's folder and nothing else on this computer is changed:", '装进本应用的目录，不改动电脑上的其他东西：');
+    if (!(await confirm({ title: tr(`Install ${s.program}?`, `安装 ${s.program}？`), message: `${where}\n\n${s.plan}`, okText: tr('Install', '安装') }))) return false;
+    return installServer(s);
+  };
+  const toggle = (enabled: boolean) =>
+    act(async () => {
+      if (enabled && !s.found && !(await install())) return;
+      await rpc('lang.setEnabled', { server: s.server, enabled });
+    });
+  const lacks = s.lacks && (!s.found || s.lacks === 'jdk21') ? LACKS()[s.lacks] : null;
+  return (
+    <div className="lang-row">
+      <Checkbox checked={s.enabled} disabled={busy || (!s.enabled && !!lacks)} onChange={(v) => void toggle(v)} comment={ABOUT()[s.server]}>{name}</Checkbox>
+      <div className="lang-side">
+        <span className={s.state === 'failed' ? 'set-error' : 'secondary'} {...tip(s.found?.path ?? '')}>
+          {busy ? <Spinner /> : null} {[s.found ? `${s.program} ${s.found.version} · ${SOURCE()[s.found.source]}` : `${s.program} · ${tr('not installed', '没有安装')}`, s.found && stateText(s), s.memory && size(s.memory)].filter(Boolean).join(' · ')}
+        </span>
+        <span className="lang-actions">
+          {s.enabled && (s.state === 'failed' || s.state === 'ready' || s.state === 'busy') && <Button variant="link" disabled={busy} onClick={() => void act(() => rpc('lang.restart', { server: s.server }))}>{tr('Restart', '重新启动')}</Button>}
+          {s.enabled && !s.found && !lacks && <Button variant="link" disabled={busy} onClick={() => void act(install)}>{tr('Install…', '安装…')}</Button>}
+          {s.found?.source === 'app' && <Button variant="link" disabled={busy} onClick={() => void act(async () => { if (s.enabled) await rpc('lang.setEnabled', { server: s.server, enabled: false }); await rpc('lang.uninstall', { server: s.server }); })}>{tr('Remove', '移除')}</Button>}
+        </span>
+      </div>
+      {lacks && <div className="lang-note">{lacks}</div>}
+      {s.state === 'failed' && s.error && <pre className="lang-note set-error selectable">{s.error.message}</pre>}
+    </div>
+  );
+}

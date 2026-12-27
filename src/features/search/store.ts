@@ -1,7 +1,7 @@
 /** 在文件中查找的状态：窗口关掉再打开，条件与结果都还在。 */
 import { create } from 'zustand';
 import { rpc, toRpcError } from '@/api/client';
-import type { FileId, SearchMatch, SearchQuery, SearchResult } from '@/api/contract';
+import type { FileId, LangTarget, SearchMatch, SearchQuery, SearchResult } from '@/api/contract';
 import { saveAllDocuments } from '@/features/history/fileDocument';
 import { tr } from '@/i18n';
 import { fileKey } from '@/state/changes';
@@ -23,16 +23,34 @@ interface State {
   excluded: ReadonlySet<string>;
   /** 递增以要求聚焦输入框。 */
   focus: number;
+  /** 正在看的是某个定义的用法，而不是文字查找的结果。 */
+  usages: { name: string; result: SearchResult } | null;
 }
 
-const initial: State = { query: { text: '' }, replacing: false, replacement: '', result: null, shown: null, busy: false, error: null, excluded: new Set(), focus: 0 };
+const initial: State = { query: { text: '' }, replacing: false, replacement: '', result: null, shown: null, busy: false, error: null, excluded: new Set(), focus: 0, usages: null };
 export const useSearch = create<State>(() => initial);
 
 export const matchKey = (f: FileId, m: Pick<SearchMatch, 'line' | 'column'>) => `${fileKey(f)}\u0000${m.line}:${m.column}`;
 export const setQuery = (q: Partial<SearchQuery>) => useSearch.setState((s) => ({ query: { ...s.query, ...q } }));
 
+/** 语言服务器找到的用法，借用查找窗口显示。 */
+export function showUsages(name: string, list: readonly LangTarget[]) {
+  const files = new Map<string, SearchResult['files'][number]>();
+  for (const t of list) {
+    const f = files.get(fileKey(t.file)) ?? { file: t.file, matches: [] };
+    const indent = t.text.length - t.text.trimStart().length;
+    f.matches.push({ line: t.line, column: t.column, length: name.length, text: t.text.trim(), at: Math.max(0, t.column - indent) });
+    files.set(fileKey(t.file), f);
+  }
+  for (const f of files.values()) f.matches.sort((a, b) => a.line - b.line || a.column - b.column);
+  useSearch.setState({ usages: { name, result: { files: [...files.values()], total: list.length, truncated: false } }, excluded: new Set() });
+  activateToolWindow('search');
+}
+export const closeUsages = () => useSearch.setState({ usages: null, excluded: new Set() });
+
 export function openSearch(o: { text?: string; dir?: FileId | null; replace?: boolean } = {}) {
   useSearch.setState((s) => ({
+    usages: null,
     query: { ...s.query, ...(o.text ? { text: o.text } : null), ...(o.dir !== undefined ? { dir: o.dir ?? undefined } : null) },
     replacing: o.replace ?? s.replacing,
     focus: s.focus + 1,

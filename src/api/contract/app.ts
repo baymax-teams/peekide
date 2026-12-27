@@ -125,6 +125,8 @@ export interface Settings {
   diff: DiffSettings;
   log: LogSettings;
   appearance: AppearanceSettings;
+  /** servers 为打开了哪些语言的服务器；idleMinutes 为闲置多久后停掉，0 为一直开着。 */
+  languages: { servers: string[]; idleMinutes: number };
   ui: Record<string, any>;
 }
 

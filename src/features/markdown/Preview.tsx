@@ -54,7 +54,8 @@ function Picture({ ctx, src, alt, style }: { ctx: FileContext; src: string; alt:
 }
 
 /** 带语法高亮的代码块。语言包按需加载，加载完之前先显示纯文字。 */
-function Code({ text, language }: { text: string; language: string }) {
+/** 代码块。plain：不带复制按钮，供说明浮层使用。 */
+export function Code({ text, language, plain }: { text: string; language: string; plain?: boolean }) {
   const [lang, setLang] = useState<LanguageSupport | null>(null);
   useEffect(() => {
     let live = true;
@@ -78,7 +79,7 @@ function Code({ text, language }: { text: string; language: string }) {
   }, [lang, text]);
   return (
     <>
-      <IconButton className="md-copy" icon="copy" text={tr('Copy', '复制')} onClick={() => void services.copyToClipboard(text)} />
+      {!plain && <IconButton className="md-copy" icon="copy" text={tr('Copy', '复制')} onClick={() => void services.copyToClipboard(text)} />}
       <pre><code>{parts}</code></pre>
     </>
   );

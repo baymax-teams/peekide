@@ -223,34 +223,46 @@
 
 .md .tok-keyword,
 .md .tok-bool,
-.md .tok-atom {
+.md .tok-atom,
+.lang-doc .tok-keyword,
+.lang-doc .tok-bool,
+.lang-doc .tok-atom {
   color: var(--syn-keyword);
 }
 
 .md .tok-string,
-.md .tok-string2 {
+.md .tok-string2,
+.lang-doc .tok-string,
+.lang-doc .tok-string2 {
   color: var(--syn-string);
 }
 
-.md .tok-number {
+.md .tok-number,
+.lang-doc .tok-number {
   color: var(--syn-number);
 }
 
-.md .tok-comment {
+.md .tok-comment,
+.lang-doc .tok-comment {
   color: var(--syn-comment);
 }
 
 .md .tok-typeName,
 .md .tok-className,
-.md .tok-namespace {
+.md .tok-namespace,
+.lang-doc .tok-typeName,
+.lang-doc .tok-className,
+.lang-doc .tok-namespace {
   color: var(--syn-type);
 }
 
-.md .tok-propertyName {
+.md .tok-propertyName,
+.lang-doc .tok-propertyName {
   color: var(--syn-property);
 }
 
-.md .tok-meta {
+.md .tok-meta,
+.lang-doc .tok-meta {
   color: var(--syn-meta);
 }
 

@@ -57,8 +57,11 @@ export interface SearchCommands {
   'search.files': { args: { project: ProjectId; query: string; limit?: number }; result: FileHit[] };
   /** 按名字模糊查找定义；`类.方法` 可限定所在的类。 */
   'search.symbols': { args: { project: ProjectId; query: string; limit?: number; types?: boolean }; result: SymbolHit[] };
-  /** 名字完全相同的定义，最可能的在前。qualifier 为点号前面的部分。 */
-  'search.definition': { args: { project: ProjectId; name: string; file: FileId; qualifier?: string }; result: SymbolHit[] };
+  /**
+   * 给出 text 与位置时先按类型推断，推得出只返回那一处；否则列出名字完全相同的定义，最可能的在前。
+   * qualifier 为点号前面的部分。
+   */
+  'search.definition': { args: { project: ProjectId; name: string; file: FileId; qualifier?: string; text?: string; line?: number; column?: number }; result: SymbolHit[] };
   /** 一个文件里的定义；不认识的类型为空。 */
   'search.outline': { args: { path: string; text: string }; result: CodeSymbol[] };
 }

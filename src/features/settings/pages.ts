@@ -1,3 +1,4 @@
+import { LangPage } from '@/features/lang/LangPage';
 import { McpPage } from '@/features/mcp/McpPage';
 import { SdkPage } from '@/features/sdk/SdkPage';
 import { ShelfLocationField } from '@/features/shelf/LocationField';
@@ -41,6 +42,7 @@ export function settingsPages(): Page[] {
     },
     { id: 'keymap', title: tr('Keymap', '键盘快捷键'), component: KeymapPage, paths: [isMac ? 'ui.keymap.mac' : 'ui.keymap.win'], keywords: [tr('Keyboard shortcuts', '快捷键 键位')] },
     { id: 'sdk', title: 'SDK', parent: tr('Build and Run', '构建与运行'), component: SdkPage, paths: [], keywords: ['JDK Java Maven Gradle Node.js Python Go Rust virtualenv'] },
+    { id: 'lang', title: tr('Code Intelligence', '代码理解'), component: LangPage, paths: [], keywords: ['LSP language server Go to definition completion Java TypeScript Python Go Rust gopls rust-analyzer jdtls pyright', tr('language server completion', '语言服务器 跳转 补全')] },
     { id: 'mcp', title: tr('AI Access', 'AI 接入'), component: McpPage, paths: [], keywords: ['MCP Claude Code Cursor Codex AI agent'] },
     {
       id: 'mappings', title: tr('Directory Mappings', '目录映射'), parent: vcs, component: MappingsPage,

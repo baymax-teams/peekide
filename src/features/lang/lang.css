@@ -1,0 +1,72 @@
+.lang {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lang-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.lang-side {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+  margin: 2px 0 0 24px;
+}
+
+.lang-actions {
+  display: flex;
+  flex: none;
+  gap: 12px;
+}
+
+.lang-note {
+  margin: 2px 0 0 24px;
+  color: var(--fg-secondary);
+  white-space: pre-wrap;
+}
+
+/* 编辑器里的说明浮层 */
+.lang-doc {
+  max-width: 560px;
+  max-height: 320px;
+  padding: 8px 12px;
+  overflow: auto;
+  font-family: var(--font-ui);
+  line-height: 1.5;
+  user-select: text;
+}
+
+.lang-doc > :first-child {
+  margin-top: 0;
+}
+
+.lang-doc > :last-child {
+  margin-bottom: 0;
+}
+
+.lang-doc p,
+.lang-doc ul,
+.lang-doc pre {
+  margin: 6px 0;
+}
+
+.lang-doc pre,
+.lang-doc code {
+  font-family: var(--font-mono);
+  white-space: pre-wrap;
+}
+
+.lang-doc hr {
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.lang-status {
+  max-width: 260px;
+}

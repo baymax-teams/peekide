@@ -22,6 +22,8 @@ export type SlotName =
   /** Git 工具窗口固定的 “Console” 标签。 */
   | 'consoleTab'
   | 'welcomeScreen'
+  /** 状态栏右侧与当前文件有关的一项。 */
+  | 'statusItem'
   /** 挂在窗口根部、无固定位置的内容（气泡、弹框调度器等）。 */
   | 'overlay';
 

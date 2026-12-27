@@ -1,0 +1,119 @@
+// 代码理解：内置的类型推断；语言服务器的打开、补全、自动导入、悬停、查用法、看库里的代码。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { action, env, open, setup, shot, teardown, temp, until } from './shell-lib.mjs';
+
+before(() => setup());
+after(teardown);
+
+const write = (dir, f, t) => (fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }), fs.writeFileSync(path.join(dir, f), t));
+async function start(page, dir, file) {
+  await page.evaluate(async (d) => (await import('/src/app/projects.ts')).openProjectPath(d, 'this'), dir);
+  await page.locator('[data-files-tree]').getByRole('treeitem').first().waitFor({ timeout: 15000 });
+  const root = await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project.path);
+  const show = (f, line, column) => page.evaluate(async ([root, path, line, column]) => (await import('/src/features/search/nav.ts')).jump({ root, path }, line, column), [root, f, line, column]);
+  const editor = page.locator('[data-editor-active]');
+  await show(file);
+  await editor.locator('.cm-line').first().waitFor();
+  /** 光标移到第 line 行第 column 列（从 0 起）。 */
+  const goto = async (f, line, column) => {
+    await show(f, line, column);
+    await page.waitForTimeout(150);
+  };
+  return { editor, goto, options: () => page.locator('.cm-tooltip-autocomplete li .cm-completionLabel').allTextContents(), tab: () => page.locator('[role=tab][aria-selected=true]').first().textContent() };
+}
+
+test('没有语言服务器：点号后列出成员，跳到类型对的那个定义', async () => {
+  const dir = temp('理解 java');
+  write(dir, 'src/shop/Order.java', 'package shop;\n\npublic class Order {\n    private int qty;\n    public int total(int times) { return qty * times; }\n    public Order copy() { return this; }\n}\n');
+  write(dir, 'src/old/Order.java', 'package old;\n\npublic class Order {\n    public int total(int times) { return 0; }\n    public void legacy() {}\n}\n');
+  write(dir, 'src/shop/App.java', 'package shop;\n\npublic class App {\n    void run(Order given) {\n        given.copy().total(2);\n        \n    }\n}\n');
+  const { id } = await env().rpc('project.open', { path: dir });
+  await open(async (page) => {
+    const e = await start(page, dir, 'src/shop/App.java');
+    await e.goto('src/shop/App.java', 5, 8);
+    await page.keyboard.type('given.', { delay: 30 });
+    await until(async () => (await e.options()).join() === 'copy,total', 'members');
+    await shot(page, 'lang-members');
+    await page.keyboard.type('to', { delay: 30 });
+    await until(async () => (await e.options()).join() === 'total', 'filtered');
+    await page.waitForTimeout(120);
+    await page.keyboard.press('Enter');
+    await until(async () => (await e.editor.locator('.cm-line').nth(5).textContent()).trim() === 'given.total', 'accepted');
+    // 两个包里都有 Order.total。
+    await e.goto('src/shop/App.java', 4, 22);
+    await action(page, 'go.definition');
+    await until(async () => (await e.editor.locator('.cm-line').first().textContent()) === 'package shop;' && (await e.editor.locator('.cm-line').nth(2).textContent()).includes('class Order'), 'definition');
+  });
+  await env().rpc('project.close', { project: id });
+});
+
+test('语言服务器：在设置里打开，补全与自动导入、悬停、查用法、标准库只读', async (t) => {
+  const modules = path.resolve('node_modules');
+  if (!fs.existsSync(path.join(modules, 'typescript'))) return t.skip('没有 TypeScript');
+  const dir = temp('理解 ts');
+  write(dir, 'tsconfig.json', '{"compilerOptions": {"strict": true, "module": "esnext", "moduleResolution": "bundler", "types": []}}');
+  write(dir, 'lib.ts', '/** 只留下还有货的。 */\nexport const inStock = <T extends { qty: number }>(xs: T[]) => xs.filter((x) => x.qty > 0);\n');
+  write(dir, 'main.ts', "import { inStock } from './lib';\n\nconst got = inStock([{ qty: 1, made: new Date() }]);\nconsole.log(got[0].made.getTime());\n");
+  write(dir, 'other.ts', 'export {};\n\n');
+  fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
+  const { id } = await env().rpc('project.open', { path: dir });
+  await open(async (page) => {
+    const e = await start(page, dir, 'main.ts');
+    // 对话框关闭之前它不会返回。
+    await page.evaluate(() => void import('/src/services.ts').then((m) => m.services.openSettings('lang')));
+    const dialog = page.getByRole('dialog');
+    await dialog.getByText('TypeScript 7').first().waitFor();
+    const box = dialog.getByRole('checkbox', { name: 'JavaScript / TypeScript' });
+    await box.click();
+    await dialog.getByText(/TypeScript 7\.[\d.]+ · from the project · (Running|Starting|Starts)/).waitFor({ timeout: 20000 });
+    await shot(page, 'lang-settings');
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+
+    // 泛型推出来的成员。
+    await e.goto('main.ts', 3, 0);
+    await page.keyboard.type('got[0].', { delay: 30 });
+    await until(async () => (await e.options()).slice().sort().join() === 'made,qty', 'generic members', 20000);
+    await page.keyboard.press('Escape');
+    for (let i = 0; i < 7; i++) await page.keyboard.press('Backspace');
+
+    // 自动导入。
+    await e.goto('other.ts', 1, 0);
+    await page.keyboard.type('inSto', { delay: 40 });
+    await until(async () => (await e.options()).includes('inStock'), 'auto import candidate');
+    await page.waitForTimeout(150);
+    await shot(page, 'lang-import');
+    await page.keyboard.press('Enter');
+    await until(async () => (await e.editor.locator('.cm-content').textContent()).includes("from './lib'") || (await e.editor.locator('.cm-content').textContent()).includes('from "./lib"'), 'import added');
+
+    // 悬停说明。
+    await e.goto('main.ts', 2, 14);
+    // 光标就在这个词上，用它的位置找鼠标该停的地方。
+    const at = await e.editor.locator('.cm-cursor-primary, .ged-caret').first().boundingBox();
+    await page.mouse.move(at.x + 14, at.y + 8);
+    await page.mouse.move(at.x + 18, at.y + 9, { steps: 3 });
+    await page.locator('.lang-doc').getByText('只留下还有货的').waitFor({ timeout: 10000 });
+    await shot(page, 'lang-hover');
+    await page.mouse.move(5, 5);
+
+    // 查用法：只列真正用到的地方。
+    await e.goto('main.ts', 2, 14);
+    await action(page, 'go.usages');
+    const find = page.locator('[data-tool-window=search]');
+    await find.getByText('Usages of “inStock”').waitFor();
+    await find.getByText(/matches in 3 files/).waitFor();
+    await shot(page, 'lang-usages');
+    await find.getByRole('button', { name: 'Back to Find' }).click();
+    await find.getByLabel('Find', { exact: true }).waitFor();
+
+    // 标准库里的定义：打开来看，不能改。
+    await e.goto('main.ts', 3, 28);
+    await action(page, 'go.definition');
+    await page.getByRole('tab', { name: /lib\.es5\.d\.ts/ }).waitFor({ timeout: 10000 });
+    await until(async () => (await e.editor.locator('.cm-content').getAttribute('contenteditable')) === 'false' || (await e.editor.locator('.cm-content').getAttribute('aria-readonly')) === 'true', 'read only');
+  });
+  await env().rpc('project.close', { project: id });
+});

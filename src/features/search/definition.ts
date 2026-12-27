@@ -4,15 +4,16 @@ import type { Extension } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 import type { DecorationSet } from '@codemirror/view';
 import { rpc } from '@/api/client';
-import type { FileId, SymbolHit } from '@/api/contract';
+import type { FileId, LangTarget, SymbolHit } from '@/api/contract';
+import { placeAt, served } from '@/features/lang/store';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
 import { notify, notifyError } from '@/state/notifications';
-import { currentProject } from '@/state/project';
+
 import { choose } from '@/ui';
 import { symbolItem } from './QuickOpen';
 import { jump } from './nav';
-import { openSearch, setQuery } from './store';
+import { openSearch, setQuery, showUsages } from './store';
 
 export interface Word {
   from: number;
@@ -46,10 +47,23 @@ export const wordAtCursor = (view: EditorView) => wordOf(view, view.state.select
 export async function goToDefinition(file: FileId, view: EditorView, pos = view.state.selection.main.head): Promise<void> {
   const w = wordOf(view, pos);
   if (!w) return;
-  const line = view.state.doc.lineAt(pos).number - 1;
+  // 位置取词的开头，点在词的末尾也算。
+  const place = placeAt(file, view.state, w.from);
+  const { line } = place;
+  if (served(file.path)) {
+    const exact = await rpc('lang.definition', place).catch(() => null);
+    const away = exact?.filter((t) => t.line !== line || t.file.path !== file.path || t.file.root !== file.root);
+    // 光标就在定义上：找用法。
+    if (exact?.length && !away!.length) return usagesAt(file, view, pos);
+    if (away?.length) {
+      const t = away.length === 1 ? away[0] : await pickTarget(away, w.text);
+      if (t) jump(t.file, t.line, t.column, t.external);
+      return;
+    }
+  }
   let list: SymbolHit[];
   try {
-    list = await rpc('search.definition', { project: currentProject().id, name: w.text, file: { root: file.root, path: file.path }, qualifier: w.qualifier });
+    list = await rpc('search.definition', { ...place, name: w.text, qualifier: w.qualifier });
   } catch (e) {
     notifyError(tr('Go to Definition', '跳到定义'), e);
     return;
@@ -70,6 +84,22 @@ export async function goToDefinition(file: FileId, view: EditorView, pos = view.
 async function pick(list: SymbolHit[], title: string): Promise<SymbolHit | undefined> {
   const i = await choose<number>({ title, items: list.map((s, value) => ({ ...symbolItem(s), value, children: undefined })), minWidth: 480, maxRows: 14 });
   return i === undefined ? undefined : list[i];
+}
+
+async function pickTarget(list: LangTarget[], name: string): Promise<LangTarget | undefined> {
+  const i = await choose<number>({ title: tr(`Definitions of “${name}”`, `“${name}”的定义`), items: list.map((t, value) => ({ value, text: t.text.trim() || t.file.path, trailing: `${t.file.path.split('/').pop()}:${t.line + 1}` })), minWidth: 480, maxRows: 14 });
+  return i === undefined ? undefined : list[i];
+}
+
+/** 有语言服务器时只列真正用到它的地方，否则按名字全文查找。 */
+export async function usagesAt(file: FileId, view: EditorView, pos = view.state.selection.main.head): Promise<void> {
+  const w = wordOf(view, pos);
+  if (!w) return;
+  if (served(file.path)) {
+    const list = await rpc('lang.references', placeAt(file, view.state, w.from)).catch(() => null);
+    if (list?.length) return showUsages(w.text, list);
+  }
+  findUsages(w.text);
 }
 
 export function findUsages(name: string) {

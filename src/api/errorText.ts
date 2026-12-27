@@ -204,6 +204,14 @@ const TEXT: Record<string, string> = {
   '{} has no static method {} for these arguments': '{} 没有接受这些参数的静态方法 {}',
   '{} is not loaded': '{} 还没有加载',
 
+  // 语言服务器
+  'The language server has stopped': '语言服务器已停止',
+  '{} is not installed': '没有安装 {}',
+  '{} stopped unexpectedly several times. {}': '{} 多次意外退出。{}',
+  'Eclipse JDT LS needs JDK 21 or later to run': 'Eclipse JDT LS 需要 JDK 21 或更高版本才能运行',
+  'The package does not contain a program for this system': '安装包里没有适合这个系统的程序',
+  'The downloaded file is damaged; try again': '下载的文件不完整，请重试',
+
   // 其他
   'curl was not found': '没有找到 curl',
   'Only http and https are supported': '只支持 http 和 https',
