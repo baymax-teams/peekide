@@ -1,7 +1,7 @@
 /** 断点与调试会话的前端镜像，以及控制命令。 */
 import { create } from 'zustand';
 import { on, rpc, toRpcError } from '@/api/client';
-import type { BreakpointState, DebugAt, DebugFrame, DebugSession, ExceptionPoint, FileId, RunConfig } from '@/api/contract';
+import type { BreakpointState, DebugAt, DebugFrame, DebugLanguage, DebugSession, ExceptionPoint, FileId, RunConfig } from '@/api/contract';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { fileKey } from '@/state/changes';
@@ -50,8 +50,13 @@ async function loadPoints() {
   if (r && useProject.getState().project?.id === project) useDebug.setState(r);
 }
 
-/** 能打断点的文件。 */
-export const DEBUGGABLE = /\.(java|kt|groovy|scala)$/i;
+const LANGUAGES: [RegExp, DebugLanguage][] = [
+  [/\.(java|kt|groovy|scala)$/i, 'java'],
+  [/\.[cm]?[jt]sx?$/i, 'node'],
+  [/\.pyw?$/i, 'python'],
+];
+/** 文件归哪种语言的调试器管；不能打断点的为 null。 */
+export const debugLanguage = (path: string): DebugLanguage | null => LANGUAGES.find(([re]) => re.test(path))?.[1] ?? null;
 
 export async function toggleBreakpoint(file: FileId, line: number) {
   const project = currentProject().id;
@@ -103,6 +108,8 @@ async function loadSessions() {
 }
 export function sessionError(e: { code: string; message: string }): string {
   if (e.code === 'noHandshake') return tr('The port does not answer as a Java debug port, or another debugger is already attached', '这个端口不是 Java 调试端口，或者已经有别的调试器连着');
+  if (e.code === 'notNode') return tr('The port does not answer as a Node.js debug port', '这个端口不是 Node.js 调试端口');
+  if (e.code === 'notPython') return tr('The port does not answer as a debugpy port', '这个端口不是 debugpy 的调试端口');
   if (e.code === 'noConnection') return tr(`Nothing is listening there. ${e.message}`, `没有程序在监听这个端口。${e.message}`);
   return e.message;
 }
@@ -166,7 +173,7 @@ export const control = {
     act(tr('Run to Cursor', '运行到光标处'), (session) =>
       rpc('debug.runTo', { session, file: { root: file.root, path: file.path }, line }).catch((e) => {
         if (toRpcError(e).code !== 'noCode') throw e;
-        notify({ type: 'warning', key: 'debug.runTo', content: tr('There is no executable code on this line, or its class is not loaded yet', '这一行没有可执行的代码，或者所在的类还没有加载') });
+        notify({ type: 'warning', key: 'debug.runTo', content: tr('There is no executable code on this line, or the code is not loaded yet', '这一行没有可执行的代码，或者代码还没有加载') });
       }),
     )(),
   popFrame: async (frame: number) => {
@@ -204,7 +211,8 @@ export const onRestart = (f: typeof restartRun) => void (restartRun = f);
 
 /** 可以断点调试的配置，与后端的判断一致。 */
 export function canDebug(c: Omit<RunConfig, 'id'>): boolean {
-  if (c.type === 'java' || c.type === 'jar') return true;
+  if (c.type === 'java' || c.type === 'jar' || c.type === 'node' || c.type === 'python') return true;
+  if (c.type === 'npm') return ['', 'run', 'test', 'start', 'exec'].includes(String(c.command ?? '').trim());
   if (c.type === 'maven') return ((c.goals ?? []) as string[]).some((g) => ['test', 'package', 'verify', 'install', 'integration-test', 'surefire:test'].includes(g) || g.endsWith('spring-boot:run'));
   if (c.type === 'gradle') return ((c.tasks ?? []) as string[]).some((t) => ['test', 'run', 'bootRun'].includes(t.split(':').pop()!));
   return false;

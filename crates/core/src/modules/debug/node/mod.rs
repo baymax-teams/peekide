@@ -90,6 +90,8 @@ struct State {
     step: Option<Stepping>,
     /// 用户点了暂停。
     pausing: bool,
+    /// 停下之后求过值、改过变量：作用域里的值是停下那一刻的，要重新取。
+    touched: bool,
 }
 impl State {
     fn bound(&mut self, b: &Breakpoint) -> &mut Bound {
@@ -371,6 +373,7 @@ impl Session {
         {
             let mut st = t.st.lock();
             st.frames = Some(Arc::new(frames));
+            st.touched = false;
             st.step = None;
             st.pausing = false;
         }
@@ -587,6 +590,29 @@ impl Session {
         t.cdp.call("Runtime.getProperties", json!({"objectId": id, "ownProperties": true, "generatePreview": true})).await
     }
 
+    /// 作用域里的变量。停下之后动过什么的话，逐个换成现在的值；`hidden` 里的名字被内层挡住，取不到。
+    async fn scope(&self, t: &Target, frame: &Json, id: &str, hidden: &HashSet<String>) -> Result<Vec<Var>> {
+        let mut vars = value::members(&self.properties(t, id).await?, id, "\u{1}");
+        vars.retain(|v| v.kind == "field");
+        vars.iter_mut().for_each(top);
+        if !t.st.lock().touched {
+            return Ok(vars);
+        }
+        let names: Vec<&str> = vars.iter().map(|v| v.name.as_str()).filter(|n| !hidden.contains(*n) && value::is_name(n)).collect();
+        // 还没执行到声明的变量一读就出错，各自兜住。
+        let text = format!("({{{}}})", names.iter().map(|n| format!("{n}: (() => {{ try {{ return {n} }} catch {{}} }})()")).collect::<Vec<_>>().join(", "));
+        let Ok(now) = self.eval(t, frame, &text, true).await else { return Ok(vars) };
+        let Some(now) = now["objectId"].as_str() else { return Ok(vars) };
+        let mut fresh: HashMap<String, Var> = value::members(&self.properties(t, now).await?, now, "\u{1}").into_iter().map(|v| (v.name.clone(), v)).collect();
+        for v in &mut vars {
+            if let Some(mut f) = fresh.remove(&v.name) {
+                top(&mut f);
+                *v = f;
+            }
+        }
+        Ok(vars)
+    }
+
     async fn read_variables(&self, at: At) -> Result<Vec<Var>> {
         let (t, f) = self.at(at)?;
         let mut out = vec![];
@@ -598,14 +624,11 @@ impl Session {
             let Some(id) = s["object"]["objectId"].as_str() else { continue };
             match s["type"].as_str() {
                 Some("local" | "block" | "catch" | "eval" | "with") => {
-                    for mut v in value::members(&self.properties(&t, id).await?, id, "\u{1}") {
+                    for v in self.scope(&t, &f, id, &names).await? {
                         // 内层的同名变量挡住外层的。
-                        if v.kind != "field" || !names.insert(v.name.clone()) {
-                            continue;
+                        if names.insert(v.name.clone()) {
+                            out.push(Var { kind: "local", ..v });
                         }
-                        top(&mut v);
-                        v.kind = "local";
-                        out.push(v);
                     }
                 }
                 // 全局作用域里都是运行时自带的东西。
@@ -625,14 +648,15 @@ impl Session {
     }
 
     async fn read_children(&self, at: At, reference: &str) -> Result<Vec<Var>> {
-        let (t, _) = self.at(at)?;
+        let (t, f) = self.at(at)?;
         let bad = || RpcError::invalid("Bad reference");
         let (kind, rest) = reference.split_once('\t').ok_or_else(bad)?;
         let out = match kind {
             "scope" => {
-                let mut v = value::members(&self.properties(&t, rest).await?, rest, "\u{1}");
-                v.retain(|v| v.kind == "field" && !matches!(v.name.as_str(), "exports" | "require" | "module" | "__filename" | "__dirname"));
-                v.iter_mut().for_each(top);
+                // 外层同名的变量取不到现在的值，照旧显示。
+                let inner = self.inner_names(&t, &f, rest).await?;
+                let mut v = self.scope(&t, &f, rest, &inner).await?;
+                v.retain(|v| !matches!(v.name.as_str(), "exports" | "require" | "module" | "__filename" | "__dirname"));
                 v
             }
             "entries" => value::entries(&self.properties(&t, rest).await?),
@@ -664,8 +688,21 @@ impl Session {
         Ok(out)
     }
 
+    /// 比 `scope` 更靠里的作用域里都有哪些名字。
+    async fn inner_names(&self, t: &Target, frame: &Json, scope: &str) -> Result<HashSet<String>> {
+        let mut names = HashSet::new();
+        if t.st.lock().touched {
+            for s in frame["scopeChain"].as_array().into_iter().flatten() {
+                let Some(id) = s["object"]["objectId"].as_str().filter(|i| *i != scope) else { break };
+                names.extend(self.properties(t, id).await?["result"].as_array().into_iter().flatten().filter_map(|p| p["name"].as_str().map(String::from)));
+            }
+        }
+        Ok(names)
+    }
+
     async fn write(&self, at: At, target: &str, expression: &str) -> Result<Var> {
         let (t, f) = self.at(at)?;
+        t.st.lock().touched = true;
         if let Some(name) = target.strip_prefix("var\t") {
             let v = self.eval(&t, &f, &format!("{name} = ({expression})"), false).await?;
             return Ok(value::show("", &v, "local", None));
@@ -688,8 +725,12 @@ impl Session {
         self.base.current(Some(stop))?;
         let t = self.target(thread)?;
         let frames = t.st.lock().frames.clone().ok_or_else(|| RpcError::new("resumed", "The program is running"))?;
-        // 引导脚本里的几帧不属于用户的程序；序号仍按原来的算。
-        let own: Vec<(usize, &Json)> = frames.iter().enumerate().filter(|(_, f)| !self.is_boot(&t, f)).collect();
+        // 引导脚本与 Node 内部的几帧不属于用户的程序；序号仍按原来的算。
+        let inside = |f: &Json| {
+            let id = f["location"]["scriptId"].as_str().unwrap_or_default();
+            !t.st.lock().scripts.contains_key(id)
+        };
+        let own: Vec<(usize, &Json)> = frames.iter().enumerate().filter(|(i, f)| *i == 0 || !self.is_boot(&t, f) && !inside(f)).collect();
         let owner = Owner::new(&*self.base.project()?);
         let mut v = vec![];
         for &(i, f) in own.iter().skip(start).take(count) {
@@ -697,7 +738,8 @@ impl Session {
             let from = f["functionLocation"].is_object().then(|| self.place(&t, &f["functionLocation"])).filter(|x| x.0 == path).map(|x| x.1);
             let source = path.as_ref().and_then(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned());
             let own = path.as_ref().filter(|p| !p.components().any(|c| c.as_os_str() == "node_modules") && p.is_file());
-            let name = f["functionName"].as_str().filter(|n| !n.is_empty()).unwrap_or("(anonymous)");
+            let top = f["functionLocation"]["lineNumber"] == 0 && f["functionLocation"]["columnNumber"] == 0;
+            let name = f["functionName"].as_str().filter(|n| !n.is_empty()).unwrap_or(if top { "(module)" } else { "(anonymous)" });
             v.push(FrameInfo { index: i, class: source.clone().unwrap_or_else(|| f["url"].as_str().unwrap_or_default().into()), method: name.into(), line: Some(line), source, from, file: own.and_then(|p| owner.file_id(p)) });
         }
         Ok(json!({"frames": v, "total": own.len()}))
@@ -911,6 +953,9 @@ impl Debugger for Session {
     fn evaluate<'a>(&'a self, at: At, expression: &'a str, pure: bool) -> Fut<'a, Var> {
         Box::pin(async move {
             let (t, f) = self.at(at)?;
+            if !pure {
+                t.st.lock().touched = true;
+            }
             let v = self.eval(&t, &f, expression, pure).await?;
             Ok(value::show(expression, &v, "local", Some(expression.trim().to_string())))
         })

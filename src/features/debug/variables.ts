@@ -18,6 +18,9 @@ export interface VarNode extends TreeNodeLike<VarNode> {
 export type Loaded = ReadonlyMap<string, DebugVar[]>;
 
 const pathOf = (parent: VarNode | null, v: DebugVar): string | undefined => {
+  if (v.path !== undefined) return v.path;
+  // 其余的是按 Java 的写法拼；调试器自己会给路径时，没给就是写不出。
+  if (v.kind === 'scope' || parent?.v.path !== undefined || parent?.v.kind === 'scope') return undefined;
   if (!parent) return v.kind === 'note' || v.kind === 'static' ? undefined : v.name;
   if (v.kind === 'element' && parent.path && parent.v.ref?.startsWith('arr:')) return `${parent.path}[${v.name}]`;
   if (v.kind === 'element' && parent.path && parent.v.ref?.startsWith('list:')) return `${parent.path}.get(${v.name})`;

@@ -77,6 +77,9 @@ async fn breakpoints_steps_and_values() {
     d.env.ok("debug.setValue", a.with(json!({"target": var(&v, "sum")["set"], "expression": "100"}))).await;
     d.env.ok("debug.setValue", a.with(json!({"target": var(&f, "qty")["set"], "expression": "4"}))).await;
     assert_eq!((a.eval("sum").await, a.eval("order.qty").await), ("100".into(), "4".into()));
+    // 变量列表也是新的值。
+    let v = a.vars().await;
+    assert_eq!((&var(&v, "sum")["value"], &var(&v, "i")["value"], &var(&v, "sum")["set"]), (&json!("100"), &json!("3"), &json!("var\tsum")));
 
     // 单步。
     let a = a.step("into").await;
@@ -261,4 +264,25 @@ async fn stop_and_attach() {
     d.env.ok("debug.attach", json!({"project": d.id, "host": "127.0.0.1", "port": port, "language": "node", "title": "x"})).await;
     d.ended().await;
     assert_eq!(d.session().await["error"]["code"], "noConnection");
+}
+
+/// 真实的工具链：用 Vitest 跑本仓库的一条前端用例，断点打在被测的 TypeScript 里。没装依赖时跳过。
+#[tokio::test(flavor = "multi_thread")]
+async fn vitest_in_this_repository() {
+    let repo: std::path::PathBuf = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().components().collect();
+    if !repo.join("node_modules/vitest/vitest.mjs").is_file() {
+        return;
+    }
+    let mut d = D::new(&[]).await;
+    let p = d.env.eng.register_project(&repo, vec![]);
+    (d.id, d.dir) = (p.id.clone(), repo.clone());
+    let text = std::fs::read_to_string(repo.join("src/state/layout.ts")).unwrap();
+    let line = text.lines().position(|l| l.contains("if (tab?.mayClose")).unwrap();
+    d.env.ok("debug.setBreakpoint", json!({"project": d.id, "breakpoint": {"file": d.file("src/state/layout.ts"), "line": line, "condition": "id === 'b'"}})).await;
+    d.start(json!({"name": "t", "type": "node", "program": "node_modules/vitest/vitest.mjs", "args": ["run", "src/state/layout.test.ts"]})).await;
+    let a = d.stopped(0).await;
+    assert_eq!((a.place().await, a.eval("tab.title").await), (("src/state/layout.ts".into(), line as u64), "\"b\"".into()));
+    a.resume().await;
+    d.ended().await;
+    assert!(d.output().await.contains("1 passed"), "{}", d.output().await);
 }

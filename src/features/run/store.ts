@@ -13,7 +13,7 @@ import { confirm, openExternal } from '@/ui';
 import { confirmTrust } from './TrustDialog';
 import { portQuestion } from './text';
 
-export type StartOptions = { debug?: boolean; ignorePort?: boolean; install?: boolean; ignoreDependencies?: boolean };
+export type StartOptions = { debug?: boolean; ignorePort?: boolean; install?: boolean; ignoreDependencies?: boolean; installDebugger?: boolean };
 /** 已保存的配置用 id，临时的直接给出内容。 */
 export type Target = { id: string } | { config: Omit<RunConfig, 'id'> };
 
@@ -140,8 +140,19 @@ export async function start(target: Target, options: StartOptions = {}): Promise
         });
         if (!r) return false;
         options = { ...options, ...(r === 'extra' ? { ignoreDependencies: true } : { install: true }) };
+      } else if (err.code === 'debuggerMissing') {
+        const r = await confirm({
+          title: tr('Download the Python Debugger?', '下载 Python 调试器？'),
+          message: tr(
+            `Debugging “${d.name}” needs debugpy, Microsoft's debugger for Python (about 20 MB). It is downloaded with your own pip into the application's folder; the project's environment is not changed:\n\n${d.path}`,
+            `调试“${d.name}”需要 debugpy，微软官方的 Python 调试器，约 20 MB。会用你自己的 pip 下载到本应用的目录，不改动项目的环境：\n\n${d.path}`,
+          ),
+          okText: tr('Download and Debug', '下载并调试'),
+        });
+        if (!r) return false;
+        options = { ...options, installDebugger: true };
       } else {
-        if (err.code === 'debugPortBusy') err.message = tr('Port 5005, which Gradle always uses for debugging, is already in use', 'Gradle 固定用 5005 端口调试，而它已被占用');
+        if (err.code === 'debugPortBusy' && d?.port === 5005) err.message = tr('Port 5005, which Gradle always uses for debugging, is already in use', 'Gradle 固定用 5005 端口调试，而它已被占用');
         notifyError(tr('Cannot Start', '无法启动'), err);
         return false;
       }

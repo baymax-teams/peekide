@@ -5,7 +5,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, hoverTooltip } from '@c
 import type { DecorationSet } from '@codemirror/view';
 import { useEffect, useMemo, useRef } from 'react';
 import { rpc } from '@/api/client';
-import type { BreakpointState, DebugVar, FileId } from '@/api/contract';
+import type { BreakpointState, DebugLanguage, DebugVar, FileId } from '@/api/contract';
 import type { FileContext } from '@/app/fileHooks';
 import { tr } from '@/i18n';
 import { fileKey } from '@/state/changes';
@@ -13,7 +13,7 @@ import { currentProject } from '@/state/project';
 import { openMenuAt } from '@/ui';
 import type { GutterCell, GutterSlot } from '@/ui/editor';
 import { editBreakpoint } from './BreakpointsDialog';
-import { DEBUGGABLE, at, control, currentFrame, currentSession, removePoints, saveBreakpoint, toggleBreakpoint, useDebug } from './store';
+import { at, control, currentFrame, currentSession, debugLanguage, removePoints, saveBreakpoint, toggleBreakpoint, useDebug } from './store';
 
 // ── 断点位置随编辑移动 ──
 
@@ -46,14 +46,14 @@ export function breakpointTitle(b: BreakpointState): string {
     b.condition && tr(`Condition: ${b.condition}`, `条件：${b.condition}`),
     b.log && tr(`Logs: ${b.log}`, `输出：${b.log}`),
     b.hits && tr(`Stops from hit ${b.hits}`, `第 ${b.hits} 次命中起停下`),
-    b.bound === false && tr('Not active yet: the class is not loaded, or there is no code here', '尚未生效：类还没有加载，或附近没有代码'),
+    b.bound === false && tr('Not active yet: the code is not loaded, or there is no code here', '尚未生效：代码还没有加载，或附近没有代码'),
     b.actual != null && b.actual !== b.line && tr(`Actually stops at line ${b.actual + 1}`, `实际停在第 ${b.actual + 1} 行`),
   ].filter(Boolean).join('\n');
 }
 
 const EMPTY: BreakpointState[] = [];
 export function useBreakpointGutter({ file, rev, handle, text }: FileContext): GutterSlot | null {
-  const on = !rev && DEBUGGABLE.test(file.path);
+  const on = !rev && !!debugLanguage(file.path);
   const key = fileKey(file);
   const all = useDebug((s) => (on ? s.breakpoints : EMPTY));
   const mine = useMemo(() => all.filter((b) => fileKey(b.file) === key), [all, key]);
@@ -172,12 +172,13 @@ const hereField = StateField.define<DecorationSet>({
 });
 
 /** 从方法开头到当前行，每行末尾写出这一行里提到的变量现在的值。 */
-export function inlineValues(lines: readonly string[], from: number, current: number, vars: readonly Pick<DebugVar, 'name' | 'value' | 'kind'>[]): Map<number, string> {
+export function inlineValues(lines: readonly string[], from: number, current: number, vars: readonly Pick<DebugVar, 'name' | 'value' | 'kind'>[], language: DebugLanguage = 'java'): Map<number, string> {
   const by = new Map(vars.filter((v) => (v.kind === 'arg' || v.kind === 'local') && v.value).map((v) => [v.name, v.value.length > 60 ? `${v.value.slice(0, 60)}…` : v.value]));
   const out = new Map<number, string>();
   if (!by.size) return out;
   for (let i = Math.max(from, current - 300); i <= current && i < lines.length; i++) {
-    const code = lines[i].replace(/"(?:[^"\\]|\\.)*"/g, '""').replace(/\/\/.*$/, '');
+    // 单引号在 Java 里是字符，在别处是字符串，去掉都没有影响。
+    const code = lines[i].replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""').replace(language === 'python' ? /#.*$/ : /\/\/.*$/, '');
     const seen = new Set<string>();
     for (const m of code.matchAll(/(?<![\w$.])[A-Za-z_$][\w$]*/g)) if (by.has(m[0])) seen.add(m[0]);
     if (seen.size) out.set(i, [...seen].slice(0, 5).map((n) => `${n}: ${by.get(n)}`).join('  '));
@@ -224,7 +225,7 @@ function executionPlugin(file: FileId): Extension {
         const vars = await rpc('debug.variables', a).catch(() => []);
         if (turn !== this.turn) return;
         const now = this.view.state.doc;
-        const values = inlineValues(now.toString().split('\n'), f.from ?? f.line, f.line, vars);
+        const values = inlineValues(now.toString().split('\n'), f.from ?? f.line, f.line, vars, debugLanguage(file.path) ?? undefined);
         const list: Range<Decoration>[] = [mark, ...[...values].map(([i, t]) => Decoration.widget({ widget: new ValueWidget(t), side: 1 }).range(now.line(i + 1).to))];
         show(Decoration.set(list, true));
       }

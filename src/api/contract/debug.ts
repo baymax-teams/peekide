@@ -31,8 +31,10 @@ export type StopReason =
   | { kind: 'exception'; class: string; message: string; caught: boolean }
   | { kind: 'step' | 'goto' | 'pause' };
 
+export type DebugLanguage = 'java' | 'node' | 'python';
 export interface DebugSession {
   id: string;
+  language: DebugLanguage;
   /** 对应的运行会话；附加上去的没有。 */
   run: string | null;
   title: string;
@@ -68,7 +70,8 @@ export interface DebugVar {
   name: string;
   type: string;
   value: string;
-  kind: 'this' | 'arg' | 'local' | 'field' | 'static' | 'element' | 'entry' | 'more' | 'note';
+  /** scope 为一组变量：闭包、模块、Map 的各项等，name 说明是哪一种。 */
+  kind: 'this' | 'arg' | 'local' | 'field' | 'static' | 'element' | 'entry' | 'more' | 'note' | 'scope';
   /** 可以展开。 */
   ref?: string;
   /** 可以修改；传给 debug.setValue 的 target。 */
@@ -77,6 +80,8 @@ export interface DebugVar {
   lazy?: string;
   /** value 只是开头一段；完整内容用 debug.text 取。 */
   long?: string;
+  /** 取到它的完整表达式。Java 不给，由界面拼。 */
+  path?: string;
 }
 /** 停下时的某一帧。 */
 export interface DebugAt {
@@ -101,7 +106,7 @@ export interface DebugCommands {
   'debug.sessions': { args: { project: ProjectId }; result: DebugSession[] };
   /** 本机正在运行的 Java 程序；没有 port 的启动时没开调试端口，附加不上。 */
   'debug.jvms': { args: { project: ProjectId }; result: { pid: number; name: string; port?: number }[] };
-  'debug.attach': { args: { project: ProjectId; host: string; port: number; title?: string }; result: DebugSession };
+  'debug.attach': { args: { project: ProjectId; host: string; port: number; title?: string; language?: DebugLanguage }; result: DebugSession };
   /** 断开调试器，程序继续运行。 */
   'debug.detach': { args: { session: string }; result: null };
   /** 从列表移除已结束的会话。 */

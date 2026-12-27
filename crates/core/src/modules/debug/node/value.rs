@@ -9,13 +9,17 @@ pub const PAGE: usize = 100;
 /// 列表里的字符串只显示这么长，完整内容另取。
 const TEXT: usize = 500;
 
+/// 能直接写成变量名。
+pub fn is_name(s: &str) -> bool {
+    s.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$') && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+}
+
 /// 取成员的写法：`.name`、`[0]`、`["a b"]`。
 pub fn member(path: &str, name: &str) -> Option<String> {
     if path.is_empty() {
         return None;
     }
-    let ident = |s: &str| s.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$') && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$');
-    Some(if name.starts_with('#') || ident(name) {
+    Some(if name.starts_with('#') || is_name(name) {
         format!("{path}.{name}")
     } else if !name.is_empty() && name.bytes().all(|b| b.is_ascii_digit()) {
         format!("{path}[{name}]")

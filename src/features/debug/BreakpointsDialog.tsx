@@ -1,31 +1,35 @@
 /** 编辑单个断点、查看全部断点与异常断点、附加到进程。 */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { rpc, toRpcError } from '@/api/client';
-import type { BreakpointState, ExceptionPoint } from '@/api/contract';
+import type { BreakpointState, DebugLanguage, ExceptionPoint } from '@/api/contract';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { openDialog } from '@/state/dialogs';
 import type { DialogProps } from '@/state/dialogs';
 import { notifyError } from '@/state/notifications';
 import { currentProject } from '@/state/project';
-import { Banner, Button, Checkbox, Dialog, EmptyState, IconButton, Spinner, Splitter, TextField, prompt } from '@/ui';
+import { useUiState } from '@/state/settings';
+import { Banner, Button, Checkbox, Dialog, EmptyState, IconButton, Select, Spinner, Splitter, TextField, prompt } from '@/ui';
 import { Tree, TreeState } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
 import { breakpointIcon } from './editor';
-import { describeBreakpoint, removePoints, saveBreakpoint, useDebug } from './store';
+import { debugLanguage, describeBreakpoint, removePoints, saveBreakpoint, useDebug } from './store';
 import './debug.css';
 
+const LOGS: Record<DebugLanguage, string> = { java: '"i=" + i', node: '`i=${i}`', python: 'f"i={i}"' };
+
 function Fields({ value: b, onChange, autoFocus }: { value: BreakpointState; onChange: (b: BreakpointState) => void; autoFocus?: boolean }) {
+  const language = debugLanguage(b.file.path) ?? 'java';
   return (
     <div className="dbg-form">
       <Checkbox checked={b.enabled} onChange={(enabled) => onChange({ ...b, enabled })}>{tr('Enabled', '启用')}</Checkbox>
       <label>{tr('Condition:', '条件：')}</label>
       <TextField value={b.condition ?? ''} width="100%" mono autoFocus={autoFocus} placeholder="order.qty > 10" aria-label={tr('Condition:', '条件：')} onChange={(condition) => onChange({ ...b, condition: condition || undefined })} />
       <label>{tr('Log instead of stopping:', '不停下，只输出：')}</label>
-      <TextField value={b.log ?? ''} width="100%" mono placeholder={'"i=" + i'} aria-label={tr('Log instead of stopping:', '不停下，只输出：')} onChange={(log) => onChange({ ...b, log: log || undefined })} />
+      <TextField value={b.log ?? ''} width="100%" mono placeholder={LOGS[language]} aria-label={tr('Log instead of stopping:', '不停下，只输出：')} onChange={(log) => onChange({ ...b, log: log || undefined })} />
       <label>{tr('Stop from hit number:', '从第几次命中起停下：')}</label>
       <TextField value={b.hits ? String(b.hits) : ''} width={90} inputMode="numeric" aria-label={tr('Stop from hit number:', '从第几次命中起停下：')} onChange={(v) => /^\d{0,6}$/.test(v) && onChange({ ...b, hits: Number(v) || undefined })} />
-      <Checkbox checked={!!b.threadOnly} comment={tr('Other threads keep running', '其他线程继续运行')} onChange={(threadOnly) => onChange({ ...b, threadOnly: threadOnly || undefined })}>{tr('Suspend this thread only', '只挂起当前线程')}</Checkbox>
+      {language === 'java' && <Checkbox checked={!!b.threadOnly} comment={tr('Other threads keep running', '其他线程继续运行')} onChange={(threadOnly) => onChange({ ...b, threadOnly: threadOnly || undefined })}>{tr('Suspend this thread only', '只挂起当前线程')}</Checkbox>}
     </div>
   );
 }
@@ -91,7 +95,7 @@ function AllDialog() {
     return { icon: e.enabled ? 'breakpoint' : 'breakpointOff', check: { state: e.enabled ? 'on' : 'off' }, text: [{ text: e.class ? e.class.split('.').pop()! : tr('Any exception', '任意异常'), main: true }, { text: `  ${[e.caught && tr('caught', '已捕获'), e.uncaught && tr('uncaught', '未捕获')].filter(Boolean).join(' · ')}`, gray: true }], tooltip: e.class || undefined };
   }, []);
   const addException = async () => {
-    const name = await prompt({ title: tr('Add Exception Breakpoint', '添加异常断点'), message: tr('Full class name of the exception:', '异常的完整类名：'), placeholder: 'java.lang.NullPointerException', mono: true, width: 460, validate: (v) => (/^[\w$]+(\.[\w$]+)*$/.test(v.trim()) ? null : tr('Not a class name', '不是类名')) });
+    const name = await prompt({ title: tr('Add Exception Breakpoint', '添加异常断点'), message: tr('Exception class. Java needs the full name; for Node.js and Python give the name alone, such as TypeError:', '异常的类名。Java 写完整类名；Node.js、Python 只写名字，如 TypeError：'), placeholder: 'java.lang.NullPointerException', mono: true, width: 460, validate: (v) => (/^[\w$]+(\.[\w$]+)*$/.test(v.trim()) ? null : tr('Not a class name', '不是类名')) });
     if (name) await saveException({ class: name.trim(), caught: true, uncaught: true, enabled: true });
   };
   return (
@@ -160,10 +164,18 @@ export const showBreakpoints = () => openDialog(AllDialog, {});
 
 // ── 附加 ──
 
+/** 各语言惯用的端口与启动办法。 */
+const HOW: Record<DebugLanguage, { title: string; port: string; command: string }> = {
+  java: { title: 'Java', port: '5005', command: 'java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5005 …' },
+  node: { title: 'Node.js', port: '9229', command: 'node --inspect=127.0.0.1:9229 …' },
+  python: { title: 'Python', port: '5678', command: 'python -m debugpy --listen 127.0.0.1:5678 …' },
+};
+
 function AttachDialog({ close }: DialogProps<void>) {
+  const [language, setLanguage] = useUiState<DebugLanguage>('debug.attachLanguage', 'java');
   const [list, setList] = useState<{ pid: number; name: string; port?: number }[] | null>(null);
   const [host, setHost] = useState('127.0.0.1');
-  const [port, setPort] = useState('5005');
+  const [port, setPort] = useState(HOW[language].port);
   const project = currentProject().id;
   const load = () => {
     setList(null);
@@ -172,7 +184,7 @@ function AttachDialog({ close }: DialogProps<void>) {
   useEffect(load, []);
   const attach = async (h: string, p: number, title?: string) => {
     try {
-      await rpc('debug.attach', { project, host: h, port: p, title });
+      await rpc('debug.attach', { project, host: h, port: p, title, language });
       close();
     } catch (e) {
       notifyError(tr('Cannot Attach', '无法附加'), e);
@@ -181,9 +193,13 @@ function AttachDialog({ close }: DialogProps<void>) {
   const local = /^(127\.0\.0\.1|localhost|::1)$/.test(host.trim());
   const ready = !!host.trim() && Number(port) > 0 && Number(port) < 65536;
   return (
-    <Dialog title={tr('Attach to a Java Process', '附加到 Java 进程')} width={600} okText={tr('Attach', '附加')} okDisabled={!ready} onOk={() => void attach(host.trim(), Number(port))}>
+    <Dialog title={tr('Attach to a Running Program', '附加到正在运行的程序')} width={600} okText={tr('Attach', '附加')} okDisabled={!ready} onOk={() => void attach(host.trim(), Number(port))}>
       <div className="dbg-attach">
-        <div className="dbg-jvms">
+        <div className="dbg-address">
+          <label>{tr('Language:', '语言：')}</label>
+          <Select value={language} options={(Object.keys(HOW) as DebugLanguage[]).map((l) => ({ value: l, label: HOW[l].title }))} onChange={(l) => (setLanguage(l as DebugLanguage), setPort(HOW[l as DebugLanguage].port))} aria-label={tr('Language', '语言')} />
+        </div>
+        {language === 'java' && <><div className="dbg-jvms">
           {!list ? <Spinner /> : !list.length ? <span className="secondary">{tr('No Java program is running on this computer', '这台电脑上没有正在运行的 Java 程序')}</span> : list.map((p) => (
             <div key={p.pid} className="dbg-jvm">
               <span className="ellipsis" title={p.name}>{p.name.split(/[\\/]/).pop()}</span>
@@ -192,15 +208,15 @@ function AttachDialog({ close }: DialogProps<void>) {
             </div>
           ))}
         </div>
-        <Button variant="link" onClick={load}>{tr('Refresh', '刷新')}</Button>
+        <Button variant="link" onClick={load}>{tr('Refresh', '刷新')}</Button></>}
         <div className="dbg-address">
-          <label>{tr('Or connect to:', '或者连接到：')}</label>
+          <label>{language === 'java' ? tr('Or connect to:', '或者连接到：') : tr('Connect to:', '连接到：')}</label>
           <TextField value={host} onChange={setHost} width={200} mono aria-label={tr('Host', '主机')} />
           <span>:</span>
           <TextField value={port} onChange={(v) => /^\d{0,5}$/.test(v) && setPort(v)} width={80} mono aria-label={tr('Port', '端口')} />
         </div>
         {!local && <Banner type="warning">{tr('The debug protocol has no encryption or authentication. Use it only on networks you trust.', '调试协议没有加密，也不验证身份，只应在可信的网络里使用。')}</Banner>}
-        <div className="set-comment">{tr('A program can be attached only when it was started with a debug port, for example:', '只有启动时开了调试端口的程序才能附加，例如：')}<br /><code className="selectable">java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5005 …</code></div>
+        <div className="set-comment">{tr('A program can be attached only when it was started with a debug port, for example:', '只有启动时开了调试端口的程序才能附加，例如：')}<br /><code className="selectable">{HOW[language].command}</code></div>
       </div>
     </Dialog>
   );

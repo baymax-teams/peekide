@@ -105,10 +105,11 @@ export interface RunCommands {
    * 启动。同一配置正在运行时先停掉旧的，除非允许多开。复合配置返回多个会话。
    * 需要用户决定的情况以错误返回，确认后带对应选项重试：
    * untrustedRun（details={configs}，先调用 run.trust）、portBusy（{port, owner, name} → ignorePort）、
-   * dependenciesMissing（{kind, path, command, name} → install 或 ignoreDependencies）。
+   * dependenciesMissing（{kind, path, command, name} → install 或 ignoreDependencies）、
+   * debuggerMissing（{kind, name, path} → installDebugger，用用户的 pip 下载到 path）。
    */
   'run.start': {
-    args: { project: ProjectId; id?: string; config?: RunConfig; options?: { debug?: boolean; ignorePort?: boolean; install?: boolean; ignoreDependencies?: boolean } };
+    args: { project: ProjectId; id?: string; config?: RunConfig; options?: { debug?: boolean; ignorePort?: boolean; install?: boolean; ignoreDependencies?: boolean; installDebugger?: boolean } };
     result: { sessions: string[] };
   };
   /** 请求程序自行退出，超过配置的时间再强制结束；force 或再次调用则立即强制。 */

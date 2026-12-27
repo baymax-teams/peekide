@@ -29,7 +29,7 @@ export function DebugView() {
     return (
       <EmptyState
         style={{ height: '100%' }}
-        lines={[tr('Nothing is being debugged', '没有正在调试的程序'), tr('Click next to a line number to set a breakpoint, then start with Debug', '在行号旁单击设置断点，再点“调试”启动'), [{ link: tr('Attach to a running Java process…', '附加到正在运行的 Java 进程…'), onClick: () => void showAttach() }]]}
+        lines={[tr('Nothing is being debugged', '没有正在调试的程序'), tr('Click next to a line number to set a breakpoint, then start with Debug', '在行号旁单击设置断点，再点“调试”启动'), [{ link: tr('Attach to a running program…', '附加到正在运行的程序…'), onClick: () => void showAttach() }]]}
       />
     );
   }
@@ -46,7 +46,7 @@ export function DebugView() {
             '-',
             { action: 'debug.stepOver' }, { action: 'debug.stepInto' }, { action: 'debug.stepOut' }, { action: 'debug.runToCursor' },
             '-',
-            { action: 'debug.hotSwap' },
+            ...(session.language === 'java' ? [{ action: 'debug.hotSwap' }] : []),
             { icon: 'viewBreakpoints', text: tr('View Breakpoints…', '查看断点…'), run: () => void showBreakpoints() },
             { icon: 'muteBreakpoints', text: tr('Mute Breakpoints', '忽略全部断点'), checked: s.muted, run: () => void setMuted(!s.muted) },
           ]}
@@ -135,6 +135,13 @@ function Frames({ session }: { session: DebugSession }) {
 }
 
 // ── 变量 ──
+
+/** 一组变量的名字；闭包后面可能跟着函数名。 */
+function scopeName(name: string): string {
+  const [kind, ...rest] = name.split(' ');
+  const known: Record<string, string> = { closure: tr('closure', '闭包'), module: tr('module', '模块'), class: tr('classes', '类'), entries: tr('entries', '各项'), prototype: tr('prototype', '原型') };
+  return [known[kind] ?? kind, ...rest].join(' ');
+}
 
 const evalError = (e: unknown) => {
   const x = toRpcError(e);
@@ -238,13 +245,14 @@ function Variables() {
     if (v.kind === 'note' && v.name === 'noLocals') return { icon: 'info', text: [{ text: tr('Local variables are not in the class file. Compile with -g to see them.', '类文件里没有局部变量信息，编译时加上 -g 才能看到。'), gray: true }] };
     if (v.kind === 'note' && !v.ref) return { text: [{ text: v.name, color: 'var(--fg-error)' }] };
     if (v.kind === 'note') return { text: [{ text: tr('internal fields', '内部字段'), gray: true }, { text: `  ${v.type}`, gray: true }] };
+    if (v.kind === 'scope') return { text: [{ text: scopeName(v.name), gray: true }, { text: v.type ? `  ${v.type}` : '', gray: true }] };
     if (v.kind === 'static' && v.ref?.startsWith('static:')) return { text: [{ text: 'static', gray: true }, { text: `  ${v.type}`, gray: true }] };
     if (v.kind === 'more') return { text: [{ text: tr(v.name, `还有 ${v.name.split(' ')[0]} 项`), gray: true }] };
     const parts: TextFragment[] = [{ text: v.name, className: 'dbg-name', main: true }];
     if (n.error) parts.push({ text: `  ${n.error}`, color: 'var(--fg-error)' });
     else parts.push({ text: ' = ' }, { text: v.value, className: n.changed ? 'dbg-value dbg-changed' : 'dbg-value' }, { text: v.type ? `  ${v.type}` : '', gray: true });
     const actions = [
-      ...(v.lazy ? [{ id: 'text', title: tr('Call toString()', '调用 toString()'), text: 'toString()', onClick: () => void text(n, v.lazy!) }] : []),
+      ...(v.lazy ? [{ id: 'text', title: v.path === undefined ? tr('Call toString()', '调用 toString()') : tr('Run the getter', '运行取值方法'), text: v.path === undefined ? 'toString()' : tr('get value', '取值'), onClick: () => void text(n, v.lazy!) }] : []),
       ...(v.long ? [{ id: 'long', title: tr('Show the full text', '查看完整内容'), text: tr('full text', '完整内容'), onClick: () => void text(n, v.long!), always: true }] : []),
       ...(n.watch !== undefined ? [{ id: 'remove', title: tr('Remove Watch', '移除监视'), icon: 'closeSmall', onClick: () => setWatches(useDebug.getState().watches.filter((_, i) => i !== n.watch)) }] : []),
     ];
@@ -283,7 +291,7 @@ function Variables() {
             else return;
             e.preventDefault();
           }}
-          onContextMenu={({ x, y, node }) => node && !node.loading && node.v.kind !== 'note' && node.v.kind !== 'more' && openMenuAt({ left: x, right: x, top: y, bottom: y }, () => menu(node))}
+          onContextMenu={({ x, y, node }) => node && !node.loading && node.v.kind !== 'note' && node.v.kind !== 'more' && node.v.kind !== 'scope' && openMenuAt({ left: x, right: x, top: y, bottom: y }, () => menu(node))}
           empty=""
         />
       </div>

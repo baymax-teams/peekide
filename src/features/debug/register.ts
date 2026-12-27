@@ -13,7 +13,7 @@ import { registerToolWindow } from '@/state/toolWindows';
 import { showAttach, showBreakpoints } from './BreakpointsDialog';
 import { DebugView } from './DebugView';
 import { debugExtension, useBreakpointGutter } from './editor';
-import { DEBUGGABLE, canDebug, control, currentSession, initDebug, onRestart, setWatches, toggleBreakpoint, useDebug } from './store';
+import { canDebug, control, currentSession, debugLanguage, initDebug, onRestart, setWatches, toggleBreakpoint, useDebug } from './store';
 import './debug.css';
 
 registerToolWindow({
@@ -21,7 +21,7 @@ registerToolWindow({
   shortcut: { mac: 'Mod+5', win: 'Alt+5' }, useDot: () => useDebug((s) => s.sessions.some((x) => x.phase !== 'ended')), component: DebugView,
 });
 addFileGutter(useBreakpointGutter);
-addFileExtension(({ file, rev }) => useMemo(() => (rev || !DEBUGGABLE.test(file.path) ? null : debugExtension({ root: file.root, path: file.path })), [file.root, file.path, rev]));
+addFileExtension(({ file, rev }) => useMemo(() => (rev || !debugLanguage(file.path) ? null : debugExtension({ root: file.root, path: file.path })), [file.root, file.path, rev]));
 
 const hasProject = () => !!useProject.getState().project;
 const phase = () => currentSession()?.phase;
@@ -30,7 +30,7 @@ const cursor = () => openFiles.get(useLayout.getState().activeEditor ?? '')?.han
 const here = () => {
   const f = currentFile();
   const line = cursor();
-  return f && line !== undefined && DEBUGGABLE.test(f.path) ? { f, line } : null;
+  return f && line !== undefined && debugLanguage(f.path) ? { f, line } : null;
 };
 /** 当前会话对应的运行会话。 */
 const run = () => useRuns.getState().sessions.find((s) => s.id === currentSession()?.run);
