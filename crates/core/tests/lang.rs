@@ -257,10 +257,12 @@ async fn java() {
     let s = l.status().await;
     assert_eq!(s["lacks"], Value::Null, "{s}");
     let (home, saved) = (l.env.eng.data_dir.join("tools/jdtls").components().collect::<PathBuf>(), cache(&format!("jdtls-{}", slimstudio_core::modules::lang::servers::JDTLS.0)));
-    if saved.is_dir() {
+    // 流水线恢复出来的缓存可能只剩空壳。
+    if saved.join("VERSION").is_file() && saved.join("plugins").read_dir().is_ok_and(|d| d.count() > 100) {
         link(&saved, &home);
         l.env.ok("lang.restart", json!({"server": "java"})).await;
     } else {
+        let _ = std::fs::remove_dir_all(&saved);
         l.env.ok("lang.install", json!({"server": "java"})).await;
         copy(&home, &saved.with_extension("tmp"));
         std::fs::rename(saved.with_extension("tmp"), &saved).unwrap();
