@@ -11,6 +11,8 @@ pub struct Toolchain {
     go: PathBuf,
     env: Vec<(OsString, OsString)>,
     minor: u32,
+    /// 编译 Delve 时要加的标志。
+    tags: Option<&'static str>,
     dlv: Option<PathBuf>,
 }
 
@@ -28,9 +30,11 @@ impl Toolchain {
         sdk.apply(&mut env);
         let go = sdk.program().unwrap_or("go".into());
         // 项目的 go.mod 可能要求比本机更新的 Go，那时实际编译用的是自动下载的那一份。
-        let real = ask(&go, &["env", "GOVERSION"], Some(&env), Some(dir)).await;
-        let minor = real.as_deref().and_then(|v| minor(v, "go")).or_else(|| version::numbers(Kind::Go, &sdk.version).get(1).copied()).unwrap_or(0);
-        let mut t = Self { go, env, minor, dlv: None };
+        let real = ask(&go, &["env", "GOVERSION", "GOOS", "GOARCH"], Some(&env), Some(dir)).await.unwrap_or_default();
+        let minor = minor(&real, "go").or_else(|| version::numbers(Kind::Go, &sdk.version).get(1).copied()).unwrap_or(0);
+        // Delve 把这个平台标为实验性，不加标志不给编译。
+        let tags = real.lines().map(str::trim).skip(1).eq(["windows", "arm64"]).then_some("exp.winarm64");
+        let mut t = Self { go, env, minor, tags, dlv: None };
         t.dlv = t.find(eng).await;
         t
     }
@@ -76,7 +80,10 @@ impl Toolchain {
         set_env(&mut env, OsStr::new("GOFLAGS"), "".into());
         // 1.21 起 Go 会自动取得更新的工具链；再早的只能用当时的 Delve。
         let version = if self.minor < 21 { "v1.21.2" } else { "latest" };
-        Ok((self.go.clone(), vec!["install".into(), format!("github.com/go-delve/delve/cmd/dlv@{version}").into()], env, to))
+        let mut args: Vec<OsString> = vec!["install".into()];
+        args.extend(self.tags.map(|t| format!("-tags={t}").into()));
+        args.push(format!("github.com/go-delve/delve/cmd/dlv@{version}").into());
+        Ok((self.go.clone(), args, env, to))
     }
     /// 装好之后放到正式的位置。
     pub fn installed(&self, eng: &Engine, from: &Path) -> Result<PathBuf> {

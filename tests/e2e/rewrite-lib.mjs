@@ -1,6 +1,6 @@
 // 历史改写各测试文件共用的环境与操作。每个文件独立启动后端，可以并行。
 // SLIMSTUDIO_VITE 复用已运行的 vite，SLIMSTUDIO_NO_BUILD 跳过后端构建，SLIMSTUDIO_E2E_DIR 指定数据目录，
-// SLIMSTUDIO_SHOTS 指定截图目录，SLIMSTUDIO_WEBKIT 给出 WebKit 可执行文件时改用 WebKit。
+// SLIMSTUDIO_SHOTS 指定截图目录，SLIMSTUDIO_SLOW 给浏览器限速（倍数），SLIMSTUDIO_WEBKIT 给出 WebKit 可执行文件时改用 WebKit。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -64,8 +64,30 @@ export async function open(r, fn, { ui = {}, theme, query = {}, size = [1360, 86
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, locale: 'en-US', colorScheme: theme ?? 'dark' });
   const page = await ctx.newPage();
   page.setDefaultTimeout(20000);
+  // 模拟慢的机器，用来重现只在流水线上偶发的失败：SLIMSTUDIO_SLOW=8 为慢 8 倍。
+  if (process.env.SLIMSTUDIO_SLOW) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLIMSTUDIO_SLOW) });
   // 其他文件的编译错误遮罩会挡住点击；功能本身的错误由 pageerror 发现。
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.head.appendChild(document.createElement('style')).append('vite-error-overlay{display:none}')));
+  // 后端的提问会发给所有窗口。同时跑的用例共用一个后端，别的用例弹出的对话框会抢走这里的焦点，还可能被这里回答掉。
+  await page.addInitScript((name) => {
+    const mine = (i) => !i.payload.root || i.payload.root.replace(/\\/g, '/').endsWith(`/${name}`);
+    const Source = window.EventSource;
+    window.EventSource = class extends Source {
+      set onmessage(f) {
+        super.onmessage = (m) => {
+          const e = JSON.parse(m.data);
+          if (e.name !== 'interaction' || mine(e.payload)) f(m);
+        };
+      }
+    };
+    const { fetch } = window;
+    window.fetch = async (url, o) => {
+      const r = await fetch(url, o);
+      if (!String(o?.body).startsWith('{"cmd":"app.interactions"')) return r;
+      const { ok } = await r.json();
+      return Response.json({ ok: ok.filter(mine) });
+    };
+  }, r.name);
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e.stack ?? e)));
   const url = new URL(server.url);

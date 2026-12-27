@@ -277,6 +277,23 @@ async fn conditions_threads_and_panics() {
     assert_eq!(exit(&d).await, 101);
 }
 
+/// 许多线程同时到达一个条件断点：停下来看到的必须是条件成立的那个线程。
+#[tokio::test(flavor = "multi_thread")]
+async fn the_right_thread_is_shown() {
+    let Some(d) = project().await else { return };
+    let text = "fn step(n: usize, all: &std::sync::Barrier) -> usize {\n    let sq = n * n;\n    all.wait();\n    sq + 1 // @step\n}\n\nfn main() {\n    let all = std::sync::Barrier::new(12);\n    std::thread::scope(|s| {\n        for n in 0..12 {\n            let all = &all;\n            s.spawn(move || step(n, all));\n        }\n    });\n}\n";
+    std::fs::write(d.dir.join("app").join("src").join("bin").join("many.rs"), text).unwrap();
+    d.point("app/src/bin/many.rs", "step", json!({"condition": "n == 7"})).await;
+    for _ in 0..3 {
+        d.start(json!({"name": "many", "type": "cargo", "cwd": "app", "bin": "many"})).await;
+        let a = d.stopped(0).await;
+        assert_eq!((a.eval("n").await, a.eval("sq").await), ("7".into(), "49".into()));
+        a.resume().await;
+        d.ended().await;
+        assert_eq!(exit(&d).await, 0);
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn detach_pause_and_stop() {
     let Some(d) = project().await else { return };

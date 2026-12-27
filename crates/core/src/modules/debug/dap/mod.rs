@@ -55,6 +55,10 @@ pub trait Dialect: Send + Sync {
     fn request(&self, b: &Breakpoint) -> Json;
     /// 设置要不要在异常处停下。
     fn exceptions<'a>(&'a self, c: &'a Conn, caught: bool, uncaught: bool) -> Fut<'a, ()>;
+    /// 几个线程同时到达一个断点时，真正命中的是哪个；`tid` 是调试器说的那个。
+    fn hit_by<'a>(&'a self, _c: &'a Conn, tid: u64, _b: &'a Breakpoint) -> Fut<'a, u64> {
+        Box::pin(async move { Ok(tid) })
+    }
     /// 停下的原因；None 为不该停，继续运行。`mine` 是命中的断点。
     fn reason<'a>(&'a self, s: &'a Session, c: &'a Conn, tid: u64, event: &'a Json, mine: Option<Breakpoint>) -> Fut<'a, Option<Reason>>;
     /// 调试器的一条输出，日志断点除外。
@@ -390,6 +394,11 @@ impl Session {
             Some(id) => points::get(&*self.base.project()?).breakpoints.into_iter().find(|b| b.id == id),
             None => None,
         };
+        let tid = match &point {
+            Some(p) => self.how.hit_by(c, tid, p).await?,
+            None => tid,
+        };
+        c.st.lock().stopped = Some(tid);
         let reason = if pausing { Some(Reason::Pause) } else { self.how.reason(self, c, tid, b, point).await? };
         let Some(reason) = reason else {
             c.st.lock().stopped = None;

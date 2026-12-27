@@ -289,6 +289,32 @@ impl Dialect for Rust {
             if self.entered.load(Relaxed) { single(c).await } else { Ok(()) }
         })
     }
+    /// CodeLLDB 可能报出条件不成立的那个线程。
+    fn hit_by<'a>(&'a self, c: &'a Conn, tid: u64, b: &'a Breakpoint) -> Fut<'a, u64> {
+        Box::pin(async move {
+            let Some(e) = filled(&b.condition) else { return Ok(tid) };
+            let holds = async |t: u64| {
+                let r = c.dap.call("stackTrace", json!({"threadId": t, "startFrame": 0, "levels": 1})).await.ok()?;
+                let f = &r["stackFrames"][0];
+                if f["line"].as_i64() != Some(b.line as i64 + 1) {
+                    return Some(false);
+                }
+                // 算不出来的也算：条件写错时要停下来说明。
+                let v = c.evaluate(f["id"].as_i64()?, &safe(e), "watch").await;
+                Some(v.map_or(true, |v| !matches!(v["result"].as_str(), Some("false" | "0"))))
+            };
+            if holds(tid).await == Some(true) {
+                return Ok(tid);
+            }
+            let r = c.dap.call("threads", json!({})).await?;
+            for t in r["threads"].as_array().into_iter().flatten().filter_map(|t| t["id"].as_u64()).filter(|t| *t != tid).take(200) {
+                if holds(t).await == Some(true) {
+                    return Ok(t);
+                }
+            }
+            Ok(tid)
+        })
+    }
     fn reason<'a>(&'a self, s: &'a Session, c: &'a Conn, _: u64, b: &'a Json, mine: Option<Breakpoint>) -> Fut<'a, Option<Reason>> {
         Box::pin(async move {
             if !self.entered.swap(true, Relaxed) {
