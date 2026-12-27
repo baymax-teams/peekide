@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before } from 'node:test';
-import { chromium, webkit } from '@playwright/test';
-import { browserExecutable, remove, startEnv } from './env.mjs';
+import { webkit } from '@playwright/test';
+import { launchChromium, remove, startEnv } from './env.mjs';
 
 const mac = process.platform === 'darwin';
 export const mod = mac ? 'Meta' : 'Control';
@@ -16,7 +16,7 @@ let browser;
 
 before(async () => {
   env = await startEnv({ noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
-  browser = WEBKIT ? await webkit.launch({ executablePath: WEBKIT }) : await chromium.launch({ executablePath: browserExecutable() });
+  browser = WEBKIT ? await webkit.launch({ executablePath: WEBKIT }) : await launchChromium();
   repo = path.join(env.demo, 'shop-app');
 });
 after(async () => {

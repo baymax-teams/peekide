@@ -7,14 +7,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
-import { browserExecutable, startEnv } from '../tests/e2e/env.mjs';
+import { launchChromium, startEnv } from '../tests/e2e/env.mjs';
 import { isolatedGitEnv } from '../tests/e2e/fixture.mjs';
 
 const OUT = fileURLToPath(new URL('../docs/images/', import.meta.url));
 const only = process.argv[2];
 const env = await startEnv({ noBuild: true, project: 'shop-app' });
-const browser = await chromium.launch({ executablePath: browserExecutable() });
+const browser = await launchChromium();
 const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5625 })).newPage();
 page.setDefaultTimeout(20000);
 const url = (project) => {

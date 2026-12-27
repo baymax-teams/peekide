@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { after, afterEach, before, beforeEach } from 'node:test';
-import { chromium, webkit } from '@playwright/test';
-import { browserExecutable, startEnv } from './env.mjs';
+import { webkit } from '@playwright/test';
+import { launchChromium, startEnv } from './env.mjs';
 import { isolatedGitEnv } from './fixture.mjs';
 
 export const SHOTS = process.env.SLIMSTUDIO_SHOTS;
@@ -25,7 +25,7 @@ function webkitExecutable() {
 before(async () => {
   env = await startEnv({ vite: process.env.SLIMSTUDIO_VITE, dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD, project: null });
   genv = { ...isolatedGitEnv(env.demo), GIT_EDITOR: 'true' };
-  browser = engine === 'webkit' ? await webkit.launch({ executablePath: webkitExecutable() }) : await chromium.launch({ executablePath: browserExecutable() });
+  browser = engine === 'webkit' ? await webkit.launch({ executablePath: webkitExecutable() }) : await launchChromium();
 });
 after(async () => {
   await browser?.close();

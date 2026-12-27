@@ -4,8 +4,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, afterEach, before } from 'node:test';
-import { chromium, webkit } from '@playwright/test';
-import { browserExecutable, remove, startEnv } from './env.mjs';
+import { webkit } from '@playwright/test';
+import { launchChromium, remove, startEnv } from './env.mjs';
 import { isolatedGitEnv } from './fixture.mjs';
 
 const WEBKIT = process.env.SLIMSTUDIO_WEBKIT;
@@ -24,7 +24,7 @@ before(async () => {
   if (process.env.SLIMSTUDIO_E2E_DIR) remove(path.join(process.env.SLIMSTUDIO_E2E_DIR, 'data'));
   env = await startEnv({ vite: process.env.SLIMSTUDIO_VITE, dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD, project: null });
   genv = { ...isolatedGitEnv(env.demo), GIT_EDITOR: 'true' };
-  browser = WEBKIT ? await webkit.launch({ executablePath: WEBKIT }) : await chromium.launch({ executablePath: browserExecutable() });
+  browser = WEBKIT ? await webkit.launch({ executablePath: WEBKIT }) : await launchChromium();
 });
 after(async () => {
   await browser?.close();

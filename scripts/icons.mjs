@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '@playwright/test';
+import { launchChromium } from '../tests/e2e/env.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const ICONS = path.join(ROOT, 'src-tauri/icons');
@@ -16,7 +16,7 @@ const [large, small] = [svg('icon.svg'), svg('icon-small.svg')];
 // Windows 任务栏与标题栏不需要 macOS 那样的留白。
 const tight = large.replace('viewBox="0 0 1024 1024"', 'viewBox="76 76 872 872"');
 
-const browser = await chromium.launch({ executablePath: process.env.PW_EXE });
+const browser = await launchChromium();
 const page = await browser.newPage();
 async function png(source, size) {
   await page.setViewportSize({ width: size, height: size });

@@ -115,6 +115,37 @@ export async function explain(error, page) {
   error.stack = `${stack}\n${state}`;
 }
 
+const PROFILES = path.join(ROOT, 'target', 'e2e-profiles');
+/**
+ * 启动 Chromium。各用例、脚本都从这里启动，不要直接用 chromium.launch。
+ *
+ * 完整版 Chrome 第一次使用一个新的用户目录时，会用空密码试登录一次 Windows，记一次失败。
+ * 每个用例文件都是新目录，连着跑就会把用户的 Windows 账号锁住。先写好 Local State，
+ * 让它以为已经查过，且密码从那以后（2100 年）没有变过。
+ */
+export async function launchChromium() {
+  const { chromium } = await import('@playwright/test');
+  const executablePath = browserExecutable();
+  if (process.platform !== 'win32') return chromium.launch({ executablePath });
+  fs.mkdirSync(PROFILES, { recursive: true });
+  // 上次被强行中断时留下的。
+  for (const d of fs.readdirSync(PROFILES)) {
+    const old = path.join(PROFILES, d);
+    try {
+      if (Date.now() - fs.statSync(old).mtimeMs > 3 * 3600_000) fs.rmSync(old, { recursive: true, force: true });
+    } catch {}
+  }
+  const dir = fs.mkdtempSync(path.join(PROFILES, 'p-'));
+  fs.writeFileSync(path.join(dir, 'Local State'), '{"password_manager":{"os_password_blank":false,"os_password_last_changed":"15746918400000000"}}');
+  const browser = (await chromium.launchPersistentContext(dir, { executablePath })).browser();
+  const close = browser.close.bind(browser);
+  browser.close = async (...a) => {
+    await close(...a);
+    remove(dir);
+  };
+  return browser;
+}
+
 /** 使用本机已缓存的 Chromium，避免重新下载浏览器。 */
 export function browserExecutable() {
   if (process.env.PW_EXE) return process.env.PW_EXE;

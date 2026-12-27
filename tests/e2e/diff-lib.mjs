@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { after, before } from 'node:test';
-import { chromium, webkit } from '@playwright/test';
-import { browserExecutable, remove, startEnv } from './env.mjs';
+import { webkit } from '@playwright/test';
+import { launchChromium, remove, startEnv } from './env.mjs';
 
 export const mac = process.platform === 'darwin';
 export const mod = mac ? 'Meta' : 'Control';
@@ -25,7 +25,7 @@ function webkitExecutable() {
 
 before(async () => {
   env = await startEnv({ dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
-  browser = engine === 'webkit' ? await webkit.launch({ executablePath: webkitExecutable() }) : await chromium.launch({ executablePath: browserExecutable() });
+  browser = engine === 'webkit' ? await webkit.launch({ executablePath: webkitExecutable() }) : await launchChromium();
   repo = path.join(env.demo, 'shop-app');
   git('config', 'core.autocrlf', 'false');
   // 目录可能留自上一次运行：沿用当时的起点，不把上次的提交带进来。

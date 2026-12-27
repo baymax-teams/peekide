@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { chromium, webkit } from '@playwright/test';
-import { browserExecutable, remove, startEnv } from './env.mjs';
+import { webkit } from '@playwright/test';
+import { launchChromium, remove, startEnv } from './env.mjs';
 
 export const mac = process.platform === 'darwin';
 export const mod = mac ? 'Meta' : 'Control';
@@ -40,7 +40,7 @@ export const branches = (git, prefix) => git('for-each-ref', '--format=%(refname
 /** 在用例文件最外层的 before 中调用。 */
 export async function setup() {
   env = await startEnv({ noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
-  browser = WEBKIT ? await webkit.launch({ executablePath: webkitExecutable() }) : await chromium.launch({ executablePath: browserExecutable() });
+  browser = WEBKIT ? await webkit.launch({ executablePath: webkitExecutable() }) : await launchChromium();
   app('reset', '-q', '--hard');
   app('clean', '-fdq');
   api('checkout', '-q', '.');

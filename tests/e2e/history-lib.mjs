@@ -3,15 +3,14 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before } from 'node:test';
-import { chromium } from '@playwright/test';
-import { browserExecutable, remove, startEnv } from './env.mjs';
+import { launchChromium, remove, startEnv } from './env.mjs';
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 export let env, browser, root, repo;
 
 before(async () => {
   env = await startEnv({ noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
-  browser = await chromium.launch({ executablePath: browserExecutable() });
+  browser = await launchChromium();
   repo = path.join(env.demo, 'shop-app');
 });
 after(async () => {

@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { chromium, webkit } from '@playwright/test';
-import { browserExecutable, explain, remove, startEnv } from './env.mjs';
+import { webkit } from '@playwright/test';
+import { explain, launchChromium, remove, startEnv } from './env.mjs';
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 const shots = process.env.SLIMSTUDIO_SHOTS;
@@ -20,7 +20,7 @@ before(async () => {
   if (shots) fs.mkdirSync(shots, { recursive: true });
   env = await startEnv({ dir: process.env.SLIMSTUDIO_E2E_DIR && path.join(process.env.SLIMSTUDIO_E2E_DIR, String(process.pid)), noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
   const exe = process.env.SLIMSTUDIO_WEBKIT;
-  browser = await (exe ? webkit.launch({ executablePath: exe }) : chromium.launch({ executablePath: browserExecutable() }));
+  browser = await (exe ? webkit.launch({ executablePath: exe }) : launchChromium());
 });
 after(async () => {
   await browser?.close();
