@@ -11,6 +11,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Committing thousands of files at once is about three times faster
 - Getting an old version of a file keeps its executable flag and symbolic links
 - Closing several tabs asks about all of them before closing any
+- Moving or renaming a folder always keeps its local history
 - Error messages are translated in the Chinese interface
 
 ---
@@ -22,6 +23,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 一次提交几千个文件，速度约为原来的三倍
 - 获取文件的旧版本时保留可执行位和符号链接
 - 一次关闭多个标签时，先全部问完再关
+- 移动或重命名目录后，本地历史总能接上
 - 中文界面里的错误说明也是中文
 
 ## 0.3.0

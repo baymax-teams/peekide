@@ -66,6 +66,8 @@ struct State {
     seen: HashMap<(PathBuf, String), Seen>,
     /// 上次读取状态时各仓库里有改动的文件；从中消失的说明被提交或回滚了。
     dirty: HashMap<PathBuf, HashSet<String>>,
+    /// 正在移动的路径：磁盘上已经没有了，但不是被删除。
+    moving: Vec<(PathBuf, String)>,
 }
 #[derive(Default)]
 struct Store(Mutex<State>);
@@ -156,6 +158,9 @@ impl State {
         let key = (root.to_path_buf(), path.to_string());
         let meta = std::fs::symlink_metadata(&abs).ok().filter(|m| m.is_file());
         let Some(m) = meta else {
+            if self.moving.iter().any(|(r, f)| r == root && under(path, f)) {
+                return Ok(());
+            }
             // 已经不在了：把最后一次见到的内容记成删除。
             if let Some(s) = self.seen.remove(&key) {
                 self.add(p, Entry { t: util::now_ms(), k: Kind::Delete, r: key.0, p: key.1, h: s.hash, n: s.len, f: None })?;
@@ -237,19 +242,48 @@ fn under(file: &str, dir: &str) -> bool {
     dir.is_empty() || file == dir || file.strip_prefix(dir).is_some_and(|r| r.starts_with('/'))
 }
 
-/// 改名或移动之后：新路径接着旧路径的历史。
-pub fn note_moved(eng: &Engine, root: &Path, from: &str, to: &str) {
-    for p in owners(eng, root) {
-        let store = p.state.get::<Store>();
-        let mut st = store.0.lock();
-        st.load(&p);
-        let moved: Vec<((PathBuf, String), Seen)> = st.seen.iter().filter(|((r, f), _)| r == root && under(f, from)).map(|(k, s)| (k.clone(), s.clone())).collect();
-        for (k, s) in moved {
-            st.seen.remove(&k);
-            let new = format!("{to}{}", &k.1[from.len()..]);
-            let e = Entry { t: util::now_ms(), k: Kind::Rename, r: k.0.clone(), p: new.clone(), h: s.hash.clone(), n: s.len, f: Some(k.1) };
-            st.seen.insert((k.0, new), s);
-            let _ = st.add(&p, e);
+/// 改名或移动的整个过程。移动期间随时可能读到一次 Git 状态，不能把旧路径当成被删除。
+pub struct Moving {
+    owners: Vec<Arc<Project>>,
+    key: (PathBuf, String),
+}
+
+/// 动磁盘之前调用；成功后调用 [`Moving::done`]，没成功直接丢弃。
+pub fn moving(eng: &Engine, root: &Path, from: &str) -> Moving {
+    let m = Moving { owners: owners(eng, root), key: (root.to_path_buf(), from.to_string()) };
+    for p in &m.owners {
+        p.state.get::<Store>().0.lock().moving.push(m.key.clone());
+    }
+    m
+}
+
+impl Moving {
+    /// 新路径接着旧路径的历史。
+    pub fn done(self, to: &str) {
+        let (root, from) = &self.key;
+        for p in &self.owners {
+            let store = p.state.get::<Store>();
+            let mut st = store.0.lock();
+            st.load(p);
+            let moved: Vec<((PathBuf, String), Seen)> = st.seen.iter().filter(|((r, f), _)| r == root && under(f, from)).map(|(k, s)| (k.clone(), s.clone())).collect();
+            for (k, s) in moved {
+                st.seen.remove(&k);
+                let new = format!("{to}{}", &k.1[from.len()..]);
+                let e = Entry { t: util::now_ms(), k: Kind::Rename, r: k.0.clone(), p: new.clone(), h: s.hash.clone(), n: s.len, f: Some(k.1) };
+                st.seen.insert((k.0, new), s);
+                let _ = st.add(p, e);
+            }
+        }
+    }
+}
+impl Drop for Moving {
+    fn drop(&mut self) {
+        for p in &self.owners {
+            let store = p.state.get::<Store>();
+            let mut st = store.0.lock();
+            if let Some(i) = st.moving.iter().position(|k| *k == self.key) {
+                st.moving.swap_remove(i);
+            }
         }
     }
 }

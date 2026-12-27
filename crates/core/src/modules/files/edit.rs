@@ -110,12 +110,13 @@ pub async fn rename(eng: &Arc<Engine>, p: &Arc<Project>, items: Vec<Pair>) -> Re
     let mut result = Ok(());
     for (i, from, to) in plan {
         local::note_tree(eng, &i.from.root, &i.from.path);
+        let moving = (i.from.root == i.to.root).then(|| local::moving(eng, &i.from.root, &i.from.path));
         result = one(eng, p, i, from, to).await;
         if result.is_err() {
             break;
         }
-        if i.from.root == i.to.root {
-            local::note_moved(eng, &i.from.root, &i.from.path, &i.to.path);
+        if let Some(m) = moving {
+            m.done(&i.to.path);
         } else {
             local::note_gone(eng, &i.from.root, &i.from.path);
         }

@@ -98,3 +98,29 @@ async fn history_survives_restart_and_skips_secrets() {
     let bad = l.env.rpc("content.load", json!({"ref": {"kind": "local", "project": l.id, "hash": "../../settings.json", "path": "x"}})).await;
     assert_eq!(bad.unwrap_err().code, "invalidArgs");
 }
+
+/// 移动途中恰好读了一次 Git 状态（文件监听随时会触发），新路径仍要接着旧路径的历史。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refresh_in_the_middle_of_a_move_keeps_the_history() {
+    use slimstudio_core::modules::local;
+    let l = L::new().await;
+    l.save("src/a.txt", "v2\n").await;
+    l.refresh().await;
+    let (eng, root) = (&l.env.eng, l.r.path.as_path());
+    let p = eng.project(l.id.as_str().unwrap()).unwrap();
+    {
+        let moving = local::moving(eng, root, "src");
+        std::fs::rename(root.join("src"), root.join("lib")).unwrap();
+        local::observe(&p, root, vec!["src/a.txt".into(), "lib/".into()]);
+        moving.done("lib");
+    }
+    let kinds = |v: Vec<Value>| v.iter().map(|e| e["kind"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+    assert_eq!(kinds(l.list("lib/a.txt", false).await), ["rename", "edit", "change"]);
+
+    // 没移成：之后真被删掉时照样记下。
+    drop(local::moving(eng, root, "lib"));
+    std::fs::remove_dir_all(root.join("lib")).unwrap();
+    local::observe(&p, root, vec!["src/a.txt".into()]);
+    local::observe(&p, root, vec!["lib/a.txt".into()]);
+    assert_eq!(kinds(l.list("lib/a.txt", false).await)[0], "delete");
+}
