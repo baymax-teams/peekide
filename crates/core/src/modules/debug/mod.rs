@@ -1,4 +1,5 @@
 //! 断点调试。Java 直接使用 JDWP 协议。设计见 docs/08、docs/12。
+pub mod dap;
 pub mod java;
 pub mod node;
 pub mod points;

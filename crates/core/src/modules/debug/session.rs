@@ -326,6 +326,13 @@ pub trait Debugger: Send + Sync {
     fn detach(&self) -> Fut<'_, ()>;
     /// 程序已经退出。
     fn gone(&self);
+    /// 调试器是程序的父进程：停止信号要直接发给程序，退出码也由它转告。
+    fn hosts(&self) -> bool {
+        false
+    }
+    fn exit_code(&self) -> Option<i32> {
+        None
+    }
 
     fn threads(&self) -> Fut<'_, Json>;
     fn frames(&self, stop: u64, thread: u64, start: usize, count: usize) -> Fut<'_, Json>;
