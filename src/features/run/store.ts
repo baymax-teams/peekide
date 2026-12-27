@@ -112,8 +112,8 @@ function debuggerQuestion(d: Record<string, any>): ConfirmOptions {
     ],
     codelldb: [
       'Rust',
-      `Debugging “${d.name}” needs CodeLLDB, an open-source debugger built on LLDB (about 50 MB to download, 150 MB on disk). It is downloaded from its GitHub releases, verified, and kept in the application's folder:`,
-      `调试“${d.name}”需要 CodeLLDB，基于 LLDB 的开源调试器，下载约 50 MB，解开后约 150 MB。会从它的 GitHub 发布页下载，核对校验和后放到本应用的目录：`,
+      `Debugging “${d.name}” needs CodeLLDB, an open-source debugger built on LLDB (about 50 MB to download, 150 MB on disk). It is downloaded from its GitHub releases, which can take a few minutes, then verified and kept in the application's folder:`,
+      `调试“${d.name}”需要 CodeLLDB，基于 LLDB 的开源调试器，下载约 50 MB，解开后约 150 MB。会从它的 GitHub 发布页下载，网络慢时要几分钟，核对校验和后放到本应用的目录：`,
     ],
   };
   const [language, en, zh] = text[d.kind] ?? text.debugpy;
