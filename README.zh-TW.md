@@ -20,7 +20,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-zh-dark.png">
-  <img src="docs/images/debug-zh-light.png" alt="用 SlimStudio 偵錯 Java 程式：中斷點、呼叫堆疊與變數">
+  <img src="docs/images/debug-zh-light.png" alt="用 SlimStudio 偵錯它自己的發布腳本：中斷點、行尾的值、呼叫堆疊與變數">
 </picture>
 
 ## 功能

@@ -20,7 +20,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-zh-dark.png">
-  <img src="docs/images/debug-zh-light.png" alt="用 SlimStudio 调试 Java 程序：断点、调用栈与变量">
+  <img src="docs/images/debug-zh-light.png" alt="用 SlimStudio 调试它自己的发布脚本：断点、行尾的值、调用栈与变量">
 </picture>
 
 ## 功能

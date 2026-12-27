@@ -1,5 +1,5 @@
 /**
- * 重拍 README 里的主图与调试图：中英文、深浅色各一套。需要本机有 JDK 17 以上，且已构建过 devserver。
+ * 重拍 README 里的主图与调试图：中英文、深浅色各一套。画面里是本仓库自己。需要本机有 Node.js，且已构建过 devserver。
  *   PW_EXE=<Chrome 路径> node scripts/screenshots.mjs [main|debug]
  */
 import { execFileSync } from 'node:child_process';
@@ -7,10 +7,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { launchChromium, startEnv } from '../tests/e2e/env.mjs';
+import { launchChromium, remove, startEnv } from '../tests/e2e/env.mjs';
 import { isolatedGitEnv } from '../tests/e2e/fixture.mjs';
 
-const OUT = fileURLToPath(new URL('../docs/images/', import.meta.url));
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const OUT = process.env.OUT ?? path.join(ROOT, 'docs/images');
 const only = process.argv[2];
 const env = await startEnv({ noBuild: true, project: 'shop-app' });
 const browser = await launchChromium();
@@ -44,71 +45,44 @@ async function shoot(name, project, scene) {
   }
 }
 
+/** 画面里就是本仓库自己：停在 SCENE 的前两个提交，它们的改动留在工作区里。 */
+const SCENE = '8192de6';
+const repo = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-shots-'))), 'slimstudio');
+const git = (...a) => execFileSync('git', a, { cwd: fs.existsSync(repo) ? repo : ROOT, env: isolatedGitEnv(env.demo), stdio: 'ignore' });
+git('clone', '-q', '--branch', 'main', ROOT, repo);
+git('checkout', '-q', '-B', 'main', SCENE);
+git('reset', '-q', 'HEAD~2');
+// 远程分支停在同一处；本机的开发分支与画面无关。
+git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+for (const b of ['refs/remotes/origin/slimstudio', 'refs/remotes/origin/HEAD', 'refs/tags/v0.1.0', 'refs/tags/v0.2.0']) git('update-ref', '--no-deref', '-d', b);
+// 应用会问远程有没有新提交，让它问一个停在同一处的副本。
+git('clone', '-q', '--bare', repo, `${repo}.git`);
+git('remote', 'set-url', 'origin', `${repo}.git`);
+await env.rpc('app.patchSettings', { patch: { git: { autoFetch: false } } });
+// 发布脚本没有依赖，有这个目录就不会先问要不要安装。
+fs.mkdirSync(path.join(repo, 'node_modules'));
+
 if (only !== 'debug')
-  await shoot('main', path.join(env.demo, 'shop-app'), async () => {
+  await shoot('main', repo, async () => {
     await page.locator('.cmt-tree').getByRole('treeitem').first().waitFor();
-    await open(await root(), 'src/order.ts', { annotate: true });
+    await open(await root(), 'crates/core/src/modules/lang/mod.rs', { annotate: true, line: 251 });
     await page.locator('.ann-cell').first().waitFor();
-    await page.getByText('Rename http.ts').first().click();
-    await page.waitForTimeout(900);
+    await page.locator('.log-table .vl-row').nth(1).click();
+    await page.waitForTimeout(1200);
   });
 
-const JAVA = `package demo.order;
-
-import java.util.*;
-
-public class OrderService {
-    record Item(String name, int count, double price) {}
-
-    private final Map<String, Item> stock = new LinkedHashMap<>();
-
-    double total(List<Item> items, double discount) {
-        double sum = 0;
-        for (Item item : items) {
-            double line = item.count() * item.price();
-            sum += line;
-        }
-        return sum * (1 - discount);
-    }
-
-    public static void main(String[] args) throws Exception {
-        OrderService service = new OrderService();
-        service.stock.put("cup", new Item("茶杯", 3, 12.5));
-        service.stock.put("pot", new Item("茶壶", 1, 88.0));
-        service.stock.put("tray", new Item("茶盘", 2, 45.0));
-        System.out.println("total " + service.total(new ArrayList<>(service.stock.values()), 0.1));
-        Thread.sleep(600_000);
-    }
-}
-`;
 if (only !== 'main') {
-  const dir = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-shots-'))), 'shop-api');
-  const file = 'src/main/java/demo/order/OrderService.java';
-  const put = (p, t) => (fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }), fs.writeFileSync(path.join(dir, p), t));
-  put(file, JAVA);
-  put('README.md', '# shop-api\n');
-  put('docs/order.md', '# Orders\n');
-  put('.gitignore', 'target/\n');
-  const { sdks } = await env.rpc('sdk.list');
-  const jdk = sdks.find((s) => s.kind === 'java' && parseInt(s.version, 10) >= 17)?.home;
-  if (!jdk) throw new Error('JDK 17 or later is required');
-  const exe = (n) => path.join(jdk, 'bin', process.platform === 'win32' ? `${n}.exe` : n);
-  execFileSync(exe('javac'), ['-g', '-encoding', 'UTF-8', '-d', 'target/classes', file], { cwd: dir });
-  execFileSync(exe('jar'), ['cfe', 'target/app.jar', 'demo.order.OrderService', '-C', 'target/classes', '.'], { cwd: dir });
-  const git = (...a) => execFileSync('git', a, { cwd: dir, env: isolatedGitEnv(env.demo), stdio: 'ignore' });
-  git('init', '-q');
-  git('add', '-A');
-  git('commit', '-qm', 'Order totals');
-  const { id } = await env.rpc('project.open', { path: dir });
-  const { id: config } = await env.rpc('run.save', { project: id, shared: false, config: { id: '', name: 'OrderService', type: 'jar', jar: 'target/app.jar', sdk: jdk } });
-  await env.rpc('debug.setBreakpoint', { project: id, breakpoint: { file: { root: dir, path: file }, line: 13, condition: 'item.price() > 50' } });
-  void config;
-  await shoot('debug', dir, async () => {
+  const file = 'scripts/release.mjs';
+  const line = fs.readFileSync(path.join(repo, file), 'utf8').split('\n').findIndex((l) => l.includes('return mine.slice('));
+  const { id } = await env.rpc('project.open', { path: repo });
+  await env.rpc('run.save', { project: id, shared: false, config: { id: '', name: 'release notes', type: 'node', program: file, args: ['notes', '0.4.0'] } });
+  await env.rpc('debug.setBreakpoint', { project: id, breakpoint: { file: { root: repo, path: file }, line, condition: "version === '0.4.0'" } });
+  await shoot('debug', repo, async () => {
     await action('toolWindow.files');
-    await open(await root(), file, { line: 13 });
+    await open(await root(), file, { line });
     await page.locator('[data-editor-active] .cm-line').first().waitFor();
-    const { sessions } = await env.rpc('debug.sessions', { project: id }).then((l) => ({ sessions: l.filter((s) => s.phase !== 'ended') }));
-    if (!sessions.length) await page.keyboard.press('Shift+F9');
+    const live = (await env.rpc('debug.sessions', { project: id })).filter((s) => s.phase !== 'ended');
+    if (!live.length) await page.keyboard.press('Shift+F9');
     else await action('toolWindow.debug');
     await page.locator('.dbg-line').first().waitFor();
     await page.waitForTimeout(1500);
@@ -117,4 +91,5 @@ if (only !== 'main') {
 }
 await browser.close();
 env.stop();
+for (const d of [path.dirname(repo), env.dir]) remove(d);
 process.exit(0);

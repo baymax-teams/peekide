@@ -20,7 +20,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-en-dark.png">
-  <img src="docs/images/debug-en-light.png" alt="SlimStudio로 Java 프로그램 디버깅: 중단점, 호출 스택, 변수">
+  <img src="docs/images/debug-en-light.png" alt="SlimStudio로 자체 릴리스 스크립트 디버깅: 중단점, 줄 끝의 값, 호출 스택, 변수">
 </picture>
 
 ## 기능

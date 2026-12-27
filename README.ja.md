@@ -20,7 +20,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-en-dark.png">
-  <img src="docs/images/debug-en-light.png" alt="SlimStudio で Java プログラムをデバッグ：ブレークポイント、呼び出し履歴、変数">
+  <img src="docs/images/debug-en-light.png" alt="SlimStudio で自身のリリーススクリプトをデバッグ：ブレークポイント、行末の値、呼び出し履歴、変数">
 </picture>
 
 ## 機能

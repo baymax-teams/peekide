@@ -20,7 +20,7 @@ You don't need a whole IDE for that. You need its Git window, its Run window and
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-en-dark.png">
-  <img src="docs/images/debug-en-light.png" alt="SlimStudio debugging a Java program: breakpoints, call stack and variables">
+  <img src="docs/images/debug-en-light.png" alt="SlimStudio debugging its own release script: a breakpoint, values at the end of each line, the call stack and variables">
 </picture>
 
 ## Features
