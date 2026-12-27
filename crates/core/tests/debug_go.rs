@@ -170,6 +170,10 @@ async fn breakpoints_steps_and_values() {
     assert_eq!((&f[1]["class"], &f[1]["method"], &f[1]["file"]["path"], &f[2]["file"]), (&json!("main"), &json!("main"), &json!("app/main.go"), &Value::Null));
     let v = a.vars().await;
     assert_eq!((&var(&v, "n")["value"], &var(&v, "total")["value"], &var(&v, "total")["type"]), (&json!("1"), &json!("1.5"), &json!("float64")));
+    // Go 1.27 起，停在循环体第一行时循环变量可能还是上一轮的，编译器把读取排到了复制之前；走一步就对了。
+    let a = a.step("over").await;
+    assert_eq!((a.reason.clone(), a.place().await.1, a.eval("part").await), (json!({"kind": "step"}), d.line("app/calc/calc.go", "total"), "4".into()));
+    let v = a.vars().await;
     let it = var(&v, "it");
     assert_eq!((&it["type"], &it["path"], &it["set"]), (&json!("calc.Item"), &json!("it"), &Value::Null));
     assert!(it["value"].as_str().unwrap().starts_with("{Name: \"pear\", Price: 2"), "{it}");
@@ -193,8 +197,6 @@ async fn breakpoints_steps_and_values() {
     assert_eq!((a.eval("total").await, a.eval("items[1].Price").await), ("200".into(), "4".into()));
     assert!(a.eval("nope = 1").await.starts_with("eval: "));
 
-    let a = a.step("over").await;
-    assert_eq!((a.reason.clone(), a.place().await.1, a.eval("part").await), (json!({"kind": "step"}), d.line("app/calc/calc.go", "total"), "4".into()));
     let caller = At { frame: 1, thread: a.thread.clone(), reason: Value::Null, s: a.s.clone(), ..a };
     assert_eq!(caller.eval("ages[\"tom\"]").await, "3");
     let a = a.step("out").await;

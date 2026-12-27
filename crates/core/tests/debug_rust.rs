@@ -35,8 +35,7 @@ fn main() {
     let sum = total(&items);
     count += 1;
     println!("total {sum} {count} {ok} {ages:?} {shapes:?} {some:?} {} {}", big.len(), text.len()); // @print
-    let all: Vec<_> = (0..3).map(|i| std::thread::spawn(move || work(i))).collect();
-    let done: i32 = all.into_iter().map(|t| t.join().unwrap()).sum();
+    let done: i32 = (0..3).map(|i| std::thread::spawn(move || work(i)).join().unwrap()).sum();
     match std::env::args().skip(1).collect::<Vec<_>>().join(" ").as_str() {
         "read me" => println!("read {}", std::io::stdin().lock().lines().next().unwrap().unwrap()),
         "panic" => println!("{}", items[count + 5].name), // @panic
