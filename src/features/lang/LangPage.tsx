@@ -41,12 +41,11 @@ function stateText(s: LangStatus): string {
 }
 
 export function LangPage() {
-  const { servers, loaded } = useLang();
+  const { servers, all } = useLang();
   const project = useProject((s) => s.project);
-  const [ready, setReady] = useState(false);
   useEffect(() => {
     watchAll(true);
-    void reloadLang().then(() => setReady(true));
+    void reloadLang();
     // 内存占用会变。
     const t = setInterval(() => void reloadLang(), 5000);
     return () => {
@@ -55,7 +54,7 @@ export function LangPage() {
     };
   }, []);
   if (!project) return <EmptyState lines={[tr('Open a project first', '请先打开一个项目')]} />;
-  if (!loaded || !ready) return <Spinner />;
+  if (!all) return <Spinner />;
   return (
     <div className="lang">
       <p className="set-comment">

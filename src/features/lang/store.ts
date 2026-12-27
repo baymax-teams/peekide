@@ -8,7 +8,8 @@ import { notify, notifyError } from '@/state/notifications';
 import { currentProject, useProject } from '@/state/project';
 import { runTask } from '@/state/tasks';
 
-export const useLang = create<{ servers: LangStatus[]; loaded: boolean }>(() => ({ servers: [], loaded: false }));
+/** all：每一种都查过装没装；否则没打开的那些 found 为空只表示没查。 */
+export const useLang = create<{ servers: LangStatus[]; loaded: boolean; all: boolean }>(() => ({ servers: [], loaded: false, all: false }));
 
 const FILES: [RegExp, LangServer][] = [
   [/\.java$/i, 'java'],
@@ -66,10 +67,11 @@ let full = false;
 export const watchAll = (on: boolean) => void (full = on);
 export async function reloadLang() {
   const project = useProject.getState().project?.id;
-  if (!project) return useLang.setState({ servers: [], loaded: false });
+  if (!project) return useLang.setState({ servers: [], loaded: false, all: false });
   const mine = ++turn;
-  const servers = await rpc('lang.status', { project, all: full }).catch(() => null);
-  if (servers && mine === turn && useProject.getState().project?.id === project) useLang.setState({ servers, loaded: true });
+  const all = full;
+  const servers = await rpc('lang.status', { project, all }).catch(() => null);
+  if (servers && mine === turn && useProject.getState().project?.id === project) useLang.setState({ servers, loaded: true, all });
 }
 
 export const languageName = (s: LangServer) => ({ java: 'Java', typescript: 'JavaScript / TypeScript', python: 'Python', go: 'Go', rust: 'Rust' })[s];
@@ -97,7 +99,7 @@ export function initLang() {
     const id = useProject.getState().project?.id;
     if (id === last) return;
     last = id;
-    useLang.setState({ servers: [], loaded: false });
+    useLang.setState({ servers: [], loaded: false, all: false });
     void reloadLang();
   };
   useProject.subscribe(follow);
