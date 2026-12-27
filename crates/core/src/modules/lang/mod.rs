@@ -81,6 +81,20 @@ fn enabled(eng: &Engine, s: Server) -> bool {
     eng.settings.get().languages.servers.iter().any(|x| x == s.id())
 }
 
+/// 某个项目里准不准启动。有的服务器会执行项目自带的程序与构建脚本
+/// （node_modules 里的 TypeScript、build.rs、Gradle 脚本），别人的项目打开就跑起来不行，每个项目先问一次。
+fn consent(p: &Project, s: Server) -> Option<bool> {
+    let v: HashMap<String, bool> = util::read_json(&p.data_dir.join("lang.json")).ok().flatten().unwrap_or_default();
+    v.get(s.id()).copied()
+}
+fn set_consent(p: &Project, s: Server, allow: bool) -> Result<()> {
+    let file = p.data_dir.join("lang.json");
+    let mut v: HashMap<String, bool> = util::read_json(&file)?.unwrap_or_default();
+    v.insert(s.id().into(), allow);
+    std::fs::create_dir_all(&p.data_dir)?;
+    util::write_atomic(&file, &serde_json::to_vec_pretty(&v)?)
+}
+
 async fn found(eng: &Arc<Engine>, p: &Project, s: Server) -> Option<Found> {
     let key = (p.id.clone(), s);
     if let Some(f) = eng.state.get::<Cache>().0.lock().get(&key) {
@@ -96,7 +110,7 @@ fn forget(eng: &Engine, s: Server) {
 
 /// 已经就绪的服务器。没启动的顺便启动；`wait` 为愿意等它多久。
 async fn ready(eng: &Arc<Engine>, p: &Arc<Project>, path: &Path, wait: Duration) -> Option<Arc<Client>> {
-    let s = Server::of(path).filter(|s| enabled(eng, *s))?;
+    let s = Server::of(path).filter(|s| enabled(eng, *s) && consent(p, *s) == Some(true))?;
     let end = Instant::now() + wait;
     loop {
         let (client, start) = {
@@ -384,8 +398,13 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             struct A {
                 server: Server,
                 enabled: bool,
+                /// 在哪个项目里打开的：等于同意在这里使用。
+                project: Option<String>,
             }
             let a: A = rpc::args(a)?;
+            if let (true, Some(id)) = (a.enabled, &a.project) {
+                set_consent(&*eng.project(id)?, a.server, true)?;
+            }
             let mut list = eng.settings.get().languages.servers;
             list.retain(|x| x != a.server.id());
             if a.enabled {
@@ -395,6 +414,22 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             stop_where(eng, |k| k.1 == a.server).await;
             forget(eng, a.server);
             eng.emit("lang.changed", json!({}));
+            Ok(Json::Null)
+        }
+        // 用户对“要不要在这个项目里使用”的回答。
+        "lang.allow" => {
+            #[derive(Deserialize)]
+            struct A {
+                project: String,
+                server: Server,
+                allow: bool,
+            }
+            let a: A = rpc::args(a)?;
+            set_consent(&*eng.project(&a.project)?, a.server, a.allow)?;
+            if !a.allow {
+                stop_where(eng, |k| k.1 == a.server && k.0 == a.project).await;
+            }
+            eng.emit("lang.changed", json!({"project": a.project}));
             Ok(Json::Null)
         }
         "lang.install" => {
@@ -555,6 +590,8 @@ async fn status(eng: &Arc<Engine>, p: &Arc<Project>) -> RpcResult {
             (_, _, Some(_)) => "failed",
             _ if !on => "off",
             _ if f.is_none() => "missing",
+            _ if consent(p, s).is_none() => "ask",
+            _ if consent(p, s) == Some(false) => "denied",
             // 打开相应的文件时才启动。
             _ => "idle",
         };

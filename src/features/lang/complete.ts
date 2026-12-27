@@ -7,7 +7,7 @@ import { rpc } from '@/api/client';
 import type { FileId, LangEdit, LangItem } from '@/api/contract';
 import { currentProject } from '@/state/project';
 import { markupDom } from './markup';
-import { inferable, placeAt, served } from './store';
+import { MAX_DOC, inferable, placeAt, served } from './store';
 
 const WORD = /[\p{L}\p{N}_$]*$/u;
 /** 只在这些字符之后，还没输入名字时也要列出来。 */
@@ -48,7 +48,7 @@ export function semanticSource(file: FileId) {
     const head = before.slice(0, before.length - typed.length);
     const member = TRIGGER.test(head) && !/\d\.$/.test(head) && !/[^:]:$/.test(head);
     if (!typed && !member && !cx.explicit) return null;
-    if (/^\d/.test(typed)) return null;
+    if (/^\d/.test(typed) || cx.state.doc.length > MAX_DOC) return null;
     const from = cx.pos - typed.length;
     const place = placeAt(id, cx.state, cx.pos);
     if (served(id.path)) {

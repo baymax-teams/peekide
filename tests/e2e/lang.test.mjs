@@ -50,6 +50,27 @@ test('没有语言服务器：点号后列出成员，跳到类型对的那个�
   await env().rpc('project.close', { project: id });
 });
 
+test('在别处打开过的语言服务器，第一次在这个项目里用到时先问', async (t) => {
+  const modules = path.resolve('node_modules');
+  if (!fs.existsSync(path.join(modules, 'typescript'))) return t.skip('没有 TypeScript');
+  const dir = temp('理解 询问');
+  write(dir, 'a.ts', 'const a = new Date();\na.getTime();\n');
+  fs.symlinkSync(modules, path.join(dir, 'node_modules'), 'junction');
+  const { id } = await env().rpc('project.open', { path: dir });
+  await env().rpc('lang.setEnabled', { server: 'typescript', enabled: true });
+  const state = async () => (await env().rpc('lang.status', { project: id })).find((s) => s.server === 'typescript').state;
+  await open(async (page) => {
+    await start(page, dir, 'a.ts');
+    await page.getByText('Use TypeScript in “理解 询问”?').waitFor({ timeout: 10000 });
+    assert.equal(await state(), 'ask');
+    await shot(page, 'lang-ask');
+    await page.getByRole('button', { name: 'Use It' }).click();
+    await until(async () => ['starting', 'busy', 'ready'].includes(await state()), 'started');
+  }, { settings: { languages: { servers: ['typescript'] } } });
+  await env().rpc('lang.setEnabled', { server: 'typescript', enabled: false });
+  await env().rpc('project.close', { project: id });
+});
+
 test('语言服务器：在设置里打开，补全与自动导入、悬停、查用法、标准库只读', async (t) => {
   const modules = path.resolve('node_modules');
   if (!fs.existsSync(path.join(modules, 'typescript'))) return t.skip('没有 TypeScript');

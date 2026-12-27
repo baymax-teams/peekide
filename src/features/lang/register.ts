@@ -10,14 +10,15 @@ import { useProject } from '@/state/project';
 import { LangProgress } from './LangProgress';
 import { semanticSource } from './complete';
 import { langHover } from './hover';
-import { inferable, initLang, placeAt, served, useLang } from './store';
+import { MAX_DOC, askConsent, inferable, initLang, placeAt, served, useLang } from './store';
 
 /** 文件打开着的时候让服务器知道它；关掉时释放。 */
 const attach = (file: FileId) =>
   ViewPlugin.define((view) => {
     let told = false;
     const tell = () => {
-      if (told || !served(file.path) || !useProject.getState().project) return;
+      askConsent(file.path);
+      if (told || !served(file.path) || view.state.doc.length > MAX_DOC || !useProject.getState().project) return;
       told = true;
       void rpc('lang.open', placeAt(file, view.state, 0)).catch(() => {});
     };

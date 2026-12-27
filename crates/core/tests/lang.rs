@@ -45,7 +45,7 @@ impl L {
         v.as_array().unwrap().iter().find(|s| s["server"] == self.server).unwrap().clone()
     }
     async fn enable(&self) {
-        self.env.ok("lang.setEnabled", json!({"server": self.server, "enabled": true})).await;
+        self.env.ok("lang.setEnabled", json!({"server": self.server, "enabled": true, "project": self.id})).await;
     }
     fn at(&self, path: &str, marked: &str) -> Value {
         let i = marked.find('§').expect("§");
@@ -170,10 +170,14 @@ async fn python_with_installation() {
     }
     let (home, saved) = (l.env.eng.data_dir.join("tools/ty").components().collect::<PathBuf>(), cache("ty"));
     if s["found"].is_null() {
-        if saved.is_dir() {
+        // 流水线恢复出来的缓存可能只剩空壳。
+        if saved.join("bin").is_dir() {
             link(&saved, &home);
             l.env.ok("lang.restart", json!({"server": "python"})).await;
-        } else {
+        }
+        if l.status().await["found"].is_null() {
+            let _ = std::fs::remove_dir(&home);
+            let _ = std::fs::remove_dir_all(&saved);
             assert_eq!(s["plan"], "pip install ty");
             l.env.ok("lang.install", json!({"server": "python"})).await;
             copy(&home, &saved.with_extension("tmp"));
@@ -197,6 +201,25 @@ fn copy(from: &Path, to: &Path) {
             std::fs::copy(e.path(), t).unwrap();
         }
     }
+}
+
+/// 在别的项目里打开过，不等于可以在这个项目里运行它自带的程序。
+#[tokio::test(flavor = "multi_thread")]
+async fn every_project_is_asked_once() {
+    if !repo().join("node_modules/typescript").is_dir() {
+        return;
+    }
+    let l = L::new("typescript", &[("a.ts", "const a = 1;\na;\n")]).await;
+    link(&repo().join("node_modules"), &l.dir.join("node_modules"));
+    l.env.ok("lang.setEnabled", json!({"server": "typescript", "enabled": true})).await;
+    assert_eq!(l.status().await["state"], "ask");
+    let at = l.at("a.ts", "const a = 1;\n§a;\n");
+    assert_eq!(l.env.ok("lang.definition", at.clone()).await, Value::Null);
+    assert_eq!(l.status().await["state"], "ask");
+    l.env.ok("lang.allow", json!({"project": l.id, "server": "typescript", "allow": false})).await;
+    assert_eq!((l.env.ok("lang.definition", at.clone()).await, l.status().await["state"].clone()), (Value::Null, json!("denied")));
+    l.env.ok("lang.allow", json!({"project": l.id, "server": "typescript", "allow": true})).await;
+    l.until("lang.definition", &at, |v| v[0]["line"] == 0).await;
 }
 
 /// 服务器起不来、反复崩溃时要说清楚，并且不再一直重试。

@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { on, rpc } from '@/api/client';
 import type { FileId, LangPlace, LangServer, LangStatus } from '@/api/contract';
 import { tr } from '@/i18n';
-import { notifyError } from '@/state/notifications';
+import { notify, notifyError } from '@/state/notifications';
 import { currentProject, useProject } from '@/state/project';
 import { runTask } from '@/state/tasks';
 
@@ -22,8 +22,35 @@ export const statusOf = (path: string) => {
   const s = serverOf(path);
   return s ? useLang.getState().servers.find((x) => x.server === s) : undefined;
 };
-/** 打开了服务器的语言，值得去问一次。 */
-export const served = (path: string) => !!statusOf(path)?.enabled;
+/** 打开了服务器、又同意在这个项目里使用的语言，值得去问一次。 */
+export const served = (path: string) => {
+  const s = statusOf(path);
+  return !!s?.enabled && s.state !== 'ask' && s.state !== 'denied';
+};
+/** 太大的文件不问：每次输入都要把全文交过去。 */
+export const MAX_DOC = 1_000_000;
+
+export const allowServer = (s: LangStatus, allow: boolean): Promise<void> => rpc('lang.allow', { project: currentProject().id, server: s.server, allow }).then(() => {}, (e) => void notifyError(languageName(s.server), e));
+
+const asked = new Set<string>();
+/** 在别的项目里打开过的语言，第一次在这个项目里用到时问一声。 */
+export function askConsent(path: string) {
+  const s = statusOf(path);
+  const project = useProject.getState().project;
+  if (s?.state !== 'ask' || !project) return;
+  const key = `${project.id}:${s.server}`;
+  if (asked.has(key)) return;
+  asked.add(key);
+  notify({
+    key: `lang.ask:${s.server}`,
+    title: tr(`Use ${s.program} in “${project.name}”?`, `在“${project.name}”中使用 ${s.program}？`),
+    content: tr('It can run programs and build scripts that come with the project. Allow it only for projects you trust.', '它会运行项目自带的程序和构建脚本，只应对信任的项目允许。'),
+    actions: [
+      { text: tr('Use It', '使用'), run: () => allowServer(s, true) },
+      { text: tr('Not in This Project', '此项目不用'), run: () => allowServer(s, false) },
+    ],
+  });
+}
 
 /** 内置的推断认得的语言，比有服务器的多一种 Kotlin。 */
 export const inferable = (path: string) => !!serverOf(path) || /\.kts?$/i.test(path);

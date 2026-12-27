@@ -61,7 +61,13 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
       - run: git --version
+      # 语言服务器的用例要用真实的程序；本机没有的会跳过。
+      - run: rustup component add rust-analyzer rust-src && go install golang.org/x/tools/gopls@latest
       - run: cargo test --workspace --no-fail-fast
+      # 要下载约 48 MB，只在手动运行时测。
+      - if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: SLIMSTUDIO_JDTLS_JAVA="${JAVA_HOME_21_X64:-${JAVA_HOME_21_arm64:-$JAVA_HOME_21_ARM64}}" cargo test -p slimstudio-core --test lang -- --ignored --nocapture java
 
   # 真实后端 + 真实仓库 + 浏览器。49 个文件分成 4 份同时跑。
   e2e:

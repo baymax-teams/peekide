@@ -4,9 +4,9 @@ import { rpc } from '@/api/client';
 import type { LangStatus } from '@/api/contract';
 import { tr } from '@/i18n';
 import { notifyError } from '@/state/notifications';
-import { useProject } from '@/state/project';
+import { currentProject, useProject } from '@/state/project';
 import { Button, Checkbox, EmptyState, Spinner, confirm, tip } from '@/ui';
-import { installServer, languageName, reloadLang, useLang } from './store';
+import { allowServer, installServer, languageName, reloadLang, useLang } from './store';
 import './lang.css';
 
 const LACKS = (): Record<NonNullable<LangStatus['lacks']>, string> => ({
@@ -33,6 +33,8 @@ function stateText(s: LangStatus): string {
     case 'ready': return tr('Running', '运行中');
     case 'idle': return tr('Starts when you open a file', '打开相应的文件时启动');
     case 'failed': return tr('Failed', '出错');
+    case 'ask': return tr('Not allowed in this project yet', '还没有允许在此项目中使用');
+    case 'denied': return tr('Not used in this project', '此项目不使用');
     case 'missing':
     case 'off': return '';
   }
@@ -53,8 +55,8 @@ export function LangPage() {
     <div className="lang">
       <p className="set-comment">
         {tr(
-          'Go to Definition and member completion already work from your source files. For exact results, including generics and libraries, turn on the language server of the languages you use. It runs as a separate program and stops after 15 minutes without use.',
-          '跳到定义和成员补全默认就能用，依据的是项目里的源码。想要完全准确，包括泛型和第三方库，可以为常用的语言打开语言服务器。它是单独的程序，15 分钟不用会自动停掉。',
+          'Go to Definition and member completion already work from your source files. For exact results, including generics and libraries, turn on the language server of the languages you use. It runs as a separate program and stops after 15 minutes without use. It can also run programs and build scripts that come with a project, so other projects ask before using it.',
+          '跳到定义和成员补全默认就能用，依据的是项目里的源码。想要完全准确，包括泛型和第三方库，可以为常用的语言打开语言服务器。它是单独的程序，15 分钟不用会自动停掉。它会运行项目自带的程序和构建脚本，所以在别的项目里第一次用到时会先问你。',
         )}
       </p>
       {servers.map((s) => <Row key={s.server} s={s} />)}
@@ -83,7 +85,7 @@ function Row({ s }: { s: LangStatus }) {
   const toggle = (enabled: boolean) =>
     act(async () => {
       if (enabled && !s.found && !(await install())) return;
-      await rpc('lang.setEnabled', { server: s.server, enabled });
+      await rpc('lang.setEnabled', { server: s.server, enabled, project: currentProject().id });
     });
   const lacks = s.lacks && (!s.found || s.lacks === 'jdk21') ? LACKS()[s.lacks] : null;
   return (
@@ -95,6 +97,8 @@ function Row({ s }: { s: LangStatus }) {
         </span>
         <span className="lang-actions">
           {s.enabled && (s.state === 'failed' || s.state === 'ready' || s.state === 'busy') && <Button variant="link" disabled={busy} onClick={() => void act(() => rpc('lang.restart', { server: s.server }))}>{tr('Restart', '重新启动')}</Button>}
+          {(s.state === 'ask' || s.state === 'denied') && <Button variant="link" disabled={busy} onClick={() => void act(() => allowServer(s, true))}>{tr('Use in This Project', '在此项目中使用')}</Button>}
+          {s.enabled && ['idle', 'starting', 'busy', 'ready', 'failed'].includes(s.state) && <Button variant="link" disabled={busy} onClick={() => void act(() => allowServer(s, false))}>{tr('Not in This Project', '此项目不用')}</Button>}
           {s.enabled && !s.found && !lacks && <Button variant="link" disabled={busy} onClick={() => void act(install)}>{tr('Install…', '安装…')}</Button>}
           {s.found?.source === 'app' && <Button variant="link" disabled={busy} onClick={() => void act(async () => { if (s.enabled) await rpc('lang.setEnabled', { server: s.server, enabled: false }); await rpc('lang.uninstall', { server: s.server }); })}>{tr('Remove', '移除')}</Button>}
         </span>

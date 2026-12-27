@@ -201,13 +201,17 @@ test('项目弹窗：动作、已打开与最近项目分组，键入搜索；�
 test('界面字体：拉丁字母用 Inter、中文用系统字体；macOS 上全用系统字体', async () => {
   for (const lang of ['zh', 'en']) {
     await open(async (page) => {
-      const body = page.locator('body');
-      await page.evaluate(() => (document.documentElement.dataset.platform = 'windows'));
-      const [font, size] = await css(body, 'fontFamily', 'fontSize');
+      // 设置一有变化就会重新标上真正的平台，改与读要在同一刻完成。
+      const on = (platform) =>
+        page.evaluate((p) => {
+          document.documentElement.dataset.platform = p;
+          const { fontFamily, fontSize } = getComputedStyle(document.body);
+          return [fontFamily, fontSize];
+        }, platform);
+      const [font, size] = await on('windows');
       assert.match(font, /^"?Inter Variable.*Microsoft YaHei UI/);
       assert.equal(size, '13px');
-      await page.evaluate(() => (document.documentElement.dataset.platform = 'macos'));
-      assert.match((await css(body, 'fontFamily'))[0], /^-apple-system/);
+      assert.match((await on('macos'))[0], /^-apple-system/);
     }, { project: shop(), lang });
   }
 });

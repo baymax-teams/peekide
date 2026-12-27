@@ -10,10 +10,10 @@ export interface LangStatus {
   program: string;
   enabled: boolean;
   /**
-   * off 没打开；missing 打开了但没安装；idle 装好了，打开相应的文件时启动；
-   * starting、busy（正在建索引，见 progress）、ready、failed（见 error）。
+   * off 没打开；missing 打开了但没安装；ask 这个项目还没问过，denied 不在这个项目里用；
+   * idle 装好了，打开相应的文件时启动；starting、busy（正在建索引，见 progress）、ready、failed（见 error）。
    */
-  state: 'off' | 'missing' | 'idle' | 'starting' | 'busy' | 'ready' | 'failed';
+  state: 'off' | 'missing' | 'ask' | 'denied' | 'idle' | 'starting' | 'busy' | 'ready' | 'failed';
   /** source：project 项目自带，system 本机已装，app 装在应用目录里。 */
   found: { version: string; path: string; source: 'project' | 'system' | 'app' } | null;
   /** 安装或运行还缺什么。 */
@@ -63,7 +63,10 @@ export interface LangItem {
 
 export interface LangCommands {
   'lang.status': { args: { project: ProjectId }; result: LangStatus[] };
-  'lang.setEnabled': { args: { server: LangServer; enabled: boolean }; result: null };
+  /** 给出 project 时同时算作同意在这个项目里使用。 */
+  'lang.setEnabled': { args: { server: LangServer; enabled: boolean; project?: ProjectId }; result: null };
+  /** 服务器会执行项目自带的程序与构建脚本，每个项目问一次。 */
+  'lang.allow': { args: { project: ProjectId; server: LangServer; allow: boolean }; result: null };
   /** 进度通过 task.progress 给出。失败时 code=installFailed、programNotFound。 */
   'lang.install': { args: { server: LangServer } & TaskArg; result: null };
   /** 只删除应用目录里的那一份。 */

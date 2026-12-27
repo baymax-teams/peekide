@@ -11,7 +11,7 @@ These days AI writes much of the code. What's left for you is the part that matt
 
 You don't need a whole IDE for that. You need its Git window, its Run window and a light editor.
 
-**That's SlimStudio.** The commit graph, line-by-line blame, side-by-side diffs, three-way merge, changelists and interactive rebase you already know, together with run configurations, a Java debugger, a terminal and search. Let AI write the code. Keep the history in your own hands.
+**That's SlimStudio.** The commit graph, line-by-line blame, side-by-side diffs, three-way merge, changelists and interactive rebase you already know, together with run configurations, a debugger for Java, Node.js and Python, a terminal and search. Let AI write the code. Keep the history in your own hands.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-en-dark.png">
@@ -39,7 +39,7 @@ You don't need a whole IDE for that. You need its Git window, its Run window and
 ### Run and debug
 
 - **Run configurations**: Java main classes, JARs, Maven, Gradle, npm, Node.js, Python, Go, Cargo, shell commands, and compounds that start several at once. Found automatically, imported from IntelliJ IDEA, VS Code or Claude, or started from the icon beside `main`
-- **Java debugger**: conditional, logging and exception breakpoints; stepping, call stacks, variables, watches and evaluate; attach to a running JVM; hot swap
+- **Debugger** for Java, Node.js (JavaScript and TypeScript) and Python: conditional, logging and exception breakpoints; stepping, call stacks, variables, watches and evaluate; npm scripts and child processes; attach to a running program; hot swap for Java
 - **Console**: links from stack traces to source, folded framework frames, port readiness, test results, thread dumps, and finding out what is using a port
 - **Maven**: lifecycle phases, profiles, skip tests, offline mode and the dependency tree
 - **SDKs**: finds the JDKs, Maven, Gradle, Node.js, Python, Go and Rust you have installed, and lets each project choose its versions
@@ -47,7 +47,8 @@ You don't need a whole IDE for that. You need its Git window, its Run window and
 ### Edit and find
 
 - **Light editor**: syntax highlighting, folding, outline, Markdown preview, a file tree with file operations, and local history
-- **Search**: text across files with replace, files by name, and go to a definition by name
+- **Search**: text across files with replace, files by name
+- **Code intelligence**: go to the right definition and complete members by following types in your source files. For full precision, turn on a language server for Java, TypeScript, Python, Go or Rust; they are off by default, installed only when you ask, and stop when idle
 - **Terminal and HTTP requests**: a built-in terminal; send requests straight from `.http` files, with environments
 - **AI review**: start a round before you let the AI work, then see everything it changed since, committed or not. Leave comments on lines and hand them back in one go
 - **For AI clients**: an optional local MCP server lets Claude Code and others start your saved configurations, read their output, see changes, pick up your review comments and search. Off by default
@@ -58,11 +59,11 @@ Get them from the [latest release](https://github.com/baymax-teams/slimstudio/re
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| Windows 10 or later, Intel or AMD | `SlimStudio_0.3.0_windows-x86_64-setup.exe` | Not code-signed, so SmartScreen may warn you: choose **More info → Run anyway**. |
-| Windows 11, ARM | `SlimStudio_0.3.0_windows-aarch64-setup.exe` | Same as above. |
-| macOS 12 or later, Intel | `SlimStudio_0.3.0_darwin-x86_64.dmg` | Not signed with an Apple certificate, so macOS blocks it the first time. Drag SlimStudio to Applications and try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. |
-| macOS 12 or later, Apple silicon | `SlimStudio_0.3.0_darwin-aarch64.dmg` | Same as above. |
-| Linux, Intel or AMD | `SlimStudio_0.3.0_linux-x86_64.AppImage` | Works on any recent distribution. Make it executable, then run it. `.deb` and `.rpm` packages are there too. |
+| Windows 10 or later, Intel or AMD | `SlimStudio_0.4.0_windows-x86_64-setup.exe` | Not code-signed, so SmartScreen may warn you: choose **More info → Run anyway**. |
+| Windows 11, ARM | `SlimStudio_0.4.0_windows-aarch64-setup.exe` | Same as above. |
+| macOS 12 or later, Intel | `SlimStudio_0.4.0_darwin-x86_64.dmg` | Not signed with an Apple certificate, so macOS blocks it the first time. Drag SlimStudio to Applications and try to open it once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. |
+| macOS 12 or later, Apple silicon | `SlimStudio_0.4.0_darwin-aarch64.dmg` | Same as above. |
+| Linux, Intel or AMD | `SlimStudio_0.4.0_linux-x86_64.AppImage` | Works on any recent distribution. Make it executable, then run it. `.deb` and `.rpm` packages are there too. |
 
 SlimStudio checks for new versions and can install them for you: **Help → Check for Updates**. You can turn the automatic check off in Settings.
 
@@ -90,7 +91,7 @@ Built with Tauri 2, Rust, React and TypeScript.
 
 ## Status
 
-This is an early release (0.3.0). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Bug reports are welcome in [Issues](https://github.com/baymax-teams/slimstudio/issues).
+This is an early release (0.4.0). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Bug reports are welcome in [Issues](https://github.com/baymax-teams/slimstudio/issues).
 
 ## License
 

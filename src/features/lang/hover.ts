@@ -4,12 +4,12 @@ import { rpc } from '@/api/client';
 import type { FileId } from '@/api/contract';
 import { suspendedHere } from '@/features/debug/editor';
 import { markupDom } from './markup';
-import { placeAt, served } from './store';
+import { MAX_DOC, placeAt, served } from './store';
 
 export const langHover = (file: FileId) =>
   hoverTooltip(
     async (view, pos) => {
-      if (!served(file.path) || suspendedHere(file)) return null;
+      if (!served(file.path) || view.state.doc.length > MAX_DOC || suspendedHere(file)) return null;
       const word = view.state.wordAt(pos);
       if (!word) return null;
       const r = await rpc('lang.hover', placeAt(file, view.state, pos)).catch(() => null);

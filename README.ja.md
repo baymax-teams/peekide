@@ -11,7 +11,7 @@
 
 そのために IDE を丸ごと開く必要はありません。必要なのは、あの Git ウィンドウと実行ウィンドウ、それに軽いエディターだけです。
 
-**そこで SlimStudio です。** コミットグラフ、行単位の blame、左右に並べた差分、3 方向マージ、変更リスト、対話的リベース。使い慣れた機能に、実行構成、Java デバッガー、ターミナル、検索を加えました。コードは AI に任せて、履歴は自分の手に。
+**そこで SlimStudio です。** コミットグラフ、行単位の blame、左右に並べた差分、3 方向マージ、変更リスト、対話的リベース。使い慣れた機能に、実行構成、Java・Node.js・Python のデバッガー、ターミナル、検索を加えました。コードは AI に任せて、履歴は自分の手に。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-en-dark.png">
@@ -39,7 +39,7 @@
 ### 実行とデバッグ
 
 - **実行構成**: Java のメインクラス、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、シェルコマンド、複数をまとめて起動する複合構成。自動検出、IntelliJ IDEA・VS Code・Claude からの取り込み、`main` の横のアイコンからの実行に対応
-- **Java デバッガー**: 条件付き、ログ出力、例外のブレークポイント。ステップ実行、呼び出し履歴、変数、ウォッチ、式の評価。実行中の JVM への接続。ホットスワップ
+- **デバッガー**: Java、Node.js（JavaScript と TypeScript）、Python に対応。条件付き、ログ出力、例外のブレークポイント。ステップ実行、呼び出し履歴、変数、ウォッチ、式の評価。npm スクリプトと子プロセス。実行中のプログラムへの接続。Java はホットスワップにも対応
 - **コンソール**: スタックトレースからソースへの移動、フレームワーク部分の折りたたみ、ポートの準備完了の表示、テスト結果、スレッドダンプ、ポートを使用中のプロセスの確認
 - **Maven**: ライフサイクル、プロファイル、テストのスキップ、オフライン、依存関係ツリー
 - **SDK**: インストール済みの JDK、Maven、Gradle、Node.js、Python、Go、Rust を自動検出。プロジェクトごとにバージョンを選択可能
@@ -47,7 +47,8 @@
 ### 編集と検索
 
 - **軽量エディター**: 構文ハイライト、折りたたみ、アウトライン、Markdown プレビュー。ファイル操作ができるファイルツリー。ローカル履歴
-- **検索**: 全文検索と置換、ファイル名で開く、名前で定義へ移動
+- **検索**: 全文検索と置換、ファイル名で開く
+- **コードの理解**: ソースの型をたどって正しい定義へ移動し、メンバーを補完。さらに正確な結果が必要なら、Java、TypeScript、Python、Go、Rust の言語サーバーを有効にできます。既定では無効で、必要なときだけインストールし、使わなければ自動で停止します
 - **ターミナルと HTTP リクエスト**: 内蔵ターミナル。`.http` ファイルのリクエストを環境を切り替えて送信
 - **AI レビュー**: AI に作業させる前にラウンドを開始すると、その後の変更がコミット済みのものも含めて一覧できます。行にコメントを付けて、まとめて AI に返せます
 - **AI クライアント向け**: 任意で有効にできるローカルの MCP サーバー。Claude Code などから、保存済みの構成の起動、出力の読み取り、変更の確認、レビューコメントの受け取り、検索が可能。既定では無効
@@ -58,11 +59,11 @@
 
 | プラットフォーム | ファイル | 補足 |
 | --- | --- | --- |
-| Windows 10 以降（Intel / AMD） | `SlimStudio_0.3.0_windows-x86_64-setup.exe` | コード署名はありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。 |
-| Windows 11（ARM） | `SlimStudio_0.3.0_windows-aarch64-setup.exe` | 同上。 |
-| macOS 12 以降（Intel） | `SlimStudio_0.3.0_darwin-x86_64.dmg` | Apple の証明書による署名がないため、初回は macOS にブロックされます。SlimStudio を「アプリケーション」にドラッグして一度開き、**システム設定 → プライバシーとセキュリティ** で **このまま開く** を選んでください。 |
-| macOS 12 以降（Apple シリコン） | `SlimStudio_0.3.0_darwin-aarch64.dmg` | 同上。 |
-| Linux（Intel / AMD） | `SlimStudio_0.3.0_linux-x86_64.AppImage` | 最近のディストリビューションで動作します。実行権限を付けて起動してください。`.deb` と `.rpm` もあります。 |
+| Windows 10 以降（Intel / AMD） | `SlimStudio_0.4.0_windows-x86_64-setup.exe` | コード署名はありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。 |
+| Windows 11（ARM） | `SlimStudio_0.4.0_windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 以降（Intel） | `SlimStudio_0.4.0_darwin-x86_64.dmg` | Apple の証明書による署名がないため、初回は macOS にブロックされます。SlimStudio を「アプリケーション」にドラッグして一度開き、**システム設定 → プライバシーとセキュリティ** で **このまま開く** を選んでください。 |
+| macOS 12 以降（Apple シリコン） | `SlimStudio_0.4.0_darwin-aarch64.dmg` | 同上。 |
+| Linux（Intel / AMD） | `SlimStudio_0.4.0_linux-x86_64.AppImage` | 最近のディストリビューションで動作します。実行権限を付けて起動してください。`.deb` と `.rpm` もあります。 |
 
 新しいバージョンの確認とインストールはアプリ内で行えます（**Help → Check for Updates**）。自動確認は設定でオフにできます。
 
@@ -90,7 +91,7 @@ Tauri 2、Rust、React、TypeScript で作られています。
 
 ## 現在の状況
 
-これは初期リリース（0.3.0）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/slimstudio/issues) でお知らせください。
+これは初期リリース（0.4.0）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/slimstudio/issues) でお知らせください。
 
 ## ライセンス
 

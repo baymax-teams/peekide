@@ -66,21 +66,30 @@ fn copy(from: &Path, to: &Path) {
 
 /// 准备好 debugpy：没有缓存时走一遍真正的“先询问、再下载”。
 async fn project() -> D {
-    let d = D::new(&FILES).await;
     // 逐段重组：mklink 会把 / 开头的部分当成选项。
     let cache: PathBuf = Path::new(env!("CARGO_TARGET_TMPDIR")).join("debugpy").components().collect();
     static ONCE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _g = ONCE.lock().await;
-    let tools = d.env.eng.data_dir.join("tools").join("debugpy");
-    if !cache.is_dir() {
-        let config = json!({"name": "app", "type": "python", "program": "child.py"});
-        let e = d.env.rpc("run.start", json!({"project": d.id, "config": config, "options": {"debug": true}})).await;
-        match e {
-            Err(e) => assert_eq!((e.code.as_str(), &e.details.unwrap()["kind"]), ("debuggerMissing", &json!("debugpy"))),
-            // 这台机器的 Python 自带 debugpy。
-            Ok(_) => return D::new(&FILES).await,
+    let args = |install: bool, id: &str| json!({"project": id, "config": {"name": "app", "type": "python", "program": "child.py"}, "options": {"debug": true, "installDebugger": install}});
+    loop {
+        let d = D::new(&FILES).await;
+        let tools = d.env.eng.data_dir.join("tools").join("debugpy");
+        if cache.is_dir() {
+            link(&cache, &tools);
         }
-        d.env.ok("run.start", json!({"project": d.id, "config": config, "options": {"debug": true, "installDebugger": true}})).await;
+        match d.env.rpc("run.start", args(false, &d.id)).await {
+            Ok(_) => {
+                d.ended().await;
+                return d;
+            }
+            Err(e) => assert_eq!((e.code.as_str(), &e.details.unwrap()["kind"]), ("debuggerMissing", &json!("debugpy"))),
+        }
+        if cache.is_dir() {
+            // 流水线恢复出来的缓存可能只剩空壳，或者是给别的 Python 版本装的。
+            std::fs::remove_dir_all(&cache).unwrap();
+            continue;
+        }
+        d.env.ok("run.start", args(true, &d.id)).await;
         let end = std::time::Instant::now() + Duration::from_secs(300);
         while d.session().await["phase"] != "ended" {
             assert!(std::time::Instant::now() < end, "{}", d.output().await);
@@ -89,15 +98,7 @@ async fn project() -> D {
         assert!(d.output().await.contains("child 42"), "{}", d.output().await);
         copy(&tools, &cache.with_extension("tmp"));
         std::fs::rename(cache.with_extension("tmp"), &cache).unwrap();
-        return Box::pin(async {
-            let d = D::new(&FILES).await;
-            link(&cache, &d.env.eng.data_dir.join("tools").join("debugpy"));
-            d
-        })
-        .await;
     }
-    link(&cache, &tools);
-    d
 }
 async fn run(d: &D, args: &[&str]) {
     d.start(json!({"name": "app", "type": "python", "program": "main.py", "args": args})).await;
