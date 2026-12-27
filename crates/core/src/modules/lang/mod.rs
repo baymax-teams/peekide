@@ -7,6 +7,7 @@ pub mod servers;
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError, RpcResult};
 use crate::modules::files::index::Owner;
+use crate::modules::search::symbols;
 use crate::rpc;
 use crate::types::FileId;
 use crate::util;
@@ -248,8 +249,24 @@ fn path_of(uri: &str, p: &Project) -> Option<PathBuf> {
     Some(if same { PathBuf::from(format!("{}{}", &root[..1], &s[1..])) } else { path })
 }
 
+/// 光标所在的名字。
+fn word(a: &Place) -> String {
+    let line: Vec<u16> = a.text.lines().nth(a.line as usize).unwrap_or_default().encode_utf16().collect();
+    let part = |c: &u16| char::from_u32(*c as u32).is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
+    let at = (a.column as usize).min(line.len());
+    let from = line[..at].iter().rposition(|c| !part(c)).map_or(0, |i| i + 1);
+    let to = line[at..].iter().position(|c| !part(c)).map_or(line.len(), |i| at + i);
+    String::from_utf16_lossy(&line[from..to])
+}
+
+/// 反编译出来的类，服务器只说得出是哪个文件：自己按名字找到成员所在的行。
+fn member(lines: &[String], name: &str) -> Option<(u32, u32)> {
+    let all = symbols::parse(&lines.join("\n"), symbols::Lang::Java);
+    all.iter().filter(|s| s.name == name).min_by_key(|s| s.depth).map(|s| (s.line, s.column))
+}
+
 /// 几处位置 → 目标，附上那一行的内容。同一个文件只读一次。
-async fn targets(eng: &Arc<Engine>, p: &Arc<Project>, c: &Client, v: Json) -> Vec<Target> {
+async fn targets(eng: &Arc<Engine>, p: &Arc<Project>, c: &Client, v: Json, name: &str) -> Vec<Target> {
     let list = match v {
         Json::Array(a) => a,
         Json::Null => vec![],
@@ -266,8 +283,11 @@ async fn targets(eng: &Arc<Engine>, p: &Arc<Project>, c: &Client, v: Json) -> Ve
         let inside = owner.file_id(&path).filter(|_| !uri.starts_with("jdt:"));
         let external = inside.is_none();
         let Some(file) = inside.or_else(|| Some(FileId { root: path.parent()?.into(), path: path.file_name()?.to_string_lossy().into_owned() })) else { continue };
-        let (line, column) = (at["line"].as_u64().unwrap_or(0) as u32, at["character"].as_u64().unwrap_or(0) as u32);
+        let (mut line, mut column) = (at["line"].as_u64().unwrap_or(0) as u32, at["character"].as_u64().unwrap_or(0) as u32);
         let lines = texts.entry(path.clone()).or_insert_with(|| std::fs::read(&path).map(|b| util::decode_text(&b).text.lines().map(String::from).collect()).unwrap_or_default());
+        if uri.starts_with("jdt:") && line == 0 {
+            (line, column) = member(lines, name).unwrap_or((line, column));
+        }
         let text = lines.get(line as usize).cloned().unwrap_or_default();
         let t = Target { file, line, column, external, text };
         if !out.contains(&t) {
@@ -504,7 +524,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             let Some(c) = ready(eng, &p, &path, 3 * SECOND).await else { return Ok(Json::Null) };
             c.sync(&path, &util::to_lf(&a.text));
             let Some(v) = within(8 * SECOND, c.request("textDocument/definition", a.params(&path))).await else { return Ok(Json::Null) };
-            rpc::ok(targets(eng, &p, &c, v).await)
+            rpc::ok(targets(eng, &p, &c, v, &word(&a)).await)
         }
         "lang.references" => {
             let a: Place = rpc::args(a)?;
@@ -515,7 +535,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             let mut q = a.params(&path);
             q["context"] = json!({"includeDeclaration": true});
             let Some(v) = within(30 * SECOND, c.request("textDocument/references", q)).await else { return Ok(Json::Null) };
-            rpc::ok(targets(eng, &p, &c, v).await)
+            rpc::ok(targets(eng, &p, &c, v, &word(&a)).await)
         }
         "lang.hover" => {
             let a: Place = rpc::args(a)?;
@@ -603,4 +623,18 @@ async fn status(eng: &Arc<Engine>, p: &Arc<Project>, all: bool) -> RpcResult {
         }));
     }
     Ok(Json::Array(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn members_of_decompiled_classes_are_found_by_name() {
+        let at = |text: &str, column| word(&Place { project: String::new(), file: FileId { root: "/".into(), path: "A.java".into() }, text: text.into(), line: 0, column });
+        assert_eq!([at("a.中文名 + b", 2), at("a.中文名 + b", 4), at("a.size()", 6), at("", 3)], ["中文名", "中文名", "size", ""]);
+        let java = "// Source code is decompiled\npackage java.lang;\n\npublic final class Box extends Number {\n   static class In {\n      void size() {\n      }\n   }\n   public Box(int v) {\n   }\n   public int size() {\n      return 1;\n   }\n}\n";
+        let lines: Vec<String> = java.lines().map(String::from).collect();
+        assert_eq!([member(&lines, "size"), member(&lines, "Box"), member(&lines, "none")], [Some((10, 14)), Some((3, 19)), None]);
+    }
 }

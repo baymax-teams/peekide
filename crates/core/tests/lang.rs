@@ -64,7 +64,8 @@ impl L {
     }
     /// 等到服务器答得上来。
     async fn until(&self, cmd: &str, args: &Value, ok: impl Fn(&Value) -> bool) -> Value {
-        let end = Instant::now() + Duration::from_secs(40);
+        // Java 第一次要下载 Maven 插件、导入工程。
+        let end = Instant::now() + Duration::from_secs(if self.server == "java" { 180 } else { 40 });
         loop {
             let v = self.env.ok(cmd, args.clone()).await;
             if ok(&v) {
@@ -255,7 +256,7 @@ async fn java() {
     let l = L::new("java", &[("pom.xml", pom), ("src/main/java/shop/Order.java", order), ("src/main/java/shop/App.java", app)]).await;
     let s = l.status().await;
     assert_eq!(s["lacks"], Value::Null, "{s}");
-    let (home, saved) = (l.env.eng.data_dir.join("tools/jdtls").components().collect::<PathBuf>(), cache("jdtls"));
+    let (home, saved) = (l.env.eng.data_dir.join("tools/jdtls").components().collect::<PathBuf>(), cache(&format!("jdtls-{}", slimstudio_core::modules::lang::servers::JDTLS.0)));
     if saved.is_dir() {
         link(&saved, &home);
         l.env.ok("lang.restart", json!({"server": "java"})).await;

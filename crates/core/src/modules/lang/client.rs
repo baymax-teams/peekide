@@ -35,6 +35,7 @@ struct State {
     items: Vec<Json>,
     /// 出错时给用户看的最后几行。
     stderr: VecDeque<String>,
+    exit: Option<String>,
 }
 
 pub struct Client {
@@ -43,6 +44,7 @@ pub struct Client {
     pub root: PathBuf,
     pub pid: Option<u32>,
     config: Json,
+    logs: Option<PathBuf>,
     eng: Weak<Engine>,
     tx: mpsc::UnboundedSender<Vec<u8>>,
     next: AtomicU64,
@@ -50,6 +52,15 @@ pub struct Client {
     st: Mutex<State>,
     used: Mutex<Instant>,
     pub closed: CancellationToken,
+}
+
+/// Eclipse 把启动失败的原因写进配置目录或工作区的日志，标准错误里什么都没有。
+fn logged(dir: &Path) -> Vec<String> {
+    let files = ["config", "workspace/.metadata"].iter().flat_map(|d| std::fs::read_dir(dir.join(d)).into_iter().flatten().flatten()).filter(|e| e.file_name().to_string_lossy().ends_with(".log"));
+    let Some(newest) = files.max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok()) else { return vec![] };
+    let text = String::from_utf8_lossy(&std::fs::read(newest.path()).unwrap_or_default()).into_owned();
+    let last: Vec<&str> = text.lines().filter_map(|l| l.strip_prefix("!MESSAGE ").or_else(|| l.strip_prefix("Caused by: "))).collect();
+    last[last.len().saturating_sub(4)..].iter().map(|l| l.chars().take(500).collect()).collect()
 }
 
 fn gone() -> RpcError {
@@ -115,7 +126,7 @@ impl Client {
         let tree = ProcessTree::owned(&child);
         let (tx, mut rx) = mpsc::unbounded_channel::<Vec<u8>>();
         let me = Arc::new(Self {
-            server, project: project.into(), root: root.into(), pid: child.id(), config: l.config, eng: Arc::downgrade(eng), tx, next: AtomicU64::new(1),
+            server, project: project.into(), root: root.into(), pid: child.id(), config: l.config, logs: l.logs, eng: Arc::downgrade(eng), tx, next: AtomicU64::new(1),
             waiting: Default::default(), st: Default::default(), used: Mutex::new(Instant::now()), closed: CancellationToken::new(),
         });
         let (mut stdin, stdout, stderr) = (child.stdin.take().unwrap(), child.stdout.take().unwrap(), child.stderr.take().unwrap());
@@ -147,13 +158,12 @@ impl Client {
         });
         let c = me.clone();
         tokio::spawn(async move {
-            tokio::select! {
-                _ = child.wait() => {}
-                _ = c.closed.cancelled() => {
-                    // 请它自己收尾，超时再强制结束。
-                    let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
-                }
-            }
+            let exit = tokio::select! {
+                s = child.wait() => s.ok(),
+                // 请它自己收尾，超时再强制结束。
+                _ = c.closed.cancelled() => tokio::time::timeout(Duration::from_secs(3), child.wait()).await.ok().and_then(|s| s.ok()),
+            };
+            c.st.lock().exit = exit.map(|s| s.to_string());
             tree.kill().await;
             c.closed.cancel();
             // 丢掉应答通道，等着的请求随即报告已停止。
@@ -169,9 +179,19 @@ impl Client {
         match tokio::time::timeout(START, me.request("initialize", init)).await {
             Ok(Ok(_)) => {}
             r => {
+                // 它自己退出的话，等退出状态和最后几行输出到齐。
+                let ended = tokio::time::timeout(Duration::from_secs(1), async {
+                    while me.st.lock().exit.is_none() {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                });
+                let why = match (ended.await.is_ok(), r) {
+                    (true, _) => me.st.lock().exit.clone().unwrap_or_default(),
+                    (_, Ok(Err(e))) => e.message,
+                    _ => "timed out".into(),
+                };
                 me.closed.cancel();
-                let why = me.errors();
-                return Err(RpcError::new("startFailed", format!("Cannot start {}: {}", server.program(), if why.is_empty() { r.map_or("timed out".into(), |r| r.unwrap_err().message) } else { why })));
+                return Err(RpcError::new("startFailed", format!("Cannot start {}: {}", server.program(), format!("{why}\n{}", me.errors()).trim_end())));
             }
         }
         me.notify("initialized", json!({}));
@@ -181,8 +201,11 @@ impl Client {
         Ok(me)
     }
 
+    /// 它留下的最后几行话；Java 虚拟机的例行警告不算。
     pub fn errors(&self) -> String {
-        self.st.lock().stderr.iter().map(|l| l.trim()).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
+        let mut all: Vec<String> = self.st.lock().stderr.iter().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with("WARNING: ")).collect();
+        all.extend(self.logs.iter().flat_map(|d| logged(d)));
+        all.join("\n")
     }
     fn changed(&self) {
         if let Some(e) = self.eng.upgrade() {

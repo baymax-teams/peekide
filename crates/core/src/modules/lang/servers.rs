@@ -23,8 +23,9 @@ pub enum Server {
 }
 pub const ALL: [Server; 5] = [Server::Java, Server::Typescript, Server::Python, Server::Go, Server::Rust];
 
-/// JDT LS 的版本与校验和（官方随包发布的那个）。
-const JDTLS: (&str, &str) = ("1.64.0", "jdt-language-server-1.64.0-202612071418.tar.gz");
+/// JDT LS 的版本与文件名。1.62 起里面的 Eclipse 模块要 JDK 25 才能启动（官方说明仍写着 21），
+/// 1.61 是能在 JDK 21 上运行的最后一版，支持到 Java 26 的项目。
+pub const JDTLS: (&str, &str) = ("1.61.0", "jdt-language-server-1.61.0-202609031315.tar.gz");
 
 pub struct Launch {
     pub program: PathBuf,
@@ -34,6 +35,8 @@ pub struct Launch {
     pub options: Json,
     /// 服务器来问设置时的回答。
     pub config: Json,
+    /// 自己另写日志的服务器，日志在哪个目录下。
+    pub logs: Option<PathBuf>,
 }
 
 /// 找到的服务器。
@@ -168,7 +171,7 @@ impl Server {
 
     pub async fn launch(self, eng: &Arc<Engine>, p: &Project, f: &Found) -> Result<Launch> {
         let mut env = environment(true, []);
-        let mut l = Launch { program: f.path.clone(), args: vec![], env: vec![], options: Json::Null, config: Json::Null };
+        let mut l = Launch { program: f.path.clone(), args: vec![], env: vec![], options: Json::Null, config: Json::Null, logs: None };
         match self {
             Self::Typescript => l.args = vec!["--lsp".into(), "--stdio".into()],
             Self::Python => {
@@ -347,6 +350,7 @@ async fn java(eng: &Arc<Engine>, p: &Project, jdk: &Sdk, jar: &Path, l: &mut Lau
     area.push(&config);
     a.extend([area, "-Dosgi.sharedConfiguration.area.readOnly=true".into(), "-Dosgi.configuration.cascaded=true".into(), "-jar".into(), jar.into(), "-configuration".into(), data.join("config").into(), "-data".into(), data.join("workspace").into()]);
     l.args = a;
+    l.logs = Some(data);
     // 项目要用哪个版本的 JDK 编译，由它自己在这些里挑。
     let mut runtimes: Vec<Json> = vec![];
     let mut seen = std::collections::HashSet::new();
