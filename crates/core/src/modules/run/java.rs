@@ -21,7 +21,7 @@ pub fn agent(port: u16) -> String {
 /// 虚拟机参数：编码、调试端口，以及用户自己写的。
 pub fn jvm_args(ctx: &Context<'_>, utf8: bool, own: &[String]) -> Vec<OsString> {
     let mut a: Vec<OsString> = vec![];
-    a.extend(ctx.debug.map(|p| agent(p).into()));
+    a.extend(ctx.jvm_debug().map(|p| agent(p).into()));
     let has = |k: &str| own.iter().any(|o| o.starts_with(k));
     if utf8 {
         // 中文 Windows 上旧版 JDK 默认输出 GBK；JDK 19 起标准输出另有自己的设置。

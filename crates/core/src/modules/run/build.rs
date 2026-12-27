@@ -3,6 +3,7 @@ use super::config::{Config, Target};
 use super::vars::{read_env_file, Vars};
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
+use crate::modules::debug::Launch;
 use crate::modules::sdk::{self, Kind, Sdk};
 use crate::proc::{environment, find_program, get_env, set_env};
 use serde_json::json;
@@ -77,12 +78,12 @@ pub struct Context<'a> {
     pub port: Option<u16>,
     pub encoding: Option<&'static encoding_rs::Encoding>,
     pub terminal: bool,
-    /// 调试端口；只对 Java 有意义。
-    pub debug: Option<u16>,
+    /// 以调试方式启动。
+    pub debug: Option<Arc<Launch>>,
 }
 
 impl<'a> Context<'a> {
-    pub fn new(eng: &'a Arc<Engine>, project: &'a Arc<Project>, c: &Config, port: Option<u16>, debug: Option<u16>) -> Result<Self> {
+    pub fn new(eng: &'a Arc<Engine>, project: &'a Arc<Project>, c: &Config, port: Option<u16>, debug: Option<Arc<Launch>>) -> Result<Self> {
         let base = environment(c.inherit_env, []);
         let mut env = base.clone();
         let vars = |env: &[(OsString, OsString)], s: &str| Vars { project: &project.path, port, env }.expand(s);
@@ -106,6 +107,24 @@ impl<'a> Context<'a> {
         };
         let cwd = c.cwd.as_deref().filter(|d| !d.trim().is_empty()).map(|d| Vars { project: &project.path, port, env: &env }.path(d)).unwrap_or_else(|| project.path.clone());
         Ok(Self { eng, project, cwd, env, port, encoding, terminal: c.terminal, debug })
+    }
+
+    /// JVM 的调试端口。
+    pub fn jvm_debug(&self) -> Option<u16> {
+        self.debug.as_ref().and_then(|d| d.jvm())
+    }
+    /// 让 Node 进程启动时带上引导脚本；用户自己设的选项保留。
+    fn node_debug(&mut self) {
+        let Some(Launch::Node { options, .. }) = self.debug.as_deref() else { return };
+        let mut v = get_env(&self.env, "NODE_OPTIONS").map(OsStr::to_os_string).unwrap_or_default();
+        if !v.is_empty() {
+            v.push(" ");
+        }
+        v.push(options);
+        if let Some(Launch::Node { dir, .. }) = self.debug.clone().as_deref() {
+            set_env(&mut self.env, OsStr::new("SLIMSTUDIO_DEBUG_DIR"), dir.into());
+        }
+        set_env(&mut self.env, OsStr::new("NODE_OPTIONS"), v);
     }
 
     pub fn vars(&self) -> Vars<'_> {
@@ -212,7 +231,7 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
                 a.push(format!("-Dmaven.repo.local={}", ctx.vars().path(r).display()).into());
             }
             // 要调试的是插件另外启动的那个 JVM，不是 Maven 自己。
-            if let Some(p) = ctx.debug {
+            if let Some(p) = ctx.jvm_debug() {
                 let agent = super::java::agent(p);
                 a.push(format!("-Dmaven.surefire.debug={agent}").into());
                 a.push(format!("-Dspring-boot.run.jvmArguments={agent}").into());
@@ -230,7 +249,7 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
             a.extend(offline.then(|| "--offline".into()));
             a.extend(ctx.vars().list(tasks));
             // 只能用 5005 端口，见 `session::debug_port`。
-            a.extend(ctx.debug.map(|_| "--debug-jvm".into()));
+            a.extend(ctx.jvm_debug().map(|_| "--debug-jvm".into()));
             a.extend(ctx.vars().list(args));
             gradle_command(ctx, gradle, a).await
         }
@@ -249,6 +268,7 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
                 let o = ctx.vars().expand(o);
                 set_env(&mut ctx.env, OsStr::new("NODE_OPTIONS"), o.into());
             }
+            ctx.node_debug();
             ctx.colors();
             let manager = manager.as_deref().filter(|m| !m.trim().is_empty()).unwrap_or_else(|| package_manager(&cwd, &ctx.project.path));
             let mut a: Vec<OsString> = vec![command.into()];
@@ -266,6 +286,7 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
                 return Err(missing("program"));
             }
             let node = ctx.sdk(Kind::Node, sdk, &cwd).await?;
+            ctx.node_debug();
             ctx.colors();
             let file = ctx.vars().path(program);
             let mut a = ctx.vars().list(runtime_args);

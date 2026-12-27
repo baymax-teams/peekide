@@ -390,12 +390,13 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
     }
     before(eng, p, s, &s.config, &mut vec![s.config.name.clone()]).await?;
     // 从挑好端口到程序真正监听，中间可能要编译几分钟；同时启动的几个程序不能挑中同一个。
-    let held = if s.debug { Some(debug_port(&s.config)?) } else { None };
-    let debug = held.as_ref().map(|h| h.port());
-    let how = debug.map(debug::Launch::Jvm);
-    let mut ctx = Context::new(eng, p, &s.config, s.port, debug)?;
+    let (how, _held) = if s.debug { debug_launch(eng, &s.config).map(|(l, h)| (Some(Arc::new(l)), h))? } else { (None, None) };
+    let mut ctx = Context::new(eng, p, &s.config, s.port, how.clone())?;
     let cmd = assemble(eng, s, &mut ctx, &s.config).await?;
     let command = cmd.display.clone();
+    if let Some(l) = &how {
+        s.out.hide(l.noise());
+    }
     let proc = launch(eng, s, cmd).await?;
     s.update(eng, |st| {
         if st.phase == Phase::Preparing {
@@ -403,7 +404,7 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
         }
         st.pid = Some(proc.pid);
         st.command = command;
-        st.debug_port = debug;
+        st.debug_port = how.as_ref().and_then(|h| h.jvm());
     });
     if let Some(l) = &how {
         debug::begin(eng, &p.id, l, debug::session::Origin { run: s.id.clone(), out: s.out.clone() }, s.config.name.clone());
@@ -434,11 +435,21 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
 fn debuggable(t: &Target) -> bool {
     let any = |l: &[String], f: &dyn Fn(&str) -> bool| l.iter().any(|g| f(g));
     match t {
-        Target::Java { .. } | Target::Jar { .. } => true,
+        Target::Java { .. } | Target::Jar { .. } | Target::Node { .. } => true,
+        Target::Npm { command, .. } => command.as_deref().is_none_or(|c| matches!(c.trim(), "" | "run" | "test" | "start" | "exec")),
         Target::Maven { goals, .. } => any(goals, &|g| matches!(g, "test" | "package" | "verify" | "install" | "integration-test" | "surefire:test") || g.ends_with("spring-boot:run")),
         Target::Gradle { tasks, .. } => any(tasks, &|t| matches!(t.rsplit(':').next(), Some("test" | "run" | "bootRun"))),
         _ => false,
     }
+}
+
+/// 怎样以调试方式启动，以及要一直占到程序监听为止的端口。
+fn debug_launch(eng: &Engine, c: &Config) -> Result<(debug::Launch, Option<ports::Held>)> {
+    if matches!(c.target, Target::Node { .. } | Target::Npm { .. }) {
+        return Ok((debug::Launch::node(eng)?, None));
+    }
+    let held = debug_port(c)?;
+    Ok((debug::Launch::Jvm(held.port()), Some(held)))
 }
 
 /// Gradle 的 `--debug-jvm` 端口写死在 5005；其余的找一个空闲的。

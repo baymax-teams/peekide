@@ -57,7 +57,7 @@ struct State {
 }
 
 /// 用什么语言的规则调试。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Lang {
     Java,

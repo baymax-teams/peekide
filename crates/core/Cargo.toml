@@ -26,6 +26,8 @@ portable-pty = "0.9"
 roxmltree = "0.20"
 flate2 = "1"
 anyhow.workspace = true
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

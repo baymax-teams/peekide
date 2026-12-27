@@ -1,5 +1,6 @@
 //! 断点调试。Java 直接使用 JDWP 协议。设计见 docs/08、docs/12。
 pub mod java;
+pub mod node;
 pub mod points;
 pub mod session;
 
@@ -39,15 +40,22 @@ impl FrameArgs {
 }
 
 /// 断点改动之后：通知界面，并让所有正在进行的调试跟上。
-fn apply(eng: &Arc<Engine>, p: &Arc<Project>) {
+/// 通常几毫秒就好，等它做完再返回，紧接着按“继续”时才不会还停在刚删掉的断点上。
+async fn apply(eng: &Arc<Engine>, p: &Arc<Project>) {
     eng.emit("debug.breakpoints", json!({"project": p.id}));
+    let mut all = tokio::task::JoinSet::new();
     for s in session::of_project(eng, &p.id).into_iter().filter(|s| s.base().live()) {
         let (eng, id) = (eng.clone(), p.id.clone());
-        tokio::spawn(async move {
+        all.spawn(async move {
             if s.sync().await.is_ok() {
                 eng.emit("debug.breakpoints", json!({"project": id}));
             }
         });
+    }
+    let done = async { while all.join_next().await.is_some() {} };
+    if tokio::time::timeout(std::time::Duration::from_millis(500), done).await.is_err() {
+        // 程序没有及时应答：让它们自己慢慢做完。
+        all.detach_all();
     }
 }
 
@@ -85,7 +93,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 }
             })?;
             if changed {
-                apply(eng, &p);
+                apply(eng, &p).await;
             }
             rpc::ok(a.breakpoint)
         }
@@ -101,7 +109,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 x.breakpoints.retain(|b| !a.ids.contains(&b.id));
                 x.exceptions.retain(|b| !a.ids.contains(&b.id));
             })? {
-                apply(eng, &p);
+                apply(eng, &p).await;
             }
             Ok(Value::Null)
         }
@@ -144,7 +152,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 Some(o) => *o = i,
                 None => x.exceptions.push(i),
             })? {
-                apply(eng, &p);
+                apply(eng, &p).await;
             }
             rpc::ok(a.item)
         }
@@ -157,7 +165,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let a: A = rpc::args(a)?;
             let p = eng.project(&a.project)?;
             if points::edit(&p, |x| x.muted = a.muted)? {
-                apply(eng, &p);
+                apply(eng, &p).await;
             }
             Ok(Value::Null)
         }
@@ -188,12 +196,18 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 host: String,
                 port: u16,
                 title: Option<String>,
+                #[serde(default)]
+                language: Option<Lang>,
             }
             let a: A = rpc::args(a)?;
             let p = eng.project(&a.project)?;
             let host = a.host.trim().to_string();
             let title = a.title.unwrap_or_else(|| format!("{host}:{}", a.port));
-            Ok(session::info(&*java::start(eng, &p.id, None, title, host, a.port)))
+            let s: Arc<dyn Debugger> = match a.language.unwrap_or(Lang::Java) {
+                Lang::Java => java::start(eng, &p.id, None, title, host, a.port),
+                _ => node::attach(eng, &p.id, title, host, a.port),
+            };
+            Ok(session::info(&*s))
         }
         "debug.detach" => {
             session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?.detach().await?;
@@ -349,11 +363,25 @@ fn points(eng: &Arc<Engine>, p: &Arc<Project>) -> Value {
 pub enum Launch {
     /// 程序启动时开着这个调试端口，等调试器连上才往下走。
     Jvm(u16),
+    /// 每个进程启动时到这个目录里登记。
+    Node { dir: std::path::PathBuf, options: std::ffi::OsString },
 }
 impl Launch {
-    pub fn port(&self) -> Option<u16> {
+    pub fn node(eng: &Engine) -> Result<Self> {
+        let (dir, options) = node::prepare(eng)?;
+        Ok(Self::Node { dir, options })
+    }
+    pub fn jvm(&self) -> Option<u16> {
         match self {
             Self::Jvm(p) => Some(*p),
+            _ => None,
+        }
+    }
+    /// 因为调试而多打印的行。
+    pub fn noise(&self) -> &'static [&'static str] {
+        match self {
+            Self::Node { .. } => &node::NOISE,
+            _ => &[],
         }
     }
 }
@@ -361,6 +389,7 @@ impl Launch {
 pub fn begin(eng: &Arc<Engine>, project: &str, launch: &Launch, origin: Origin, title: String) {
     match launch {
         Launch::Jvm(port) => drop(java::start(eng, project, Some(origin), title, "127.0.0.1".into(), *port)),
+        Launch::Node { dir, .. } => drop(node::start(eng, project, origin, title, dir.clone())),
     }
 }
 

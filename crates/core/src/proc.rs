@@ -108,18 +108,31 @@ impl Ring {
 pub struct Output {
     ring: Mutex<Ring>,
     version: watch::Sender<u64>,
+    /// 调试器让运行时多打印的几行，与程序无关，不显示。
+    noise: Mutex<&'static [&'static str]>,
 }
 
 impl Default for Output {
     fn default() -> Self {
-        Self { ring: Mutex::new(Ring { limit: LIMIT, size: 0, end: 0, chunks: VecDeque::new() }), version: watch::channel(0).0 }
+        Self { ring: Mutex::new(Ring { limit: LIMIT, size: 0, end: 0, chunks: VecDeque::new() }), version: watch::channel(0).0, noise: Default::default() }
     }
 }
 
 impl Output {
     pub fn push(&self, stream: Stream, text: &str) {
-        self.ring.lock().push(stream, text);
+        let noise = *self.noise.lock();
+        if stream != Stream::Info && noise.iter().any(|n| text.contains(n)) {
+            // 运行时一次写出一整行，不会被切成两半。
+            let kept: String = text.split_inclusive('\n').filter(|l| !noise.iter().any(|n| l.starts_with(n))).collect();
+            self.ring.lock().push(stream, &kept);
+        } else {
+            self.ring.lock().push(stream, text);
+        }
         self.touch();
+    }
+    /// 以这些文字开头的行不显示。
+    pub fn hide(&self, lines: &'static [&'static str]) {
+        *self.noise.lock() = lines;
     }
     /// 状态变化时也唤醒等待者。
     pub fn touch(&self) {
