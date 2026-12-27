@@ -1,11 +1,12 @@
 //! 调试适配器协议（DAP）的客户端：带长度的 JSON 请求、应答与事件。
 use crate::error::{Result, RpcError};
+use crate::framed;
 use parking_lot::Mutex;
 use serde_json::{json, Value as Json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -23,28 +24,6 @@ fn gone() -> RpcError {
     RpcError::new("debuggeeGone", "The debugged program is no longer connected")
 }
 
-/// 读一条消息；对方关闭或格式不对时返回 None。
-async fn read<R: tokio::io::AsyncRead + Unpin>(r: &mut BufReader<R>) -> Option<Json> {
-    let mut size = None;
-    loop {
-        let mut line = String::new();
-        if r.read_line(&mut line).await.ok()? == 0 {
-            return None;
-        }
-        let line = line.trim();
-        if line.is_empty() {
-            break;
-        }
-        if let Some((k, v)) = line.split_once(':') {
-            if k.eq_ignore_ascii_case("content-length") {
-                size = v.trim().parse::<usize>().ok();
-            }
-        }
-    }
-    let mut b = vec![0; size.filter(|n| *n < 256 << 20)?];
-    r.read_exact(&mut b).await.ok()?;
-    serde_json::from_slice(&b).ok()
-}
 
 impl Dap {
     pub fn new(s: TcpStream) -> (Arc<Self>, Events) {
@@ -73,7 +52,7 @@ impl Dap {
             let mut r = BufReader::new(r);
             loop {
                 let m = tokio::select! {
-                    m = read(&mut r) => m,
+                    m = framed::read(&mut r) => m,
                     _ = closed.cancelled() => None,
                 };
                 let Some(mut m) = m else { break };
@@ -101,8 +80,7 @@ impl Dap {
         let id = self.next.fetch_add(1, Relaxed);
         let (w, r) = oneshot::channel();
         self.waiting.lock().insert(id, w);
-        let body = json!({"seq": id, "type": "request", "command": command, "arguments": args}).to_string();
-        if self.closed.is_cancelled() || self.tx.send(format!("Content-Length: {}\r\n\r\n{body}", body.len()).into_bytes()).is_err() {
+        if self.closed.is_cancelled() || self.tx.send(framed::encode(&json!({"seq": id, "type": "request", "command": command, "arguments": args}))).is_err() {
             self.waiting.lock().remove(&id);
             return Err(gone());
         }

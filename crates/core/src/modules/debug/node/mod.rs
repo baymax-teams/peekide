@@ -31,6 +31,11 @@ const LIBRARY: [&str; 4] = ["^node:", "^internal/", "[\\\\/]node_modules[\\\\/]"
 /// 运行时自己打印的，与程序无关。
 pub const NOISE: [&str; 3] = ["Debugger attached.", "Waiting for the debugger to disconnect...", "Debugger ending on "];
 
+/// `file:` 地址 → 本机路径。
+pub fn path_of_url(url: &str) -> Option<PathBuf> {
+    maps::url_to_path(url)
+}
+
 /// 准备好引导脚本与登记用的目录。返回 (目录, 要加进 NODE_OPTIONS 的内容)。
 pub fn prepare(eng: &Engine) -> Result<(PathBuf, OsString)> {
     let base = eng.data_dir.join("tmp").join("debug");

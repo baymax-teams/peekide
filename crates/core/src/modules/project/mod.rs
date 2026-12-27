@@ -235,6 +235,7 @@ async fn close(eng: &Arc<Engine>, id: &str) -> Result<()> {
     if left == 0 {
         eng.projects.write().remove(id);
         crate::modules::terminal::close(eng, Some(id));
+        crate::modules::lang::close_project(eng, id).await;
         watch::sync(eng).await;
     }
     Ok(())

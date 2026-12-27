@@ -135,6 +135,13 @@ section!(AppearanceSettings {
     reopen_last_project: bool = true,
 });
 
+section!(LanguageSettings {
+    /// 打开了哪些语言的服务器：java、typescript、python、go、rust。默认都不开。
+    servers: Vec<String> = vec![],
+    /// 闲置多少分钟后停掉；0 为一直开着。
+    idle_minutes: u32 = 15,
+});
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -144,6 +151,7 @@ pub struct Settings {
     pub diff: DiffSettings,
     pub log: LogSettings,
     pub appearance: AppearanceSettings,
+    pub languages: LanguageSettings,
     /// 前端自由使用：面板尺寸、折叠状态、“不再询问”等。
     pub ui: serde_json::Map<String, Value>,
 }

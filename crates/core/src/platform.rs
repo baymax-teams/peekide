@@ -278,6 +278,30 @@ pub fn process_path(pid: u32) -> Option<String> {
     Some(std::fs::read_link(format!("/proc/{pid}/exe")).ok()?.to_string_lossy().into_owned())
 }
 
+/// 进程占用的物理内存，字节。
+#[cfg(windows)]
+pub fn process_memory(pid: u32) -> Option<u64> {
+    use windows_sys::Win32::Foundation::CloseHandle;
+    use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::Threading::*;
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if h.is_null() {
+            return None;
+        }
+        let mut c: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+        c.cb = std::mem::size_of_val(&c) as u32;
+        let ok = K32GetProcessMemoryInfo(h, &mut c, c.cb) != 0;
+        CloseHandle(h);
+        ok.then_some(c.WorkingSetSize as u64)
+    }
+}
+#[cfg(not(windows))]
+pub fn process_memory(pid: u32) -> Option<u64> {
+    let o = std::process::Command::new("ps").args(["-o", "rss=", "-p", &pid.to_string()]).output().ok()?;
+    Some(String::from_utf8_lossy(&o.stdout).trim().parse::<u64>().ok()? * 1024)
+}
+
 /// “忽略 Ctrl+C”会从启动本程序的进程继承而来，并继续传给 git，使取消只能强杀；启动时恢复默认。
 pub fn allow_interrupt() {
     #[cfg(windows)]

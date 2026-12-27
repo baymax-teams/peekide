@@ -1,0 +1,216 @@
+//! 语言服务器：用真实的服务器验证启动、跳转、补全、查用法、悬停、跟随文件变化、停止与崩溃。
+//! 本机没有的服务器跳过；下载过的放在缓存目录里。
+mod common;
+use common::*;
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+struct L {
+    env: TestEnv,
+    id: String,
+    dir: PathBuf,
+    server: &'static str,
+}
+
+fn link(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(from, to).unwrap();
+    #[cfg(windows)]
+    assert!(std::process::Command::new("cmd").args(["/c", "mklink", "/J"]).arg(to).arg(from).output().unwrap().status.success());
+}
+/// 下载过的服务器放在这里，各条用例共用。
+fn cache(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_TARGET_TMPDIR")).join("lang").join(name).components().collect()
+}
+fn repo() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().components().collect()
+}
+
+impl L {
+    async fn new(server: &'static str, files: &[(&str, &str)]) -> Self {
+        let env = TestEnv::new().await;
+        let dir = env.root_dir().join("项目 b");
+        for (f, text) in files {
+            let p = native(dir.clone(), f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        let p = env.eng.register_project(&dir, vec![]);
+        Self { env, id: p.id.clone(), dir, server }
+    }
+    async fn status(&self) -> Value {
+        let v = self.env.ok("lang.status", json!({"project": self.id})).await;
+        v.as_array().unwrap().iter().find(|s| s["server"] == self.server).unwrap().clone()
+    }
+    async fn enable(&self) {
+        self.env.ok("lang.setEnabled", json!({"server": self.server, "enabled": true})).await;
+    }
+    fn at(&self, path: &str, marked: &str) -> Value {
+        let i = marked.find('§').expect("§");
+        let before = &marked[..i];
+        json!({"project": self.id, "file": {"root": self.dir, "path": path}, "text": marked.replacen('§', "", 1), "line": before.matches('\n').count(), "column": before.rsplit('\n').next().unwrap().encode_utf16().count()})
+    }
+    fn read(&self, path: &str) -> String {
+        std::fs::read_to_string(native(self.dir.clone(), path)).unwrap()
+    }
+    /// 在文件里找到 `at`（含 §）。
+    fn find(&self, path: &str, at: &str) -> Value {
+        let text = self.read(path);
+        let plain = at.replacen('§', "", 1);
+        assert_eq!(text.matches(&plain).count(), 1, "{plain:?}");
+        self.at(path, &text.replacen(&plain, at, 1))
+    }
+    /// 等到服务器答得上来。
+    async fn until(&self, cmd: &str, args: &Value, ok: impl Fn(&Value) -> bool) -> Value {
+        let end = Instant::now() + Duration::from_secs(40);
+        loop {
+            let v = self.env.ok(cmd, args.clone()).await;
+            if ok(&v) {
+                return v;
+            }
+            assert!(Instant::now() < end, "{cmd}: {v}\n{}", self.status().await);
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+    }
+    async fn definition(&self, path: &str, at: &str) -> String {
+        let v = self.until("lang.definition", &self.find(path, at), |v| v.as_array().is_some_and(|a| !a.is_empty())).await;
+        format!("{}{}: {}", if v[0]["external"] == true { "external " } else { "" }, v[0]["file"]["path"].as_str().unwrap().rsplit('/').next().unwrap(), v[0]["text"].as_str().unwrap().trim())
+    }
+    async fn complete(&self, path: &str, marked: &str, typed: &str, want: &str) -> Value {
+        let mut a = self.at(path, marked);
+        a["typed"] = json!(typed);
+        let v = self.until("lang.complete", &a, |v| v["items"].as_array().is_some_and(|l| l.iter().any(|i| i["label"].as_str().unwrap().starts_with(want)))).await;
+        v["items"].as_array().unwrap().iter().find(|i| i["label"].as_str().unwrap().starts_with(want)).unwrap().clone()
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn typescript() {
+    if !repo().join("node_modules/typescript").is_dir() {
+        return;
+    }
+    let lib = "/** 一件商品。 */\nexport interface Item { name: string; qty: number }\nexport const pick = <T extends Item>(xs: T[]) => xs.filter((x) => x.qty > 0);\n";
+    let main = "import { pick } from './lib';\nconst got = pick([{ name: 'a', qty: 1, extra: new Date() }]);\ngot[0].extra.getTime();\ngot.map((g) => g.name);\n";
+    let l = L::new("typescript", &[("tsconfig.json", r#"{"compilerOptions": {"strict": true, "module": "esnext", "moduleResolution": "bundler", "types": []}}"#), ("lib.ts", lib), ("main.ts", main), ("other.ts", "export {};\n")]).await;
+    // 默认是关着的，什么都不启动。
+    assert_eq!(l.env.ok("lang.definition", l.find("main.ts", "g.§name")).await, Value::Null);
+    assert_eq!(l.status().await["state"], "off");
+    l.enable().await;
+    link(&repo().join("node_modules"), &l.dir.join("node_modules"));
+    l.env.ok("lang.restart", json!({"server": "typescript"})).await;
+    let s = l.status().await;
+    assert_eq!((&s["state"], &s["found"]["source"]), (&json!("idle"), &json!("project")), "{s}");
+    // 泛型推出来的类型，内置的推断做不到。
+    assert_eq!(l.definition("main.ts", "g.§name").await, "main.ts: const got = pick([{ name: 'a', qty: 1, extra: new Date() }]);");
+    assert!(l.definition("main.ts", "extra.§getTime").await.starts_with("external lib.es5.d.ts: getTime(): number"));
+    let i = l.complete("main.ts", &main.replace("got[0].extra.getTime();", "got[0].§"), "", "extra").await;
+    assert_eq!(i["kind"], "field", "{i}");
+    let all = l.complete("main.ts", &main.replace("got[0].extra.getTime();", "got[0].extra.getMon§"), "getMon", "getMonth").await;
+    assert_eq!(all["kind"], "method");
+    let h = l.env.ok("lang.hover", l.find("main.ts", "= §pick(")).await;
+    assert!(h["markdown"].as_str().unwrap().contains("extra: Date"), "{h}");
+    let uses = l.env.ok("lang.references", l.find("lib.ts", "const §pick")).await;
+    let mut at: Vec<String> = uses.as_array().unwrap().iter().map(|u| format!("{}:{}", u["file"]["path"].as_str().unwrap(), u["line"])).collect();
+    at.sort();
+    assert_eq!(at, ["lib.ts:2", "main.ts:0", "main.ts:1"]);
+    // 自动导入：选中之后给出要加的那一行。
+    let i = l.complete("other.ts", "export {};\npic§\n", "pic", "pick").await;
+    let r = l.env.ok("lang.resolve", json!({"project": l.id, "file": {"root": l.dir, "path": "other.ts"}, "id": i["id"]})).await;
+    let more = [&i["more"], &r["more"]].into_iter().find(|m| m.as_array().is_some_and(|m| !m.is_empty())).unwrap_or(&Value::Null);
+    assert!(more[0]["text"].as_str().unwrap_or_default().contains("./lib"), "{i} {r}");
+    // 别的程序改了文件，服务器要跟上。
+    std::fs::write(l.dir.join("lib.ts"), lib.replace("name: string;", "name: string; colour: string;")).unwrap();
+    l.env.eng.notify_files_changed(&l.dir, &["lib.ts".into()]);
+    let marked = "import type { Item } from './lib';\ndeclare const i: Item;\ni.§\n";
+    l.complete("main.ts", marked, "", "colour").await;
+    let s = l.status().await;
+    assert!(s["state"] == "ready" && s["memory"].as_u64().unwrap() > 1 << 20, "{s}");
+    // 关掉之后进程要结束。
+    l.env.ok("lang.setEnabled", json!({"server": "typescript", "enabled": false})).await;
+    assert_eq!(l.status().await["state"], "off");
+    assert_eq!(l.env.ok("lang.definition", l.find("main.ts", "g.§name")).await, Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn go() {
+    let main = "package main\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n)\n\ntype Shop struct{ name string }\n\nfunc (s Shop) Title() string { return strings.ToUpper(s.name) }\n\nfunc main() {\n\tm := map[string]Shop{\"a\": {\"x\"}}\n\tfor _, v := range m {\n\t\tfmt.Println(v.Title())\n\t}\n}\n";
+    let l = L::new("go", &[("go.mod", "module shop\n\ngo 1.21\n"), ("main.go", main)]).await;
+    if l.status().await["found"].is_null() {
+        return;
+    }
+    l.enable().await;
+    assert_eq!(l.definition("main.go", "v.§Title()").await, "main.go: func (s Shop) Title() string { return strings.ToUpper(s.name) }");
+    assert!(l.definition("main.go", "strings.§ToUpper").await.starts_with("external strings.go: func ToUpper"));
+    l.complete("main.go", &main.replace("v.Title()", "v.§"), "", "Title").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn rust() {
+    let main = "struct Shop { items: Vec<Item> }\nstruct Item { qty: u32 }\nimpl Shop {\n    fn total(&self) -> u32 { self.items.iter().map(|i| i.qty).sum() }\n}\nfn main() {\n    let s = Shop { items: vec![Item { qty: 1 }] };\n    println!(\"{}\", s.total());\n    let first = s.items.first().map(|x| x.qty);\n    let _ = first;\n}\n";
+    let l = L::new("rust", &[("Cargo.toml", "[package]\nname = \"shop\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"), ("src/main.rs", main)]).await;
+    if l.status().await["found"].is_null() {
+        return;
+    }
+    l.enable().await;
+    assert_eq!(l.definition("src/main.rs", "x.§qty").await, "main.rs: struct Item { qty: u32 }");
+    l.complete("src/main.rs", &main.replace("let _ = first;", "s.§;"), "", "total").await;
+}
+
+/// 从安装开始：用 pip 下载 ty，装进应用目录。
+#[tokio::test(flavor = "multi_thread")]
+async fn python_with_installation() {
+    let lib = "class Shop:\n    def title(self) -> str:\n        return 'x'\n\ndef shops() -> dict[str, list[Shop]]:\n    return {}\n";
+    let main = "from lib import shops\n\nfor key, group in shops().items():\n    for s in group:\n        s.title().upper()\n";
+    let l = L::new("python", &[("lib.py", lib), ("main.py", main)]).await;
+    let s = l.status().await;
+    if !s["lacks"].is_null() {
+        return;
+    }
+    let (home, saved) = (l.env.eng.data_dir.join("tools/ty").components().collect::<PathBuf>(), cache("ty"));
+    if s["found"].is_null() {
+        if saved.is_dir() {
+            link(&saved, &home);
+            l.env.ok("lang.restart", json!({"server": "python"})).await;
+        } else {
+            assert_eq!(s["plan"], "pip install ty");
+            l.env.ok("lang.install", json!({"server": "python"})).await;
+            copy(&home, &saved.with_extension("tmp"));
+            std::fs::rename(saved.with_extension("tmp"), &saved).unwrap();
+        }
+        assert_eq!(l.status().await["found"]["source"], "app");
+    }
+    l.enable().await;
+    assert_eq!(l.definition("main.py", "s.§title()").await, "lib.py: def title(self) -> str:");
+    let d = l.definition("main.py", "title().§upper()").await;
+    assert!(d.starts_with("external builtins.pyi: def upper(self"), "{d}");
+    l.complete("main.py", &main.replace("s.title().upper()", "s.§"), "", "title").await;
+}
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let t = to.join(e.file_name());
+        if e.path().is_dir() {
+            copy(&e.path(), &t);
+        } else {
+            std::fs::copy(e.path(), t).unwrap();
+        }
+    }
+}
+
+/// 服务器起不来、反复崩溃时要说清楚，并且不再一直重试。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_crashing_server_is_given_up() {
+    let l = L::new("typescript", &[("a.ts", "const a = 1;\na;\n")]).await;
+    l.enable().await;
+    // 没有安装。
+    let end = Instant::now() + Duration::from_secs(20);
+    while l.status().await["state"] != "failed" {
+        l.env.ok("lang.open", l.at("a.ts", "§const a = 1;\n")).await;
+        assert!(Instant::now() < end, "{}", l.status().await);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let s = l.status().await;
+    assert_eq!((&s["error"]["code"], &s["found"]), (&json!("serverMissing"), &Value::Null), "{s}");
+}

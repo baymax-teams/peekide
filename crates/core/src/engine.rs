@@ -161,6 +161,9 @@ impl Engine {
     /// 仓库发生变化时调用：写操作完成后由各模块调用，外部变化由文件监听调用。
     /// 先通知内部缓存失效，再向前端广播 `repo.changed`。
     pub fn notify_repo_changed(&self, root: &Path, kinds: &[RepoChangeKind], paths: Option<Vec<String>>) {
+        if let Some(p) = &paths {
+            crate::modules::lang::files_changed(self, root, p);
+        }
         let _ = self.repo_changes.send(RepoChanged { root: root.to_path_buf(), kinds: kinds.to_vec(), paths });
         for p in self.projects_of_root(root) {
             self.emit("repo.changed", json!({"project": p.id, "root": root, "kinds": kinds}));
@@ -169,6 +172,7 @@ impl Engine {
 
     /// 没有仓库的项目收不到 `repo.changed`，由这里通知文件变化。
     pub fn notify_files_changed(&self, root: &Path, paths: &[String]) {
+        crate::modules::lang::files_changed(self, root, paths);
         for p in self.projects.read().values().filter(|p| p.path == root && !p.roots.read().iter().any(|r| r == root)) {
             self.emit("files.changed", json!({"project": p.id, "root": root, "paths": paths}));
         }
@@ -247,6 +251,7 @@ impl Engine {
     /// 不能取消的写操作（回滚、恢复搁置、保存文件……）等它们做完，免得停在半途。
     pub async fn shutdown(&self) {
         crate::modules::terminal::close(self, None);
+        crate::modules::lang::shutdown(self).await;
         crate::modules::debug::shutdown(self).await;
         crate::modules::run::session::shutdown(self).await;
         self.tasks.lock().values().for_each(|t| t.cancel());

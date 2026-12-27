@@ -10,6 +10,7 @@ pub mod diff;
 pub mod files;
 pub mod history;
 pub mod http;
+pub mod lang;
 pub mod local;
 pub mod mcp;
 pub mod log;
@@ -45,6 +46,7 @@ pub async fn route(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
         "content" => Box::pin(content::dispatch(eng, cmd, args)).await,
         "files" => Box::pin(files::dispatch(eng, cmd, args)).await,
         "http" => Box::pin(http::dispatch(eng, cmd, args)).await,
+        "lang" => Box::pin(lang::dispatch(eng, cmd, args)).await,
         "local" => Box::pin(local::dispatch(eng, cmd, args)).await,
         "log" => Box::pin(log::dispatch(eng, cmd, args)).await,
         "debug" => Box::pin(debug::dispatch(eng, cmd, args)).await,
