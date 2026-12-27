@@ -61,11 +61,14 @@ export function placeAt(file: FileId, state: EditorState, pos: number): LangPlac
 }
 
 let turn = 0;
+/** 设置页开着的时候要知道每一种装没装。 */
+let full = false;
+export const watchAll = (on: boolean) => void (full = on);
 export async function reloadLang() {
   const project = useProject.getState().project?.id;
   if (!project) return useLang.setState({ servers: [], loaded: false });
   const mine = ++turn;
-  const servers = await rpc('lang.status', { project }).catch(() => null);
+  const servers = await rpc('lang.status', { project, all: full }).catch(() => null);
   if (servers && mine === turn && useProject.getState().project?.id === project) useLang.setState({ servers, loaded: true });
 }
 

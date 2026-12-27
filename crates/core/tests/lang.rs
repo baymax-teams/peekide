@@ -41,7 +41,7 @@ impl L {
         Self { env, id: p.id.clone(), dir, server }
     }
     async fn status(&self) -> Value {
-        let v = self.env.ok("lang.status", json!({"project": self.id})).await;
+        let v = self.env.ok("lang.status", json!({"project": self.id, "all": true})).await;
         v.as_array().unwrap().iter().find(|s| s["server"] == self.server).unwrap().clone()
     }
     async fn enable(&self) {

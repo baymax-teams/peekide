@@ -389,9 +389,12 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             #[derive(Deserialize)]
             struct A {
                 project: String,
+                /// 没打开的也查装没装，供设置页使用。要运行好几个程序，平时不查。
+                #[serde(default)]
+                all: bool,
             }
-            let p = eng.project(&rpc::args::<A>(a)?.project)?;
-            status(eng, &p).await
+            let a: A = rpc::args(a)?;
+            status(eng, &eng.project(&a.project)?, a.all).await
         }
         "lang.setEnabled" => {
             #[derive(Deserialize)]
@@ -572,12 +575,11 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
     }
 }
 
-async fn status(eng: &Arc<Engine>, p: &Arc<Project>) -> RpcResult {
+async fn status(eng: &Arc<Engine>, p: &Arc<Project>, all: bool) -> RpcResult {
     let mut out = vec![];
     for s in ALL {
-        let f = found(eng, p, s).await;
         let on = enabled(eng, s);
-        let lacks = s.lacks(eng).await;
+        let (f, lacks) = if on || all { (found(eng, p, s).await, s.lacks(eng).await) } else { (None, None) };
         let (client, starting, error) = {
             let all = eng.state.get::<Slots>();
             let all = all.0.lock();

@@ -6,7 +6,7 @@ import { tr } from '@/i18n';
 import { notifyError } from '@/state/notifications';
 import { currentProject, useProject } from '@/state/project';
 import { Button, Checkbox, EmptyState, Spinner, confirm, tip } from '@/ui';
-import { allowServer, installServer, languageName, reloadLang, useLang } from './store';
+import { allowServer, installServer, languageName, reloadLang, useLang, watchAll } from './store';
 import './lang.css';
 
 const LACKS = (): Record<NonNullable<LangStatus['lacks']>, string> => ({
@@ -43,14 +43,19 @@ function stateText(s: LangStatus): string {
 export function LangPage() {
   const { servers, loaded } = useLang();
   const project = useProject((s) => s.project);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    void reloadLang();
+    watchAll(true);
+    void reloadLang().then(() => setReady(true));
     // 内存占用会变。
     const t = setInterval(() => void reloadLang(), 5000);
-    return () => clearInterval(t);
+    return () => {
+      watchAll(false);
+      clearInterval(t);
+    };
   }, []);
   if (!project) return <EmptyState lines={[tr('Open a project first', '请先打开一个项目')]} />;
-  if (!loaded) return <Spinner />;
+  if (!loaded || !ready) return <Spinner />;
   return (
     <div className="lang">
       <p className="set-comment">
