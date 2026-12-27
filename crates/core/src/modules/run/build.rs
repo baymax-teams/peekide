@@ -312,6 +312,11 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
                 }
             }
             let mut a = ctx.vars().list(interpreter_args);
+            if let Some(Launch::Python { port, debugpy }) = ctx.debug.clone().as_deref() {
+                a.extend(["-Xfrozen_modules=off".into(), debugpy.into(), "--listen".into(), format!("127.0.0.1:{port}").into(), "--wait-for-client".into()]);
+                // 子进程没有上面的参数，调试器会为此打印几行提醒。
+                ctx.default_env("PYDEVD_DISABLE_FILE_VALIDATION", "1");
+            }
             match (module.as_deref().filter(|m| !m.trim().is_empty()), program.as_deref().filter(|p| !p.trim().is_empty())) {
                 (Some(m), _) => a.extend(["-m".into(), ctx.vars().expand(m).into()]),
                 (None, Some(p)) => a.push(ctx.vars().path(p).into()),

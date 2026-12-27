@@ -2,6 +2,7 @@
 pub mod java;
 pub mod node;
 pub mod points;
+pub mod python;
 pub mod session;
 
 use crate::engine::{Engine, Project};
@@ -205,7 +206,8 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let title = a.title.unwrap_or_else(|| format!("{host}:{}", a.port));
             let s: Arc<dyn Debugger> = match a.language.unwrap_or(Lang::Java) {
                 Lang::Java => java::start(eng, &p.id, None, title, host, a.port),
-                _ => node::attach(eng, &p.id, title, host, a.port),
+                Lang::Node => node::attach(eng, &p.id, title, host, a.port),
+                Lang::Python => python::start(eng, &p.id, None, title, host, a.port),
             };
             Ok(session::info(&*s))
         }
@@ -365,6 +367,8 @@ pub enum Launch {
     Jvm(u16),
     /// 每个进程启动时到这个目录里登记。
     Node { dir: std::path::PathBuf, options: std::ffi::OsString },
+    /// 由 debugpy（所在目录）带着程序启动，听在这个端口上。
+    Python { port: u16, debugpy: std::path::PathBuf },
 }
 impl Launch {
     pub fn node(eng: &Engine) -> Result<Self> {
@@ -390,6 +394,7 @@ pub fn begin(eng: &Arc<Engine>, project: &str, launch: &Launch, origin: Origin, 
     match launch {
         Launch::Jvm(port) => drop(java::start(eng, project, Some(origin), title, "127.0.0.1".into(), *port)),
         Launch::Node { dir, .. } => drop(node::start(eng, project, origin, title, dir.clone())),
+        Launch::Python { port, .. } => drop(python::start(eng, project, Some(origin), title, "127.0.0.1".into(), *port)),
     }
 }
 

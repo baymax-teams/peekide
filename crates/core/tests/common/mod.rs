@@ -1,6 +1,8 @@
 //! 集成测试夹具：临时目录中的真实 git 仓库 + 真实引擎。
 //! 全局 git 配置被重定向到临时文件，不读写用户的 ~/.gitconfig。
 #![allow(dead_code)]
+pub mod debugging;
+
 use slimstudio_core::engine::Project;
 use slimstudio_core::events::AppEvent;
 use slimstudio_core::{Engine, EngineOptions, RpcError};
