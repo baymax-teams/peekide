@@ -6,18 +6,22 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 
 - Debug Go and Rust programs and single tests: conditions, hit counts, logging breakpoints, stepping, variables, changing values, and stopping at a panic. Attaching to a running Delve works too
 - Go uses Delve, built with your own Go; Rust uses CodeLLDB, about 50 MB. Neither comes with the app: you are asked the first time, and a suitable Delve you already have is used as is
-- There is no Rust debugger for Windows on ARM, because CodeLLDB does not offer one
+- On Windows for ARM, Go can be debugged but functions cannot be called while evaluating, and there is no Rust debugger yet because CodeLLDB does not offer one
+- Known limit: on Windows, when several threads of a Rust program reach the same breakpoint within a few milliseconds, some stops can be missed. This comes from LLDB; Linux is not affected
 - Run configurations for Go can run tests
 - Run to Cursor also works on a line that has a breakpoint
+- Removing a breakpoint and resuming right away no longer stops there once more
 - A long message in the debug toolbar no longer pushes the Debugger tab out of view
 
 ---
 
 - 可以断点调试 Go 与 Rust，程序和单个测试都行：条件、次数、日志断点，单步，看变量，改值，panic 时停下。也能附加到已经开着的 Delve
 - Go 用 Delve，由你自己的 Go 编译；Rust 用 CodeLLDB，约 50 MB。都不随应用自带，第一次用到时先问你；本机已有合适的 Delve 就直接用
-- Windows ARM 上不能调试 Rust，因为 CodeLLDB 没有提供这个版本
+- Windows ARM 上可以调试 Go，但求值时不能调用函数；还不能调试 Rust，因为 CodeLLDB 没有提供这个版本
+- 已知限制：Windows 上，Rust 程序的几个线程在几毫秒内先后到达同一个断点时，可能漏停一部分。这是 LLDB 的问题，Linux 上没有
 - Go 的运行配置可以运行测试
 - “运行到光标处”在有断点的行上也能用
+- 刚删掉断点就按继续，不会又停在同一处
 - 调试工具栏里的说明太长时，不再把“调试器”标签挤掉
 
 ## 0.4.0

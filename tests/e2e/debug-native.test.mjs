@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { debug, start } from './debug-lib.mjs';
+import { debug, mac, start } from './debug-lib.mjs';
 import { action, button, dialog, env, open, setup, shot, teardown, temp, until } from './shell-lib.mjs';
 
 before(() => setup());
@@ -107,9 +107,10 @@ test('Rust：停下看枚举与字符串，改值，宏所在的行只停一次'
     await page.keyboard.press('Enter');
     await d.value('sum').getByText('20', { exact: true }).waitFor();
     await shot(page, 'debug-rust');
-    await d.gutter(17);
-    await until(async () => (await env().rpc('debug.points', { project: id })).breakpoints.length === 1, 'removed');
-    await action(page, 'debug.resume');
+    // 删掉断点马上继续，不能又停在这一行。
+    await d.line(17).click();
+    await page.keyboard.press(mac ? 'Meta+F8' : 'Control+F8');
+    await page.keyboard.press('F9');
     await d.stop(19);
     const seq = (await env().rpc('debug.sessions', { project: id }))[0].stop.seq;
     await d.win.getByRole('tab', { name: 'Console' }).click();

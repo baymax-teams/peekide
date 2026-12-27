@@ -197,6 +197,7 @@ const TEXT: Record<string, string> = {
   'Only variables, fields, indexes and operators can be evaluated in Rust programs': 'Rust 程序里只能计算变量、字段、下标与运算，不能调用函数',
   'Only numbers, booleans and characters can be changed in Rust programs': 'Rust 程序里只能修改数值、布尔值和字符',
   'This cannot be changed': '这里不能修改',
+  'Delve cannot call functions on this platform': 'Delve 在这个平台上还不能调用函数',
   'Full debug information is turned on so that variables can be shown; the first build takes longer': '为了能看到变量，已打开完整的调试信息；第一次编译会久一些',
   'Only one test program is debugged; not run: {}': '一次只调试一个测试程序，这些没有运行：{}',
   'The expression did not finish in time': '表达式没有及时算完',

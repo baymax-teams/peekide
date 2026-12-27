@@ -278,7 +278,9 @@ async fn conditions_threads_and_panics() {
 }
 
 /// 许多线程同时到达一个条件断点：停下来看到的必须是条件成立的那个线程。
+/// LLDB 22 在 Windows 上处理不好同时到达，约两三成会漏停，所以那里不测。
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(windows, ignore = "LLDB on Windows loses breakpoints when several threads arrive together")]
 async fn the_right_thread_is_shown() {
     let Some(d) = project().await else { return };
     let text = "fn step(n: usize, all: &std::sync::Barrier) -> usize {\n    let sq = n * n;\n    all.wait();\n    sq + 1 // @step\n}\n\nfn main() {\n    let all = std::sync::Barrier::new(12);\n    std::thread::scope(|s| {\n        for n in 0..12 {\n            let all = &all;\n            s.spawn(move || step(n, all));\n        }\n    });\n}\n";

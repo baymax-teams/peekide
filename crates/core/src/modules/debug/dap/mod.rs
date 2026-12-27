@@ -199,6 +199,32 @@ pub fn assignment(e: &str) -> Option<(&str, &str)> {
     (!b.starts_with('=') && !a.ends_with(['!', '<', '>', '=', ':']) && !a.contains(['(', '\'', '"'])).then(|| (a.trim(), b.trim()))
 }
 
+/// `x += 1` 写成 `x = x + (1)`；返回要改的一处与新的值。
+pub fn plain_assignment<'a>(path: &'a str, value: &str) -> (&'a str, String) {
+    match path.strip_suffix(['+', '-', '*', '/', '%', '&', '|', '^']) {
+        Some(p) => (p.trim(), format!("{path} ({value})")),
+        None => (path, value.to_string()),
+    }
+}
+/// [`Var::set`] 里写的一处：(所在的一组, 名字)。
+pub fn target(set: &str) -> Result<(u64, String)> {
+    set.split_once('\u{1}').and_then(|(g, n)| Some((g.parse().ok()?, n.to_string()))).ok_or_else(|| RpcError::invalid("Bad target"))
+}
+/// 用户写的 `a.b[2].c` 是哪一处：先算出它前面的部分，再说是其中的哪一项。
+pub async fn locate(how: &dyn Dialect, c: &Conn, frame: i64, path: &str) -> Result<(u64, String)> {
+    let (group, name) = match path.rfind(['.', '[']) {
+        Some(i) if i > 0 => {
+            let owner = how.evaluate(c, frame, &path[..i]).await?;
+            (owner["variablesReference"].as_u64(), path[i..].trim_start_matches('.').to_string())
+        }
+        _ => {
+            let s = c.dap.call("scopes", json!({"frameId": frame})).await?;
+            (s["scopes"][0]["variablesReference"].as_u64(), path.to_string())
+        }
+    };
+    Ok((group.filter(|g| *g > 0).ok_or_else(|| RpcError::new("eval", "This cannot be changed"))?, name))
+}
+
 impl Conn {
     fn thread(&self, tid: u64) -> u64 {
         self.id << TID | tid
@@ -768,6 +794,8 @@ mod tests {
         for e in ["x == 1", "x != 1", "a <= b", "f(a=1)", "'a=b'", "x"] {
             assert_eq!(assignment(e), None, "{e}");
         }
+        assert_eq!(plain_assignment("a.b +", "2"), ("a.b", "a.b + (2)".into()));
+        assert_eq!(target("7\u{1}[0]").unwrap(), (7, "[0]".into()));
         assert!(harmless("a.b[0]") && harmless("d['k']") && !harmless("f()") && !harmless("a + b"));
     }
 }

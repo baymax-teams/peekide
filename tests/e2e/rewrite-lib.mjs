@@ -70,7 +70,8 @@ export async function open(r, fn, { ui = {}, theme, query = {}, size = [1360, 86
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.head.appendChild(document.createElement('style')).append('vite-error-overlay{display:none}')));
   // 后端的提问会发给所有窗口。同时跑的用例共用一个后端，别的用例弹出的对话框会抢走这里的焦点，还可能被这里回答掉。
   await page.addInitScript((name) => {
-    const mine = (i) => !i.payload.root || i.payload.root.replace(/\\/g, '/').endsWith(`/${name}`);
+    // 多仓库的用例里，仓库在这个目录的下面。
+    const mine = (i) => !i.payload.root || i.payload.root.split(/[\\/]/).includes(name);
     const Source = window.EventSource;
     window.EventSource = class extends Source {
       set onmessage(f) {

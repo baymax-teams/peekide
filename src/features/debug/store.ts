@@ -60,22 +60,29 @@ const LANGUAGES: [RegExp, DebugLanguage][] = [
 /** 文件归哪种语言的调试器管；不能打断点的为 null。 */
 export const debugLanguage = (path: string): DebugLanguage | null => LANGUAGES.find(([re]) => re.test(path))?.[1] ?? null;
 
+/** 正在生效的断点改动。刚删掉断点就按继续时要等它，否则程序又停在同一处。 */
+let changing: Promise<unknown> = Promise.resolve();
+function change<T>(work: Promise<T>): Promise<T> {
+  changing = Promise.allSettled([changing, work]);
+  return work;
+}
+
 export async function toggleBreakpoint(file: FileId, line: number) {
   const project = currentProject().id;
   const old = useDebug.getState().breakpoints.find((b) => fileKey(b.file) === fileKey(file) && b.line === line);
   try {
-    if (old) await rpc('debug.removeBreakpoints', { project, ids: [old.id] });
-    else await rpc('debug.setBreakpoint', { project, breakpoint: { file: { root: file.root, path: file.path }, line, enabled: true } });
+    if (old) await change(rpc('debug.removeBreakpoints', { project, ids: [old.id] }));
+    else await change(rpc('debug.setBreakpoint', { project, breakpoint: { file: { root: file.root, path: file.path }, line, enabled: true } }));
   } catch (e) {
     fail(tr('Cannot Set the Breakpoint', '无法设置断点'))(e);
   }
 }
 export function saveBreakpoint(b: BreakpointState) {
   const { bound: _b, actual: _a, ...breakpoint } = b;
-  return rpc('debug.setBreakpoint', { project: currentProject().id, breakpoint });
+  return change(rpc('debug.setBreakpoint', { project: currentProject().id, breakpoint }));
 }
-export const removePoints = (ids: string[]) => rpc('debug.removeBreakpoints', { project: currentProject().id, ids }).catch(fail(tr('Cannot Remove the Breakpoint', '无法删除断点')));
-export const setMuted = (muted: boolean) => rpc('debug.setMuted', { project: currentProject().id, muted }).catch(fail(tr('Breakpoints', '断点')));
+export const removePoints = (ids: string[]) => change(rpc('debug.removeBreakpoints', { project: currentProject().id, ids })).catch(fail(tr('Cannot Remove the Breakpoint', '无法删除断点')));
+export const setMuted = (muted: boolean) => change(rpc('debug.setMuted', { project: currentProject().id, muted })).catch(fail(tr('Breakpoints', '断点')));
 export function setWatches(watches: string[]) {
   useDebug.setState((s) => ({ watches, version: s.version + 1 }));
   void rpc('debug.setWatches', { project: currentProject().id, watches }).catch(() => {});
@@ -161,6 +168,7 @@ function openFrame(f: DebugFrame | null) {
 }
 
 const act = (title: string, run: (session: string) => Promise<unknown>) => async () => {
+  await changing;
   const s = currentSession();
   if (s && isLive(s)) await run(s.id).catch(fail(title));
 };

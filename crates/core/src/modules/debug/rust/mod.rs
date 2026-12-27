@@ -3,7 +3,7 @@
 //! 程序由 CodeLLDB 启动。它的求值只会取变量、字段、下标与运算，不能调用函数。
 pub mod setup;
 
-use super::dap::{self, assignment, filled, log_message, outer, short, Conn, Dialect, Opening, Scope, Session};
+use super::dap::{self, assignment, filled, locate, log_message, outer, plain_assignment, short, target, Conn, Dialect, Opening, Scope, Session};
 use super::points::Breakpoint;
 use super::session::{Fut, Lang, Origin, Reason, Var};
 use crate::engine::Engine;
@@ -225,21 +225,6 @@ impl Rust {
         let e = len.map_or_else(|| safe(e), |x| format!("/py len(${x})"));
         c.evaluate(frame, &e, "watch").await.map_err(cause)
     }
-    /// 一处的位置：(所在的一组, 名字)。
-    async fn locate(&self, c: &Conn, frame: i64, path: &str) -> Result<(u64, String)> {
-        let path = path.trim();
-        let (group, name) = match path.rfind(['.', '[']) {
-            Some(i) if i > 0 => {
-                let owner = self.compute(c, frame, &path[..i]).await?;
-                (owner["variablesReference"].as_u64(), path[i..].trim_start_matches('.').to_string())
-            }
-            _ => {
-                let s = c.dap.call("scopes", json!({"frameId": frame})).await?;
-                (s["scopes"][0]["variablesReference"].as_u64(), path.to_string())
-            }
-        };
-        Ok((group.filter(|g| *g > 0).ok_or_else(|| RpcError::new("eval", "This cannot be changed"))?, name))
-    }
     async fn set(&self, c: &Conn, frame: i64, (group, name): (u64, String), expression: &str) -> Result<Json> {
         // 只接受写好的数值，先把表达式算出来。
         let value = match self.compute(c, frame, expression).await {
@@ -389,21 +374,14 @@ impl Dialect for Rust {
     fn evaluate<'a>(&'a self, c: &'a Conn, frame: i64, e: &'a str) -> Fut<'a, Json> {
         Box::pin(async move {
             let Some((path, value)) = assignment(e) else { return self.compute(c, frame, e).await };
-            // `x += 1` 的左边带着运算符。
-            let (path, value) = match path.strip_suffix(['+', '-', '*', '/', '%', '&', '|', '^']) {
-                Some(p) => (p.trim(), format!("{path} ({value})")),
-                None => (path, value.to_string()),
-            };
-            let at = self.locate(c, frame, path).await?;
+            let (path, value) = plain_assignment(path, value);
+            let at = locate(self, c, frame, path).await?;
             self.set(c, frame, at, &value).await?;
             self.compute(c, frame, path).await
         })
     }
-    fn assign<'a>(&'a self, c: &'a Conn, frame: i64, target: &'a str, expression: &'a str) -> Fut<'a, Json> {
-        Box::pin(async move {
-            let at = target.split_once('\u{1}').and_then(|(g, n)| Some((g.parse().ok()?, n.to_string()))).ok_or_else(|| RpcError::invalid("Bad target"))?;
-            self.set(c, frame, at, expression).await
-        })
+    fn assign<'a>(&'a self, c: &'a Conn, frame: i64, at: &'a str, expression: &'a str) -> Fut<'a, Json> {
+        Box::pin(async move { self.set(c, frame, target(at)?, expression).await })
     }
 }
 

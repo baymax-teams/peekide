@@ -61,13 +61,17 @@ jobs:
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
       - run: git --version
-      # 语言服务器的用例要用真实的程序。列在 SLIMSTUDIO_REQUIRE_LANG 里的缺了就报错；有的机器上没有 Go。
+      # Apple 芯片的机器上没有自带 Go。
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      # 语言服务器与断点调试的用例要用真实的程序，缺了就报错，不能悄悄跳过。
       - shell: bash
         run: |
           rustup component add rust-analyzer rust-src
-          must='typescript python rust'
-          if command -v go; then go install golang.org/x/tools/gopls@latest; must="$must go"; fi
-          echo "SLIMSTUDIO_REQUIRE_LANG=$must" >> "$GITHUB_ENV"
+          go install golang.org/x/tools/gopls@latest
+          echo "SLIMSTUDIO_REQUIRE_LANG=typescript python rust go" >> "$GITHUB_ENV"
       - run: cargo test --workspace --no-fail-fast
       # 要下载约 48 MB，只在手动运行时测。
       - if: github.event_name == 'workflow_dispatch'

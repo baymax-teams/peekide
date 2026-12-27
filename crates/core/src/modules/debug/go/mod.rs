@@ -4,7 +4,7 @@
 //! “断开”时只去掉断点，连接留到程序自己退出。线程就是协程。
 pub mod setup;
 
-use super::dap::{self, assignment, filled, log_message, outer, short, Conn, Dialect, Opening, Scope, Session};
+use super::dap::{self, assignment, filled, locate, log_message, outer, plain_assignment, short, target, Conn, Dialect, Opening, Scope, Session};
 use super::points::Breakpoint;
 use super::session::{Fut, Lang, Origin, Reason, Var};
 use crate::engine::Engine;
@@ -45,8 +45,8 @@ fn plain_type(t: &str) -> String {
 fn var(v: &Json, kind: &'static str) -> Option<Var> {
     let get = |k: &str| v[k].as_str().unwrap_or_default();
     let (name, type_, path) = (get("name"), get("type"), v["evaluateName"].as_str().filter(|p| !p.is_empty()));
-    // 值后面已经写着长度。
-    if name == "len()" || name == "cap()" {
+    // 值后面已经写着长度；`~r0` 是没有名字的返回值，返回之前没有内容。
+    if name == "len()" || name == "cap()" || name.starts_with("~r") {
         return None;
     }
     let value = get("value");
@@ -86,7 +86,8 @@ fn cause(e: RpcError) -> RpcError {
         return e;
     }
     let text = ["Unable to evaluate expression: ", "Unable to set variable: ", "Unable to lookup variable: "].iter().find_map(|p| e.message.strip_prefix(p)).unwrap_or(&e.message);
-    RpcError::new("eval", text)
+    // Windows ARM 上如此。
+    RpcError::new("eval", if text == "backend does not support function calls" { "Delve cannot call functions on this platform" } else { text })
 }
 
 impl Dialect for Go {
@@ -178,9 +179,11 @@ impl Dialect for Go {
 
     fn evaluate<'a>(&'a self, c: &'a Conn, frame: i64, e: &'a str) -> Fut<'a, Json> {
         Box::pin(async move {
-            if assignment(e).is_some() {
-                // 赋值与函数调用都要借用程序自己的协程来执行。
-                return c.evaluate(frame, &format!("call {e}"), "repl").await.map_err(cause);
+            if let Some((path, value)) = assignment(e) {
+                let (path, value) = plain_assignment(path, value);
+                let (group, name) = locate(self, c, frame, path).await?;
+                c.dap.call("setVariable", json!({"variablesReference": group, "name": name, "value": value})).await.map_err(cause)?;
+                return c.evaluate(frame, path, "watch").await.map_err(cause);
             }
             match c.evaluate(frame, e, "watch").await {
                 Err(x) if x.message.contains("without using 'call'") => called(c, c.evaluate(frame, &format!("call {e}"), "repl").await.map_err(cause)?).await,
@@ -188,9 +191,9 @@ impl Dialect for Go {
             }
         })
     }
-    fn assign<'a>(&'a self, c: &'a Conn, _: i64, target: &'a str, expression: &'a str) -> Fut<'a, Json> {
+    fn assign<'a>(&'a self, c: &'a Conn, _: i64, at: &'a str, expression: &'a str) -> Fut<'a, Json> {
         Box::pin(async move {
-            let (group, name) = target.split_once('\u{1}').and_then(|(g, n)| Some((g.parse::<u64>().ok()?, n))).ok_or_else(|| RpcError::invalid("Bad target"))?;
+            let (group, name) = target(at)?;
             c.dap.call("setVariable", json!({"variablesReference": group, "name": name, "value": expression})).await.map_err(cause)
         })
     }
@@ -235,7 +238,7 @@ mod tests {
         assert_eq!((e.kind, e.type_.as_str(), e.path.as_deref()), ("entry", "calc.Item", Some("ages[\"tom\"]")));
         let n = v(json!({"name": "next", "type": "*demo/calc.Item", "value": "*demo/calc.Item nil", "evaluateName": "it.next", "variablesReference": 0}));
         assert_eq!((n.value.as_str(), n.set.as_deref()), ("nil", Some("\u{2}\u{1}next")));
-        assert!(var(&json!({"name": "len()", "value": "2"}), "field").is_none());
+        assert!(var(&json!({"name": "len()", "value": "2"}), "field").is_none() && var(&json!({"name": "~r0", "value": "0"}), "local").is_none());
     }
 
     #[test]

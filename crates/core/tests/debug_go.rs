@@ -180,13 +180,18 @@ async fn breakpoints_steps_and_values() {
 
     assert_eq!(a.eval("it.Price * 2 + float64(len(items))").await, "6");
     assert_eq!(a.eval("nope").await, "eval: could not find symbol value for nope");
-    assert_eq!(a.eval("Div(7, 2)").await, "3");
+    // Delve 在 Windows ARM 上不能调用函数；改字符串也要借助它。
+    let calls = !cfg!(all(windows, target_arch = "aarch64"));
+    assert_eq!(a.eval("Div(7, 2)").await, if calls { "3" } else { "eval: Delve cannot call functions on this platform" });
     assert_eq!(d.env.rpc("debug.evaluate", a.with(json!({"expression": "Div(7, 2)", "pure": true}))).await.unwrap_err().code, "notPure");
     d.env.ok("debug.setValue", a.with(json!({"target": var(&v, "total")["set"], "expression": "100"}))).await;
-    d.env.ok("debug.setValue", a.with(json!({"target": var(&apple, "Name")["set"], "expression": "\"grape\""}))).await;
-    assert_eq!((a.eval("total").await, a.eval("items[0].Name").await), ("100".into(), "\"grape\"".into()));
-    a.eval("total = 200").await;
-    assert_eq!(a.eval("total").await, "200");
+    if calls {
+        d.env.ok("debug.setValue", a.with(json!({"target": var(&apple, "Name")["set"], "expression": "\"grape\""}))).await;
+        assert_eq!(a.eval("items[0].Name").await, "\"grape\"");
+    }
+    assert_eq!((a.eval("total").await, a.eval("total += 100").await, a.eval("items[1].Price = total / 50").await), ("100".into(), "200".into(), "4".into()));
+    assert_eq!((a.eval("total").await, a.eval("items[1].Price").await), ("200".into(), "4".into()));
+    assert!(a.eval("nope = 1").await.starts_with("eval: "));
 
     let a = a.step("over").await;
     assert_eq!((a.reason.clone(), a.place().await.1, a.eval("part").await), (json!({"kind": "step"}), d.line("app/calc/calc.go", "total"), "4".into()));
