@@ -12,7 +12,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const REPO = 'https://github.com/baymax-teams/slimstudio';
-export const PLATFORMS = ['windows-x86_64', 'windows-aarch64', 'darwin-x86_64', 'darwin-aarch64', 'linux-x86_64'];
+export const PLATFORMS = ['windows-x86_64', 'windows-aarch64', 'macos-x86_64', 'macos-aarch64', 'linux-x86_64'];
+/** 更新清单 latest.json 里 macOS 只能叫 darwin（Tauri 的约定），其他地方一律写 macos。 */
+const updaterKey = (platform) => platform.replace('macos', 'darwin');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 
 export function versions() {
@@ -34,11 +36,11 @@ export function notes(version, text = read('CHANGELOG.md')) {
 /**
  * 更新程序先找 `系统-架构-安装方式`，找不到再退回 `系统-架构`。
  * deb、rpm 必须单独列出，否则会拿 AppImage 去装。
- * macOS 在清单里只能叫 darwin（Tauri 的约定），文件名给人看，写 macos。
  */
 export function targets(file) {
-  const m = /(windows|macos|linux)-(x86_64|aarch64)/.exec(file)?.[0].replace('macos', 'darwin');
-  if (!m) return [];
+  const name = /(windows|macos|linux)-(x86_64|aarch64)/.exec(file)?.[0];
+  if (!name) return [];
+  const m = updaterKey(name);
   if (/-setup\.exe$/.test(file)) return [m];
   if (/\.app\.tar\.gz$/.test(file)) return [m];
   if (/\.AppImage$/.test(file)) return [m];
@@ -50,7 +52,7 @@ export function targets(file) {
 /** 下载页上按系统和架构一眼能认出来；两种 macOS 架构的更新包原本同名，也在这里分开。 */
 export function publicName(file, version, platform) {
   const ext = /(-setup\.exe|\.app\.tar\.gz|\.AppImage|\.deb|\.rpm|\.dmg)(\.sig)?$/.exec(file);
-  return ext && `SlimStudio_${version}_${platform.replace('darwin', 'macos')}${ext[0]}`;
+  return ext && `SlimStudio_${version}_${platform}${ext[0]}`;
 }
 
 function walk(dir) {
@@ -82,7 +84,7 @@ export function manifest(dir, version, text) {
     const file = path.basename(p, '.sig');
     for (const t of targets(file)) platforms[t] = { signature: fs.readFileSync(p, 'utf8').trim(), url: `${REPO}/releases/download/v${version}/${file}` };
   }
-  const missing = [...PLATFORMS, 'linux-x86_64-deb', 'linux-x86_64-rpm'].filter((t) => !platforms[t]);
+  const missing = [...PLATFORMS.map(updaterKey), 'linux-x86_64-deb', 'linux-x86_64-rpm'].filter((t) => !platforms[t]);
   if (missing.length) throw new Error(`no signed update for ${missing.join(', ')}`);
   const sums = files.filter((f) => !f.endsWith('.sig')).map((p) => `${createHash('sha256').update(fs.readFileSync(p)).digest('hex')}  ${path.basename(p)}`);
   return { latest: { version, notes: text ?? notes(version), pub_date: new Date().toISOString(), platforms }, sums: sums.sort((a, b) => a.slice(66).localeCompare(b.slice(66))).join('\n') + '\n' };

@@ -40,8 +40,8 @@ jobs:
         include:
           - { name: Windows x64, os: windows-latest, platform: windows-x86_64, bundles: nsis }
           - { name: Windows ARM64, os: windows-11-arm, platform: windows-aarch64, bundles: nsis }
-          - { name: macOS Intel, os: macos-15-intel, platform: darwin-x86_64, bundles: 'app,dmg' }
-          - { name: macOS Apple Silicon, os: macos-latest, platform: darwin-aarch64, bundles: 'app,dmg' }
+          - { name: macOS Intel, os: macos-15-intel, platform: macos-x86_64, bundles: 'app,dmg' }
+          - { name: macOS Apple Silicon, os: macos-latest, platform: macos-aarch64, bundles: 'app,dmg' }
           # 用较旧的系统打包，装得上的发行版更多。
           - { name: Linux x64, os: ubuntu-22.04, platform: linux-x86_64, bundles: 'appimage,deb,rpm' }
     defaults:
