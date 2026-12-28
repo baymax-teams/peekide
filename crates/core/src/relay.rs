@@ -4,6 +4,20 @@
 //! CodeLLDB 不会把自己的输入输出交给程序，只能给出几个文件名，于是用命名管道在中间转接。
 //!
 //! 参数：放管道的目录（为空表示不用转接）、调试器、它的参数。
+use std::ffi::OsString;
+
+/// macOS 会从正式签名的应用（强化运行时）的环境里去掉 `DYLD_` 开头的变量，用户给程序设的也就到不了程序。
+/// 换个名字带过来，再由 [`main`] 还原。
+const CARRIED: &str = "SLIMSTUDIO_CARRIED_";
+
+pub fn carry(env: &mut [(OsString, OsString)]) {
+    for (k, _) in env {
+        if k.to_str().is_some_and(|k| k.starts_with("DYLD_")) {
+            *k = OsString::from(format!("{CARRIED}{}", k.to_string_lossy()));
+        }
+    }
+}
+
 #[cfg(not(unix))]
 pub fn main(_: &[String]) -> i32 {
     2
@@ -25,6 +39,11 @@ pub fn main(args: &[String]) -> i32 {
     let mut c = Command::new(program);
     // 终端里按 Ctrl+C 会发给前台的整个进程组，不能带上调试器。
     c.args(rest).process_group(0);
+    for (k, v) in std::env::vars_os() {
+        if let Some(name) = k.to_str().and_then(|k| k.strip_prefix(CARRIED)) {
+            c.env(name, v).env_remove(&k);
+        }
+    }
     let mut copying = vec![];
     if !pipes.is_empty() {
         match prepare(std::path::Path::new(pipes)) {
@@ -112,4 +131,17 @@ fn prepare(dir: &std::path::Path) -> std::io::Result<Vec<std::thread::JoinHandle
         }
     });
     Ok(vec![copy(out, 1), copy(err, 2)])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_only_dyld_variables_are_renamed() {
+        let mut env: Vec<(OsString, OsString)> = [("DYLD_LIBRARY_PATH", "/a b"), ("PATH", "/bin"), ("MY_DYLD_X", "1")].map(|(k, v)| (k.into(), v.into())).into();
+        carry(&mut env);
+        assert_eq!(env.iter().map(|(k, _)| k.to_str().unwrap()).collect::<Vec<_>>(), ["SLIMSTUDIO_CARRIED_DYLD_LIBRARY_PATH", "PATH", "MY_DYLD_X"]);
+        assert_eq!(env[0].1, "/a b");
+    }
 }

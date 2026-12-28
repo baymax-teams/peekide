@@ -94,6 +94,9 @@ pub async fn debug(eng: &Arc<Engine>, s: &Arc<Session>, ctx: &mut Context<'_>, c
     let mut a: Vec<OsString> = vec!["exec".into(), "--headless".into(), format!("--listen=127.0.0.1:{port}").into(), "--api-version=2".into(), "--check-go-version=false".into(), exe.into(), "--".into()];
     a.extend(run);
     let mut cmd = super::debugger::hosted(ctx, dlv, a, None);
+    if cfg!(target_os = "macos") {
+        crate::relay::carry(&mut cmd.env);
+    }
     cmd.display = display;
     Ok(cmd)
 }
