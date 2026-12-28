@@ -54,7 +54,8 @@ export function newRepo() {
 export async function until(check, timeout = 20000) {
   const end = Date.now() + timeout;
   for (;;) {
-    if (await check()) return;
+    // git 换文件时会先删后写，恰好在中间读到“不存在”不算失败。
+    if (await (async () => check())().catch((e) => { if (e.code !== 'ENOENT') throw e; })) return;
     if (Date.now() > end) throw new Error(`等待超时：${check}`);
     await new Promise((res) => setTimeout(res, 60));
   }

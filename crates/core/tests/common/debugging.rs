@@ -58,7 +58,8 @@ impl D {
         format!("{}{}", o["chunks"].as_array().unwrap().iter().map(|c| c["text"].as_str().unwrap()).collect::<String>(), if s["error"].is_null() { String::new() } else { s["error"].to_string() })
     }
     pub async fn wait<T>(&self, what: &str, f: impl AsyncFn() -> Option<T>) -> T {
-        let end = Instant::now() + Duration::from_secs(20);
+        // 流水线上第一次启动某个程序，偶尔要等杀毒扫描几十秒。
+        let end = Instant::now() + Duration::from_secs(60);
         loop {
             if let Some(v) = f().await {
                 return v;

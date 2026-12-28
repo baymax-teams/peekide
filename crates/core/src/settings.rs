@@ -155,6 +155,8 @@ pub struct Settings {
     pub languages: LanguageSettings,
     /// 前端自由使用：面板尺寸、折叠状态、“不再询问”等。
     pub ui: serde_json::Map<String, Value>,
+    /// 旧版本的默认值已经换到第几步。
+    pub migrated: u32,
 }
 
 pub struct SettingsStore {
@@ -195,15 +197,12 @@ impl SettingsStore {
 fn read(path: &Path) -> Result<Settings> {
     let mut s: Settings = crate::util::read_json(path)?.unwrap_or_default();
     // 0.6.0 及以前把当时的内置字体名字存成了默认值。换过一次后，用户自己填的就不再动。
-    if !s.ui.contains_key(FONT_RESET) {
-        if s.appearance.editor_font == "JetBrains Mono" {
-            s.appearance.editor_font.clear();
-        }
-        s.ui.insert(FONT_RESET.into(), true.into());
+    if s.migrated < 1 && s.appearance.editor_font == "JetBrains Mono" {
+        s.appearance.editor_font.clear();
     }
+    s.migrated = 1;
     Ok(s)
 }
-const FONT_RESET: &str = "editorFont.reset";
 
 fn merge(a: &mut Value, b: Value) {
     match (a, b) {
@@ -248,6 +247,6 @@ mod tests {
         let r = SettingsStore::load(p).get();
         assert_eq!(r.git.update_method, "rebase");
         assert_eq!(r.git.protected_branches, vec!["master", "main"]);
-        assert_eq!(Value::Object(r.ui), json!({"left": 300, "editorFont.reset": true}));
+        assert_eq!(Value::Object(r.ui), json!({"left": 300}));
     }
 }

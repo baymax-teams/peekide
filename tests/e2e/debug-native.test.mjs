@@ -64,6 +64,9 @@ test('Go：从测试函数旁启动调试，停下看值；panic 时停在自己
     await env().rpc('debug.setException', { project: id, item: { ...exceptions[0], enabled: true } });
     await d.show('main.go');
     await d.line(1).click();
+    // 刚才从行号旁调试的测试成了当前配置，换回来。
+    await page.locator('[data-run-widget] button.widget', { hasText: 'TestTotal' }).click();
+    await page.getByRole('menuitem', { name: 'shop' }).or(page.getByRole('menuitemcheckbox', { name: 'shop' })).first().click();
     await debug(page);
     await d.stop(8);
     await d.win.getByText('index out of range [2] with length 0').first().waitFor();
