@@ -25,8 +25,6 @@ export async function startEnv(opts = {}) {
   const dir = fs.realpathSync(opts.dir ? (fs.mkdirSync(opts.dir, { recursive: true }), opts.dir) : fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-e2e-')));
   const demo = path.join(dir, 'demo');
   if (!fs.existsSync(demo)) createFixture(demo);
-  const devPort = opts.dev ?? (await freePort());
-  const vitePort = opts.port ?? (await freePort());
   const token = 'dev';
   const target = process.env.CARGO_TARGET_DIR ?? path.join(ROOT, 'target');
   const exe = path.join(target, 'debug', process.platform === 'win32' ? 'slimstudio-devserver.exe' : 'slimstudio-devserver');
@@ -38,22 +36,36 @@ export async function startEnv(opts = {}) {
       const p = spawn(cmd, args, { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], ...extra });
       procs.push(p);
       let out = '';
+      let up = false;
       const onData = (d) => {
         out += d;
         // 终端颜色会把地址与端口隔开。
-        if (out.replace(/\x1b\[[0-9;]*m/g, '').includes(ready)) resolve(p);
+        if (out.replace(/\x1b\[[0-9;]*m/g, '').includes(ready)) resolve((up = true));
       };
       p.stdout.on('data', onData);
       p.stderr.on('data', onData);
-      // 没起来就把先起的也停掉，否则用例进程等着它们，永远不结束。
-      p.once('exit', (c) => (stop(), reject(new Error(`${cmd} exited ${c}: ${out.slice(-2000)}`))));
+      p.once('exit', (c) => (up && stop(), reject(new Error(`${cmd} exited ${c}: ${out.slice(-2000)}`))));
     });
-  await run(exe, [], { env: { ...isolatedGitEnv(demo), SLIMSTUDIO_DEV_PORT: String(devPort), SLIMSTUDIO_DEV_TOKEN: token, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data'), SLIMSTUDIO_TRASH: path.join(dir, 'trash'), /* 否则用例里启动的 node --test 以为自己是子测试 */ NODE_TEST_CONTEXT: undefined } }, 'slimstudio devserver');
+  /** 在空闲端口上启动。从挑好到用上之间，端口可能被同时运行的别的用例占走，这时另挑一个。 */
+  const serve = async (fixed, start) => {
+    for (let left = fixed ? 0 : 5; ; left--) {
+      const port = fixed ?? (await freePort());
+      try {
+        await start(port);
+        return port;
+      } catch (e) {
+        if (left && /in use|only one usage|\b(48|98|10048)\b/i.test(e.message)) continue;
+        // 没起来就把先起的也停掉，否则用例进程等着它们，永远不结束。
+        stop();
+        throw e;
+      }
+    }
+  };
+  const devPort = await serve(opts.dev, (port) => run(exe, [], { env: { ...isolatedGitEnv(demo), SLIMSTUDIO_DEV_PORT: String(port), SLIMSTUDIO_DEV_TOKEN: token, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data'), SLIMSTUDIO_TRASH: path.join(dir, 'trash'), /* 否则用例里启动的 node --test 以为自己是子测试 */ NODE_TEST_CONTEXT: undefined } }, 'slimstudio devserver'));
   // 可复用已在运行的 vite（--vite 或 SLIMSTUDIO_VITE），多套环境并行时各自只起后端。
   const shared = opts.vite ?? process.env.SLIMSTUDIO_VITE;
   // 几个用例文件同时运行时各起一个，不受“每个项目只许一个”的限制。
-  if (!shared)
-    await run(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(vitePort), '--strictPort', '--bypass-lock'], {}, `:${vitePort}`);
+  const vitePort = shared ? null : await serve(opts.port, (port) => run(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(port), '--strictPort', '--bypass-lock'], {}, `:${port}`));
   const project = opts.project === undefined ? path.join(demo, 'shop-app') : opts.project ? path.join(demo, opts.project) : null;
   const q = new URLSearchParams({ dev: String(devPort), token });
   if (project) q.set('project', project);
