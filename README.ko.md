@@ -52,6 +52,7 @@
 - **터미널과 HTTP 요청**: 내장 터미널. `.http` 파일의 요청을 환경을 바꿔 가며 바로 전송
 - **창 배치는 마음대로**: 도구 창을 고정하거나, 자동으로 숨기거나, 띄울 수 있습니다. 찾기, 실행, 터미널, Git, Maven은 별도 창으로 꺼내 다른 화면에 둘 수 있습니다
 - **AI 리뷰**: AI에게 맡기기 전에 라운드를 시작하면 그 뒤에 바뀐 내용을 커밋 여부와 관계없이 한눈에 볼 수 있습니다. 줄에 의견을 남겨 한 번에 돌려주세요
+- **어디서든 열기**: 시스템의 “연결 프로그램”, `slimstudio 파일:줄` 명령, `slimstudio://` 링크를 지원합니다. 파일 하나는 작은 창에서 열리고, 한 번 클릭하면 프로젝트 전체로 전환됩니다
 - **AI 클라이언트용**: 선택해서 켜는 로컬 MCP 서버. Claude Code 등에서 저장된 구성을 시작하고, 출력을 읽고, 변경을 보고, 리뷰 의견을 받아 가고, 검색할 수 있습니다. 기본값은 꺼짐
 
 ## 다운로드
@@ -60,11 +61,11 @@
 
 | 플랫폼 | 파일 | 참고 |
 | --- | --- | --- |
-| Windows 10 이상(Intel, AMD) | `SlimStudio_0.6.1_windows-x86_64-setup.exe` | 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. |
-| Windows 11(ARM) | `SlimStudio_0.6.1_windows-aarch64-setup.exe` | 위와 같습니다. |
-| macOS 12 이상(Intel) | `SlimStudio_0.6.1_macos-x86_64.dmg` | 서명되었으며 Apple 공증을 받았습니다. SlimStudio를 응용 프로그램 폴더로 끌어다 놓고 열면 됩니다. |
-| macOS 12 이상(Apple Silicon) | `SlimStudio_0.6.1_macos-aarch64.dmg` | 위와 같습니다. |
-| Linux(Intel, AMD) | `SlimStudio_0.6.1_linux-x86_64.AppImage` | 최신 배포판에서 동작합니다. 실행 권한을 준 뒤 실행하세요. `.deb`와 `.rpm`도 있습니다. |
+| Windows 10 이상(Intel, AMD) | `SlimStudio_0.6.2_windows-x86_64-setup.exe` | 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. |
+| Windows 11(ARM) | `SlimStudio_0.6.2_windows-aarch64-setup.exe` | 위와 같습니다. |
+| macOS 12 이상(Intel) | `SlimStudio_0.6.2_macos-x86_64.dmg` | 서명되었으며 Apple 공증을 받았습니다. SlimStudio를 응용 프로그램 폴더로 끌어다 놓고 열면 됩니다. |
+| macOS 12 이상(Apple Silicon) | `SlimStudio_0.6.2_macos-aarch64.dmg` | 위와 같습니다. |
+| Linux(Intel, AMD) | `SlimStudio_0.6.2_linux-x86_64.AppImage` | 최신 배포판에서 동작합니다. 실행 권한을 준 뒤 실행하세요. `.deb`와 `.rpm`도 있습니다. |
 
 새 버전 확인과 설치는 앱 안에서 할 수 있습니다(**Help → Check for Updates**). 자동 확인은 설정에서 끌 수 있습니다.
 
@@ -92,7 +93,7 @@ Tauri 2, Rust, React, TypeScript로 만들었습니다.
 
 ## 현재 상태
 
-초기 버전(0.6.1)입니다. 모든 변경은 Windows, macOS, Linux(Intel과 ARM)에서 자동으로 테스트합니다. 일상적인 사용은 지금까지 주로 Windows 11(x64)에서 이루어졌습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/slimstudio/issues)에 알려 주세요.
+초기 버전(0.6.2)입니다. 모든 변경은 Windows, macOS, Linux(Intel과 ARM)에서 자동으로 테스트합니다. 일상적인 사용은 지금까지 주로 Windows 11(x64)에서 이루어졌습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/slimstudio/issues)에 알려 주세요.
 
 ## 라이선스
 

@@ -52,6 +52,7 @@
 - **ターミナルと HTTP リクエスト**: 内蔵ターミナル。`.http` ファイルのリクエストを環境を切り替えて送信
 - **配置は自由に**: ツールウィンドウは固定、自動で隠す、フローティングから選べます。検索、実行、ターミナル、Git、Maven は独立したウィンドウにして別の画面に置けます
 - **AI レビュー**: AI に作業させる前にラウンドを開始すると、その後の変更がコミット済みのものも含めて一覧できます。行にコメントを付けて、まとめて AI に返せます
+- **どこからでも開ける**: 「プログラムから開く」、`slimstudio ファイル:行` コマンド、`slimstudio://` リンクに対応。1 つのファイルは小さなウィンドウで開き、ワンクリックでプロジェクト全体に切り替えられます
 - **AI クライアント向け**: 任意で有効にできるローカルの MCP サーバー。Claude Code などから、保存済みの構成の起動、出力の読み取り、変更の確認、レビューコメントの受け取り、検索が可能。既定では無効
 
 ## ダウンロード
@@ -60,11 +61,11 @@
 
 | プラットフォーム | ファイル | 補足 |
 | --- | --- | --- |
-| Windows 10 以降（Intel / AMD） | `SlimStudio_0.6.1_windows-x86_64-setup.exe` | コード署名はありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。 |
-| Windows 11（ARM） | `SlimStudio_0.6.1_windows-aarch64-setup.exe` | 同上。 |
-| macOS 12 以降（Intel） | `SlimStudio_0.6.1_macos-x86_64.dmg` | 署名済みで、Apple の公証を受けています。SlimStudio を「アプリケーション」にドラッグして開くだけです。 |
-| macOS 12 以降（Apple シリコン） | `SlimStudio_0.6.1_macos-aarch64.dmg` | 同上。 |
-| Linux（Intel / AMD） | `SlimStudio_0.6.1_linux-x86_64.AppImage` | 最近のディストリビューションで動作します。実行権限を付けて起動してください。`.deb` と `.rpm` もあります。 |
+| Windows 10 以降（Intel / AMD） | `SlimStudio_0.6.2_windows-x86_64-setup.exe` | コード署名はありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。 |
+| Windows 11（ARM） | `SlimStudio_0.6.2_windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 以降（Intel） | `SlimStudio_0.6.2_macos-x86_64.dmg` | 署名済みで、Apple の公証を受けています。SlimStudio を「アプリケーション」にドラッグして開くだけです。 |
+| macOS 12 以降（Apple シリコン） | `SlimStudio_0.6.2_macos-aarch64.dmg` | 同上。 |
+| Linux（Intel / AMD） | `SlimStudio_0.6.2_linux-x86_64.AppImage` | 最近のディストリビューションで動作します。実行権限を付けて起動してください。`.deb` と `.rpm` もあります。 |
 
 新しいバージョンの確認とインストールはアプリ内で行えます（**Help → Check for Updates**）。自動確認は設定でオフにできます。
 
@@ -92,7 +93,7 @@ Tauri 2、Rust、React、TypeScript で作られています。
 
 ## 現在の状況
 
-これは初期リリース（0.6.1）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/slimstudio/issues) でお知らせください。
+これは初期リリース（0.6.2）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/slimstudio/issues) でお知らせください。
 
 ## ライセンス
 

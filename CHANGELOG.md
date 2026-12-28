@@ -2,6 +2,22 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
+## 0.6.2
+
+- Open files in SlimStudio from the file manager and from other tools. A file opens in a small window of its own; if it belongs to a project that is already open, it opens there. The window names the project the file belongs to, and one click opens that project instead. Your default programs are not changed
+- The `slimstudio` command: `slimstudio file:line`, `slimstudio folder`, `slimstudio --review` for uncommitted changes. On Windows the installation folder is added to your PATH; on macOS install the command under Settings → Appearance. Links such as `slimstudio://open?file=…&line=12` work too
+- Connecting AI clients is simpler: they run `slimstudio mcp`, so no address or token has to be copied into their configuration. Existing setups keep working. AI clients can now also show you a file or their changes in SlimStudio
+- ChatGPT desktop (Codex): add SlimStudio to its “Open in” menu under Settings → Appearance
+- The welcome page is tidier
+
+---
+
+- 可以从文件管理器和其他工具里用 SlimStudio 打开文件。默认用一个小窗口单独打开；文件属于已经打开的工程时，就在那个窗口里打开。小窗口上写明它属于哪个工程，点一下就换成打开整个工程。不会改动你现在的默认程序
+- 有了 `slimstudio` 命令：`slimstudio 文件:行号`、`slimstudio 目录`，`slimstudio --review` 看没提交的改动。Windows 会把安装目录加进你的 PATH，macOS 在 设置 → 外观 里安装这个命令。也支持 `slimstudio://open?file=…&line=12` 这样的链接
+- AI 接入更省事：让客户端运行 `slimstudio mcp` 就行，不用再把地址和口令抄进它的配置；原来的接法照常能用。AI 还可以把文件或它的改动直接显示在 SlimStudio 里
+- ChatGPT 桌面端（Codex）：在 设置 → 外观 里可以把 SlimStudio 加进它的“打开方式”
+- 欢迎页更整洁
+
 ## 0.6.1
 
 - Tool windows have view modes: dock pinned, dock unpinned, undock over the editor, float, and a window of their own that can sit on another screen. Choose one under View Mode in the options menu of the tool window. Find, Run, Terminal, Git and Maven can have a window of their own; programs in the terminal keep running while it moves
