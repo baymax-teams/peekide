@@ -28,7 +28,8 @@ async fn an_ai_client_can_run_and_inspect_a_project() {
     }
 
     // 默认关着。
-    assert_eq!(env.ok("mcp.status", json!({})).await, json!({"enabled": false, "url": null, "token": ""}));
+    let off = env.ok("mcp.status", json!({})).await;
+    assert_eq!((&off["enabled"], &off["url"], &off["token"]), (&json!(false), &Value::Null, &json!("")));
     env.ok("mcp.enable", json!({"enabled": true})).await;
     let s = env.ok("mcp.status", json!({})).await;
     let (url, token) = (s["url"].as_str().unwrap().to_string(), s["token"].as_str().unwrap().to_string());
@@ -76,4 +77,64 @@ async fn an_ai_client_can_run_and_inspect_a_project() {
     env.ok("mcp.enable", json!({"enabled": false})).await;
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert!(tokio::net::TcpStream::connect(url.strip_prefix("http://").unwrap().split('/').next().unwrap()).await.is_err());
+}
+
+/// `slimstudio mcp`：标准输入输出接到正在运行的服务；关掉之后同一条连接上说明原因。
+#[tokio::test(flavor = "multi_thread")]
+async fn tools_can_connect_through_the_command() {
+    use slimstudio_core::modules::mcp::bridge;
+    #[derive(Clone, Default)]
+    struct Out(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Out {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let env = TestEnv::new().await;
+    let r = env.repo("shop");
+    r.commit("src/a 一.txt", "one\n", "a");
+    env.ok("project.open", json!({"path": r.path})).await;
+    env.ok("mcp.enable", json!({"enabled": true})).await;
+    let say = |list: Vec<Value>| {
+        let (dir, out) = (env.eng.data_dir.clone(), Out::default());
+        async move {
+            let input: String = list.iter().map(|v| format!("{v}\n")).collect();
+            let o = out.clone();
+            tokio::task::spawn_blocking(move || bridge::run(&dir, input.as_bytes(), o)).await.unwrap();
+            let text = String::from_utf8(out.0.lock().unwrap().clone()).unwrap();
+            let mut l: Vec<Value> = text.lines().map(|l| serde_json::from_str(l).unwrap()).collect();
+            l.sort_by_key(|v| v["id"].as_i64());
+            l
+        }
+    };
+    let call = |id: i32, name: &str, a: Value| json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {"name": name, "arguments": a}});
+    let text = |v: &Value| v["result"]["content"][0]["text"].as_str().unwrap().to_string();
+    let l = say(vec![
+        json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        call(2, "list_projects", json!({})),
+        call(3, "open", json!({"path": "src/a 一.txt", "line": 1})),
+        call(4, "open", json!({"path": "../x"})),
+        call(5, "open", json!({"path": "nope.txt"})),
+    ])
+    .await;
+    assert_eq!(l.len(), 5, "通知没有回答");
+    assert!(text(&l[1]).contains("shop"));
+    assert_eq!(text(&l[2]), "Shown in SlimStudio.");
+    assert!(l[3]["result"]["isError"] == true && l[4]["result"]["isError"] == true);
+    let shown = env.events_named("outside.open");
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0]["file"].as_str().unwrap().ends_with("a 一.txt") && shown[0]["line"] == 1 && shown[0]["review"].is_null());
+    // 没打开的项目给绝对路径；不说看哪个文件就是看这一轮的改动。
+    let other = env.repo("other");
+    say(vec![call(1, "open", json!({"project": other.path}))]).await;
+    let last = env.events_named("outside.open").pop().unwrap();
+    assert!(last["directory"].as_str().unwrap().ends_with("other") && last["review"] == "round");
+    env.ok("mcp.enable", json!({"enabled": false})).await;
+    let l = say(vec![call(1, "list_projects", json!({}))]).await;
+    assert!(text(&l[0]).contains("AI Access"));
 }

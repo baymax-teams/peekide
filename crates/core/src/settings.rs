@@ -140,6 +140,8 @@ section!(AppearanceSettings {
     open_with: bool = true,
     /// Windows：文件夹右键菜单里有“在 SlimStudio 中打开”。
     folder_menu: bool = false,
+    /// Windows：安装目录在用户的 PATH 里，命令行和别的工具能直接用 slimstudio。
+    command_line: bool = true,
 });
 
 section!(LanguageSettings {

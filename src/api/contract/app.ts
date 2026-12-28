@@ -122,6 +122,8 @@ export interface AppearanceSettings {
   openWith: boolean;
   /** Windows：文件夹右键菜单里有“在 SlimStudio 中打开”。 */
   folderMenu: boolean;
+  /** Windows：安装目录在用户的 PATH 里。 */
+  commandLine: boolean;
 }
 
 export interface Settings {

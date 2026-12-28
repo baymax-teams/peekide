@@ -3,7 +3,7 @@ import { McpPage } from '@/features/mcp/McpPage';
 import { SdkPage } from '@/features/sdk/SdkPage';
 import { ShelfLocationField } from '@/features/shelf/LocationField';
 import { tr } from '@/i18n';
-import { ConfirmationsField, ColumnsField, GitExecutableField, MappingsPage, ProtectedBranchesField, UpdatePathsField, DefaultAppsField } from './customFields';
+import { ConfirmationsField, ColumnsField, GitExecutableField, MappingsPage, ProtectedBranchesField, UpdatePathsField, DefaultAppsField, CodexField, CommandLineField } from './customFields';
 import { KeymapPage } from './KeymapPage';
 import type { Page } from './schema';
 import { isMac, isWindows } from '@/platform';
@@ -48,8 +48,11 @@ export function settingsPages(): Page[] {
             ...(isWindows ? [
               { kind: 'check' as const, path: 'appearance.openWith' as const, label: tr('Offer SlimStudio under “Open with” for code files', '在代码文件的“打开方式”里列出 SlimStudio'), comment: tr('Also accepts slimstudio:// links from other tools. Your default programs are not changed', '同时接受其他工具发来的 slimstudio:// 链接。不会改动现在的默认程序') },
               { kind: 'check' as const, path: 'appearance.folderMenu' as const, label: tr('Add “Open in SlimStudio” to the context menu of folders', '在文件夹的右键菜单里加上“在 SlimStudio 中打开”') },
+              { kind: 'check' as const, path: 'appearance.commandLine' as const, label: tr('Make the slimstudio command available in terminals', '在终端里可以直接用 slimstudio 命令'), comment: tr('Adds the installation folder to your PATH. AI tools use it to find SlimStudio. Takes effect in terminals opened afterwards', '把安装目录加进你的 PATH，AI 工具也靠它找到 SlimStudio。之后新开的终端里生效') },
               { kind: 'custom' as const, label: tr('Default programs:', '默认程序：'), component: DefaultAppsField },
             ] : []),
+            ...(isMac ? [{ kind: 'custom' as const, label: tr('Command line:', '命令行：'), component: CommandLineField }] : []),
+            { kind: 'custom' as const, label: tr('ChatGPT / Codex:', 'ChatGPT / Codex：'), component: CodexField },
           ],
         },
         { title: tr('System Settings', '系统设置'), fields: [{ kind: 'check', path: 'appearance.reopenLastProject', label: tr('Reopen projects on startup', '启动时重新打开项目') }, { kind: 'check', path: 'ui.update.autoCheck', label: tr('Check for updates automatically', '自动检查更新'), comment: tr('Asks GitHub for the latest version on startup and every 6 hours. Nothing is downloaded until you confirm', '启动时和每隔 6 小时向 GitHub 查询最新版本，确认之后才会下载') }] },

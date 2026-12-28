@@ -17,6 +17,16 @@ pub struct FileAt {
     pub line: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub column: Option<u32>,
+    /// 看改动，而不是文件本身；path 是目录时为它下面的全部改动。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<Review>,
+}
+/// 没提交的改动，或 AI 这一轮的改动。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Review {
+    Changes,
+    Round,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -34,7 +44,13 @@ impl Request {
         if Path::new(&p).is_dir() {
             self.directory.get_or_insert(p);
         } else {
-            self.files.push(FileAt { path: p, line, column });
+            self.files.push(FileAt { path: p, line, column, review: None });
+        }
+    }
+    /// 看改动：给的是目录就看全部，是文件就看这一个。它在哪个工程里等打开时再找。
+    fn review(&mut self, path: &Path) {
+        if let Some(p) = canonical(path) {
+            self.files.push(FileAt { path: p, line: None, column: None, review: Some(Review::Changes) });
         }
     }
 }
@@ -67,9 +83,17 @@ fn split_position(a: &str) -> (&str, Option<u32>, Option<u32>) {
 pub fn parse(args: &[String], cwd: &Path) -> Request {
     let mut r = Request::default();
     let mut options = true;
-    for a in args.iter().skip(1) {
+    let mut args = args.iter().skip(1);
+    while let Some(a) = args.next() {
         if options && a == "--" {
             options = false;
+        } else if options && a == "--open-json" {
+            if let Some(j) = args.next().and_then(|j| serde_json::from_str::<Json>(j).ok()) {
+                let at = j.location.unwrap_or_default();
+                r.add(cwd.join(j.path), at.line, at.column);
+            }
+        } else if options && a == "--review" {
+            r.review(&args.next().map_or(cwd.to_path_buf(), |p| cwd.join(p)));
         } else if options && a.starts_with('-') {
             // 不认识的选项忽略：系统、安装程序会带上自己的。
         } else if a.starts_with(&format!("{SCHEME}:")) || a.starts_with("file://") {
@@ -87,25 +111,39 @@ pub fn parse(args: &[String], cwd: &Path) -> Request {
     r
 }
 
+/// Codex 的“自定义打开方式”给出的格式，只有它带得上行号。
+#[derive(Deserialize)]
+struct Json {
+    path: String,
+    location: Option<Location>,
+}
+#[derive(Deserialize, Default)]
+struct Location {
+    line: Option<u32>,
+    column: Option<u32>,
+}
+
 fn merge(r: &mut Request, other: Request) {
     r.directory = r.directory.take().or(other.directory);
     r.files.extend(other.files);
 }
 
-/// `slimstudio://open?file=<路径>&line=12&column=3` 或 `?folder=<路径>`。
+/// `slimstudio://open?file=<路径>&line=12&column=3`、`?folder=<路径>`，以及看改动的 `slimstudio://review?path=<路径>`。
 ///
 /// 任何网页都能发起链接，因此只接受本机的绝对路径：打开网络路径会把登录凭据发给对方的服务器。
 pub fn link(u: &Url) -> Option<Request> {
-    if u.scheme() != SCHEME || u.host_str() != Some("open") {
-        return None;
-    }
+    let what = u.host_str().filter(|h| u.scheme() == SCHEME && ["open", "review"].contains(h))?;
     let get = |k: &str| u.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
-    let path = get("file").or_else(|| get("folder"))?;
+    let path = if what == "review" { get("path") } else { get("file").or_else(|| get("folder")) }?;
     let p = Path::new(&path);
     if !p.is_absolute() || path.starts_with(r"\\") || path.starts_with("//") || path.contains('\0') {
         return None;
     }
     let mut r = Request::default();
+    if what == "review" {
+        r.review(p);
+        return (!r.is_empty()).then_some(r);
+    }
     r.add(p.to_path_buf(), get("line").and_then(|v| v.parse().ok()), get("column").and_then(|v| v.parse().ok()));
     (!r.is_empty()).then_some(r)
 }
@@ -130,10 +168,34 @@ fn inside(path: &str, dir: &str) -> bool {
     Path::new(path).ancestors().skip(1).any(|a| same_path(&a.to_string_lossy(), dir))
 }
 
+/// AI 通过 MCP 要给用户看的东西。
+pub fn from_mcp(v: &serde_json::Value) -> Request {
+    let get = |k: &str| v[k].as_str().map(str::to_string);
+    let line = v["line"].as_u64().map(|l| l as u32);
+    let path = get("file").or_else(|| get("directory")).unwrap_or_default();
+    Request { directory: get("directory"), files: vec![FileAt { path, line, column: None, review: serde_json::from_value(v["review"].clone()).ok().flatten() }] }
+}
+
 /// 照请求打开。需要新建窗口，因此不能在主线程的窗口过程里直接调用。
-pub fn run(app: &AppHandle, r: Request) -> tauri::Result<()> {
+pub fn run(app: &AppHandle, mut r: Request) -> tauri::Result<()> {
+    // 看改动离不开工程：先找到它在哪个工程里。
+    if let Some(f) = r.files.iter().find(|f| f.review.is_some()).filter(|_| r.directory.is_none()) {
+        let p = Path::new(&f.path);
+        let eng = &app.state::<crate::Core>().0;
+        let owner = slimstudio_core::modules::project::enclosing(eng, &if p.is_dir() { p.join("_") } else { p.to_path_buf() });
+        r.directory = owner["path"].as_str().map(str::to_string).or_else(|| p.is_dir().then(|| f.path.clone()));
+        if r.directory.is_none() {
+            r.files.iter_mut().for_each(|f| f.review = None);
+        }
+    }
     if let Some(d) = r.directory {
-        crate::show_project(app, Some(d), false)?;
+        let label = crate::show_project(app, Some(d.clone()), false)?;
+        // 刚开的窗口还没来得及登记它的项目，属于这个目录的直接放进它的信箱。
+        let (here, rest): (Vec<_>, Vec<_>) = r.files.into_iter().partition(|f| f.review.is_some() || inside(&f.path, &d));
+        if !here.is_empty() {
+            deliver(app, &label, here);
+        }
+        r.files = rest;
     }
     if r.files.is_empty() {
         return Ok(());
@@ -198,7 +260,7 @@ mod tests {
     use super::*;
 
     fn at(p: &Path, line: Option<u32>, column: Option<u32>) -> FileAt {
-        FileAt { path: canonical(p).unwrap(), line, column }
+        FileAt { path: canonical(p).unwrap(), line, column, review: None }
     }
 
     #[test]
@@ -216,6 +278,12 @@ mod tests {
         assert_eq!(run(&["-g", &format!("{}:7", a.display()), "b.rs"]).files, [at(&a, Some(7), None), at(&dir.join("b.rs"), None, None)]);
         assert_eq!(run(&["sub"]), Request { directory: canonical(&dir.join("sub")), files: vec![] });
         assert_eq!(run(&[Url::from_file_path(&a).unwrap().as_str()]).files, [at(&a, None, None)]);
+        // Codex 的写法；看改动。
+        assert_eq!(run(&["--open-json", r#"{"path": "b.rs", "location": {"line": 12, "column": 3}}"#]).files, [at(&dir.join("b.rs"), Some(12), Some(3))]);
+        assert_eq!(run(&["--open-json", r#"{"path": "b.rs"}"#]).files, [at(&dir.join("b.rs"), None, None)]);
+        assert!(run(&["--open-json", "not json"]).is_empty() && run(&["--open-json"]).is_empty());
+        assert_eq!(run(&["--review", "sub"]).files, [FileAt { review: Some(Review::Changes), ..at(&dir.join("sub"), None, None) }]);
+        assert_eq!(run(&["--review"]).files, [FileAt { review: Some(Review::Changes), ..at(dir, None, None) }]);
         // 不认识的选项忽略；`--` 之后的都当作路径。
         assert_eq!(run(&["--flag", "-psn_0_1", "b.rs"]).files.len(), 1);
         assert_eq!(run(&["--", "-x.rs"]).files, [at(&dir.join("-x.rs"), None, None)]);
@@ -249,6 +317,9 @@ mod tests {
             u.query_pairs_mut().append_pair("file", bad);
             assert_eq!(link(&u), None, "{bad}");
         }
+        let mut u = Url::parse("slimstudio://review").unwrap();
+        u.query_pairs_mut().append_pair("path", &d.path().to_string_lossy());
+        assert!(link(&u).unwrap().files[0].review.is_some());
         assert_eq!(link(&Url::parse("slimstudio://run?file=/etc/passwd").unwrap()), None);
         assert_eq!(link(&Url::parse("https://open/?file=/etc/passwd").unwrap()), None);
         assert_eq!(urls(&[Url::from_file_path(&f).unwrap()]).files, [at(&f, None, None)]);

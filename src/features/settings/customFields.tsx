@@ -9,6 +9,7 @@ import { pathText, type PathValue } from '@/features/log/filters';
 import { choosePaths } from '@/features/log/PathTreeDialog';
 import { tr } from '@/i18n';
 import { isWindows } from '@/platform';
+import { notify } from '@/state/notifications';
 import { useProject } from '@/state/project';
 import { useSettings } from '@/state/settings';
 import { Button, Checkbox, EmptyState, Icon, IconButton, Spinner, TextField, Toolbar, cx } from '@/ui';
@@ -247,6 +248,46 @@ export function DefaultAppsField() {
     <div>
       <Button variant="link" disabled={!isTauri} onClick={() => void import('@tauri-apps/api/core').then(({ invoke }) => invoke('default_apps'))}>{tr('Choose in Windows settings…', '在 Windows 设置里选择…')}</Button>
       <div className="secondary">{tr('Makes “default app” in other tools open files in SlimStudio', '设为默认后，其他工具里的“用默认应用打开”就会用 SlimStudio')}</div>
+    </div>
+  );
+}
+
+const shell = async <T,>(cmd: string, args: Record<string, unknown>) => (await import('@tauri-apps/api/core')).invoke<T>(cmd, args);
+
+/** macOS：在 /usr/local/bin 放一个链接。 */
+export function CommandLineField() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => void (isTauri && shell<boolean>('command_line_link', { install: false }).then(setOn, () => {})), []);
+  const install = () => shell<boolean>('command_line_link', { install: true }).then(setOn, (e: unknown) => {
+    if (e === 'canceled') return;
+    notify({
+      type: 'error', title: tr('Cannot install the command', '无法安装命令'),
+      content: e === 'translocated' ? tr('Move SlimStudio to the Applications folder first, then open it from there.', '请先把 SlimStudio 拖到“应用程序”文件夹，再从那里打开。')
+        : e === 'occupied' ? tr('/usr/local/bin/slimstudio already exists and is not a link.', '/usr/local/bin/slimstudio 已经存在，而且不是链接。') : String(e),
+    });
+  });
+  return (
+    <div>
+      {on ? <span>{tr('The slimstudio command is installed', '已经可以在终端里用 slimstudio 命令')}</span> : <Button disabled={!isTauri} onClick={() => void install()}>{tr('Install the slimstudio Command', '安装 slimstudio 命令')}</Button>}
+      {!on && <div className="secondary">{tr('Creates a link in /usr/local/bin. macOS may ask for your password. AI tools use the command to find SlimStudio', '在 /usr/local/bin 放一个链接，系统可能会要你输入密码。AI 工具也靠它找到 SlimStudio')}</div>}
+    </div>
+  );
+}
+
+/** ChatGPT 桌面端允许用户在它的配置里登记打开方式。 */
+export function CodexField() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => void (isTauri && shell<boolean | null>('codex_handler', { set: null }).then(setOn, () => {})), []);
+  const set = (v: boolean) => shell<boolean | null>('codex_handler', { set: v }).then(setOn, (e: unknown) => notify({
+    type: 'error', title: tr('Nothing was changed', '没有改动'),
+    content: e === 'manual' ? tr('Its config.toml is written in a way SlimStudio cannot safely edit. Please change it by hand.', '它的 config.toml 写法特殊，SlimStudio 不能保证只改自己那一段，请手动修改。') : String(e),
+  }));
+  return (
+    <div>
+      {on === null ? <span className="secondary">{tr('Not found on this computer', '这台电脑上没有找到')}</span>
+        : on ? <Button onClick={() => void set(false)}>{tr('Remove from “Open in”', '从“打开方式”里去掉')}</Button>
+          : <Button onClick={() => void set(true)}>{tr('Add SlimStudio to “Open in”', '把 SlimStudio 加进“打开方式”')}</Button>}
+      {on !== null && <div className="secondary">{tr('Changes one section of ~/.codex/config.toml. Restart ChatGPT to see it', '会改动 ~/.codex/config.toml 里的一段，重启 ChatGPT 后生效')}</div>}
     </div>
   );
 }

@@ -20,6 +20,8 @@ export interface FileAt {
   path: string;
   line?: number;
   column?: number;
+  /** 看改动而不是文件本身；path 是目录时为它下面的全部改动。 */
+  review?: 'changes' | 'round';
 }
 
 const params = typeof location === 'undefined' ? new URLSearchParams() : new URLSearchParams(location.search);
@@ -44,7 +46,15 @@ export function toFileId(path: string): FileId {
   return { root: /^([A-Za-z]:)?$/.test(dir) ? path.slice(0, at + 1) : dir, path: path.slice(at + 1) };
 }
 
-const show = (f: FileAt) => services.openFile({ ref: { kind: 'worktree', ...toFileId(f.path) }, line: f.line === undefined ? undefined : f.line - 1, column: f.column === undefined ? undefined : f.column - 1 });
+const openAt = (f: FileAt) => services.openFile({ ref: { kind: 'worktree', ...toFileId(f.path) }, line: f.line === undefined ? undefined : f.line - 1, column: f.column === undefined ? undefined : f.column - 1 });
+
+function show(f: FileAt) {
+  const { project } = useProject.getState();
+  // 还没有打开成项目（没通过信任询问、不是仓库）时没有改动可看。
+  if (!f.review || !project?.roots.length) return f.review && project ? undefined : openAt(f);
+  const id = [...project.roots, project.path].some((r) => samePath(r, f.path)) ? undefined : toFileId(f.path);
+  void services.showChanges({ round: f.review === 'round', within: id && project.roots.includes(id.root) ? id : undefined, line: f.line === undefined ? undefined : f.line - 1 }).catch(() => {});
+}
 
 export const fileOf = (e: EditorTab): FileId | undefined => (e.props as { file?: FileId }).file;
 const pathOf = (f: FileId) => joinPath(f.root, f.path);
@@ -130,7 +140,7 @@ export async function initOutside() {
   if (isTauri) await (await import('@tauri-apps/api/event')).listen('open-files', () => void take(), { target: (await import('@tauri-apps/api/window')).getCurrentWindow().label });
   await take();
   // 改了“打开方式”的开关就更新系统里的登记。
-  if (isTauri && isWindows) useSettingsStore.subscribe((s, p) => { const [a, b] = [s.settings?.appearance, p.settings?.appearance]; if (a && b && (a.openWith !== b.openWith || a.folderMenu !== b.folderMenu)) void invoke('sync_shell_menu'); });
+  if (isTauri && isWindows) useSettingsStore.subscribe((s, p) => { const [a, b] = [s.settings?.appearance, p.settings?.appearance]; if (a && b && (a.openWith !== b.openWith || a.folderMenu !== b.folderMenu || a.commandLine !== b.commandLine)) void invoke('sync_shell_menu'); });
   // 浏览器开发模式：?files=路径（可重复）。
   if (!isTauri) await receive(params.getAll('files').filter(Boolean).map((v) => { const m = /^(.+?)(?::(\d+))?(?::(\d+))?$/.exec(v)!; return { path: m[1], line: m[2] ? +m[2] : undefined, column: m[3] ? +m[3] : undefined }; }));
   if (!useLoose.getState().on) return;

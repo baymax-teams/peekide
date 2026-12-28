@@ -228,7 +228,7 @@ pub async fn open(eng: &Arc<Engine>, path: &Path) -> Result<ProjectInfo> {
 const MARKERS: [&str; 13] = ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "package.json", "go.mod", "Cargo.toml", "pyproject.toml", ".slimstudio", ".idea", ".vscode", "composer.json"];
 
 /// 一个文件属于哪个工程：打开过的优先，其次是所在的仓库，再次是最外层带工程文件的目录。都没有则为空。
-fn enclosing(eng: &Engine, file: &Path) -> Value {
+pub fn enclosing(eng: &Engine, file: &Path) -> Value {
     let home = dirs::home_dir();
     let up = || file.ancestors().skip(1).filter(|d| d.parent().is_some()).take_while(|d| Some(*d) != home.as_deref());
     let recent = recent::paths(eng);

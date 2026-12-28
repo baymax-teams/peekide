@@ -1,6 +1,7 @@
 //! 给 AI 客户端用的 MCP 服务：查看与启停运行配置、读控制台、看未提交的改动、搜索代码、领取用户写下的审查意见。
 //!
 //! 只能启动用户已经保存的配置，不能执行任意命令，也不能写文件。
+pub mod bridge;
 mod server;
 
 use crate::engine::{Engine, Project};
@@ -12,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use server::{Request, Response};
 use std::future::Future;
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -100,7 +102,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
         "mcp.status" => {
             let c = load(eng);
             let port = eng.state.get::<Running>().0.lock().as_ref().map(|r| r.port);
-            Ok(json!({"enabled": port.is_some(), "url": port.map(|p| format!("http://127.0.0.1:{p}/mcp")), "token": if port.is_some() { c.token } else { String::new() }}))
+            Ok(json!({"enabled": port.is_some(), "url": port.map(|p| format!("http://127.0.0.1:{p}/mcp")), "command": util::own_exe(), "token": if port.is_some() { c.token } else { String::new() }}))
         }
         "mcp.enable" => {
             #[derive(Deserialize)]
@@ -168,14 +170,7 @@ async fn message(eng: &Arc<Engine>, m: Value) -> Option<Value> {
     let ok = |r: Value| Some(json!({"jsonrpc": "2.0", "id": id, "result": r}));
     let p = &m["params"];
     match m["method"].as_str().unwrap_or_default() {
-        "initialize" => {
-            let want = p["protocolVersion"].as_str().unwrap_or_default();
-            let v = VERSIONS.iter().find(|v| **v == want).unwrap_or(&VERSIONS[0]);
-            ok(json!({
-                "protocolVersion": v, "capabilities": {"tools": {}}, "serverInfo": {"name": "slimstudio", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": "SlimStudio is the user's IDE. Use these tools to start and stop the programs the user has configured, read their console output, look at uncommitted changes and search the open projects. Call start_round before you begin a task so the user can review exactly what you changed, and read review_comments when the user says they have left feedback. Programs keep running in the IDE where the user can see them.",
-            }))
-        }
+        "initialize" => ok(hello(p)),
         "ping" => ok(json!({})),
         "tools/list" => ok(json!({"tools": tools()})),
         "tools/call" => {
@@ -188,6 +183,16 @@ async fn message(eng: &Arc<Engine>, m: Value) -> Option<Value> {
         }
         _ => Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}})),
     }
+}
+
+/// 对 initialize 的回答。
+fn hello(p: &Value) -> Value {
+    let want = p["protocolVersion"].as_str().unwrap_or_default();
+    let v = VERSIONS.iter().find(|v| **v == want).unwrap_or(&VERSIONS[0]);
+    json!({
+        "protocolVersion": v, "capabilities": {"tools": {}}, "serverInfo": {"name": "slimstudio", "version": env!("CARGO_PKG_VERSION")},
+        "instructions": "SlimStudio is the user's IDE. Use these tools to start and stop the programs the user has configured, read their console output, look at uncommitted changes and search the open projects. Call start_round before you begin a task so the user can review exactly what you changed, and read review_comments when the user says they have left feedback. When you have finished, use open to show the user the changes. Programs keep running in the IDE where the user can see them.",
+    })
 }
 
 /// 太长时保留开头和结尾。
@@ -224,6 +229,7 @@ fn tools() -> Value {
         tool("test_results", "Results of the tests run by a Maven or Gradle configuration, with failure messages.", json!({"project": project, "name": name}), &["name"], true),
         tool("list_changes", "List files with uncommitted changes.", json!({"project": project}), &[], true),
         tool("diff", "Unified diff of uncommitted changes compared with the last commit.", json!({"project": project, "path": {"type": "string", "description": "Limit to this file or directory, relative to the repository."}}), &[], true),
+        tool("open", "Bring SlimStudio to the front and show the user something: the changes to review, or a file at a line. A project that is not open yet is opened when its absolute path is given.", json!({"project": {"type": "string", "description": "Project name, or its absolute path. May be omitted when only one project is open."}, "path": {"type": "string", "description": "A file, relative to the project or absolute. Omit to show all changes."}, "line": {"type": "integer", "minimum": 1}, "changes": {"type": "boolean", "description": "Show the changes in the file rather than the file itself. Default false."}}), &[], false),
         tool("start_round", "Mark the start of a task. The user can then see everything that changed from this point, committed or not, as one set. Does not touch files, the index or branches.", json!({"project": project, "title": {"type": "string", "description": "A few words about the task."}}), &[], false),
         tool("review_comments", "Read the review comments the user has left on lines of code, with an id, file, line and the code they refer to.", json!({"project": project}), &[], true),
         tool("resolve_comment", "Mark a review comment as handled, with a short note on what you did.", json!({"project": project, "id": {"type": "string"}, "note": {"type": "string"}}), &["id"], false),
@@ -247,6 +253,8 @@ struct Args {
     files: String,
     title: String,
     id: String,
+    line: Option<u32>,
+    changes: bool,
     note: Option<String>,
 }
 
@@ -271,6 +279,28 @@ async fn call(eng: &Arc<Engine>, tool: &str, a: Value) -> Result<String> {
         let mut v: Vec<String> = eng.projects.read().values().map(|p| format!("{}\t{}", p.path.file_name().unwrap_or_default().to_string_lossy(), p.path.display())).collect();
         v.sort();
         return Ok(if v.is_empty() { "No project is open.".into() } else { v.join("\n") });
+    }
+    if tool == "open" {
+        // 还没打开的项目给出绝对路径就行，由外壳打开；没见过的仓库照样先问用户信不信任。
+        let dir = match a.project.as_deref().map(Path::new).filter(|d| d.is_absolute() && d.is_dir()) {
+            Some(d) => d.to_path_buf(),
+            None => find_project(eng, a.project.as_deref())?.path.clone(),
+        };
+        let file = match a.path.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
+            Some(f) => {
+                let f = dir.join(f);
+                if !f.starts_with(&dir) || f.components().any(|c| c == std::path::Component::ParentDir) {
+                    return Err(RpcError::invalid("The file is outside the project"));
+                }
+                if !f.exists() && !a.changes {
+                    return Err(RpcError::not_found(format!("No such file: {}", f.display())));
+                }
+                Some(f)
+            }
+            None => None,
+        };
+        eng.emit("outside.open", json!({"directory": dir, "file": file, "line": a.line, "review": if file.is_none() { Some("round") } else if a.changes { Some("changes") } else { None }}));
+        return Ok("Shown in SlimStudio.".into());
     }
     let p = find_project(eng, a.project.as_deref())?;
     match tool {

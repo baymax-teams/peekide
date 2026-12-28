@@ -95,3 +95,27 @@ test('设置为打开所在工程，或每次询问并记住', () => {
     await env().rpc('app.patchSettings', { patch: { appearance: { openFilesIn: 'file' } } });
   });
 });
+
+test('从别处点过来看改动：没提交的、AI 这一轮的、只看一个文件', () => {
+  const dir = make('外部 改动', { 'a.js': 'let a = 1;\n', 'lib/b.js': 'let b = 1;\n' }, true);
+  return open(async (page) => {
+    const show = (req) => page.evaluate(async (r) => (await import('/src/services.ts')).services.showChanges(r), req);
+    const files = () => page.evaluate(async () => { const s = (await import('/src/state/layout.ts')).useLayout.getState(); const e = s.editors.find((x) => x.id === s.activeEditor); return (e?.props.req ?? e?.props.request)?.files.map((f) => f.path).join() ?? ''; });
+    await show({});
+    await page.getByText('There are no uncommitted changes here.').first().waitFor();
+    fs.writeFileSync(path.join(dir, 'a.js'), 'let a = 2;\n');
+    fs.writeFileSync(path.join(dir, 'new.js'), 'let n = 1;\n');
+    await show({});
+    await until(async () => (await files()) === 'a.js,new.js', 'uncommitted changes');
+    // 这一轮只算开始之后的。
+    const id = await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project.id);
+    await env().rpc('review.start', { project: id, title: 'round' });
+    fs.writeFileSync(path.join(dir, 'lib/b.js'), 'let b = 2;\n');
+    await show({ round: true });
+    await until(async () => (await files()) === 'lib/b.js', 'changes of the round');
+    assert.equal(await page.evaluate(async () => (await import('/src/state/layout.ts')).useLayout.getState().visible.review), true);
+    await shot(page, 'outside-review');
+    await show({ within: { root: await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project.roots[0]), path: 'lib' } });
+    await until(async () => (await files()) === 'lib/b.js', 'only below a directory');
+  }, { project: dir });
+});

@@ -31,16 +31,21 @@ const ready = path.join(dir, 'ready');
 const report = () => (fs.existsSync(ready) ? JSON.parse(fs.readFileSync(ready, 'utf8')) : null);
 const link = (f, line) => `slimstudio://open?file=${encodeURIComponent(f)}&line=${line}`;
 
+/** 与 AI 工具的用法一样：启动 slimstudio mcp，一行一条消息。设置里没打开，应当说明去哪里打开。 */
+const talk = (exe, env = {}) => execFileSync(exe, ['mcp'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, ...env }, input: [{ id: 1, method: 'initialize', params: {} }, { id: 2, method: 'tools/call', params: { name: 'list_projects' } }].map((m) => `${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`).join('') });
+
 /** 窗口先画出来再告诉我们；标签说明是单文件窗口。 */
 const looseWindow = async () => check('用单文件窗口打开', (await until('窗口就绪', report)).window.startsWith('files-'));
 
 async function windows() {
-  const ps = (s) => out('powershell', ['-NoProfile', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${s}`]);
+  const ps = (s) => out('powershell', ['-NoProfile', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${s}; exit 0`]);
   const get = (k, n = '') => ps(`$k = Get-Item -LiteralPath 'Registry::HKEY_CURRENT_USER\\${k}' -ErrorAction SilentlyContinue; if ($k) { $k.GetValue('${n}') }`);
   const has = (k, n) => ps(`$k = Get-Item -LiteralPath 'Registry::HKEY_CURRENT_USER\\${k}' -ErrorAction SilentlyContinue; [bool]($k -and $k.GetValueNames() -contains '${n}')`) === 'True';
   const titles = () => ps("(Get-Process slimstudio -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0).MainWindowTitle -join '|'");
   const usual = () => ps("$k = Get-Item 'Registry::HKEY_CLASSES_ROOT\\.md' -ErrorAction SilentlyContinue; if ($k) { $k.GetValue('') }");
   const before = usual();
+  const userPath = () => get('Environment', 'Path').split(';');
+  const pathBefore = userPath();
   out(pkg, ['/S']);
   const home = get('Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SlimStudio', 'InstallLocation').replaceAll('"', '');
   const exe = path.join(home, 'slimstudio.exe');
@@ -51,6 +56,10 @@ async function windows() {
   await until('登记了打开方式', () => has('Software\\Classes\\.md\\OpenWithProgids', 'SlimStudio.File'));
   check('登记的命令', get('Software\\Classes\\SlimStudio.File\\shell\\open\\command') === `"${exe}" "%1"`);
   check('没有动默认程序', usual() === before);
+  await until('安装目录进了 PATH', () => userPath().includes(home));
+  check('PATH 里原来的都还在', pathBefore.every((p) => userPath().includes(p)));
+  // AI 工具从 PATH 里找到它：正式版是窗口程序，标准输入输出也要能用。
+  check('slimstudio mcp', talk('slimstudio', { PATH: `${home};${process.env.PATH}` }).includes('AI Access'));
   // 资源管理器“打开方式”走的就是这条命令；交给已经开着的那一个。
   ps(`Start-Process -FilePath '${exe}' -ArgumentList '"${b}"'`);
   await until('第二个文件进了同一个窗口', () => titles() === path.basename(b));
@@ -62,6 +71,7 @@ async function windows() {
   out(path.join(home, 'uninstall.exe'), ['/S']);
   await until('卸载完', () => !fs.existsSync(exe));
   const left = ps(`@('Software\\Classes\\SlimStudio.File','Software\\Classes\\slimstudio','Software\\SlimStudio\\Capabilities','Software\\Classes\\Applications\\slimstudio.exe') | Where-Object { Test-Path "Registry::HKEY_CURRENT_USER\\$_" }`);
+  check('卸载后 PATH 复原', userPath().join(';') === pathBefore.join(';'));
   check('卸载后没有留下登记', left === '' && !has('Software\\Classes\\.md\\OpenWithProgids', 'SlimStudio.File'));
 }
 
@@ -73,15 +83,18 @@ async function macos() {
   out('open', ['--env', `SLIMSTUDIO_READY_FILE=${ready}`, '-a', app, a]);
   await looseWindow();
   fs.rmSync(ready);
-  const count = () => out('osascript', ['-l', 'JavaScript', '-e', "ObjC.import('CoreGraphics'); ObjC.deepUnwrap($.CFBridgingRelease($.CGWindowListCopyWindowInfo(0, 0))).filter((w) => w.kCGWindowOwnerName === 'SlimStudio' && w.kCGWindowLayer === 0 && w.kCGWindowBounds.Height > 100).length"]);
-  await sleep(3000);
-  console.log('窗口数', count());
+  // 若连带打开了上次的项目或欢迎页，那个窗口准备好时会再写一次。
+  await sleep(4000);
+  check('冷启动只开了单文件窗口', !report());
   out('open', ['-a', app, b]);
   out('open', [link(c, 7)]);
   await sleep(4000);
   check('没有因此多开项目窗口', !report());
   out('screencapture', ['-x', 'screen-open.png']);
   const types = out('/usr/libexec/PlistBuddy', ['-c', 'Print CFBundleDocumentTypes', `${app}/Contents/Info.plist`]);
+  // 设置里“安装 slimstudio 命令”放的就是这样一个链接。
+  out('sudo', ['ln', '-sfn', `${app}/Contents/MacOS/slimstudio`, '/usr/local/bin/slimstudio']);
+  check('slimstudio mcp', talk('/usr/local/bin/slimstudio').includes('AI Access'));
   check('声明了文件类型，且不抢默认', types.includes('public.source-code') && types.includes('Alternate') && !types.includes('Owner'));
   out('pkill', ['-f', 'SlimStudio.app/Contents/MacOS']);
 }
@@ -93,6 +106,9 @@ async function linux() {
   console.log(entry);
   check('声明了文件类型与链接', /MimeType=.*text\/x-java.*x-scheme-handler\/slimstudio/.test(entry));
   check('启动命令带上地址', /^Exec=.* %[UuFf]$/m.test(entry));
+  check('装好就有 slimstudio 命令', fs.existsSync(path.join(dir, 'deb/usr/bin/slimstudio')));
+  // 没有显示器的环境里也要能用。
+  check('slimstudio mcp', talk(linuxExe, { DISPLAY: '' }).includes('AI Access'));
   const app = spawn(linuxExe, [`file://${encodeURI(a)}`], { env: { ...process.env, SLIMSTUDIO_READY_FILE: ready, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data') }, stdio: 'inherit' });
   await looseWindow();
   await sleep(2500);

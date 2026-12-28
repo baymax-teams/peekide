@@ -25,6 +25,8 @@ tauri-plugin-window-state = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 # 与更新插件共用同一份，TLS 与系统代理由它决定。
+# 只用来核对改过的 Codex 配置。
+toml = "1"
 reqwest = { version = "0.13", default-features = false, features = ["stream"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

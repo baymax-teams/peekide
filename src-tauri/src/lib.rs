@@ -7,6 +7,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
+mod codex;
+#[cfg(any(windows, target_os = "macos"))]
+mod command_line;
 mod download;
 mod logfile;
 #[cfg(target_os = "macos")]
@@ -94,7 +97,7 @@ fn log_error(message: String) {
 /// 新开窗口；`path` 为空时显示欢迎页，否则直接打开该项目（已打开则切换过去）。
 #[tauri::command]
 async fn open_window(app: AppHandle, path: Option<String>) -> Result<(), String> {
-    show_project(&app, path, true).map_err(|e| e.to_string())
+    show_project(&app, path, true).map(drop).map_err(|e| e.to_string())
 }
 
 /// 工具窗口的独立窗口，标签都以此开头。它们不算“项目窗口”，随主窗口一起关掉。
@@ -295,12 +298,13 @@ fn same_path(a: &str, b: &str) -> bool {
     norm(a) == norm(b)
 }
 
-fn show_project(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::Result<()> {
+/// 返回打开它的那个窗口的标签。
+fn show_project(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::Result<String> {
     if let Some(p) = &path {
         let label = app.state::<Windows>().projects.lock().unwrap().iter().find(|(l, o)| !l.starts_with(PANEL) && same_path(&o.path, p)).map(|(l, _)| l.clone());
         if let Some(w) = label.and_then(|l| app.get_webview_window(&l)) {
             focus(&w);
-            return Ok(());
+            return Ok(w.label().into());
         }
     }
     create_window(app, path, welcome)
@@ -311,7 +315,7 @@ fn percent(s: &str) -> String {
 }
 
 /// `welcome` 为真时不恢复上次的项目，直接停在欢迎页。
-fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::Result<()> {
+fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::Result<String> {
     let windows = main_windows(app);
     let label = if windows.contains_key("main") { format!("w{}", slimstudio_core::util::random_id()) } else { "main".to_string() };
     let url = match path {
@@ -320,7 +324,7 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
         None => "index.html".into(),
     };
     // 保持 Tauri 的拖放处理器开启：只有它能给出拖入目录的绝对路径。
-    let mut b = WebviewWindowBuilder::new(app, label, WebviewUrl::App(url.into())).title("SlimStudio").inner_size(1360.0, 860.0).min_inner_size(820.0, 520.0);
+    let mut b = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into())).title("SlimStudio").inner_size(1360.0, 860.0).min_inner_size(820.0, 520.0);
     // 笔记本的可用区域常常只有 1280×672，放不下就缩小，免得底部的按钮落到任务栏后面。
     b = b.prevent_overflow().center();
     // 新窗口相对当前窗口错开，避免完全重叠。
@@ -337,7 +341,8 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
             b = b.inner_size(s.width, s.height);
         }
     }
-    finish_window(app, b)
+    finish_window(app, b)?;
+    Ok(label)
 }
 
 /// 单文件窗口：只有编辑器，比项目窗口小。位置和大小由前端记在设置里。
@@ -402,6 +407,38 @@ fn default_apps() {
     let _ = std::process::Command::new("explorer").arg("ms-settings:defaultapps?registeredAppUser=SlimStudio").spawn();
 }
 
+/// macOS：命令行里能不能直接用 `slimstudio`；`install` 时放一个链接。
+#[tauri::command(async)]
+fn command_line_link(install: bool) -> Result<bool, String> {
+    #[cfg(target_os = "macos")]
+    {
+        if install {
+            command_line::install()?;
+        }
+        return Ok(command_line::installed());
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = install;
+        Ok(true)
+    }
+}
+
+/// ChatGPT 桌面端的“在…中打开”里有没有我们；给出 `set` 时加上或去掉。没装它时为 null。
+#[tauri::command(async)]
+fn codex_handler(app: AppHandle, set: Option<bool>) -> Result<Option<bool>, String> {
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    if let Some(on) = set {
+        let exe = slimstudio_core::util::own_exe();
+        let icon = app.state::<Core>().0.data_dir.join("slimstudio.png");
+        if on {
+            std::fs::write(&icon, include_bytes!("../icons/128x128.png")).map_err(|e| e.to_string())?;
+        }
+        codex::set(&home, on.then_some((&exe, &icon)))?;
+    }
+    Ok(codex::status(&home))
+}
+
 /// 安装的正式版才登记：开发版与测试用的隔离实例不能把自己写进用户的系统。
 fn register_shell_menu(app: &AppHandle) {
     if cfg!(debug_assertions) || app.state::<Isolated>().data_dir.is_some() {
@@ -410,9 +447,13 @@ fn register_shell_menu(app: &AppHandle) {
     #[cfg(windows)]
     {
         let a = app.state::<Core>().0.settings.get().appearance;
-        std::thread::spawn(move || match std::env::current_exe().and_then(|e| shell_menu::sync(&e, a.open_with, a.folder_menu)) {
-            Ok(_) => {}
-            Err(e) => logfile::write(&format!("shell menu: {e}")),
+        std::thread::spawn(move || {
+            let Ok(exe) = std::env::current_exe() else { return };
+            for r in [shell_menu::sync(&exe, a.open_with, a.folder_menu), command_line::sync(&exe, a.command_line)] {
+                if let Err(e) = r {
+                    logfile::write(&format!("shell menu: {e}"));
+                }
+            }
         });
     }
 }
@@ -421,10 +462,18 @@ pub fn run() {
     // 卸载程序调用：清掉登记过的一切，不打开窗口。
     #[cfg(windows)]
     if std::env::args().nth(1).as_deref() == Some("--unregister-shell") {
-        let _ = std::env::current_exe().and_then(|e| shell_menu::sync(&e, false, false));
+        let _ = std::env::current_exe().and_then(|e| {
+            let _ = command_line::sync(&e, false);
+            shell_menu::sync(&e, false, false)
+        });
         return;
     }
     let isolated = Isolated::from_env();
+    let context = tauri::generate_context!();
+    // 由 AI 工具启动，与它用标准输入输出说话。
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        return slimstudio_core::modules::mcp::bridge::main(isolated.data_dir, &context.config().identifier);
+    }
     let mut builder = tauri::Builder::default();
     if isolated.data_dir.is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -437,7 +486,7 @@ pub fn run() {
                     // 本回调在主线程的窗口过程里执行；Windows 上在其中创建 WebView 会死锁，须由其他线程发起。
                     let app = app.clone();
                     std::thread::spawn(move || {
-                        let _ = if empty { create_window(&app, None, false) } else { open::run(&app, request) };
+                        let _ = if empty { create_window(&app, None, false).map(drop) } else { open::run(&app, request) };
                     });
                 }
             }
@@ -475,6 +524,12 @@ pub fn run() {
             let sink = {
                 let h = handle.clone();
                 Arc::new(move |e: slimstudio_core::events::AppEvent| {
+                    // AI 要给用户看东西：开窗口是外壳的事。
+                    if e.name == "outside.open" {
+                        let (h, r) = (h.clone(), open::from_mcp(&e.payload));
+                        std::thread::spawn(move || drop(open::run(&h, r)));
+                        return;
+                    }
                     let _ = h.emit("app-event", e);
                 })
             };
@@ -493,11 +548,11 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             let request = if request.is_empty() { std::mem::take(&mut *EARLY.lock().unwrap()) } else { request };
             // 只是来看一个文件的，不必把上次的项目也打开。
-            if request.is_empty() { create_window(&handle, None, false)? } else { open::run(&handle, request)? }
+            if request.is_empty() { create_window(&handle, None, false).map(drop)? } else { open::run(&handle, request)? }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![sync_shell_menu, default_apps, rpc, open_window, open_panel, open::take_files, open::open_files, set_window_project, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
-        .build(tauri::generate_context!())
+        .invoke_handler(tauri::generate_handler![sync_shell_menu, default_apps, command_line_link, codex_handler, rpc, open_window, open_panel, open::take_files, open::open_files, set_window_project, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
+        .build(context)
         .expect("error while running SlimStudio")
         .run(|app, event| match event {
             RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => on_destroyed(app, &label),

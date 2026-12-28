@@ -6,6 +6,8 @@ import { tr } from '@/i18n';
 import { useLayout } from '@/state/layout';
 import { useProject } from '@/state/project';
 import { registerToolWindow } from '@/state/toolWindows';
+import { provide } from '@/services';
+import { showChanges } from './outside';
 import { ReviewView, useCommentGutter } from './ReviewView';
 import { addComment, initReview, startRound, showReview } from './store';
 
@@ -33,3 +35,4 @@ registerActions(
   { id: 'review.comment', text: () => tr('Comment for the AI…', '写给 AI 的意见…'), isEnabled: () => hasGit() && !!here(), run: comment },
 );
 initReview();
+provide({ showChanges });
