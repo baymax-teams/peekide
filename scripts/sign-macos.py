@@ -19,8 +19,29 @@ os.environ['LANG'] = os.environ['LC_ALL'] = 'en_US.UTF-8'
 MACHO = {0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca}
 
 
+LOG = None
+
+
 def say(text):
-    print(time.strftime('%H:%M:%S'), text, flush=True)
+    """写进日志，窗口还在的话也显示出来。"""
+    line = f'{time.strftime("%H:%M:%S")} {text}'
+    if LOG:
+        with open(LOG, 'a', encoding='utf-8') as f:
+            f.write(line + '\n')
+    with contextlib.suppress(OSError):
+        print(line, flush=True)
+
+
+def ignore(*signals):
+    for s in signals:
+        signal.signal(s, signal.SIG_IGN)
+
+
+def leave_window():
+    """输完密码就与窗口脱离，之后关窗口、断网、按 Ctrl+C 都不影响。启动的程序也会照样忽略这些信号。"""
+    ignore(signal.SIGHUP, signal.SIGINT, signal.SIGQUIT)
+    with contextlib.suppress(OSError):
+        os.setsid()
 
 
 def run(*cmd, tries=1, **kw):
@@ -68,13 +89,16 @@ class Keychain:
                         break
                     if not left:
                         raise RuntimeError('没有解锁')
+                leave_window()
                 before = self.listed()
                 if self.path not in before:
-                    run('security', 'list-keychains', '-d', 'user', '-s', *before, self.path)
                     added = True
+                    run('security', 'list-keychains', '-d', 'user', '-s', *before, self.path)
                 say('已解锁，后面不用再操作')
                 yield
             finally:
+                # 收尾不能再被打断。
+                ignore(signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM)
                 sp.run(['security', 'lock-keychain', self.path])
                 if added:
                     run('security', 'list-keychains', '-d', 'user', '-s', *[k for k in self.listed() if k != self.path])
@@ -280,6 +304,7 @@ def stopped(*_):
 
 
 def main():
+    global LOG
     # 窗口被关掉时默认会直接结束，来不及锁上钥匙串；改成和 Ctrl+C 一样，把收尾做完。
     for s in (signal.SIGHUP, signal.SIGTERM):
         signal.signal(s, stopped)
@@ -293,16 +318,18 @@ def main():
     who = None if args.rehearse else json.loads(args.identity.read_text())
     if who:
         who['keychain'] = os.path.expanduser(who['keychain'])
-    for m in ('DONE', 'FAILED'):
+    for m in ('DONE', 'FAILED', 'sign.log'):
         (root / m).unlink(missing_ok=True)
+    LOG = root / 'sign.log'
     try:
         # 等公证的时候不让机器睡过去；睡眠也会锁上钥匙串。
-        awake = sp.Popen(['caffeinate', '-i', '-w', str(os.getpid())])
+        awake = sp.Popen(['caffeinate', '-i', '-w', str(os.getpid())], start_new_session=True)
         work(root, who)
         awake.terminate()
     except (RuntimeError, OSError, ValueError, KeyError, KeyboardInterrupt) as e:
+        say(f'没有完成：{str(e) or type(e).__name__}')
         (root / 'FAILED').write_text(str(e) or type(e).__name__)
-        sys.exit(f'\n没有完成：{e or type(e).__name__}')
+        sys.exit(1)
     (root / 'DONE').write_text('')
     say('全部完成')
 

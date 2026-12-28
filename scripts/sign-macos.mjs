@@ -66,7 +66,7 @@ async function start() {
   await copy(['tar', ['-c', '-C', local, ...list]], overSsh(`rm -rf ${remote} && mkdir -p ${remote} && tar -x -C ${remote}`));
   const how = rehearse ? '--rehearse' : '--identity ../identity.json';
   // 解锁只对同一个会话有效，所以整件事都在一个 screen 里做；做完会话留着，好让人看到结果。
-  ssh(`screen -S ${SESSION} -X quit >/dev/null 2>&1; cd ${remote} && screen -dmS ${SESSION} zsh -c '/usr/bin/python3 -I sign-macos.py ${how} . 2>&1 | tee sign.log; echo; echo 可以关掉这个窗口了; exec zsh'`);
+  ssh(`screen -S ${SESSION} -X quit >/dev/null 2>&1; cd ${remote} && screen -dmS ${SESSION} zsh -c '/usr/bin/python3 -I sign-macos.py ${how} .; echo; echo 可以关掉这个窗口了; exec zsh'`);
   console.log(rehearse ? `演练已开始，结果在 ${HOST}:${remote}/sign.log` : `\n现在请输一次签名钥匙串的密码：\n\n  ssh -t ${HOST} screen -r ${SESSION}\n\n看到“已解锁”之后就可以关掉窗口。约十分钟后运行：\n\n  node scripts/sign-macos.mjs finish ${tag}\n`);
 }
 
