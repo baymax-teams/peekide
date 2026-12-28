@@ -27,6 +27,8 @@ strip = false
 
 [profile.dev]
 debug = 1
+# 三十多个测试程序各存一份增量缓存，两天就能攒出 35 GB；这个规模的代码整个重编也就几十秒。
+incremental = false
 
 [profile.dev.package."*"]
 opt-level = 2
