@@ -42,7 +42,7 @@ export function SdkPage() {
   };
   const importIdea = async () => {
     const { added } = await rpc('sdk.importIdea', {});
-    await messageBox({ title: tr('Import from IntelliJ IDEA', '从 IntelliJ IDEA 导入'), message: added ? tr(`Added ${added} SDKs`, `已添加 ${added} 个 SDK`) : tr('Everything configured in IDEA is already in the list', 'IDEA 里配置的 SDK 都已在列表中'), type: 'info' });
+    await messageBox({ title: tr('Import from Another IDE', '从其他 IDE 导入'), message: added ? tr(`Added ${added} SDKs`, `已添加 ${added} 个 SDK`) : tr('No other SDKs were found in the settings of other IDEs on this computer', '本机其他 IDE 的设置里没有找到新的 SDK'), type: 'info' });
   };
   const failed = tr('Cannot Update SDKs', '无法更新 SDK');
 
@@ -68,7 +68,7 @@ export function SdkPage() {
           { icon: 'open', text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: !sdk, run: () => sdk && guard(failed, () => rpc('app.revealInFileManager', { path: sdk.home })) },
           '-',
           { icon: 'refresh', text: tr('Scan Again', '重新扫描'), disabled: busy, run: () => void rescanSdks() },
-          { icon: 'import', text: tr('Import from IntelliJ IDEA', '从 IntelliJ IDEA 导入'), run: () => guard(failed, importIdea) },
+          { icon: 'import', text: tr('Import from Another IDE', '从其他 IDE 导入'), run: () => guard(failed, importIdea) },
         ]}
       />
       <div className="sdk-list">

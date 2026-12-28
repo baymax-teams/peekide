@@ -84,7 +84,7 @@ export function Dialog(p: DialogFrameProps) {
   const zIndex = useLayer(ref, { modal: true, dismiss: (r) => r === 'escape' && cancel() });
   useFocusScope(ref, (root) => {
     if (root.contains(document.activeElement) && document.activeElement !== root) return;
-    const field = root.querySelector<HTMLElement>('[data-autofocus]') ?? focusables(root.querySelector<HTMLElement>('.dlg-content') ?? root)[0] ?? root.querySelector<HTMLElement>('[data-default]');
+    const field = root.querySelector<HTMLElement>('[data-autofocus]') ?? focusables(root.querySelector<HTMLElement>('.dlg-content') ?? root).find((e) => !e.closest('[data-no-autofocus]')) ?? root.querySelector<HTMLElement>('[data-default]');
     if (field) field.focus();
     else focusFirst(root);
   });

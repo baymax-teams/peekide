@@ -1,7 +1,7 @@
 /* 全局基础样式：排版、选择、滚动条。 */
 @import '@fontsource-variable/inter/wght.css';
-@import '@fontsource-variable/jetbrains-mono/wght.css';
-@import '@fontsource-variable/jetbrains-mono/wght-italic.css';
+@import '@fontsource-variable/geist-mono/wght.css';
+@import '@fontsource-variable/geist-mono/wght-italic.css';
 @import './tokens.css';
 
 *,

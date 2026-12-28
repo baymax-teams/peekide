@@ -354,7 +354,7 @@ export async function importConfigs() {
     const r = await rpc('run.import', { project: currentProject().id });
     if (!('items' in r)) return;
     if (!r.items.length && !r.unsupported.length) {
-      await messageBox({ title: tr('Import Run Configurations', '导入运行配置'), type: 'info', message: tr('Nothing was found in this project. Supported: IntelliJ IDEA (.run, .idea), Claude (.claude/launch.json) and VS Code (.vscode/launch.json).', '项目里没有找到可以导入的配置。支持 IntelliJ IDEA（.run、.idea）、Claude（.claude/launch.json）与 VS Code（.vscode/launch.json）。') });
+      await messageBox({ title: tr('Import Run Configurations', '导入运行配置'), type: 'info', message: tr('Nothing was found in this project. Supported: .idea and .run folders, .claude/launch.json and .vscode/launch.json.', '项目里没有找到可以导入的配置。支持 .idea 与 .run 目录、.claude/launch.json、.vscode/launch.json。') });
       return;
     }
     const names = await openDialog(ImportDialog, { items: r.items, unsupported: r.unsupported });

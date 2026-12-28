@@ -5,7 +5,7 @@
   <p><a href="README.md">English</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
 
-**喜欢 IntelliJ IDEA 里的 Git 和运行配置，却不想只为了它们，就请出那个吃内存的大家伙？**
+**喜欢大型 IDE 里的 Git 和运行配置，却不想只为了它们，就请出那个吃内存的大家伙？**
 
 如今代码可以交给 AI 写，但有些事还得你来把关：改了什么、服务能不能跑起来、哪些该进仓库，以及哪一行是谁、在什么时候、为什么改的。
 
@@ -38,7 +38,7 @@
 
 ### 运行与调试
 
-- **运行配置**：Java 主类、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、Shell 命令，以及一次启动多个的复合配置。可自动发现，可从 IntelliJ IDEA、VS Code、Claude 导入，也可点 `main` 旁的图标直接运行
+- **运行配置**：Java 主类、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、Shell 命令，以及一次启动多个的复合配置。可自动发现，可从 `.idea`、`.vscode`、`.claude` 导入，也可点 `main` 旁的图标直接运行
 - **断点调试**：支持 Java、Node.js（JavaScript 与 TypeScript）、Python、Go 和 Rust；条件断点、日志断点、异常断点；单步、调用栈、变量、监视和求值；npm 脚本与子进程；附加到正在运行的程序；Java 可热替换
 - **控制台**：点堆栈跳到源码，折叠框架堆栈，端口就绪提示，测试结果，线程转储，查看端口被谁占用
 - **Maven**：生命周期、Profile、跳过测试、离线模式、依赖树
@@ -95,4 +95,4 @@ cargo test -p slimstudio-core
 
 ## 许可证
 
-[Apache License 2.0](LICENSE)。SlimStudio 包含源自 IntelliJ IDEA 社区版的代码和图标，详见 [NOTICE](NOTICE)。本项目独立开发，与 JetBrains 无关联，也未获其认可。IntelliJ IDEA 是 JetBrains s.r.o. 的商标。
+[Apache License 2.0](LICENSE)。用到的第三方代码、图标与字体，来源和许可见 [NOTICE](NOTICE)。

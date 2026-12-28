@@ -127,7 +127,8 @@ section!(AppearanceSettings {
     /// "system" | "zh" | "en"
     language: String = "system".into(),
     ui_font_size: u32 = 13,
-    editor_font: String = "JetBrains Mono".into(),
+    /// 空表示内置字体。
+    editor_font: String = String::new(),
     editor_font_size: u32 = 13,
     /// 双击“Edit Source”时使用的外部编辑器命令模板，例如 `idea {file}:{line}`；空表示系统默认程序。
     external_editor: String = String::new(),
@@ -192,8 +193,17 @@ impl SettingsStore {
 }
 
 fn read(path: &Path) -> Result<Settings> {
-    Ok(crate::util::read_json(path)?.unwrap_or_default())
+    let mut s: Settings = crate::util::read_json(path)?.unwrap_or_default();
+    // 0.6.0 及以前把当时的内置字体名字存成了默认值。换过一次后，用户自己填的就不再动。
+    if !s.ui.contains_key(FONT_RESET) {
+        if s.appearance.editor_font == "JetBrains Mono" {
+            s.appearance.editor_font.clear();
+        }
+        s.ui.insert(FONT_RESET.into(), true.into());
+    }
+    Ok(s)
 }
+const FONT_RESET: &str = "editorFont.reset";
 
 fn merge(a: &mut Value, b: Value) {
     match (a, b) {
@@ -217,6 +227,18 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn old_default_font_is_replaced_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        std::fs::write(&p, r#"{"appearance": {"editorFont": "JetBrains Mono", "editorFontSize": 15}}"#).unwrap();
+        let s = SettingsStore::load(p.clone());
+        assert_eq!((s.get().appearance.editor_font.as_str(), s.get().appearance.editor_font_size), ("", 15));
+        // 之后用户自己填的照用。
+        s.patch(json!({"appearance": {"editorFont": "JetBrains Mono"}})).unwrap();
+        assert_eq!(SettingsStore::load(p).get().appearance.editor_font, "JetBrains Mono");
+    }
+
+    #[test]
     fn patch_merges_and_persists() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("settings.json");
@@ -226,6 +248,6 @@ mod tests {
         let r = SettingsStore::load(p).get();
         assert_eq!(r.git.update_method, "rebase");
         assert_eq!(r.git.protected_branches, vec!["master", "main"]);
-        assert_eq!(Value::Object(r.ui), json!({"left": 300}));
+        assert_eq!(Value::Object(r.ui), json!({"left": 300, "editorFont.reset": true}));
     }
 }

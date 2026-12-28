@@ -5,7 +5,7 @@
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b></p>
 </div>
 
-**IntelliJ IDEA의 Git과 실행 구성은 좋은데, 그것만 쓰자고 메모리를 잔뜩 먹는 IDE를 켜기는 싫으신가요?**
+**대형 IDE의 Git과 실행 구성은 좋은데, 그것만 쓰자고 메모리를 잔뜩 먹는 프로그램을 켜기는 싫으신가요?**
 
 이제 코드는 AI가 많이 써 줍니다. 그래도 사람이 챙겨야 할 일은 남아 있습니다. 무엇이 바뀌었는지, 서비스가 제대로 뜨는지, 무엇을 반영할지, 그리고 어느 줄을 누가, 언제, 왜 바꿨는지 확인하는 일입니다.
 
@@ -38,7 +38,7 @@
 
 ### 실행과 디버깅
 
-- **실행 구성**: Java 메인 클래스, JAR, Maven, Gradle, npm, Node.js, Python, Go, Cargo, 셸 명령, 여러 개를 한 번에 시작하는 복합 구성. 자동으로 찾고, IntelliJ IDEA, VS Code, Claude에서 가져오거나, `main` 옆 아이콘으로 바로 실행
+- **실행 구성**: Java 메인 클래스, JAR, Maven, Gradle, npm, Node.js, Python, Go, Cargo, 셸 명령, 여러 개를 한 번에 시작하는 복합 구성. 자동으로 찾고, `.idea`, `.vscode`, `.claude`에서 가져오거나, `main` 옆 아이콘으로 바로 실행
 - **디버거**: Java, Node.js(JavaScript와 TypeScript), Python, Go, Rust 지원. 조건부, 로그, 예외 중단점. 단계별 실행, 호출 스택, 변수, 조사식, 식 계산. npm 스크립트와 자식 프로세스. 실행 중인 프로그램에 연결. Java는 핫스왑도 지원
 - **콘솔**: 스택 트레이스에서 소스로 이동, 프레임워크 프레임 접기, 포트 준비 표시, 테스트 결과, 스레드 덤프, 포트를 쓰는 프로세스 확인
 - **Maven**: 수명 주기, 프로필, 테스트 건너뛰기, 오프라인 모드, 의존성 트리
@@ -95,4 +95,4 @@ Tauri 2, Rust, React, TypeScript로 만들었습니다.
 
 ## 라이선스
 
-[Apache License 2.0](LICENSE). SlimStudio에는 IntelliJ IDEA Community Edition에서 가져온 코드와 아이콘이 포함되어 있습니다. 자세한 내용은 [NOTICE](NOTICE)를 참고하세요. 독립적으로 개발한 프로젝트이며 JetBrains와 제휴하거나 승인을 받지 않았습니다. IntelliJ IDEA는 JetBrains s.r.o.의 상표입니다.
+[Apache License 2.0](LICENSE). 사용한 서드파티 코드, 아이콘, 글꼴의 출처와 라이선스는 [NOTICE](NOTICE)에 정리되어 있습니다.

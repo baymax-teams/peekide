@@ -54,9 +54,10 @@
       "signingIdentity": "-"
     },
     "resources": {
-      "../src/ui/icons/LICENSE.txt": "licenses/intellij-icons-LICENSE.txt",
+      "../NOTICE": "licenses/NOTICE.txt",
+      "../LICENSE": "licenses/Apache-2.0.txt",
       "../node_modules/@fontsource-variable/inter/LICENSE": "licenses/inter-OFL.txt",
-      "../node_modules/@fontsource-variable/jetbrains-mono/LICENSE": "licenses/jetbrains-mono-OFL.txt"
+      "../node_modules/@fontsource-variable/geist-mono/LICENSE": "licenses/geist-mono-OFL.txt"
     }
   },
   "plugins": {

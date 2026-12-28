@@ -57,7 +57,7 @@ async function start() {
   mark('features');
   initTheme();
   // 编辑器与提交图按字形尺寸排版，先等内置字体就绪；加载异常时不阻塞启动。
-  await Promise.race([Promise.all(['13px "Inter Variable"', '13px "JetBrains Mono Variable"'].map((f) => document.fonts.load(f))).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+  await Promise.race([Promise.all(['13px "Inter Variable"', '13px "Geist Mono Variable"'].map((f) => document.fonts.load(f))).catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   mark('fonts');
   if (isTauri) await import('@tauri-apps/api/path').then(async (p) => setHome(await p.homeDir())).catch(() => {});
   // 以下都是同步登记，不会失败；可能失败的步骤必须放在前面，否则重试会重复登记。

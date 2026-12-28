@@ -21,3 +21,12 @@
 .about-notice {
   font-size: var(--font-size-small);
 }
+
+.about-notices {
+  max-height: 52vh;
+  margin: 0;
+  padding: 2px 4px;
+  overflow: auto;
+  font: var(--font-size-small) / 1.55 var(--font-mono);
+  white-space: pre-wrap;
+}

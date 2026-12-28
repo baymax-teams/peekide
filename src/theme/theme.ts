@@ -28,7 +28,7 @@ function apply() {
   root.style.setProperty('--font-size-mono', `${a.editorFontSize}px`);
   root.style.setProperty('--row-height', a.compactMode ? '22px' : '24px');
   root.style.setProperty('--log-row-height', a.compactMode ? '24px' : '26px');
-  if (a.editorFont) root.style.setProperty('--font-mono', `'${a.editorFont.replace(/['"\\]/g, '')}', 'JetBrains Mono Variable', 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei UI', monospace`);
+  if (a.editorFont) root.style.setProperty('--font-mono', `'${a.editorFont.replace(/['"\\]/g, '')}', 'Geist Mono Variable', 'SF Mono', Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei UI', monospace`);
   else root.style.removeProperty('--font-mono');
   useThemeKind.setState({ dark });
   if (isTauri) {

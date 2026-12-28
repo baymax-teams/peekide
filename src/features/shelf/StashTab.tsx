@@ -22,7 +22,7 @@ import { unshelve } from './shelfOps';
 import { applyStashFiles } from './stashOps';
 import './shelf.css';
 
-const HELP = 'https://www.jetbrains.com/help/idea/shelving-and-unshelving-changes.html';
+const HELP = 'https://git-scm.com/docs/git-stash';
 const state = new TreeState();
 const KINDS = ['shelf', 'stash'] as const;
 

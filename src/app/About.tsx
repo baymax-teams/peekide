@@ -6,9 +6,10 @@ import { tr } from '@/i18n';
 import { services } from '@/services';
 import { openDialog } from '@/state/dialogs';
 import type { DialogProps } from '@/state/dialogs';
-import { Dialog } from '@/ui';
+import { ActionLink, Dialog } from '@/ui';
 import './About.css';
 import { Logo } from './Logo';
+import { openNotices } from './Notices';
 
 const PLATFORM = { macos: 'macOS', windows: 'Windows', linux: 'Linux' };
 
@@ -33,12 +34,7 @@ function AboutDialog({ close }: DialogProps<void>) {
               {info.git.path}
             </div>
           )}
-          <div className="secondary about-notice">
-            {tr(
-              'Icons and interface conventions come from IntelliJ IDEA Community Edition, © JetBrains s.r.o., used under the Apache License 2.0. This product is not affiliated with JetBrains.',
-              '图标与界面约定来自 IntelliJ IDEA Community Edition（© JetBrains s.r.o.），依 Apache License 2.0 使用。本产品与 JetBrains 无关联。',
-            )}
-          </div>
+          <div className="about-notice" data-no-autofocus><ActionLink onClick={() => void openNotices()}>{tr('Open-source notices', '开源说明')}</ActionLink></div>
         </div>
       </div>
     </Dialog>

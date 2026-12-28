@@ -7,7 +7,7 @@
 :root {
   /* 拉丁字母用 Inter：Apple 的 SF 只许用在自家系统上，Inter 与它最接近且随应用附带。中文用系统字体。macOS 上直接用系统字体，见下。 */
   --font-ui: 'Inter Variable', Inter, 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'SF Mono', Menlo, Consolas, 'Cascadia Mono', 'PingFang SC', 'Microsoft YaHei UI', monospace;
+  --font-mono: 'Geist Mono Variable', 'SF Mono', Menlo, Consolas, 'Cascadia Mono', 'PingFang SC', 'Microsoft YaHei UI', monospace;
   --font-size: 13px;
   --font-size-small: 12px;
   --font-size-mono: 13px;

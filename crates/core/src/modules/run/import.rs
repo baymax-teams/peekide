@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 pub struct Found {
     #[serde(flatten)]
     pub config: Config,
-    /// "IntelliJ IDEA" | "Claude" | "VS Code"
+    /// ".idea" | "Claude" | "VS Code"
     pub source: String,
 }
 #[derive(Debug, Serialize, PartialEq)]
@@ -207,7 +207,7 @@ fn idea(project: &Path, out: &mut Import) {
                 c.folder = n.attribute("folderName").map(str::to_string);
                 c
             });
-            out.add("IntelliJ IDEA", name.into(), kind, c);
+            out.add(".idea", name.into(), kind, c);
         }
     }
 }
@@ -344,7 +344,7 @@ mod tests {
         assert_eq!(v[2], json!({"name": "打包", "type": "maven", "goals": ["clean", "package"], "profiles": ["prod"], "cwd": "server"}));
         assert_eq!(v[3], json!({"name": "job", "type": "python", "program": "py/job.py", "args": ["--a", "1"], "cwd": "py", "env": {"PYTHONUNBUFFERED": "1"}}));
         assert_eq!(v[4], json!({"name": "全部", "type": "compound", "configurations": ["后端", "dev"]}));
-        assert_eq!(r.unsupported, [Unsupported { name: "Remote".into(), kind: "Remote".into(), source: "IntelliJ IDEA".into() }]);
+        assert_eq!(r.unsupported, [Unsupported { name: "Remote".into(), kind: "Remote".into(), source: ".idea".into() }]);
     }
 
     #[test]

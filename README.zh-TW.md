@@ -5,7 +5,7 @@
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
 
-**喜歡 IntelliJ IDEA 裡的 Git 和執行設定，卻不想只為了它們，就請出那個吃記憶體的大傢伙？**
+**喜歡大型 IDE 裡的 Git 和執行設定，卻不想只為了它們，就請出那個吃記憶體的大傢伙？**
 
 如今程式碼可以交給 AI 寫，但有些事還是得由你把關：改了什麼、服務能不能跑起來、哪些該進儲存庫，以及哪一行是誰、在什麼時候、為什麼改的。
 
@@ -38,7 +38,7 @@
 
 ### 執行與偵錯
 
-- **執行設定**：Java 主類別、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、Shell 指令，以及一次啟動多個的複合設定。可自動找出，可從 IntelliJ IDEA、VS Code、Claude 匯入，也可點 `main` 旁的圖示直接執行
+- **執行設定**：Java 主類別、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、Shell 指令，以及一次啟動多個的複合設定。可自動找出，可從 `.idea`、`.vscode`、`.claude` 匯入，也可點 `main` 旁的圖示直接執行
 - **中斷點偵錯**：支援 Java、Node.js（JavaScript 與 TypeScript）、Python、Go 和 Rust；條件、記錄與例外中斷點；逐步執行、呼叫堆疊、變數、監看和求值；npm 指令碼與子行程；附加到執行中的程式；Java 可熱替換
 - **主控台**：點堆疊跳到原始碼，摺疊框架堆疊，連接埠就緒提示，測試結果，執行緒傾印，查看連接埠被誰佔用
 - **Maven**：生命週期、Profile、略過測試、離線模式、相依樹
@@ -95,4 +95,4 @@ cargo test -p slimstudio-core
 
 ## 授權條款
 
-[Apache License 2.0](LICENSE)。SlimStudio 包含源自 IntelliJ IDEA 社群版的程式碼和圖示，詳見 [NOTICE](NOTICE)。本專案獨立開發，與 JetBrains 無關聯，也未獲其認可。IntelliJ IDEA 是 JetBrains s.r.o. 的商標。
+[Apache License 2.0](LICENSE)。用到的第三方程式碼、圖示與字型，來源和授權見 [NOTICE](NOTICE)。

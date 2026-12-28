@@ -90,7 +90,7 @@ export interface CodeEditorProps {
   ref?: Ref<CodeEditorHandle>;
 }
 
-/** JetBrains Mono 的度量乘以行距 1.2；取整到设备像素，避免 125% / 150% 缩放下行间出现细缝。 */
+/** 字体度量（上 1.02、下 0.3）乘以行距 1.2；取整到设备像素，避免 125% / 150% 缩放下行间出现细缝。 */
 export const lineHeightOf = (fontSize: number, dpr = 1) => Math.round(Math.ceil((Math.ceil(fontSize * 1.02) + Math.ceil(fontSize * 0.3)) * 1.2) * dpr) / dpr;
 
 /** 当前字号下的行高；窗口移到不同缩放的显示器时会触发 resize。 */

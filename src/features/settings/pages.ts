@@ -29,7 +29,7 @@ export function settingsPages(): Page[] {
         {
           title: tr('Editor', '编辑器'),
           fields: [
-            { kind: 'text', path: 'appearance.editorFont', label: tr('Font:', '字体：'), placeholder: 'JetBrains Mono' },
+            { kind: 'text', path: 'appearance.editorFont', label: tr('Font:', '字体：'), placeholder: 'Geist Mono', comment: tr('Leave empty to use the built-in font', '留空则用内置字体') },
             { kind: 'number', path: 'appearance.editorFontSize', label: tr('Size:', '字号：'), min: 8, max: 40 },
             {
               kind: 'text', path: 'appearance.externalEditor', label: tr('External editor:', '外部编辑器：'), mono: true, placeholder: 'code -g {file}:{line}',

@@ -5,7 +5,7 @@
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a></p>
 </div>
 
-**IntelliJ IDEA の Git と実行構成は好き。でも、そのためだけにメモリを大量に使う IDE を起動するのは気が進まない。そんなことはありませんか？**
+**本格的な IDE の Git と実行構成は好き。でも、そのためだけにメモリを大量に使うものを起動するのは気が進まない。そんなことはありませんか？**
 
 コードの多くを AI が書く時代になっても、人が見るべきことは残ります。何が変わったのか、サービスはきちんと動くのか、何を取り込むのか、そしてどの行を、誰が、いつ、なぜ変更したのか。
 
@@ -38,7 +38,7 @@
 
 ### 実行とデバッグ
 
-- **実行構成**: Java のメインクラス、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、シェルコマンド、複数をまとめて起動する複合構成。自動検出、IntelliJ IDEA・VS Code・Claude からの取り込み、`main` の横のアイコンからの実行に対応
+- **実行構成**: Java のメインクラス、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、シェルコマンド、複数をまとめて起動する複合構成。自動検出、`.idea`・`.vscode`・`.claude` からの取り込み、`main` の横のアイコンからの実行に対応
 - **デバッガー**: Java、Node.js（JavaScript と TypeScript）、Python、Go、Rust に対応。条件付き、ログ出力、例外のブレークポイント。ステップ実行、呼び出し履歴、変数、ウォッチ、式の評価。npm スクリプトと子プロセス。実行中のプログラムへの接続。Java はホットスワップにも対応
 - **コンソール**: スタックトレースからソースへの移動、フレームワーク部分の折りたたみ、ポートの準備完了の表示、テスト結果、スレッドダンプ、ポートを使用中のプロセスの確認
 - **Maven**: ライフサイクル、プロファイル、テストのスキップ、オフライン、依存関係ツリー
@@ -95,4 +95,4 @@ Tauri 2、Rust、React、TypeScript で作られています。
 
 ## ライセンス
 
-[Apache License 2.0](LICENSE)。SlimStudio には IntelliJ IDEA Community Edition に由来するコードとアイコンが含まれます。詳しくは [NOTICE](NOTICE) をご覧ください。独立したプロジェクトであり、JetBrains との提携や同社による承認はありません。IntelliJ IDEA は JetBrains s.r.o. の商標です。
+[Apache License 2.0](LICENSE)。使用しているサードパーティーのコード、アイコン、フォントの出典とライセンスは [NOTICE](NOTICE) をご覧ください。

@@ -5,7 +5,7 @@
   <p><b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
 
-**Love the Git tools and run configurations in IntelliJ IDEA, but not the idea of launching a memory-hungry IDE just to use them?**
+**Love the Git tools and run configurations of a full IDE, but not the idea of launching something that memory-hungry just to use them?**
 
 These days AI writes much of the code. What's left for you is the part that matters: seeing what changed, starting the services to check that they work, deciding what goes in, and knowing exactly who changed which line, when and why.
 
@@ -38,7 +38,7 @@ You don't need a whole IDE for that. You need its Git window, its Run window and
 
 ### Run and debug
 
-- **Run configurations**: Java main classes, JARs, Maven, Gradle, npm, Node.js, Python, Go, Cargo, shell commands, and compounds that start several at once. Found automatically, imported from IntelliJ IDEA, VS Code or Claude, or started from the icon beside `main`
+- **Run configurations**: Java main classes, JARs, Maven, Gradle, npm, Node.js, Python, Go, Cargo, shell commands, and compounds that start several at once. Found automatically, imported from `.idea`, `.vscode` or `.claude`, or started from the icon beside `main`
 - **Debugger** for Java, Node.js (JavaScript and TypeScript), Python, Go and Rust: conditional, logging and exception breakpoints; stepping, call stacks, variables, watches and evaluate; npm scripts and child processes; attach to a running program; hot swap for Java
 - **Console**: links from stack traces to source, folded framework frames, port readiness, test results, thread dumps, and finding out what is using a port
 - **Maven**: lifecycle phases, profiles, skip tests, offline mode and the dependency tree
@@ -95,4 +95,4 @@ This is an early release (0.6.0). Every change is tested automatically on Window
 
 ## License
 
-[Apache License 2.0](LICENSE). SlimStudio includes code and icons derived from IntelliJ IDEA Community Edition; see [NOTICE](NOTICE). It is an independent project, not affiliated with or endorsed by JetBrains. IntelliJ IDEA is a trademark of JetBrains s.r.o.
+[Apache License 2.0](LICENSE). Third-party code, icons and fonts, with their origins and licences, are listed in [NOTICE](NOTICE).
