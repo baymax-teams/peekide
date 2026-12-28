@@ -77,6 +77,14 @@ jobs:
           run=()
           [ "$RUNNER_OS" = Linux ] && run=(xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session --)
           "${run[@]}" node scripts/measure.mjs "$app" --runs 3 --idle 5 --project sample --shot screen.png
+      # 装上安装包，从系统里打开文件和链接；Windows 上再卸载，看登记有没有清干净。
+      - name: Open files from the system
+        run: |
+          case "$RUNNER_OS" in
+            Windows) node scripts/open-check.mjs target/release/bundle/nsis/*-setup.exe ;;
+            macOS) node scripts/open-check.mjs target/release/bundle/macos/SlimStudio.app ;;
+            Linux) xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- node scripts/open-check.mjs target/release/bundle/deb/*.deb target/release/slimstudio ;;
+          esac
       - uses: actions/upload-artifact@v7
         if: '!cancelled()'
         with:

@@ -1,0 +1,105 @@
+/**
+ * 真正装上应用，从系统里打开文件：确认登记生效、交给已有的窗口、没有连带打开上次的项目，卸载后清干净。
+ * 会往系统里装东西，只在流水线的机器上用。
+ *   node scripts/open-check.mjs <安装包：setup.exe | .app 目录 | .deb> <可执行文件，仅 Linux 用>
+ */
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+if (!process.env.CI) throw new Error('只在流水线的机器上运行');
+const [pkg, linuxExe] = process.argv.slice(2).map((p) => path.resolve(p));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const out = (cmd, a, o = {}) => execFileSync(cmd, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...o }).trim();
+const until = async (what, f, seconds = 60) => {
+  for (const end = Date.now() + seconds * 1000; ; await sleep(400)) {
+    const v = await f();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`等不到：${what}`);
+  }
+};
+const check = (what, ok) => {
+  if (!ok) throw new Error(`不对：${what}`);
+  console.log('ok', what);
+};
+
+const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'open check-')));
+const [a, b, c] = ['Order 订单.java', 'note.md', 'main.go'].map((n) => path.join(dir, n));
+for (const f of [a, b, c]) fs.writeFileSync(f, Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n'));
+const ready = path.join(dir, 'ready');
+const report = () => (fs.existsSync(ready) ? JSON.parse(fs.readFileSync(ready, 'utf8')) : null);
+const link = (f, line) => `slimstudio://open?file=${encodeURIComponent(f)}&line=${line}`;
+
+/** 窗口先画出来再告诉我们；标签说明是单文件窗口。 */
+const looseWindow = async () => check('用单文件窗口打开', (await until('窗口就绪', report)).window.startsWith('files-'));
+
+async function windows() {
+  const ps = (s) => out('powershell', ['-NoProfile', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${s}`]);
+  const get = (k, n = '') => ps(`$k = Get-Item -LiteralPath 'Registry::HKEY_CURRENT_USER\\${k}' -ErrorAction SilentlyContinue; if ($k) { $k.GetValue('${n}') }`);
+  const has = (k, n) => ps(`$k = Get-Item -LiteralPath 'Registry::HKEY_CURRENT_USER\\${k}' -ErrorAction SilentlyContinue; [bool]($k -and $k.GetValueNames() -contains '${n}')`) === 'True';
+  const titles = () => ps("(Get-Process slimstudio -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0).MainWindowTitle -join '|'");
+  const usual = () => ps("$k = Get-Item 'Registry::HKEY_CLASSES_ROOT\\.md' -ErrorAction SilentlyContinue; if ($k) { $k.GetValue('') }");
+  const before = usual();
+  out(pkg, ['/S']);
+  const home = get('Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\SlimStudio', 'InstallLocation').replaceAll('"', '');
+  const exe = path.join(home, 'slimstudio.exe');
+  check(`装在 ${home}`, fs.existsSync(exe));
+  spawn(exe, ['--goto', `${a}:12:3`], { env: { ...process.env, SLIMSTUDIO_READY_FILE: ready }, stdio: 'ignore', detached: true }).unref();
+  await looseWindow();
+  await until('标题是文件名', () => titles() === path.basename(a));
+  await until('登记了打开方式', () => has('Software\\Classes\\.md\\OpenWithProgids', 'SlimStudio.File'));
+  check('登记的命令', get('Software\\Classes\\SlimStudio.File\\shell\\open\\command') === `"${exe}" "%1"`);
+  check('没有动默认程序', usual() === before);
+  // 资源管理器“打开方式”走的就是这条命令；交给已经开着的那一个。
+  ps(`Start-Process -FilePath '${exe}' -ArgumentList '"${b}"'`);
+  await until('第二个文件进了同一个窗口', () => titles() === path.basename(b));
+  ps(`Start-Process '${link(c, 7)}'`);
+  await until('链接也能打开', () => titles() === path.basename(c));
+  check('只有一个进程', ps('(Get-Process slimstudio).Count') === '1');
+  ps('Stop-Process -Name slimstudio -Force');
+  await sleep(1500);
+  out(path.join(home, 'uninstall.exe'), ['/S']);
+  await until('卸载完', () => !fs.existsSync(exe));
+  const left = ps(`@('Software\\Classes\\SlimStudio.File','Software\\Classes\\slimstudio','Software\\SlimStudio\\Capabilities','Software\\Classes\\Applications\\slimstudio.exe') | Where-Object { Test-Path "Registry::HKEY_CURRENT_USER\\$_" }`);
+  check('卸载后没有留下登记', left === '' && !has('Software\\Classes\\.md\\OpenWithProgids', 'SlimStudio.File'));
+}
+
+async function macos() {
+  const app = '/Applications/SlimStudio.app';
+  out('ditto', [pkg, app]);
+  out('/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', ['-f', app]);
+  // 冷启动时文件由系统事件送来，可能比应用初始化还早。
+  out('open', ['--env', `SLIMSTUDIO_READY_FILE=${ready}`, '-a', app, a]);
+  await looseWindow();
+  fs.rmSync(ready);
+  const count = () => out('osascript', ['-l', 'JavaScript', '-e', "ObjC.import('CoreGraphics'); ObjC.deepUnwrap($.CFBridgingRelease($.CGWindowListCopyWindowInfo(0, 0))).filter((w) => w.kCGWindowOwnerName === 'SlimStudio' && w.kCGWindowLayer === 0 && w.kCGWindowBounds.Height > 100).length"]);
+  await sleep(3000);
+  console.log('窗口数', count());
+  out('open', ['-a', app, b]);
+  out('open', [link(c, 7)]);
+  await sleep(4000);
+  check('没有因此多开项目窗口', !report());
+  out('screencapture', ['-x', 'screen-open.png']);
+  const types = out('/usr/libexec/PlistBuddy', ['-c', 'Print CFBundleDocumentTypes', `${app}/Contents/Info.plist`]);
+  check('声明了文件类型，且不抢默认', types.includes('public.source-code') && types.includes('Alternate') && !types.includes('Owner'));
+  out('pkill', ['-f', 'SlimStudio.app/Contents/MacOS']);
+}
+
+async function linux() {
+  out('dpkg-deb', ['-x', pkg, path.join(dir, 'deb')]);
+  const apps = path.join(dir, 'deb/usr/share/applications');
+  const entry = fs.readFileSync(path.join(apps, fs.readdirSync(apps)[0]), 'utf8');
+  console.log(entry);
+  check('声明了文件类型与链接', /MimeType=.*text\/x-java.*x-scheme-handler\/slimstudio/.test(entry));
+  check('启动命令带上地址', /^Exec=.* %[UuFf]$/m.test(entry));
+  const app = spawn(linuxExe, [`file://${encodeURI(a)}`], { env: { ...process.env, SLIMSTUDIO_READY_FILE: ready, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data') }, stdio: 'inherit' });
+  await looseWindow();
+  await sleep(2500);
+  out('import', ['-window', 'root', 'screen-open.png']);
+  app.kill('SIGKILL');
+}
+
+await { win32: windows, darwin: macos, linux }[process.platform]();
+console.log('全部通过');
+process.exit(0);

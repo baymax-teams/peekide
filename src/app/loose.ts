@@ -74,8 +74,21 @@ async function receive(files: FileAt[]) {
   files.forEach(show);
 }
 
+/** 正在换成工程：标签会先全部关掉，这时不能把窗口也关了。 */
+let switching = false;
+
 /** 换成打开工程，已经打开的文件与光标位置带过去。用户没有同意、或打开失败时留在原处。 */
 export async function switchToProject(path: string, more: FileAt[] = []): Promise<boolean> {
+  if (switching) return false;
+  switching = true;
+  try {
+    return await replaceWithProject(path, more);
+  } finally {
+    switching = false;
+  }
+}
+
+async function replaceWithProject(path: string, more: FileAt[]): Promise<boolean> {
   const { editors, activeEditor } = useLayout.getState();
   const now = editors.flatMap((e): FileAt[] => {
     const f = fileOf(e);
@@ -124,7 +137,7 @@ export async function initOutside() {
   if (isTauri) void rememberBounds();
   // 最后一个标签关掉，窗口也就没用了。
   useLayout.subscribe((s, p) => {
-    if (useLoose.getState().on && p.editors.length && !s.editors.length) void closeWindow();
+    if (useLoose.getState().on && !switching && p.editors.length && !s.editors.length) void closeWindow();
   });
 }
 
