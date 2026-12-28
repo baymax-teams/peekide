@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { rpc } from '@/api/client';
 import type { PortListener } from '@/api/contract';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { openDialog } from '@/state/dialogs';
@@ -61,7 +62,7 @@ function PortsDialog({ query: first = '' }: { query?: string; close: () => void 
                 <span className="ellipsis" title={l.program}>{own ? tr(`${own.name} (started here)`, `${own.name}（由本应用启动）`) : nameOf(l.program) || tr('Unknown program', '未知程序')}</span>
                 <span className="secondary">PID {l.pid}</span>
                 <span className="secondary ellipsis" title={l.addresses.join(', ')}>{l.addresses.some((a) => a === '0.0.0.0' || a === '::') ? tr('all interfaces', '所有网卡') : tr('this computer only', '仅本机')}</span>
-                <Button onClick={() => void end(l)}>{tr('End…', '结束…')}</Button>
+                {!without('desktop') && <Button onClick={() => void end(l)}>{tr('End…', '结束…')}</Button>}
               </div>
             );
           })}

@@ -4,6 +4,7 @@ import type { GitInfo } from '@/api/contract';
 import { readClipboard } from '@/app/editing';
 import { displayPath, expandHome, homeDir, isAbsolute, joinPath, splitPath } from '@/app/paths';
 import { pickDirectory } from '@/app/pickers';
+import { host, without } from '@/host';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import type { DialogProps } from '@/state/dialogs';
@@ -16,7 +17,7 @@ import './clone.css';
 
 export function CloneDialog({ close }: DialogProps<CloneRequest>) {
   const [history] = useState(() => cloneHistory(getSettings().ui));
-  const [parent] = useState(() => cloneParent(getSettings().ui) || (homeDir() ? joinPath(homeDir(), 'SlimStudioProjects') : ''));
+  const [parent] = useState(() => cloneParent(getSettings().ui) || (homeDir() && !host ? joinPath(homeDir(), 'SlimStudioProjects') : ''));
   const [url, setUrl] = useState('');
   const [dir, setDir] = useState(parent ? displayPath(joinPath(parent, '')) : '');
   /** 用户改过目录后不再随 URL 变化。 */
@@ -48,7 +49,7 @@ export function CloneDialog({ close }: DialogProps<CloneRequest>) {
       if (ok) return;
       setGit(null);
       try {
-        const info = await rpc('app.testGit', { path: getSettings().git.executable });
+        const info = without('desktop') ? (await rpc('app.info', {})).git : await rpc('app.testGit', { path: getSettings().git.executable });
         ok = info.ok;
         setGit(info);
       } catch (e) {

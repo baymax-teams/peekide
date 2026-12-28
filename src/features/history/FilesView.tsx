@@ -8,6 +8,8 @@ import { currentFile } from '@/app/actions/git';
 import { fileMenuParts } from '@/app/fileHooks';
 import { joinPath } from '@/app/paths';
 import { ToolWindowActions } from '@/app/toolWindowContext';
+import { hasService } from '@/app/serviceUtil';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { isMac, isWindows } from '@/platform';
 import { services } from '@/services';
@@ -313,7 +315,7 @@ function ProjectTree({ active }: { active: boolean }) {
       single && '-',
       ...fileMenuParts(nodes.filter(real).map(itemOf), 'tree'),
       { text: tr('Open', '打开'), icon: 'edit', shortcut: 'F4', disabled: !nodes.some(canOpen), run: () => nodes.filter(canOpen).forEach(open) },
-      { text: tr('Open in External Editor', '在外部编辑器中打开'), disabled: !single || !canOpen(n), run: () => services.editSource(fileOf(n)) },
+      !without('desktop') && { text: tr('Open in External Editor', '在外部编辑器中打开'), disabled: !single || !canOpen(n), run: () => services.editSource(fileOf(n)) },
       '-',
       { text: tr('Cut', '剪切'), icon: 'cut', shortcut: isMac ? '⌘X' : 'Ctrl+X', disabled: !items.length, run: () => copyItems(items, true) },
       { text: tr('Copy', '复制'), icon: 'copy', shortcut: isMac ? '⌘C' : 'Ctrl+C', disabled: !items.length, run: () => copyItems(items, false) },
@@ -321,9 +323,9 @@ function ProjectTree({ active }: { active: boolean }) {
       { text: tr('Rename…', '重命名…'), shortcut: 'F2', disabled: items.length !== 1, run: () => renameItem(items[0]) },
       { text: tr('Delete…', '删除…'), icon: 'delete', shortcut: isMac ? '⌫' : 'Delete', disabled: !items.length, run: () => deleteItems(items) },
       '-',
-      { text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: !single, run: () => guard(rpc('app.revealInFileManager', { path: abs })) },
-      { text: tr('Open in Terminal', '在终端中打开'), icon: 'terminal', disabled: !single, run: () => services.openTerminal(isDirectory(n) ? abs : joinPath(n.root, parentOf(n.path))) },
-      { text: tr('Open in System Terminal', '在系统终端中打开'), disabled: !single || !isDirectory(n), run: () => guard(rpc('app.openTerminal', { path: abs })) },
+      !without('desktop') && { text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: !single, run: () => guard(rpc('app.revealInFileManager', { path: abs })) },
+      hasService('openTerminal') && { text: tr('Open in Terminal', '在终端中打开'), icon: 'terminal', disabled: !single, run: () => services.openTerminal(isDirectory(n) ? abs : joinPath(n.root, parentOf(n.path))) },
+      !without('desktop') && { text: tr('Open in System Terminal', '在系统终端中打开'), disabled: !single || !isDirectory(n), run: () => guard(rpc('app.openTerminal', { path: abs })) },
       '-',
       { text: tr('Copy Absolute Path', '复制绝对路径'), run: () => guard(services.copyToClipboard(paths(true))) },
       { text: tr('Copy Relative Path', '复制相对路径'), disabled: nodes.some((x) => !x.path), run: () => guard(services.copyToClipboard(paths(false))) },

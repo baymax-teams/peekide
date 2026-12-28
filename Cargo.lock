@@ -4397,6 +4397,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "slimstudio-server"
+version = "0.6.2"
+dependencies = [
+ "axum",
+ "serde",
+ "serde_json",
+ "slimstudio-core",
+ "tempfile",
+ "tokio",
+ "tokio-stream",
+]
+
+[[package]]
 name = "smallvec"
 version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

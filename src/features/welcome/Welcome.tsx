@@ -12,6 +12,7 @@ import { openWindow } from '@/app/window';
 import { MainMenuButton } from '@/app/shell/MainMenuButton';
 import { cancelClone, removeClone, startClone, useClones } from '@/features/clone/clones';
 import type { CloneJob } from '@/features/clone/clones';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
 import { services } from '@/services';
@@ -86,7 +87,7 @@ function Projects() {
   const open = async (list: RecentProject[]) => {
     const [first, ...rest] = list.filter((r) => r.exists);
     if (!first) return;
-    for (const r of rest) await openWindow(r.path);
+    if (!without('desktop')) for (const r of rest) await openWindow(r.path);
     await openProjectPath(first.path, 'this');
   };
   const remove = async (list: RecentProject[]) => {
@@ -100,9 +101,9 @@ function Projects() {
   };
   const menu = (list: RecentProject[]): MenuEntry[] => [
     { text: tr('Open Selected', '打开所选'), disabled: !list.some((r) => r.exists), run: () => open(list) },
-    { text: tr('Open in New Window', '在新窗口中打开'), disabled: !list.some((r) => r.exists), run: async () => { for (const r of list) if (r.exists) await openWindow(r.path); } },
+    !without('desktop') && { text: tr('Open in New Window', '在新窗口中打开'), disabled: !list.some((r) => r.exists), run: async () => { for (const r of list) if (r.exists) await openWindow(r.path); } },
     '-',
-    { text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: list.length !== 1 || !list[0].exists, run: async () => void (await rpc('app.revealInFileManager', { path: list[0].path })) },
+    !without('desktop') && { text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: list.length !== 1 || !list[0].exists, run: async () => void (await rpc('app.revealInFileManager', { path: list[0].path })) },
     { text: tr('Copy Path', '复制路径'), icon: 'copy', run: () => services.copyToClipboard(list.map((r) => r.path).join('\n')) },
     '-',
     { text: tr('Remove from Recent Projects…', '从最近的项目中移除…'), shortcut: isMac ? '⌫' : 'Delete', run: () => remove(list) },

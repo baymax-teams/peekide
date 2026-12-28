@@ -239,14 +239,26 @@ const TEXT: Record<string, string> = {
   'Unbalanced quotes in external editor command': '外部编辑器命令里的引号没有成对',
 };
 
+/** 不出自后端，而是提供页面的那个程序说的，见 host.ts。 */
+const HOST: Record<string, string> = {
+  'Outside the workspaces: {}': '不在工作区里：{}',
+  'Not a path inside the project: {}': '不是项目里的路径：{}',
+  '{} is not available in the web version': '网页版不提供 {}',
+  'The SlimStudio backend does not answer': 'SlimStudio 的后端没有回应',
+  'There is no such folder': '没有这个目录',
+  'This is a file, not a folder': '这是文件，不是目录',
+  'This folder cannot be read': '无法读取这个目录',
+};
+const ALL = { ...TEXT, ...HOST };
+
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 let rules: { re: RegExp; zh: string }[] | undefined;
 
 /** 找不到对应的说明时返回 null。 */
 export function translateError(message: string): string | null {
-  if (TEXT[message]) return TEXT[message];
+  if (ALL[message]) return ALL[message];
   // 固定文字多的先试：“{} already exists” 不能抢在 “File already exists: {}” 前面。
-  rules ??= Object.entries(TEXT)
+  rules ??= Object.entries(ALL)
     .filter(([en]) => en.includes('{}'))
     .sort(([a], [b]) => b.length - a.length)
     .map(([en, zh]) => ({ re: new RegExp(`^${en.split('{}').map(escape).join('([^]*?)')}$`), zh }));

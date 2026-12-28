@@ -3,8 +3,11 @@
  * 取消一律返回 undefined。
  */
 import { isTauri } from '@/api/client';
+import { host } from '@/host';
 import { tr } from '@/i18n';
 import { prompt } from '@/ui';
+import { openDialog } from '@/state/dialogs';
+import { HostPicker, type HostPickerProps } from './HostPicker';
 import { expandHome, isAbsolute } from './paths';
 
 export interface FileFilter {
@@ -17,11 +20,14 @@ export interface PickOptions {
   defaultPath?: string;
   /** 浏览器模式下输入框上方的说明。 */
   message?: string;
+  /** 要选的东西通常在项目之外；由别的程序提供页面时那里不能浏览，改为输入路径。 */
+  outside?: boolean;
 }
 
 const dialog = () => import('@tauri-apps/plugin-dialog');
 
-async function ask(o: PickOptions): Promise<string | undefined> {
+async function ask(o: PickOptions & { filters?: FileFilter[] }, mode: HostPickerProps['mode'] = 'file'): Promise<string | undefined> {
+  if (host && !o.outside) return openDialog(HostPicker, { title: o.title, message: o.message, mode, defaultPath: o.defaultPath, extensions: mode === 'file' ? o.filters?.flatMap((f) => f.extensions).filter((x) => x !== '*') : undefined });
   const v = await prompt({
     title: o.title,
     message: o.message ?? tr('Absolute path:', '绝对路径：'),
@@ -33,7 +39,7 @@ async function ask(o: PickOptions): Promise<string | undefined> {
 }
 
 export async function pickDirectory(o: PickOptions): Promise<string | undefined> {
-  if (!isTauri) return ask(o);
+  if (!isTauri) return ask(o, 'directory');
   const r = await (await dialog()).open({ directory: true, title: o.title, defaultPath: o.defaultPath || undefined, canCreateDirectories: true });
   return r ?? undefined;
 }
@@ -54,7 +60,7 @@ export async function pickFiles(o: PickOptions & { filters?: FileFilter[] }): Pr
 
 /** 选择保存位置；只返回路径，写入由后端完成。覆盖确认由系统对话框负责。 */
 export async function saveFile(o: PickOptions & { filters?: FileFilter[] }): Promise<string | undefined> {
-  if (!isTauri) return ask(o);
+  if (!isTauri) return ask(o, 'save');
   const r = await (await dialog()).save({ title: o.title, defaultPath: o.defaultPath || undefined, filters: o.filters });
   return r ?? undefined;
 }

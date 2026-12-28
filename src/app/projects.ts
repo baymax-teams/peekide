@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { rpc, toRpcError } from '@/api/client';
 import type { ProjectInfo, RecentProject } from '@/api/contract';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { activateToolWindow, closeEditors, useLayout } from '@/state/layout';
 import { type LeaveKind, canLeave } from '@/state/leave';
@@ -186,6 +187,7 @@ async function initAt(path: string): Promise<boolean> {
 export async function openProjectPath(path: string, where?: 'this' | 'new'): Promise<boolean> {
   const cur = useProject.getState().project;
   if (cur && samePath(cur.path, path)) return true;
+  if (without('desktop')) where = 'this';
   await refreshWindows();
   const other = useAppWindows.getState().windows.find((w) => !w.current && w.path && samePath(w.path, path));
   if (other) {

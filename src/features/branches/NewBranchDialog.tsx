@@ -4,7 +4,7 @@ import type { KeyboardEvent } from 'react';
 import { rpc } from '@/api/client';
 import type { Root } from '@/api/contract';
 import { tr } from '@/i18n';
-import { isMac, isWindows } from '@/platform';
+import { ignoresCase } from '@/platform';
 import { openDialog } from '@/state/dialogs';
 import type { DialogProps } from '@/state/dialogs';
 import { useProject } from '@/state/project';
@@ -70,7 +70,7 @@ function NewBranchDialog({ close, ...o }: NewBranchOptions & DialogProps<NewBran
   const check = (onApply: boolean) =>
     validateBranchName({
       text, repos: targets, operation: o.operation, overwrite: overwrite && exists, canOverwrite: !!o.showOverwrite, allowPartial: o.operation !== 'rename', onApply,
-      oldName: o.operation === 'rename' && cleanBranchName(o.name) !== name ? o.name : undefined, ignoreCase: isMac || isWindows,
+      oldName: o.operation === 'rename' && cleanBranchName(o.name) !== name ? o.name : undefined, ignoreCase: ignoresCase,
     });
   const issue = stage === 'initial' ? null : check(stage === 'applied');
   const message = issue && issue.lines.map((l, i) => <div key={i}>{l}</div>);

@@ -67,5 +67,8 @@ export interface Commands
     ToolsCommands {}
 export type CommandName = keyof Commands;
 
-export interface Events extends AppEvents, RepoEvents, ChangesEvents, DebugEvents, FilesEvents, LangEvents, LogEvents, ReviewEvents, RunEvents, SdkEvents, ToolsEvents {}
+export interface Events extends AppEvents, RepoEvents, ChangesEvents, DebugEvents, FilesEvents, LangEvents, LogEvents, ReviewEvents, RunEvents, SdkEvents, ToolsEvents {
+  /** 只在由别的程序提供页面时：页面跟不上，有事件没收到。 */
+  'server.missed': null;
+}
 export type EventName = keyof Events;

@@ -1,0 +1,5 @@
+.hostpick { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
+.hostpick-bar { display: flex; align-items: center; gap: 4px; }
+.hostpick-list { flex: 1; min-height: 0; border: 1px solid var(--border); border-radius: 4px; }
+.hostpick-wait { display: grid; place-items: center; }
+.hostpick-row { display: flex; align-items: center; gap: 6px; min-width: 0; }

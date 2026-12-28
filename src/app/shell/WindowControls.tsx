@@ -1,3 +1,4 @@
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { Icon, tip } from '@/ui';
 import { closeWindow, minimizeWindow, toggleMaximizeWindow, useWindowState } from '../window';
@@ -7,6 +8,7 @@ export function WindowControls() {
   const maximized = useWindowState((s) => s.maximized);
   const focused = useWindowState((s) => s.focused);
   const icon = (n: string) => (focused ? n : `${n}Inactive`);
+  if (without('desktop')) return null;
   const max = maximized ? tr('Restore', '还原') : tr('Maximize', '最大化');
   return (
     <div className="winctl">

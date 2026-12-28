@@ -2,11 +2,15 @@ import { LangPage } from '@/features/lang/LangPage';
 import { McpPage } from '@/features/mcp/McpPage';
 import { SdkPage } from '@/features/sdk/SdkPage';
 import { ShelfLocationField } from '@/features/shelf/LocationField';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { ConfirmationsField, ColumnsField, GitExecutableField, MappingsPage, ProtectedBranchesField, UpdatePathsField, DefaultAppsField, CodexField, CommandLineField } from './customFields';
 import { KeymapPage } from './KeymapPage';
 import type { Page } from './schema';
 import { isMac, isWindows } from '@/platform';
+
+const DESKTOP_PATHS = ['appearance.externalEditor', 'appearance.openFilesIn', 'appearance.openWith', 'appearance.folderMenu', 'appearance.commandLine', 'ui.update.autoCheck', 'git.executable'];
+const DESKTOP_FIELDS: unknown[] = [DefaultAppsField, CodexField, CommandLineField];
 
 /** 每次调用重新生成，文案随当前语言。 */
 export function settingsPages(): Page[] {
@@ -276,5 +280,8 @@ export function settingsPages(): Page[] {
       ],
     },
   ];
-  return pages.map((p) => ({ ...p, path: [tr('Settings', '设置'), p.parent, p.title].filter(Boolean).join(' › ') }));
+  // 只对桌面程序有意义的设置项。
+  const kept = (f: { path?: string; paths?: string[]; component?: unknown }) => !without('desktop') || !(DESKTOP_PATHS.some((x) => x === f.path || f.paths?.includes(x)) || DESKTOP_FIELDS.includes(f.component));
+  const shown = pages.filter((p) => !without(p.id)).map((p) => (p.groups ? { ...p, groups: p.groups.map((g) => ({ ...g, fields: g.fields.filter(kept) })).filter((g) => g.fields.length) } : p));
+  return shown.map((p) => ({ ...p, path: [tr('Settings', '设置'), p.parent, p.title].filter(Boolean).join(' › ') }));
 }

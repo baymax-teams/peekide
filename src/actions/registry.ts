@@ -5,6 +5,7 @@
  * 键名用 KeyboardEvent.code 的简写：字母 A-Z、数字 0-9、F1-F12、Enter、Escape、Delete、Backspace、
  * Up/Down/Left/Right、Space、Slash、Backslash、Minus、Equal、BracketLeft、BracketRight、Comma、Period、Backquote、Quote。
  */
+import { host } from '@/host';
 import { isMac } from '@/platform';
 
 export interface Shortcut {
@@ -37,8 +38,19 @@ export interface Action {
 
 const actions = new Map<string, Action>();
 
+/** 浏览器自己留着、网页收不到的组合（新建窗口、关闭标签等）；由别的程序提供页面时改用这些。 */
+const IN_BROWSER: Record<string, Shortcut | undefined> = {
+  'go.file': { mac: 'Mod+Shift+O', win: 'Ctrl+P' },
+  'go.symbol': { mac: 'Mod+O', win: 'Ctrl+Alt+Shift+N' },
+  'git.update': { mac: 'Mod+Alt+T', win: 'Ctrl+Alt+T' },
+  'tab.close': { mac: 'Ctrl+W', win: 'Alt+Shift+W' },
+  'merge.switchPane': undefined,
+};
+const inBrowser = (a: Action): Action => (host && a.id in IN_BROWSER ? { ...a, shortcut: IN_BROWSER[a.id] } : a);
+
 /** 注册动作；返回注销函数。相同 id 后注册者覆盖前者（组件挂载期间的上下文动作）。 */
 export function registerActions(...list: Action[]): () => void {
+  list = list.map(inBrowser);
   const prev = list.map((a) => actions.get(a.id));
   list.forEach((a) => actions.set(a.id, a));
   return () =>

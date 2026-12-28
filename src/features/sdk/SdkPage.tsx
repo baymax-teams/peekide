@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { rpc } from '@/api/client';
 import type { ResolvedSdk, Sdk, SdkKind } from '@/api/contract';
 import { pickDirectory } from '@/app/pickers';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
 import { notifyError } from '@/state/notifications';
@@ -34,7 +35,7 @@ export function SdkPage() {
   const isDefault = !!sdk && defaults[sdk.kind] === sdk.id;
 
   const add = async () => {
-    const path = await pickDirectory({ title: tr('Select SDK Home', '选择 SDK 安装目录'), message: tr('Installation folder of a JDK, Maven, Gradle, Node.js, Python or Go:', 'JDK、Maven、Gradle、Node.js、Python 或 Go 的安装目录：') });
+    const path = await pickDirectory({ outside: true, title: tr('Select SDK Home', '选择 SDK 安装目录'), message: tr('Installation folder of a JDK, Maven, Gradle, Node.js, Python or Go:', 'JDK、Maven、Gradle、Node.js、Python 或 Go 的安装目录：') });
     if (!path) return;
     const s = await rpc('sdk.add', { path });
     state.setExpanded([s.kind], true);
@@ -65,10 +66,10 @@ export function SdkPage() {
           { icon: 'add', text: tr('Add SDK…', '添加 SDK…'), run: () => guard(failed, add) },
           { icon: 'remove', text: tr('Remove from List', '从列表移除'), disabled: !sdk, run: () => sdk && guard(failed, () => rpc('sdk.remove', { id: sdk.id })) },
           { icon: 'favorite', text: isDefault ? tr('Clear Default', '取消默认') : tr('Use by Default', '设为默认'), disabled: !sdk, run: () => sdk && guard(failed, () => rpc('sdk.setDefault', { kind: sdk.kind, id: isDefault ? null : sdk.id })) },
-          { icon: 'open', text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: !sdk, run: () => sdk && guard(failed, () => rpc('app.revealInFileManager', { path: sdk.home })) },
+          !without('desktop') && { icon: 'open', text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: !sdk, run: () => sdk && guard(failed, () => rpc('app.revealInFileManager', { path: sdk.home })) },
           '-',
           { icon: 'refresh', text: tr('Scan Again', '重新扫描'), disabled: busy, run: () => void rescanSdks() },
-          { icon: 'import', text: tr('Import from Another IDE', '从其他 IDE 导入'), run: () => guard(failed, importIdea) },
+          !without('desktop') && { icon: 'import', text: tr('Import from Another IDE', '从其他 IDE 导入'), run: () => guard(failed, importIdea) },
         ]}
       />
       <div className="sdk-list">

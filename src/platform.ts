@@ -1,4 +1,6 @@
 /** 平台判断与快捷键显示。快捷键统一用 `Mod+Shift+K` 描述：Mod 在 macOS 为 ⌘，在 Windows 为 Ctrl。 */
+import { host } from './host';
+
 export type Platform = 'macos' | 'windows' | 'linux';
 
 function detect(): Platform {
@@ -13,4 +15,7 @@ function detect(): Platform {
 
 export const platform: Platform = detect();
 export const isMac = platform === 'macos';
-export const isWindows = platform === 'windows';
+/** 项目所在的系统，决定路径怎么写。页面由别的程序提供时，它是那台服务器的系统，与看网页的这台电脑无关。 */
+export const isWindows = (host?.platform ?? platform) === 'windows';
+/** 项目所在的系统通常不区分文件名大小写。 */
+export const ignoresCase = (host?.platform ?? platform) !== 'linux';

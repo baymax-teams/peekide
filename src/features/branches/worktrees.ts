@@ -2,7 +2,9 @@
 import { isTauri, rpc, toRpcError } from '@/api/client';
 import type { Root, Worktree } from '@/api/contract';
 import { displayPath, samePath, splitPath } from '@/app/paths';
+import { openProjectPath } from '@/app/projects';
 import { openWindow, refreshWindows, useAppWindows } from '@/app/window';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { closeGitTab, openGitTab, useLayout } from '@/state/layout';
 import { notify, notifyError } from '@/state/notifications';
@@ -59,7 +61,7 @@ export function trackWorktreesTab() {
 export const windowOf = (path: string) => useAppWindows.getState().windows.find((w) => !w.current && w.path && samePath(w.path, path));
 
 export const openWorktree = (path: string) =>
-  openWindow(path).catch((e) => void notifyError(tr('Could not open worktree', '无法打开工作树'), e));
+  (without('desktop') ? openProjectPath(path).then(() => {}) : openWindow(path)).catch((e) => void notifyError(tr('Could not open worktree', '无法打开工作树'), e));
 
 async function closeWindowOf(path: string): Promise<boolean> {
   const w = windowOf(path);

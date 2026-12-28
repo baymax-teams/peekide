@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { on, rpc, toRpcError } from '@/api/client';
 import type { RunConfig, RunItem, RunSession, RunSuggestion } from '@/api/contract';
 import { saveAllDocuments } from '@/features/history/fileDocument';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { activateToolWindow, useLayout } from '@/state/layout';
 import { beforeLeave } from '@/state/leave';
@@ -147,9 +148,10 @@ export async function start(target: Target, options: StartOptions = {}): Promise
         if (!(await confirmTrust(d.configs))) return false;
         await rpc('run.trust', { project, configs: d.configs });
       } else if (err.code === 'portBusy') {
-        const r = await confirm(portQuestion(d));
+        const may = !without('desktop');
+        const r = await confirm(portQuestion(d, may));
         if (!r) return false;
-        if (r === 'extra') options = { ...options, ignorePort: true };
+        if (r === 'extra' || !may) options = { ...options, ignorePort: true };
         else if (d.owner) {
           try {
             await rpc('ports.kill', { port: d.port, pid: d.owner.pid });

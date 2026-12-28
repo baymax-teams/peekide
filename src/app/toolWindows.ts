@@ -1,4 +1,5 @@
 /** 工具窗口的激活跟踪、整体隐藏与拉伸。 */
+import { without } from '@/host';
 import { create } from 'zustand';
 import { tr } from '@/i18n';
 import { activateToolWindow, setToolWindowVisible, toggleMaximized, useLayout } from '@/state/layout';
@@ -70,7 +71,7 @@ export const VIEW_MODE_NAMES: Record<ViewMode, [en: string, zh: string]> = {
   window: ['Window', '窗口'],
 };
 export const viewModeText = (m: ViewMode) => tr(...VIEW_MODE_NAMES[m]);
-export const viewModesFor = (id: ToolWindowId): ViewMode[] => VIEW_MODES.filter((m) => m !== 'window' || getToolWindow(id)?.detachable);
+export const viewModesFor = (id: ToolWindowId): ViewMode[] => VIEW_MODES.filter((m) => m !== 'window' || (getToolWindow(id)?.detachable && !without('desktop')));
 
 /** 换一种视图模式，换完仍然显示。 */
 export function setViewMode(id: ToolWindowId, mode: ViewMode) {

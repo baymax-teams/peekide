@@ -83,14 +83,15 @@ const program = (p: string) => p.split(/[\\/]/).pop() || p;
 export const ownerText = (o: { pid: number; program: string } | null | undefined) => (o ? `${o.program ? program(o.program) : tr('Unknown process', '未知进程')} (PID ${o.pid})` : '');
 
 /** 端口被占用时的三种选择：结束占用者、照样启动、取消。 */
-export function portQuestion(d: { port: number; owner?: { pid: number; program: string } | null; name: string }): ConfirmOptions {
+export function portQuestion(d: { port: number; owner?: { pid: number; program: string } | null; name: string }, mayEnd = true): ConfirmOptions {
+  const end = !!d.owner && mayEnd;
   const anyway = tr('Start Anyway', '仍然启动');
   return {
     title: tr(`Port ${d.port} Is Already in Use`, `端口 ${d.port} 已被占用`),
     message: d.owner ? tr(`“${d.name}” needs this port. It is held by:\n${ownerText(d.owner)}\n${d.owner.program}`, `“${d.name}”需要这个端口，目前占用它的是：\n${ownerText(d.owner)}\n${d.owner.program}`) : tr(`“${d.name}” needs this port, but another program is using it.`, `“${d.name}”需要这个端口，但有别的程序正在使用。`),
     type: 'warning',
-    okText: d.owner ? tr('End It and Start', '结束它并启动') : anyway,
-    extra: d.owner ? anyway : undefined,
+    okText: end ? tr('End It and Start', '结束它并启动') : anyway,
+    extra: end ? anyway : undefined,
   };
 }
 

@@ -2,6 +2,7 @@
 import { getAction, registerActions } from '@/actions/registry';
 import type { Action, Shortcut } from '@/actions/registry';
 import { isTauri, rpc } from '@/api/client';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
 import { services } from '@/services';
@@ -194,11 +195,13 @@ function showTabList() {
   void choose({ items: c.ids.map((id) => ({ value: id, text: titles.get(id) ?? id })), selected: c.active ?? undefined, anchor: strip, minWidth: 220 }).then((id) => id && c.select(id));
 }
 
+const DESKTOP = /^(app\.(newWindow|exit|quit|showLog|showDataDir)|window\..+)$/;
+
 export function registerAppActions() {
   eachToolWindow((d) => {
     const id = `toolWindow.${d.id}`;
     if (!getAction(id)) registerActions({ id, text: d.title, icon: d.menuIcon, shortcut: d.shortcut, isVisible: () => !hasProject() || isToolWindowAvailable(d.id), isEnabled: () => isToolWindowAvailable(d.id), run: () => toggleToolWindow(d.id) });
   });
-  registerActions(...defs.filter((d) => !getAction(d.id)).map(make), ...editorActions());
+  registerActions(...defs.filter((d) => !getAction(d.id) && !(without('desktop') && DESKTOP.test(d.id))).map(make), ...editorActions());
 }
 

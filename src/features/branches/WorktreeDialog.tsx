@@ -4,6 +4,7 @@ import { rpc, toRpcError } from '@/api/client';
 import type { Root } from '@/api/contract';
 import { displayPath, expandHome, isAbsolute, joinPath, splitPath } from '@/app/paths';
 import { pickDirectory } from '@/app/pickers';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { openDialog } from '@/state/dialogs';
 import type { DialogProps } from '@/state/dialogs';
@@ -153,6 +154,7 @@ export async function newWorktree(root: Root, initial?: Initial): Promise<void> 
   const path = await openDialog(WorktreeDialog, { root, initial });
   if (!path) return;
   notify({ content: tr(`Created worktree ${displayPath(path)}`, `已创建工作树 ${displayPath(path)}`), actions: [{ text: tr('Open', '打开'), run: () => openWorktree(path) }], sticky: false });
-  await openWorktree(path);
+  // 网页里只有这一个窗口，自动打开就会离开当前项目；要不要过去由用户点上面的“打开”。
+  if (!without('desktop')) await openWorktree(path);
   await reloadRepos().catch((e) => void notifyError(tr('Could not refresh repositories', '无法刷新仓库信息'), e));
 }
