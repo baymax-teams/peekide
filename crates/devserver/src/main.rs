@@ -70,7 +70,7 @@ async fn events(State(app): State<App>, Query(q): Query<HashMap<String, String>>
 async fn main() {
     slimstudio_core::helper::maybe_run_helper();
     let var = |k: &str| std::env::var(k).ok();
-    let port: u16 = var("SLIMSTUDIO_DEV_PORT").and_then(|p| p.parse().ok()).unwrap_or(4517);
+    let port: Option<u16> = var("SLIMSTUDIO_DEV_PORT").and_then(|p| p.parse().ok());
     let token = var("SLIMSTUDIO_DEV_TOKEN").unwrap_or_else(slimstudio_core::util::random_id);
     let data_dir = var("SLIMSTUDIO_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("slimstudio-dev"));
     let (tx, _) = broadcast::channel(4096);
@@ -94,7 +94,13 @@ async fn main() {
         .route("/events", get(events))
         .layer(axum::extract::DefaultBodyLimit::max(256 * 1024 * 1024))
         .with_state(app);
-    let l = tokio::net::TcpListener::bind(("127.0.0.1", port)).await.expect("bind");
+    let bind = |p| tokio::net::TcpListener::bind(("127.0.0.1", p));
+    // 指定了端口就只用它；没指定时先试页面默认连的那个，被占用就随便换一个，地址看下面打印的。
+    let l = match (port, bind(port.unwrap_or(4517)).await) {
+        (None, Err(_)) => bind(0).await,
+        (_, r) => r,
+    }
+    .expect("bind");
     println!("slimstudio devserver http://{} token={token}", l.local_addr().unwrap());
     axum::serve(l, router).await.unwrap();
 }
