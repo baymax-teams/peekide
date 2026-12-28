@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { rpc, toRpcError } from '@/api/client';
+import { isTauri, rpc, toRpcError } from '@/api/client';
 import type { GitInfo } from '@/api/contract';
 import { pickDirectory, pickFile } from '@/app/pickers';
 import { displayPath, joinPath, samePath } from '@/app/paths';
@@ -237,6 +237,16 @@ export function MappingsPage() {
       <Checkbox checked={auto} onChange={(v) => update(v ? { auto: true, roots: project.manualRoots ? m.roots : project.roots } : { auto: false })} comment={tr('Newly created Git roots inside the project are detected and added automatically', '自动发现并添加项目中新建的 Git 根')}>
         {tr('Enable automatic mapping detection', '启用自动检测映射')}
       </Checkbox>
+    </div>
+  );
+}
+
+/** 要不要把某类文件交给我们，由用户在系统设置里决定；应用自己不去改。 */
+export function DefaultAppsField() {
+  return (
+    <div>
+      <Button variant="link" disabled={!isTauri} onClick={() => void import('@tauri-apps/api/core').then(({ invoke }) => invoke('default_apps'))}>{tr('Choose in Windows settings…', '在 Windows 设置里选择…')}</Button>
+      <div className="secondary">{tr('Makes “default app” in other tools open files in SlimStudio', '设为默认后，其他工具里的“用默认应用打开”就会用 SlimStudio')}</div>
     </div>
   );
 }

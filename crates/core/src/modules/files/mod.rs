@@ -56,6 +56,13 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let p = eng.project(&a.project)?;
             rpc::ok(list(eng, &p, &a.root, &a.path).await?)
         }
+        "files.isDirectory" => {
+            #[derive(Deserialize)]
+            struct A {
+                path: PathBuf,
+            }
+            Ok(rpc::args::<A>(a)?.path.is_dir().into())
+        }
         "files.locate" => {
             let a: LocateArgs = rpc::args(a)?;
             let p = eng.project(&a.project)?;

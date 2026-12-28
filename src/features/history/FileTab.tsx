@@ -7,6 +7,7 @@ import { rpc, toRpcError } from '@/api/client';
 import type { ContentPayload, EolKind, FileId } from '@/api/contract';
 import { fileMenuParts, previewFor, useFileExtensions, useFileGutters } from '@/app/fileHooks';
 import type { FileContext, FilePreview } from '@/app/fileHooks';
+import { useLoose } from '@/app/loose';
 import { editEntries } from '@/app/menu';
 import { useEditorStatus, useFocusOnActivate, useTabActive } from '@/app/toolWindowContext';
 import { tr } from '@/i18n';
@@ -225,7 +226,9 @@ function Content({ id, file, rev, go, focus, annotate, payload, text, readOnly, 
     const changed = handle && status && !readOnly ? statusesInSelection(handle.view.state) : [];
     return changed.length > 0 && { text: tr('Rollback Lines', '回滚行'), icon: 'rollback', shortcut: formatShortcut(isMac ? 'Mod+Alt+Z' : 'Ctrl+Alt+Z'), run: () => rollbackStatuses(handle!.view, changed, status!.baseText) };
   };
-  const bodyMenu = (): MenuEntry[] => [...editEntries(), '-', ...(rev ? [] : fileMenuParts([file], 'editor', handle?.cursorLine())), rollbackEntry(), '-', gitSubmenu(target()), '-', !!rev && { text: tr('Open Current Version', '打开当前版本'), icon: 'edit', run: () => openFile({ ref: { kind: 'worktree', ...file }, line: handle?.cursorLine() }) }, !rev && { text: tr('Open in External Editor', '在外部编辑器中打开'), run: () => services.editSource(file, (handle?.cursorLine() ?? 0) + 1) }];
+  const elsewhere = (): MenuEntry => !rev && { text: tr('Open in External Editor', '在外部编辑器中打开'), run: () => services.editSource(file, (handle?.cursorLine() ?? 0) + 1) };
+  // 单文件窗口没有项目，与 Git、运行有关的都用不上。
+  const bodyMenu = (): MenuEntry[] => useLoose.getState().on ? [...editEntries(), '-', elsewhere()] : [...editEntries(), '-', ...(rev ? [] : fileMenuParts([file], 'editor', handle?.cursorLine())), rollbackEntry(), '-', gitSubmenu(target()), '-', !!rev && { text: tr('Open Current Version', '打开当前版本'), icon: 'edit', run: () => openFile({ ref: { kind: 'worktree', ...file }, line: handle?.cursorLine() }) }, elsewhere()];
   const gutterMenu = (e: ReactMouseEvent) => {
     // 正文与注解列各有自己的菜单，这里只处理其余装订线区域。
     if (e.defaultPrevented || !(e.target as Element).closest('.cm-gutters')) return;

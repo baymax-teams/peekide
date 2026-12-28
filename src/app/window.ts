@@ -133,6 +133,12 @@ export async function setWindowProject(p: ProjectInfo | null) {
   await invoke('set_window_project', { project: p && { id: p.id, path: p.path, name: p.name } });
 }
 
+/** 任务栏、窗口切换里看到的名字。 */
+export function setWindowTitle(title: string) {
+  document.title = title;
+  if (isTauri) void win().then((w) => w.setTitle(title)).catch(() => {});
+}
+
 export const minimizeWindow = async () => isTauri && (await win()).minimize();
 export const toggleMaximizeWindow = async () => isTauri && (await win()).toggleMaximize();
 export const closeWindow = async () => (isTauri ? (await win()).close() : window.close());

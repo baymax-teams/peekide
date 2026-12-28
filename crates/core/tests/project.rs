@@ -947,3 +947,32 @@ async fn storms_in_ignored_directories_are_dropped() {
     fill("app/generated");
     until("ordinary files", || kinds_since(&env, from, &root).contains(&"worktree".to_string())).await;
 }
+
+/// 单文件窗口要写明文件属于哪个工程。
+#[tokio::test(flavor = "multi_thread")]
+async fn enclosing_project_of_a_file() {
+    let env = TestEnv::new().await;
+    let base = native(env.root_dir(), "enclosing");
+    let put = |p: &str| {
+        let f = native(base.clone(), p);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, "x").unwrap();
+        f
+    };
+    let of = async |f: &std::path::Path| env.ok("project.enclosing", json!({"path": f})).await;
+    // 多模块：取最外层带工程文件的目录。
+    put("shop/pom.xml");
+    put("shop/api/pom.xml");
+    let a = put("shop/api/src/A.java");
+    assert_eq!(of(&a).await, json!({"path": native(base.clone(), "shop"), "name": "shop"}));
+    // 仓库优先于工程文件。
+    std::fs::create_dir_all(native(base.clone(), "mono/.git")).unwrap();
+    put("mono/web/package.json");
+    let b = put("mono/web/src/b.ts");
+    assert_eq!(of(&b).await["name"], "mono");
+    // 用户打开过的目录又优先于仓库。
+    env.ok("project.open", json!({"path": native(base.clone(), "mono/web")})).await;
+    assert_eq!(of(&b).await["name"], "web");
+    let loose = put("notes/todo.txt");
+    assert_eq!(of(&loose).await, Value::Null);
+}

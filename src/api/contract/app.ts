@@ -116,6 +116,12 @@ export interface AppearanceSettings {
   externalEditor: string;
   compactMode: boolean;
   reopenLastProject: boolean;
+  /** 从文件管理器或其他工具打开单个文件时：只看文件、打开所在工程、每次询问。 */
+  openFilesIn: 'file' | 'project' | 'ask';
+  /** Windows：出现在代码文件的“打开方式”里。 */
+  openWith: boolean;
+  /** Windows：文件夹右键菜单里有“在 SlimStudio 中打开”。 */
+  folderMenu: boolean;
 }
 
 export interface Settings {
@@ -234,6 +240,8 @@ export interface AppCommands {
   'project.open': { args: { path: string }; result: ProjectInfo };
   /** 同一目录可被多个窗口打开；每次 open 对应一次 close，全部关闭后才停止监听。 */
   'project.close': { args: { project: ProjectId }; result: null };
+  /** 一个文件属于哪个工程：打开过的优先，其次是所在仓库，再次是带工程文件的目录；都没有则为 null。 */
+  'project.enclosing': { args: { path: string }; result: { path: string; name: string } | null };
   /** 目录不存在时创建。对已有仓库重新 init 时忽略 initialBranch。 */
   'project.init': { args: { path: string; initialBranch?: string }; result: ProjectInfo };
   /** 失败 code：directoryNotEmpty / cannotCreateDirectory（details={path}）、canceled、git。取消后清理半成品目录。 */

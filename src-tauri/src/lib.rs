@@ -11,11 +11,17 @@ mod download;
 mod logfile;
 #[cfg(target_os = "macos")]
 mod macos_ext;
+mod open;
 mod update;
+#[cfg(windows)]
+mod shell_menu;
 #[cfg(windows)]
 mod windows_ext;
 
 struct Core(Arc<Engine>);
+
+#[cfg(target_os = "macos")]
+static EARLY: Mutex<open::Request> = Mutex::new(open::Request { directory: None, files: Vec::new() });
 
 #[derive(Clone, Deserialize)]
 struct OpenProject {
@@ -30,6 +36,10 @@ struct Windows {
     projects: Mutex<HashMap<String, OpenProject>>,
     /// 放着单个工具窗口的独立窗口 → 它所属的主窗口。
     panels: Mutex<HashMap<String, String>>,
+    /// 单文件窗口的标签；零散文件都放进它，不另开。换成打开项目之后就不再是了。
+    loose: Mutex<Option<String>>,
+    /// 等各窗口来取的文件。
+    files: Mutex<HashMap<String, Vec<open::FileAt>>>,
     /// 用户选择了退出：最后一个窗口关闭后结束进程（macOS 平时会留在程序坞）。
     quitting: AtomicBool,
 }
@@ -110,6 +120,21 @@ struct Bounds {
     h: f64,
 }
 
+/// 放回上次的位置；那里可能是一块已经拔掉的屏幕，这时居中。
+fn placed<'a>(app: &AppHandle, b: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>, bounds: Option<Bounds>) -> WebviewWindowBuilder<'a, tauri::Wry, AppHandle> {
+    let monitors = app.available_monitors().unwrap_or_default();
+    let visible = |r: &Bounds| {
+        monitors.iter().any(|m| {
+            let (p, s) = (m.position().to_logical::<f64>(m.scale_factor()), m.size().to_logical::<f64>(m.scale_factor()));
+            r.x + r.w > p.x + 80.0 && r.x < p.x + s.width - 80.0 && r.y >= p.y - 10.0 && r.y < p.y + s.height - 60.0
+        })
+    };
+    match bounds.filter(visible) {
+        Some(r) => b.inner_size(r.w, r.h).position(r.x, r.y),
+        None => b.center(),
+    }
+}
+
 /// 把一个工具窗口放进独立的系统窗口；已经开着就激活它。
 #[tauri::command]
 async fn open_panel(window: WebviewWindow, state: State<'_, Windows>, panel: String, project: OpenProject, title: String, bounds: Option<Bounds>) -> Result<(), String> {
@@ -123,19 +148,8 @@ async fn open_panel(window: WebviewWindow, state: State<'_, Windows>, panel: Str
         return Ok(());
     }
     let url = format!("index.html?project={}&panel={panel}", percent(&project.path));
-    let mut b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into())).title(&title).inner_size(900.0, 560.0).min_inner_size(360.0, 220.0).prevent_overflow();
-    // 记住的位置可能在已经拔掉的屏幕上。
-    let monitors = app.available_monitors().unwrap_or_default();
-    let visible = |r: &Bounds| {
-        monitors.iter().any(|m| {
-            let (p, s) = (m.position().to_logical::<f64>(m.scale_factor()), m.size().to_logical::<f64>(m.scale_factor()));
-            r.x + r.w > p.x + 80.0 && r.x < p.x + s.width - 80.0 && r.y >= p.y - 10.0 && r.y < p.y + s.height - 60.0
-        })
-    };
-    b = match bounds.filter(visible) {
-        Some(r) => b.inner_size(r.w, r.h).position(r.x, r.y),
-        None => b.center(),
-    };
+    let b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into())).title(&title).inner_size(900.0, 560.0).min_inner_size(360.0, 220.0).prevent_overflow();
+    let b = placed(&app, b, bounds);
     state.panels.lock().unwrap().insert(label.clone(), window.label().into());
     // 窗口销毁时据此释放它那一份项目。
     state.projects.lock().unwrap().insert(label.clone(), project);
@@ -152,6 +166,9 @@ fn set_window_project(window: WebviewWindow, state: State<'_, Windows>, project:
     let changed = state.projects.lock().unwrap().get(window.label()).map(|p| p.id.clone()) != project.as_ref().map(|p| p.id.clone());
     if changed {
         close_panels(window.app_handle(), window.label());
+    }
+    if project.is_some() {
+        state.loose.lock().unwrap().take_if(|l| l == window.label());
     }
     let _ = window.set_title(project.as_ref().map_or("SlimStudio", |p| &p.name));
     #[cfg(target_os = "macos")]
@@ -323,6 +340,14 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
     finish_window(app, b)
 }
 
+/// 单文件窗口：只有编辑器，比项目窗口小。位置和大小由前端记在设置里。
+fn create_loose_window(app: &AppHandle, label: &str) -> tauri::Result<()> {
+    let saved = app.state::<Core>().0.settings.get().ui.get("layout.window.files").cloned();
+    let b = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html?files=1".into())).title("SlimStudio").inner_size(900.0, 680.0).min_inner_size(420.0, 260.0).prevent_overflow();
+    let b = placed(app, b, saved.and_then(|v| serde_json::from_value(v).ok()));
+    finish_window(app, b)
+}
+
 /// 所有窗口共用的外观：自绘标题栏、系统材质、隔离的数据目录。
 fn finish_window<'a>(app: &'a AppHandle, b: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
@@ -350,7 +375,10 @@ fn finish_window<'a>(app: &'a AppHandle, b: WebviewWindowBuilder<'a, tauri::Wry,
 /// 窗口消失后释放它打开的项目：WebView 已销毁，前端来不及自己关闭。
 fn on_destroyed(app: &AppHandle, label: &str) {
     close_panels(app, label);
-    app.state::<Windows>().panels.lock().unwrap().remove(label);
+    let state = app.state::<Windows>();
+    state.panels.lock().unwrap().remove(label);
+    state.files.lock().unwrap().remove(label);
+    state.loose.lock().unwrap().take_if(|l| l == label);
     let gone = app.state::<Windows>().projects.lock().unwrap().remove(label);
     if let Some(p) = gone {
         let eng = app.state::<Core>().0.clone();
@@ -361,35 +389,55 @@ fn on_destroyed(app: &AppHandle, label: &str) {
     let _ = app.emit("windows-changed", ());
 }
 
-fn directory_arg(args: &[String], cwd: &std::path::Path) -> Option<String> {
-    let a = args.get(1).filter(|a| !a.starts_with('-'))?;
-    let p = cwd.join(a);
-    let p = if p.is_dir() { p } else { p.parent()?.to_path_buf() };
-    let p = p.canonicalize().ok()?;
-    // canonicalize 在 Windows 上返回 \\?\ 前缀，git 与资源管理器都不认。
-    let s = p.to_string_lossy().into_owned();
-    Some(match s.strip_prefix(r"\\?\") {
-        Some(rest) if rest.starts_with(r"UNC\") => format!(r"\\{}", &rest[4..]),
-        Some(rest) => rest.to_string(),
-        None => s,
-    })
+/// 设置里改了“打开方式”或文件夹右键之后调用。
+#[tauri::command]
+fn sync_shell_menu(app: AppHandle) {
+    register_shell_menu(&app);
+}
+
+/// 打开系统的“默认应用”设置，由用户决定要不要把某类文件交给我们。
+#[tauri::command]
+fn default_apps() {
+    #[cfg(windows)]
+    let _ = std::process::Command::new("explorer").arg("ms-settings:defaultapps?registeredAppUser=SlimStudio").spawn();
+}
+
+/// 安装的正式版才登记：开发版与测试用的隔离实例不能把自己写进用户的系统。
+fn register_shell_menu(app: &AppHandle) {
+    if cfg!(debug_assertions) || app.state::<Isolated>().data_dir.is_some() {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        let a = app.state::<Core>().0.settings.get().appearance;
+        std::thread::spawn(move || match std::env::current_exe().and_then(|e| shell_menu::sync(&e, a.open_with, a.folder_menu)) {
+            Ok(_) => {}
+            Err(e) => logfile::write(&format!("shell menu: {e}")),
+        });
+    }
 }
 
 pub fn run() {
+    // 卸载程序调用：清掉登记过的一切，不打开窗口。
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some("--unregister-shell") {
+        let _ = std::env::current_exe().and_then(|e| shell_menu::sync(&e, false, false));
+        return;
+    }
     let isolated = Isolated::from_env();
     let mut builder = tauri::Builder::default();
     if isolated.data_dir.is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            // 再次启动：带目录则打开它，否则激活已有窗口。
-            let path = directory_arg(&args, std::path::Path::new(&cwd));
+            // 再次启动：打开它带来的目录或文件；什么都没带就激活已有窗口。
+            let request = open::parse(&args, std::path::Path::new(&cwd));
             let existing = main_windows(app).into_values().next();
-            match (path, existing) {
-                (None, Some(w)) => focus(&w),
-                (path, _) => {
+            match (request.is_empty(), existing) {
+                (true, Some(w)) => focus(&w),
+                (empty, _) => {
                     // 本回调在主线程的窗口过程里执行；Windows 上在其中创建 WebView 会死锁，须由其他线程发起。
                     let app = app.clone();
                     std::thread::spawn(move || {
-                        let _ = show_project(&app, path, false);
+                        let _ = if empty { create_window(&app, None, false) } else { open::run(&app, request) };
                     });
                 }
             }
@@ -437,13 +485,18 @@ pub fn run() {
             }))
             .map_err(|e| e.to_string())?;
             app.manage(Core(eng));
+            register_shell_menu(&handle);
             let args: Vec<String> = std::env::args().collect();
             let isolated = app.state::<Isolated>();
             isolated.setup_ms.store((now() - isolated.started) as u64, Ordering::Relaxed);
-            create_window(&handle, directory_arg(&args, &std::env::current_dir().unwrap_or_default()), false)?;
+            let request = open::parse(&args, &std::env::current_dir().unwrap_or_default());
+            #[cfg(target_os = "macos")]
+            let request = if request.is_empty() { std::mem::take(&mut *EARLY.lock().unwrap()) } else { request };
+            // 只是来看一个文件的，不必把上次的项目也打开。
+            if request.is_empty() { create_window(&handle, None, false)? } else { open::run(&handle, request)? }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, open_window, open_panel, set_window_project, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
+        .invoke_handler(tauri::generate_handler![sync_shell_menu, default_apps, rpc, open_window, open_panel, open::take_files, open::open_files, set_window_project, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
         .build(tauri::generate_context!())
         .expect("error while running SlimStudio")
         .run(|app, event| match event {
@@ -452,6 +505,16 @@ pub fn run() {
             RunEvent::WindowEvent { label, event: WindowEvent::Resized(_) | WindowEvent::Focused(_) | WindowEvent::ThemeChanged(_), .. } => {
                 if let Some(w) = app.get_webview_window(&label) {
                     macos_ext::align_buttons(&w);
+                }
+            }
+            // 从访达打开文件、点链接。启动时可能比初始化还早送到，先记着。
+            #[cfg(target_os = "macos")]
+            RunEvent::Opened { urls } => {
+                let request = open::urls(&urls);
+                if app.try_state::<Core>().is_none() {
+                    *EARLY.lock().unwrap() = request;
+                } else if !request.is_empty() {
+                    let _ = open::run(app, request);
                 }
             }
             // macOS：关掉最后一个窗口后应用留在程序坞；code 有值表示主动退出。
@@ -476,15 +539,6 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn directory_argument() {
-        let dir = std::env::temp_dir().canonicalize().unwrap();
-        let args = |a: &str| vec!["app".to_string(), a.to_string()];
-        assert_eq!(directory_arg(&args("--flag"), &dir), None);
-        assert_eq!(directory_arg(&["app".to_string()], &dir), None);
-        assert!(directory_arg(&args("."), &dir).is_some_and(|p| std::path::Path::new(&p).is_dir()));
-    }
 
     #[test]
     fn path_comparison_ignores_trailing_separator() {

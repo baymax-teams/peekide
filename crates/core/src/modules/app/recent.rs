@@ -54,6 +54,11 @@ fn update(eng: &Engine, f: impl FnOnce(&mut Vec<Item>)) -> Result<()> {
     crate::util::write_atomic(&file(eng), &serde_json::to_vec_pretty(&v)?)
 }
 
+/// 只要路径，不碰磁盘上的项目目录。
+pub fn paths(eng: &Engine) -> Vec<PathBuf> {
+    read(eng).unwrap_or_default().into_iter().map(|i| i.path).collect()
+}
+
 pub fn remember(eng: &Engine, p: &Project) -> Result<()> {
     let item = Item { path: p.path.clone(), name: p.name.clone(), last_opened: crate::util::now_ms(), roots: p.roots.read().clone() };
     update(eng, |v| {

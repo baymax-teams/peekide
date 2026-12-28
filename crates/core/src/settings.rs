@@ -134,6 +134,12 @@ section!(AppearanceSettings {
     external_editor: String = String::new(),
     compact_mode: bool = false,
     reopen_last_project: bool = true,
+    /// 从文件管理器或其他工具打开单个文件时："file" 只看文件 | "project" 打开所在工程 | "ask" 每次询问
+    open_files_in: String = "file".into(),
+    /// Windows：出现在代码文件的“打开方式”里。
+    open_with: bool = true,
+    /// Windows：文件夹右键菜单里有“在 SlimStudio 中打开”。
+    folder_menu: bool = false,
 });
 
 section!(LanguageSettings {

@@ -1,0 +1,219 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      {
+        "name": "Text",
+        "ext": [
+          "txt"
+        ],
+        "mimeType": "text/plain"
+      },
+      {
+        "name": "Java",
+        "ext": [
+          "java"
+        ],
+        "mimeType": "text/x-java"
+      },
+      {
+        "name": "Kotlin",
+        "ext": [
+          "kt"
+        ],
+        "mimeType": "text/x-kotlin"
+      },
+      {
+        "name": "Groovy",
+        "ext": [
+          "gradle"
+        ],
+        "mimeType": "text/x-groovy"
+      },
+      {
+        "name": "Scala",
+        "ext": [
+          "scala"
+        ],
+        "mimeType": "text/x-scala"
+      },
+      {
+        "name": "JavaScript",
+        "ext": [
+          "js"
+        ],
+        "mimeType": "text/javascript"
+      },
+      {
+        "name": "JavaScript (legacy)",
+        "ext": [
+          "mjs"
+        ],
+        "mimeType": "application/javascript"
+      },
+      {
+        "name": "TypeScript",
+        "ext": [
+          "ts"
+        ],
+        "mimeType": "application/typescript"
+      },
+      {
+        "name": "Python",
+        "ext": [
+          "py"
+        ],
+        "mimeType": "text/x-python"
+      },
+      {
+        "name": "Go",
+        "ext": [
+          "go"
+        ],
+        "mimeType": "text/x-go"
+      },
+      {
+        "name": "Rust",
+        "ext": [
+          "rs"
+        ],
+        "mimeType": "text/rust"
+      },
+      {
+        "name": "C",
+        "ext": [
+          "c"
+        ],
+        "mimeType": "text/x-csrc"
+      },
+      {
+        "name": "C header",
+        "ext": [
+          "h"
+        ],
+        "mimeType": "text/x-chdr"
+      },
+      {
+        "name": "C++",
+        "ext": [
+          "cpp"
+        ],
+        "mimeType": "text/x-c++src"
+      },
+      {
+        "name": "C#",
+        "ext": [
+          "cs"
+        ],
+        "mimeType": "text/x-csharp"
+      },
+      {
+        "name": "Ruby",
+        "ext": [
+          "rb"
+        ],
+        "mimeType": "application/x-ruby"
+      },
+      {
+        "name": "PHP",
+        "ext": [
+          "php"
+        ],
+        "mimeType": "application/x-php"
+      },
+      {
+        "name": "Shell",
+        "ext": [
+          "sh"
+        ],
+        "mimeType": "application/x-shellscript"
+      },
+      {
+        "name": "SQL",
+        "ext": [
+          "sql"
+        ],
+        "mimeType": "application/sql"
+      },
+      {
+        "name": "HTML",
+        "ext": [
+          "html"
+        ],
+        "mimeType": "text/html"
+      },
+      {
+        "name": "CSS",
+        "ext": [
+          "css"
+        ],
+        "mimeType": "text/css"
+      },
+      {
+        "name": "JSON",
+        "ext": [
+          "json"
+        ],
+        "mimeType": "application/json"
+      },
+      {
+        "name": "YAML",
+        "ext": [
+          "yaml"
+        ],
+        "mimeType": "application/yaml"
+      },
+      {
+        "name": "TOML",
+        "ext": [
+          "toml"
+        ],
+        "mimeType": "application/toml"
+      },
+      {
+        "name": "XML",
+        "ext": [
+          "xml"
+        ],
+        "mimeType": "application/xml"
+      },
+      {
+        "name": "Markdown",
+        "ext": [
+          "md"
+        ],
+        "mimeType": "text/markdown"
+      },
+      {
+        "name": "Patch",
+        "ext": [
+          "patch"
+        ],
+        "mimeType": "text/x-patch"
+      },
+      {
+        "name": "Log",
+        "ext": [
+          "log"
+        ],
+        "mimeType": "text/x-log"
+      },
+      {
+        "name": "Folder",
+        "ext": [
+          "folder"
+        ],
+        "mimeType": "inode/directory"
+      }
+    ]
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": [
+          "slimstudio"
+        ]
+      }
+    }
+  }
+}

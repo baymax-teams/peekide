@@ -653,3 +653,26 @@ button.statusbar-item {
   color: var(--fg-secondary);
   font-size: var(--font-size-small);
 }
+
+/* ── 单文件窗口 ── */
+
+.files-path {
+  min-width: 0;
+  padding: 0 8px;
+  color: var(--fg-secondary);
+}
+
+.files-owner {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-right: 6px;
+}
+
+.files-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--gap-island);
+}

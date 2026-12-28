@@ -21,6 +21,7 @@ import { initShortcuts } from './shortcuts';
 import { initNativeMenu } from './nativeMenu';
 import { setHome } from './paths';
 import { panelId } from '@/state/viewMode';
+import { initOutside, useLoose } from './loose';
 import { closePanel, initPanels, panelReady } from './panelWindows';
 import { LAST_PROJECT, confirmLeave, openForPanel, openProjectPath, reloadRecent } from './projects';
 import { initRootWatch } from './rootWatch';
@@ -100,8 +101,12 @@ async function start() {
     panelReady();
     return void reportReady();
   }
-  await openInitialProject().catch(() => {});
-  initGitCheck();
+  if (useLoose.getState().on) void initOutside().catch(() => {});
+  else {
+    await openInitialProject().catch(() => {});
+    void initOutside().catch(() => {});
+    initGitCheck();
+  }
   void reportReady();
 }
 

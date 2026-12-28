@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- 打包时并入应用的 Info.plist。出现在访达的“打开方式”里，但排在后面（Alternate），不抢现有的默认程序。 -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Source code and text</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.source-code</string>
+        <string>public.script</string>
+        <string>public.text</string>
+        <string>public.json</string>
+        <string>public.xml</string>
+        <string>public.yaml</string>
+        <string>net.daringfireball.markdown</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Code files without a system type</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>kt</string><string>kts</string><string>groovy</string><string>gradle</string><string>scala</string>
+        <string>ts</string><string>mts</string><string>cts</string><string>tsx</string><string>jsx</string><string>mjs</string><string>cjs</string>
+        <string>vue</string><string>svelte</string><string>astro</string><string>go</string><string>rs</string><string>dart</string><string>lua</string>
+        <string>scss</string><string>less</string><string>jsonc</string><string>json5</string><string>toml</string><string>ini</string><string>conf</string>
+        <string>properties</string><string>env</string><string>http</string><string>rest</string><string>proto</string><string>graphql</string><string>tf</string>
+        <string>sql</string><string>md</string><string>patch</string><string>diff</string><string>log</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>Folder</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>LSHandlerRank</key>
+      <string>Alternate</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>public.folder</string>
+      </array>
+    </dict>
+  </array>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>dev.slimstudio.desktop</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>slimstudio</string>
+      </array>
+    </dict>
+  </array>
+</dict>
+</plist>

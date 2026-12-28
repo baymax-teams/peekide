@@ -1,9 +1,10 @@
 /** 从访达 / 资源管理器拖入：目录即打开，补丁文件则打开“应用补丁”。 */
 import { create } from 'zustand';
-import { isTauri } from '@/api/client';
+import { isTauri, rpc } from '@/api/client';
 import { isModalOpen } from '@/ui';
 import { services } from '@/services';
 import { useProject } from '@/state/project';
+import { openOutside } from './loose';
 import { openProjectPath } from './projects';
 import { guard } from './serviceUtil';
 import { tr } from '@/i18n';
@@ -15,7 +16,16 @@ export function openDropped(paths: string[]): void {
   if (!paths.length || isModalOpen()) return;
   const [path] = paths;
   if (paths.length === 1 && /\.(patch|diff)$/i.test(path) && useProject.getState().project) void guard(tr('Apply Patch', '应用补丁'), () => services.applyPatch('file', { path }));
-  else void openProjectPath(path);
+  else void openPaths(paths);
+}
+
+/** 目录打开为项目；文件按“从外部打开”的规则处理。 */
+async function openPaths(paths: string[]) {
+  const isDir = await Promise.all(paths.map((p) => rpc('files.isDirectory', { path: p }).catch(() => true)));
+  const files = paths.filter((_, i) => !isDir[i]);
+  if (files.length) await openOutside(files);
+  const dir = paths.find((_, i) => isDir[i]);
+  if (dir) await openProjectPath(dir);
 }
 
 export function initFolderDrop() {

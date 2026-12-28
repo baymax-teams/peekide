@@ -7,10 +7,12 @@ import { useSettingsStore } from '@/state/settings';
 import { DialogHost, Spinner } from '@/ui';
 import { ErrorBoundary, Failure } from './ErrorBoundary';
 import { bootstrap } from './bootstrap';
+import { useLoose } from './loose';
 import { usePanelReady } from './panelWindows';
 import { useOpening } from './projects';
 import { panelId } from '@/state/viewMode';
 import { MainWindow } from './shell/MainWindow';
+import { FileWindow } from './shell/FileWindow';
 import { PanelWindow } from './shell/PanelWindow';
 import { TitleBar } from './shell/MainToolbar';
 import { useSlot } from './slots';
@@ -57,8 +59,10 @@ function Content({ ready }: { ready: boolean }) {
   const opening = useOpening((s) => s.path);
   const Welcome = useSlot('welcomeScreen');
   const handed = usePanelReady();
+  const loose = useLoose((s) => s.on);
   if (panelId) return project && handed ? <PanelWindow id={panelId} /> : <Loading />;
   if (project) return <MainWindow key={project.id} />;
+  if (loose && ready) return <FileWindow />;
   if (!ready || opening) return <Loading text={opening ? tr('Opening project…', '正在打开项目…') : undefined} />;
   return Welcome ? <Welcome /> : null;
 }

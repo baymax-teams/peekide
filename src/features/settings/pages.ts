@@ -3,10 +3,10 @@ import { McpPage } from '@/features/mcp/McpPage';
 import { SdkPage } from '@/features/sdk/SdkPage';
 import { ShelfLocationField } from '@/features/shelf/LocationField';
 import { tr } from '@/i18n';
-import { ConfirmationsField, ColumnsField, GitExecutableField, MappingsPage, ProtectedBranchesField, UpdatePathsField } from './customFields';
+import { ConfirmationsField, ColumnsField, GitExecutableField, MappingsPage, ProtectedBranchesField, UpdatePathsField, DefaultAppsField } from './customFields';
 import { KeymapPage } from './KeymapPage';
 import type { Page } from './schema';
-import { isMac } from '@/platform';
+import { isMac, isWindows } from '@/platform';
 
 /** 每次调用重新生成，文案随当前语言。 */
 export function settingsPages(): Page[] {
@@ -35,6 +35,21 @@ export function settingsPages(): Page[] {
               kind: 'text', path: 'appearance.externalEditor', label: tr('External editor:', '外部编辑器：'), mono: true, placeholder: 'code -g {file}:{line}',
               comment: tr('Command used by “Jump to Source”. {file} and {line} are replaced. Leave empty to use the system default application.', '“跳到源文件”使用的命令，{file} 与 {line} 会被替换。留空则用系统默认程序打开。'),
             },
+          ],
+        },
+        {
+          title: tr('Opening from Other Programs', '从其他程序打开'),
+          fields: [
+            {
+              kind: 'select', path: 'appearance.openFilesIn', label: tr('When a single file is opened:', '打开单个文件时：'),
+              options: [{ value: 'file', label: tr('Show only the file', '只看这个文件') }, { value: 'project', label: tr('Open its project', '打开所在工程') }, { value: 'ask', label: tr('Ask every time', '每次询问') }],
+              comment: tr('From the file manager or another tool. A file that belongs to a project already open is always shown there', '指从文件管理器或其他工具打开。文件属于已经打开的工程时，总是在那个窗口里显示'),
+            },
+            ...(isWindows ? [
+              { kind: 'check' as const, path: 'appearance.openWith' as const, label: tr('Offer SlimStudio under “Open with” for code files', '在代码文件的“打开方式”里列出 SlimStudio'), comment: tr('Also accepts slimstudio:// links from other tools. Your default programs are not changed', '同时接受其他工具发来的 slimstudio:// 链接。不会改动现在的默认程序') },
+              { kind: 'check' as const, path: 'appearance.folderMenu' as const, label: tr('Add “Open in SlimStudio” to the context menu of folders', '在文件夹的右键菜单里加上“在 SlimStudio 中打开”') },
+              { kind: 'custom' as const, label: tr('Default programs:', '默认程序：'), component: DefaultAppsField },
+            ] : []),
           ],
         },
         { title: tr('System Settings', '系统设置'), fields: [{ kind: 'check', path: 'appearance.reopenLastProject', label: tr('Reopen projects on startup', '启动时重新打开项目') }, { kind: 'check', path: 'ui.update.autoCheck', label: tr('Check for updates automatically', '自动检查更新'), comment: tr('Asks GitHub for the latest version on startup and every 6 hours. Nothing is downloaded until you confirm', '启动时和每隔 6 小时向 GitHub 查询最新版本，确认之后才会下载') }] },

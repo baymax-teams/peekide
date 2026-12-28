@@ -4345,6 +4345,7 @@ dependencies = [
  "webview2-com",
  "windows",
  "windows-version",
+ "winreg 0.55.0",
 ]
 
 [[package]]

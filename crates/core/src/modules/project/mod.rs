@@ -113,6 +113,7 @@ struct SetRootsArgs {
 pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
     match cmd {
         "project.open" => rpc::ok(open(eng, &args::<PathArgs>(a)?.path).await?),
+        "project.enclosing" => rpc::ok(enclosing(eng, &args::<PathArgs>(a)?.path)),
         "project.close" => {
             close(eng, &args::<ProjectArgs>(a)?.project).await?;
             Ok(Value::Null)
@@ -221,6 +222,23 @@ pub async fn open(eng: &Arc<Engine>, path: &Path) -> Result<ProjectInfo> {
     watch::sync(eng).await;
     autofetch::ensure_started(eng);
     Ok(after)
+}
+
+/// 说明一个目录是工程的文件。
+const MARKERS: [&str; 13] = ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "package.json", "go.mod", "Cargo.toml", "pyproject.toml", ".slimstudio", ".idea", ".vscode", "composer.json"];
+
+/// 一个文件属于哪个工程：打开过的优先，其次是所在的仓库，再次是最外层带工程文件的目录。都没有则为空。
+fn enclosing(eng: &Engine, file: &Path) -> Value {
+    let home = dirs::home_dir();
+    let up = || file.ancestors().skip(1).filter(|d| d.parent().is_some()).take_while(|d| Some(*d) != home.as_deref());
+    let recent = recent::paths(eng);
+    let known = up().find(|d| recent.iter().any(|r| roots::same_path(r, d)));
+    let repo = || up().find(|d| d.join(".git").exists());
+    let marked = || up().filter(|d| MARKERS.iter().any(|m| d.join(m).exists())).last();
+    match known.or_else(repo).or_else(marked) {
+        Some(d) => json!({"path": d, "name": d.file_name().map(|n| n.to_string_lossy())}),
+        None => Value::Null,
+    }
 }
 
 async fn close(eng: &Arc<Engine>, id: &str) -> Result<()> {
