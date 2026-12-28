@@ -2,6 +2,24 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
+## 0.6.1
+
+- Tool windows have view modes: dock pinned, dock unpinned, undock over the editor, float, and a window of their own that can sit on another screen. Choose one under View Mode in the options menu of the tool window. Find, Run, Terminal, Git and Maven can have a window of their own; programs in the terminal keep running while it moves
+- Updates resume where the connection broke and retry by themselves, also after the app is reopened
+- Running something straight from a file leaves a run configuration in the top right corner, so it can be started again from there
+- Starting Java shows which JDK is used and why, and it can be changed on the spot. Maven and Gradle show their progress while dependencies are downloaded for the first time instead of staying silent
+- Go: `DYLD_` variables set in a configuration reach the program when debugging on macOS
+- New built-in editor font: Geist Mono. The origins of third-party code, icons and fonts are listed under About → Open-source notices
+
+---
+
+- 工具窗口有了视图模式：停靠固定、停靠不固定、浮在内容上、浮动，以及可以放到另一块屏幕上的独立窗口。在工具窗口的选项菜单 → 视图模式 里选。查找、运行、终端、Git、Maven 可以放进独立窗口；移动终端时里面的程序不会中断
+- 更新下载断线后会自动重试并从断点接着下，重开应用后也能接上
+- 从文件里直接运行的内容会在右上角留下一份运行配置，下次直接点就行
+- 启动 Java 时写明用的是哪个 JDK、为什么选它，可以当场换。Maven、Gradle 第一次下载依赖时照常显示过程，不再一声不响
+- Go：在 macOS 上调试时，配置里设的 `DYLD_` 变量能传到程序
+- 内置编辑器字体换成 Geist Mono。第三方代码、图标与字体的来源见 关于 → 开源说明
+
 ## 0.6.0
 
 - On macOS the app is signed and notarized by Apple: it opens without going to System Settings first

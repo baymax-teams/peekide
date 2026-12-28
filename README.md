@@ -50,6 +50,7 @@ You don't need a whole IDE for that. You need its Git window, its Run window and
 - **Search**: text across files with replace, files by name
 - **Code intelligence**: go to the right definition and complete members by following types in your source files. For full precision, turn on a language server for Java, TypeScript, Python, Go or Rust; they are off by default, installed only when you ask, and stop when idle
 - **Terminal and HTTP requests**: a built-in terminal; send requests straight from `.http` files, with environments
+- **Arrange it your way**: dock tool windows, let them hide or float, or give Find, Run, Terminal, Git and Maven a window of their own on another screen
 - **AI review**: start a round before you let the AI work, then see everything it changed since, committed or not. Leave comments on lines and hand them back in one go
 - **For AI clients**: an optional local MCP server lets Claude Code and others start your saved configurations, read their output, see changes, pick up your review comments and search. Off by default
 
@@ -59,11 +60,11 @@ Get them from the [latest release](https://github.com/baymax-teams/slimstudio/re
 
 | Platform | File | Notes |
 | --- | --- | --- |
-| Windows 10 or later, Intel or AMD | `SlimStudio_0.6.0_windows-x86_64-setup.exe` | Not code-signed, so SmartScreen may warn you: choose **More info → Run anyway**. |
-| Windows 11, ARM | `SlimStudio_0.6.0_windows-aarch64-setup.exe` | Same as above. |
-| macOS 12 or later, Intel | `SlimStudio_0.6.0_macos-x86_64.dmg` | Signed and notarized by Apple. Drag SlimStudio to Applications and open it. |
-| macOS 12 or later, Apple silicon | `SlimStudio_0.6.0_macos-aarch64.dmg` | Same as above. |
-| Linux, Intel or AMD | `SlimStudio_0.6.0_linux-x86_64.AppImage` | Works on any recent distribution. Make it executable, then run it. `.deb` and `.rpm` packages are there too. |
+| Windows 10 or later, Intel or AMD | `SlimStudio_0.6.1_windows-x86_64-setup.exe` | Not code-signed, so SmartScreen may warn you: choose **More info → Run anyway**. |
+| Windows 11, ARM | `SlimStudio_0.6.1_windows-aarch64-setup.exe` | Same as above. |
+| macOS 12 or later, Intel | `SlimStudio_0.6.1_macos-x86_64.dmg` | Signed and notarized by Apple. Drag SlimStudio to Applications and open it. |
+| macOS 12 or later, Apple silicon | `SlimStudio_0.6.1_macos-aarch64.dmg` | Same as above. |
+| Linux, Intel or AMD | `SlimStudio_0.6.1_linux-x86_64.AppImage` | Works on any recent distribution. Make it executable, then run it. `.deb` and `.rpm` packages are there too. |
 
 SlimStudio checks for new versions and can install them for you: **Help → Check for Updates**. You can turn the automatic check off in Settings.
 
@@ -91,7 +92,7 @@ Built with Tauri 2, Rust, React and TypeScript.
 
 ## Status
 
-This is an early release (0.6.0). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Bug reports are welcome in [Issues](https://github.com/baymax-teams/slimstudio/issues).
+This is an early release (0.6.1). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Bug reports are welcome in [Issues](https://github.com/baymax-teams/slimstudio/issues).
 
 ## License
 
