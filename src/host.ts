@@ -6,6 +6,8 @@
  */
 export interface HostPage {
   base: string;
+  /** 那个程序的名字，用在“跟随 …”这类文案里。 */
+  name?: string;
   /** 服务器的系统，决定路径怎么写。 */
   platform: 'macos' | 'windows' | 'linux';
   /** 服务器上的家目录，用于把路径显示成 `~`。 */
@@ -18,8 +20,19 @@ function read(): HostPage | null {
   const text = typeof document === 'undefined' ? null : document.querySelector('meta[name="slimstudio-host"]')?.getAttribute('content');
   if (!text) return null;
   const h = JSON.parse(text);
-  return { base: String(h.base), platform: h.platform, home: h.home, without: Array.isArray(h.without) ? h.without : [] };
+  return { base: String(h.base), name: h.name, platform: h.platform, home: h.home, without: Array.isArray(h.without) ? h.without : [] };
 }
 
 export const host = read();
 export const without = (name: string) => !!host?.without.includes(name);
+
+/**
+ * 那个程序可以把自己的深浅色与语言写在 `<html data-host-scheme="dark|light" data-host-lang="zh-CN">` 上，随时可以改。
+ * 主题为“跟随”时 `<html>` 上会有 data-host-theme，它可以用自己的样式表给 tokens.css 里的变量换一套取值。
+ */
+const around = () => (host ? document.documentElement.dataset : {});
+export const hostScheme = () => around().hostScheme as 'dark' | 'light' | undefined;
+export const hostLang = () => around().hostLang || undefined;
+export function onHostScheme(changed: () => void) {
+  if (host) new MutationObserver(changed).observe(document.documentElement, { attributeFilter: ['data-host-scheme'] });
+}

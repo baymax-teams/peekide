@@ -5,7 +5,7 @@ import { on, rpc, toRpcError } from '@/api/client';
 import type { ContentPayload, FileId } from '@/api/contract';
 import { tr } from '@/i18n';
 import { fileKey } from '@/state/changes';
-import { notify, notifyError } from '@/state/notifications';
+import { notify, notifyError, removeNotification } from '@/state/notifications';
 import { confirm } from '@/ui';
 import { fileName } from './format';
 
@@ -21,6 +21,8 @@ export interface DocState {
 }
 
 const IDLE_SAVE = 15_000;
+/** 连不上服务器时的提示，存成功后撤掉。 */
+const unsaved = (file: FileId) => `unsaved:${fileKey(file)}`;
 
 export const isDirty = (s: DocState) => !!s.disk && s.text !== s.disk.text;
 export const isEditable = (p: ContentPayload) => p.exists && !p.binary && !p.tooLarge && !p.lossy && !p.submoduleCommit && !p.isSymlink;
@@ -32,8 +34,11 @@ export class FileDocument {
   private refresh: ReturnType<typeof setTimeout> | undefined;
   /** 自动保存失败过的文本；同样的内容不反复弹错误。 */
   private failed: string | null = null;
-  /** 用户同意放弃的那一份编辑；之后又改过就要重新问。 */
+  /** 已经提示过连不上服务器。 */
+  private told = false;
+  /** 用户同意放弃（或正在问要不要放弃）的那一份编辑：不能再自动写下去；之后又改过就要重新问。 */
   abandoned: string | null = null;
+  private closed = false;
   private loading = 0;
   private off: (() => void)[];
 
@@ -88,9 +93,15 @@ export class FileDocument {
 
   edit = (text: string) => {
     this.use.setState({ text });
-    clearTimeout(this.idle);
-    this.idle = setTimeout(() => void this.save(), IDLE_SAVE);
+    this.saveLater();
   };
+
+  /** 过一会儿自动保存。 */
+  saveLater() {
+    clearTimeout(this.idle);
+    // 保存可能卡在半路，等它失败时标签已经关了。
+    if (!this.closed) this.idle = setTimeout(() => void this.save(), IDLE_SAVE);
+  }
 
   /** 采用磁盘内容，丢弃编辑。 */
   takeDisk = () => {
@@ -114,7 +125,7 @@ export class FileDocument {
     while (this.saving) await this.saving;
     const s = this.state;
     if (!isDirty(s)) return true;
-    if (s.conflict || (!manual && this.failed === s.text)) return false;
+    if (s.conflict || (!manual && (this.failed === s.text || this.abandoned === s.text))) return false;
     this.saving = this.write(s.text, s.disk!, manual).finally(() => (this.saving = null));
     return this.saving;
   };
@@ -125,12 +136,21 @@ export class FileDocument {
     try {
       const { hash } = await rpc('content.save', { file: this.file, text, encoding, bom: disk.bom, eol, expectedHash: disk.exists ? disk.hash : null });
       this.failed = null;
+      if (this.told) removeNotification(unsaved(this.file));
+      this.told = false;
       // 保存前发起的读取已经过期。
       this.loading++;
       this.use.setState((s) => ({ disk: { ...disk, exists: true, text, hash, encoding, eol }, loads: s.loads + 1 }));
       return true;
     } catch (e) {
       const err = toRpcError(e);
+      // 连不上服务器不是这段文字的问题，过一会儿再存，直到存成；只在第一次提示。
+      if (err.code === 'transport') {
+        this.saveLater();
+        if (manual || !this.told) notify({ type: 'error', key: unsaved(this.file), title: tr('Cannot Save File', '无法保存文件'), content: err.message });
+        this.told = true;
+        return false;
+      }
       this.failed = text;
       if (err.code === 'fileChanged') {
         setTimeout(() => void this.load());
@@ -161,6 +181,8 @@ export class FileDocument {
   }
 
   dispose() {
+    this.closed = true;
+    if (this.told) removeNotification(unsaved(this.file));
     clearTimeout(this.idle);
     clearTimeout(this.refresh);
     this.off.forEach((f) => f());
@@ -184,6 +206,8 @@ export async function settleDocument(file: FileId): Promise<boolean> {
   // 保存期间标签仍可输入，直到没有未保存的内容才算完。
   while (isDirty(d.state) && d.abandoned !== d.state.text) {
     if (await d.save(true)) continue;
+    // 问的这段时间里连接可能恢复，不能抢在用户回答之前存下去。
+    d.abandoned = d.state.text;
     const drop = await confirm({
       title: tr('Unsaved Changes', '未保存的更改'),
       message: tr(`“${fileName(file.path)}” could not be saved. Close it and discard your edits?`, `“${fileName(file.path)}” 未能保存。关闭并放弃你的编辑？`),
@@ -191,7 +215,10 @@ export async function settleDocument(file: FileId): Promise<boolean> {
       type: 'warning',
       danger: true,
     });
-    if (!drop) return false;
+    if (!drop) {
+      keepDocument(file);
+      return false;
+    }
     d.abandoned = d.state.text;
   }
   return true;
@@ -200,7 +227,9 @@ export async function settleDocument(file: FileId): Promise<boolean> {
 /** 用户最终留下了：之前同意放弃的编辑，下次关闭时要重新问。 */
 export const keepDocument = (file: FileId) => {
   const d = docs.get(fileKey(file));
-  if (d) d.abandoned = null;
+  if (!d || d.abandoned === null) return;
+  d.abandoned = null;
+  if (isDirty(d.state)) d.saveLater();
 };
 
 /** 标签关闭前调用。返回 false 阻止关闭。 */

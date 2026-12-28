@@ -4,8 +4,9 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/api/client', () => ({ rpc, on: () => () => {}, isTauri: false, toRpcError: (e: any) => ({ code: e.code ?? 'error', message: e.message }) }));
 const confirm = vi.hoisted(() => vi.fn());
 vi.mock('@/ui', () => ({ confirm }));
-vi.mock('@/state/notifications', () => ({ notify: vi.fn(), notifyError: vi.fn() }));
-const { closeDocument, keepDocument, openDocument, settleDocument } = await import('./fileDocument');
+const [notify, removeNotification] = vi.hoisted(() => [vi.fn(), vi.fn()]);
+vi.mock('@/state/notifications', () => ({ notify, notifyError: vi.fn(), removeNotification }));
+const { closeDocument, keepDocument, openDocument, saveAllDocuments, settleDocument } = await import('./fileDocument');
 
 const file = { root: '/r', path: 'f' };
 let disk = '';
@@ -67,4 +68,90 @@ it('先问后关：同意放弃的不再问第二遍，决定留下后要重新�
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(await closeDocument(file)).toBe(true);
   expect(confirm).toHaveBeenCalledTimes(2);
+});
+
+/** 由别的程序提供页面时才会有：连不上服务器。 */
+const offline = () => Object.assign(new Error('no answer'), { code: 'transport' });
+
+it('连不上服务器时过一会儿再存，只提示一次，存成后撤掉提示', async () => {
+  const d = await open();
+  vi.useFakeTimers();
+  try {
+    notify.mockReset();
+    const save = rpc.getMockImplementation()!;
+    let down = true;
+    rpc.mockImplementation(async (cmd: string, a: any) => {
+      if (down && cmd === 'content.save') throw offline();
+      return save(cmd, a);
+    });
+    d.edit('two');
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(disk).toBe('one');
+    expect(notify).toHaveBeenCalledTimes(1);
+    down = false;
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(disk).toBe('two');
+    expect(removeNotification).toHaveBeenCalled();
+    expect(await closeDocument(file)).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('连不上时放弃的编辑，恢复以后不会又写回去；留下的会接着存', async () => {
+  const d = await open();
+  vi.useFakeTimers();
+  try {
+    const save = rpc.getMockImplementation()!;
+    let down = true;
+    let hang: ((e: Error) => void) | null = null;
+    let slow = false;
+    rpc.mockImplementation((cmd: string, a: any) => {
+      if (cmd !== 'content.save' || !down) return save(cmd, a);
+      return slow ? new Promise((_, no) => (hang = no)) : Promise.reject(offline());
+    });
+    d.edit('two');
+    // 正在问的时候连接恢复了：用户还没有回答，不能先替他存下去。
+    confirm.mockImplementationOnce(async () => {
+      down = false;
+      await vi.advanceTimersByTimeAsync(40_000);
+      down = true;
+      return false;
+    });
+    expect(await settleDocument(file)).toBe(false);
+    expect(disk).toBe('one');
+    // 选了留下：接着自动存。
+    keepDocument(file);
+    down = false;
+    await vi.advanceTimersByTimeAsync(16_000);
+    expect(disk).toBe('two');
+
+    // 选了放弃，但窗口还没有真正关掉：别处要求全部保存时也不算它。
+    down = true;
+    d.edit('three');
+    confirm.mockResolvedValueOnce('ok');
+    expect(await settleDocument(file)).toBe(true);
+    down = false;
+    await saveAllDocuments();
+    await vi.advanceTimersByTimeAsync(40_000);
+    expect(disk).toBe('two');
+
+    // 补存卡在半路时关掉标签：它失败之后不能再给自己排下一次。
+    down = true;
+    slow = true;
+    d.edit('four');
+    const stuck = d.save();
+    await vi.advanceTimersByTimeAsync(0);
+    d.dispose();
+    hang!(offline());
+    await stuck;
+    down = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(disk).toBe('two');
+    slow = false;
+    d.abandoned = 'four';
+    expect(await closeDocument(file)).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

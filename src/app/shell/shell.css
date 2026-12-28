@@ -289,7 +289,7 @@
 }
 
 .stripe-btn.active .icon {
-  filter: brightness(0) invert(1);
+  filter: var(--icon-on-selection);
 }
 
 .stripe-dot {

@@ -30,6 +30,9 @@
   --toolwindow-header-height: 41px;
   --control-height: 28px;
   --focus-width: 3px;
+  /* 图标放在选中色、主按钮上时怎么变色；底色不深的主题要改掉。 */
+  --icon-on-selection: brightness(0) invert(1);
+  --icon-on-primary: brightness(0) invert(1);
   --scrollbar-width: 13px;
 
   /* 外壳 */

@@ -13,7 +13,7 @@ import { MainMenuButton } from '@/app/shell/MainMenuButton';
 import { cancelClone, removeClone, startClone, useClones } from '@/features/clone/clones';
 import type { CloneJob } from '@/features/clone/clones';
 import { without } from '@/host';
-import { tr } from '@/i18n';
+import { followText, tr } from '@/i18n';
 import { isMac } from '@/platform';
 import { services } from '@/services';
 import { patchSettings, useSettings } from '@/state/settings';
@@ -209,9 +209,9 @@ function Customize() {
     <div className="welcome-customize">
       <h2>{tr('Appearance', '外观')}</h2>
       <label>{tr('Theme:', '主题：')}</label>
-      <Select<Settings['appearance']['theme']> value={a.theme} onChange={(theme) => set({ theme })} aria-label={tr('Theme:', '主题：')} options={[{ value: 'system', label: tr('Sync with OS', '跟随系统') }, { value: 'dark', label: tr('Dark', '深色') }, { value: 'light', label: tr('Light', '浅色') }]} />
+      <Select<Settings['appearance']['theme']> value={a.theme} onChange={(theme) => set({ theme })} aria-label={tr('Theme:', '主题：')} options={[{ value: 'system', label: followText() }, { value: 'dark', label: tr('Dark', '深色') }, { value: 'light', label: tr('Light', '浅色') }]} />
       <label>{tr('Language:', '语言：')}</label>
-      <Select<Settings['appearance']['language']> value={a.language} onChange={(language) => set({ language })} aria-label={tr('Language:', '语言：')} options={[{ value: 'system', label: tr('Sync with OS', '跟随系统') }, { value: 'zh', label: '简体中文' }, { value: 'en', label: 'English' }]} />
+      <Select<Settings['appearance']['language']> value={a.language} onChange={(language) => set({ language })} aria-label={tr('Language:', '语言：')} options={[{ value: 'system', label: followText() }, { value: 'zh', label: '简体中文' }, { value: 'en', label: 'English' }]} />
       <label>{tr('Interface font size:', '界面字号：')}</label>
       <Select value={a.uiFontSize} onChange={(uiFontSize) => set({ uiFontSize })} aria-label={tr('Interface font size:', '界面字号：')} options={(SIZES.includes(a.uiFontSize) ? SIZES : [a.uiFontSize, ...SIZES]).map((v) => ({ value: v, label: String(v) }))} />
       <span />

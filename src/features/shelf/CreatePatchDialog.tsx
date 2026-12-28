@@ -4,6 +4,7 @@ import { rpc, toRpcError } from '@/api/client';
 import type { PatchSource, Root, ShelvedChange, ShelvedList } from '@/api/contract';
 import { displayPath, expandHome, isAbsolute, joinPath, splitPath } from '@/app/paths';
 import { pickDirectory, saveFile } from '@/app/pickers';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { isMac, isWindows } from '@/platform';
 import { services } from '@/services';
@@ -232,6 +233,7 @@ export async function createPatchFrom(source: PatchFrom, suggestedName: string, 
   if (saved === undefined) return;
   if (saved === null) return void copied();
   const shown = displayPath(saved);
+  if (without('desktop')) return void notify({ title, content: tr(`Successfully created patch ${shown}`, `已成功创建补丁 ${shown}`) });
   const reveal = await confirm({
     title,
     message: tr(`Successfully created patch ${shown}`, `已成功创建补丁 ${shown}`),

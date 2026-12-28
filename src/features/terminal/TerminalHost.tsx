@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { tr } from '@/i18n';
 import { openMenuAt, useThemeKind } from '@/ui';
-import { readClipboard } from '@/app/editing';
+import { clipboardText } from '@/app/PasteDialog';
 import type { TerminalPane } from './pane';
 
 export function TerminalHost({ pane, active, focus }: { pane: TerminalPane; active: boolean; focus?: number }) {
@@ -39,7 +39,7 @@ export function TerminalHost({ pane, active, focus }: { pane: TerminalPane; acti
         e.preventDefault();
         openMenuAt({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, [
           { text: tr('Copy', '复制'), icon: 'copy', disabled: !pane.term.hasSelection(), run: () => pane.copy() },
-          { text: tr('Paste', '粘贴'), icon: 'paste', run: async () => pane.term.paste(await readClipboard()) },
+          { text: tr('Paste', '粘贴'), icon: 'paste', run: async () => pane.term.paste((await clipboardText()) ?? '') },
           { text: tr('Select All', '全选'), run: () => pane.term.selectAll() },
           '-',
           { text: tr('Clear', '清空'), icon: 'delete', run: () => pane.term.clear() },

@@ -83,7 +83,7 @@ const noAnswer = (status?: number) =>
   new RpcError({
     code: 'transport',
     message:
-      status === 401 ? tr('You are signed out. Sign in again, then reload the page', '登录已失效，请重新登录后刷新页面')
+      status === 401 ? tr('You are signed out. Sign in again in another tab, then try again here. What you typed is still here', '登录已失效。请在另一个标签页重新登录，再回到这里重试；这里还没保存的内容都在')
       : status === 403 ? tr('You are not allowed to use this', '没有使用权限')
       : tr('The server does not answer. This page goes on as soon as it is back', '服务器没有回应，恢复后页面会自动继续'),
   });
@@ -100,18 +100,29 @@ function hostTransport(base: string): Transport {
     },
     subscribe(cb) {
       let server: string | undefined;
+      let heard = 0;
+      let es: EventSource | undefined;
       const open = () => {
-        const es = new EventSource(`${base}/events`);
-        es.onmessage = (m) => {
+        es?.close();
+        const mine = (es = new EventSource(`${base}/events`));
+        heard = Date.now();
+        mine.onmessage = (m) => {
+          heard = Date.now();
           const e = JSON.parse(m.data);
+          if (e.name === 'server.here') return;
           if (e.name !== 'server.hello') return cb(e.name, e.payload);
           // 后端重新启动过：项目、运行中的程序都要从头连上，页面留着的编号已经没有意义。
           if (server && server !== e.payload.id) void saveFirst().finally(() => window.location.reload());
+          // 断开过：先补存没存成的，再重读一遍，期间的事件已经错过了。
+          else if (server) void saveFirst().finally(() => cb('server.missed', null));
           server = e.payload.id;
         };
         // 连接被拒绝时浏览器会自己重试；收到错误状态则不会，要由这里再试。
-        es.onerror = () => es.readyState === EventSource.CLOSED && setTimeout(open, 3000);
+        mine.onerror = () => mine.readyState === EventSource.CLOSED && setTimeout(() => mine === es && open(), 3000);
       };
+      // 休眠、换网络以后，连接可能已经断了而浏览器不知道。后端至少每 15 秒会来一条消息，久等不到就重连。
+      setInterval(() => Date.now() - heard > 40_000 && open(), 5000);
+      window.addEventListener('online', open);
       open();
     },
   };

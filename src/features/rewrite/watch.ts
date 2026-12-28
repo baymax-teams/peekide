@@ -2,7 +2,7 @@
  * 监听仓库状态变化，处理在本应用流程之外发生的事：用户自行提交冲突结果、用命令行继续或中止操作、
  * 改写之后又有新提交等。
  */
-import { rpc } from '@/api/client';
+import { rpc, toRpcError } from '@/api/client';
 import type { PendingSavedChanges, RepoInfo } from '@/api/contract';
 import { tr } from '@/i18n';
 import { notify, notifyError, removeNotification } from '@/state/notifications';
@@ -57,7 +57,8 @@ function checkSaved(root: string) {
       if (saved.operation === 'merge') await exclusive([root], () => restoreSaved(root, 'merge', '合并'));
       else notifySaved(root, saved);
     } catch (e) {
-      notifyError(tr('Local changes were not restored', '本地更改未恢复'), e);
+      // 只是没连上服务器，说明不了改动有没有放回。
+      if (toRpcError(e).code !== 'transport') notifyError(tr('Local changes were not restored', '本地更改未恢复'), e);
     }
   }, SETTLE_MS);
 }

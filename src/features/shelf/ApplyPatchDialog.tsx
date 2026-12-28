@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { rpc, toRpcError } from '@/api/client';
 import type { ParsedPatchFile, ShelvedChange } from '@/api/contract';
-import { readClipboard } from '@/app/editing';
+import { canReadClipboard, readClipboard } from '@/app/editing';
+import { clipboardText } from '@/app/PasteDialog';
 import { displayPath, expandHome, isAbsolute, splitPath } from '@/app/paths';
 import { pickDirectory, pickFile } from '@/app/pickers';
 import { changelistsOn } from '@/features/commit/common';
@@ -135,7 +136,8 @@ function ApplyDialog({ source, close }: DialogProps<void> & { source: Source }) 
     async (force: boolean) => {
       if (source.kind === 'shelf') return force ? load({}, true) : undefined;
       if (source.kind === 'file') return isAbsolute(file) ? load({ path: file }, force) : undefined;
-      const now = await readClipboard();
+      const now = await (force ? clipboardText() : readClipboard());
+      if (now === undefined) return;
       if (now && (force || now !== latest.current.text)) {
         // 切换窗口时剪贴板里常是普通文字，此时保留已载入的补丁。
         if (!force && !looksLikePatch(now)) return;
@@ -387,7 +389,7 @@ function ApplyDialog({ source, close }: DialogProps<void> & { source: Source }) 
         shelf ? (
           <Checkbox checked={remove} onChange={setRemove}>{removeAppliedText()}</Checkbox>
         ) : source.kind === 'clipboard' ? (
-          <Checkbox checked={live} onChange={setLive}>{tr('Analyze and apply patch from clipboard on the fly', '即时分析并应用剪贴板中的补丁')}</Checkbox>
+          <Checkbox checked={live && canReadClipboard()} disabled={!canReadClipboard()} onChange={setLive}>{tr('Analyze and apply patch from clipboard on the fly', '即时分析并应用剪贴板中的补丁')}</Checkbox>
         ) : undefined
       }
     >
@@ -436,7 +438,8 @@ export async function openApplyPatch(from: 'file' | 'clipboard', o: { path?: str
     if (path) await openDialog(ApplyDialog, { source: { kind: 'file', path } });
     return;
   }
-  const text = await readClipboard();
+  const text = await clipboardText();
+  if (text === undefined) return;
   const bad = () => notify({ type: 'warning', title: tr('Apply patch', '应用补丁'), content: tr('Clipboard content is not a patch', '剪贴板内容不是补丁') });
   if (!text.trim()) return void bad();
   try {

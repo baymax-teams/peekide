@@ -1,7 +1,7 @@
 use axum::{
     extract::State,
     http::StatusCode,
-    response::{sse::Event, IntoResponse, Response, Sse},
+    response::{sse::{Event, KeepAlive}, IntoResponse, Response, Sse},
     routing::{get, post},
     Json, Router,
 };
@@ -48,7 +48,9 @@ async fn events(State(app): State<App>) -> Response {
         }
     });
     let s = tokio_stream::once(hello).chain(news).map(|v| Ok::<_, Infallible>(Event::default().data(v.to_string())));
-    Sse::new(s).keep_alive(Default::default()).into_response()
+    // 作为消息而不是注释发出：页面才分得清是没有动静，还是连接已经断了。
+    let here = KeepAlive::new().interval(Duration::from_secs(15)).event(Event::default().data(r#"{"name":"server.here","payload":null}"#));
+    Sse::new(s).keep_alive(here).into_response()
 }
 
 async fn asked_to_stop() {

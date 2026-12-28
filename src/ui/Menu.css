@@ -73,7 +73,7 @@
 
 /* 选中项是实色底，图标统一成白色才看得清。 */
 .menu-item-active:not(.menu-item-disabled) .icon {
-  filter: brightness(0) invert(1);
+  filter: var(--icon-on-selection);
 }
 
 .menu-item-disabled .menu-trailing,

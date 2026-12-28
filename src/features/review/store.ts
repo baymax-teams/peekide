@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { on, rpc, toRpcError } from '@/api/client';
 import type { FileChange, FileId, ReviewComment, ReviewRound } from '@/api/contract';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import type { DiffFile } from '@/services';
 import { services } from '@/services';
@@ -108,7 +109,7 @@ export async function copyForAi() {
   const text = await rpc('review.prompt', { project: currentProject().id });
   if (!text) return;
   await services.copyToClipboard(`${tr('Please address these review comments:', '请处理下面这些审查意见：')}\n\n${text}\n`);
-  notify({ content: tr('Copied. Paste it into your AI client. Clients connected through MCP can read the comments themselves.', '已复制，粘贴给 AI 即可。通过 MCP 接入的 AI 可以自己读取。') });
+  notify({ content: without('mcp') ? tr('Copied. Paste it into the conversation with the AI.', '已复制，粘贴到和 AI 的对话里即可。') : tr('Copied. Paste it into your AI client. Clients connected through MCP can read the comments themselves.', '已复制，粘贴给 AI 即可。通过 MCP 接入的 AI 可以自己读取。') });
 }
 
 const shown = () => !!useLayout.getState().visible.review;

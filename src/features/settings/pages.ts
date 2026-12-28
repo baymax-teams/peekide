@@ -3,7 +3,7 @@ import { McpPage } from '@/features/mcp/McpPage';
 import { SdkPage } from '@/features/sdk/SdkPage';
 import { ShelfLocationField } from '@/features/shelf/LocationField';
 import { without } from '@/host';
-import { tr } from '@/i18n';
+import { followText, tr } from '@/i18n';
 import { ConfirmationsField, ColumnsField, GitExecutableField, MappingsPage, ProtectedBranchesField, UpdatePathsField, DefaultAppsField, CodexField, CommandLineField } from './customFields';
 import { KeymapPage } from './KeymapPage';
 import type { Page } from './schema';
@@ -23,8 +23,8 @@ export function settingsPages(): Page[] {
       groups: [
         {
           fields: [
-            { kind: 'select', path: 'appearance.theme', label: tr('Theme:', '主题：'), options: [{ value: 'system', label: tr('Sync with OS', '跟随系统') }, { value: 'dark', label: tr('Dark', '深色') }, { value: 'light', label: tr('Light', '浅色') }] },
-            { kind: 'select', path: 'appearance.language', label: tr('Language:', '语言：'), options: [{ value: 'system', label: tr('Sync with OS', '跟随系统') }, { value: 'zh', label: '简体中文' }, { value: 'en', label: 'English' }] },
+            { kind: 'select', path: 'appearance.theme', label: tr('Theme:', '主题：'), options: [{ value: 'system', label: followText() }, { value: 'dark', label: tr('Dark', '深色') }, { value: 'light', label: tr('Light', '浅色') }] },
+            { kind: 'select', path: 'appearance.language', label: tr('Language:', '语言：'), options: [{ value: 'system', label: followText() }, { value: 'zh', label: '简体中文' }, { value: 'en', label: 'English' }] },
             { kind: 'number', path: 'appearance.uiFontSize', label: tr('Interface font size:', '界面字号：'), min: 9, max: 24 },
             { kind: 'check', path: 'appearance.compactMode', label: tr('Compact mode', '紧凑模式'), comment: tr('UI elements take up less screen space', '界面元素占用更少的屏幕空间') },
             { kind: 'check', path: 'ui.shell.projectColors', label: tr('Use project colors in main toolbar', '在主工具栏使用项目颜色'), comment: tr('Distinguish projects with the toolbar gradient at a glance', '用工具栏的渐变色一眼区分项目') },

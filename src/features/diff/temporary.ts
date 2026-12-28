@@ -1,6 +1,6 @@
 /** 临时比较：剪贴板、空白差异与任意两个文件。两侧可以交换。 */
 import { EditorView } from '@codemirror/view';
-import { readClipboard } from '@/app/editing';
+import { clipboardText } from '@/app/PasteDialog';
 import type { FileId } from '@/api/contract';
 import { tr } from '@/i18n';
 import type { DiffFile, DiffRequest, DiffSide } from '@/services';
@@ -36,7 +36,9 @@ export async function compareWithClipboard() {
   const { state } = s.view;
   const sel = state.selection.main;
   const path = s.file?.path ?? '';
-  const clip = textSide(await readClipboard(), tr('From clipboard', '来自剪贴板'), name(path), true);
+  const copied = await clipboardText();
+  if (copied === undefined) return;
+  const clip = textSide(copied, tr('From clipboard', '来自剪贴板'), name(path), true);
   const whole = s.side && s.side.ref.kind !== 'text' ? s.side : textSide(state.doc.toString(), path ? name(path) : tr('Editor', '编辑器'), name(path));
   const right = sel.empty ? whole : textSide(state.sliceDoc(sel.from, sel.to), path ? tr(`Selection from ${name(path)}`, `${name(path)} 中的选中内容`) : tr('Selection from Editor', '编辑器中的选中内容'), name(path));
   show({ root: s.file?.root ?? '', path: path || 'text.txt', left: clip, right }, path ? tr(`Clipboard vs ${name(path)}`, `剪贴板与 ${name(path)}`) : tr('Clipboard vs Editor', '剪贴板与编辑器'));

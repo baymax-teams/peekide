@@ -35,7 +35,7 @@ function copyWithoutClipboard(text: string) {
   if (!done) throw new Error(tr('The browser did not allow copying', '浏览器不允许复制'));
 }
 /** 浏览器只在用户自己按下快捷键时才肯给出剪贴板的内容。 */
-const canReadClipboard = () => isTauri || !!navigator.clipboard;
+export const canReadClipboard = () => isTauri || !!navigator.clipboard;
 
 export async function writeClipboard(text: string) {
   if (isTauri) await (await import('@tauri-apps/plugin-clipboard-manager')).writeText(text);

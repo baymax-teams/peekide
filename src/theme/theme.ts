@@ -1,6 +1,7 @@
 /** 主题切换：根据设置与系统外观设置 <html data-theme>。 */
 import { isTauri } from '@/api/client';
 import type { Settings } from '@/api/contract';
+import { hostScheme, onHostScheme } from '@/host';
 import { platform } from '@/platform';
 import { getSettings, useSettingsStore } from '@/state/settings';
 import { useThemeKind } from '@/ui/Icon';
@@ -18,10 +19,11 @@ export function previewTheme(t: Theme | null) {
 
 function apply() {
   const a = { ...getSettings().appearance, ...(preview && { theme: preview }) };
-  const dark = a.theme === 'system' ? (media?.matches ?? true) : a.theme === 'dark';
+  const dark = a.theme === 'system' ? (hostScheme() ? hostScheme() === 'dark' : (media?.matches ?? true)) : a.theme === 'dark';
   const root = document.documentElement;
   root.dataset.theme = dark ? 'dark' : 'light';
   root.dataset.platform = platform;
+  root.toggleAttribute('data-host-theme', a.theme === 'system' && !!hostScheme());
   root.dataset.compact = String(a.compactMode);
   root.style.setProperty('--font-size', `${a.uiFontSize}px`);
   root.style.setProperty('--font-size-small', `${a.uiFontSize - 1}px`);
@@ -41,6 +43,7 @@ export function initTheme() {
   apply();
   if (isTauri) void import('@tauri-apps/api/core').then(({ invoke }) => invoke<boolean>('has_material')).then((on) => document.documentElement.toggleAttribute('data-material', on), () => {});
   media?.addEventListener('change', apply);
+  onHostScheme(apply);
   useSettingsStore.subscribe((s, p) => {
     if (s.settings?.appearance !== p.settings?.appearance) apply();
   });

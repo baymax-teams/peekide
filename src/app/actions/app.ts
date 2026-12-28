@@ -3,7 +3,7 @@ import { getAction, registerActions } from '@/actions/registry';
 import type { Action, Shortcut } from '@/actions/registry';
 import { isTauri, rpc } from '@/api/client';
 import { without } from '@/host';
-import { tr } from '@/i18n';
+import { followText, tr } from '@/i18n';
 import { isMac } from '@/platform';
 import { services } from '@/services';
 import { reloadChanges } from '@/state/changes';
@@ -116,7 +116,7 @@ async function quickSwitch() {
   if (v?.startsWith('theme:')) await patchSettings({ appearance: { theme: v.slice(6) as typeof cur } });
   else if (v?.startsWith('keymap:')) setUiState(KEYMAP_KEY, JSON.stringify({ ...keymap, custom: v === 'keymap:custom' }));
 }
-export const themeName = (t: 'system' | 'dark' | 'light') => (t === 'system' ? tr('Sync with OS', '跟随系统') : t === 'dark' ? tr('Dark', '深色') : tr('Light', '浅色'));
+export const themeName = (t: 'system' | 'dark' | 'light') => (t === 'system' ? followText() : t === 'dark' ? tr('Dark', '深色') : tr('Light', '浅色'));
 
 const statusBarVisible = () => getSettings().ui['shell.statusBar'] !== false;
 

@@ -3,12 +3,14 @@
  * 英文以 IDEA 的 *Bundle.properties 为准；中文用 Git 圈通用译法。
  * 语言切换后整棵界面树按 key 重新挂载，因此直接在 render 中调用即可。
  */
+import { host, hostLang } from './host';
+
 export type Lang = 'zh' | 'en';
 
 let current: Lang = detect();
 
 function detect(): Lang {
-  return typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+  return typeof navigator !== 'undefined' && (hostLang() ?? navigator.language).toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
 export function setLanguage(setting: 'system' | Lang) {
@@ -19,6 +21,9 @@ export function setLanguage(setting: 'system' | Lang) {
 export function lang(): Lang {
   return current;
 }
+
+/** 主题、语言的“跟随系统”；页面由别的程序提供时是跟随它。 */
+export const followText = () => (host?.name ? tr(`Same as ${host.name}`, `跟随 ${host.name}`) : tr('Sync with OS', '跟随系统'));
 
 export function tr(en: string, zh: string): string {
   return current === 'zh' ? zh : en;

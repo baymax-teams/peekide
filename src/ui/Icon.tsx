@@ -45,6 +45,7 @@ export function Icon({ name, size, disabled, title, className, style }: IconProp
   return (
     <span
       className={className ? `icon ${className}` : 'icon'}
+      data-icon={name}
       role={title ? 'img' : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}

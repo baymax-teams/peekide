@@ -124,7 +124,7 @@
 }
 
 .split-primary:not(.split-disabled) .split-arrow .icon {
-  filter: brightness(0) invert(1);
+  filter: var(--icon-on-primary);
 }
 
 .split-disabled .split-arrow {
