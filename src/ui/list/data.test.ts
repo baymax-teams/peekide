@@ -72,6 +72,17 @@ describe('AsyncRowSource', () => {
     await tick();
     expect(onError).toHaveBeenCalledTimes(2);
   });
+  it('asks for no rows past the end when the list got shorter', async () => {
+    const { s, load } = make();
+    s.setView(1, 1000);
+    s.ensure(970, 1000);
+    await tick();
+    load.mockClear();
+    s.setView(2, 5, false);
+    await tick();
+    expect(load.mock.calls).toEqual([[0, 5, 2]]);
+    expect(s.get(4)).toBe('2:4');
+  });
   it('loadRange waits for all rows', async () => {
     const { s } = make();
     s.setView(1, 35);

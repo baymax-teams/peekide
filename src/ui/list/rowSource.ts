@@ -78,7 +78,8 @@ export class AsyncRowSource<T> implements RowSource<T> {
     this.last = [from, to];
     if (!this.count) return;
     const max = Math.floor((this.count - 1) / this.size);
-    const a = Math.max(0, Math.floor(from / this.size));
+    // 滚到后面以后行数可能变少（例如换了过滤器），起点也要收回来。
+    const a = Math.min(max, Math.max(0, Math.floor(from / this.size)));
     const b = Math.min(max, Math.floor(Math.max(from, to - 1) / this.size));
     this.center = (a + b) / 2;
     // 只保留最新窗口的需求：快速拖动滚动条时，掠过的页不再排队。
