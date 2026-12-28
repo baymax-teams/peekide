@@ -85,7 +85,7 @@ fn sync_in(root: HKEY, prefix: &str, exe: &Path, open_with: bool, folder_menu: b
         w.set(r"Software\Classes\slimstudio", "", "URL:SlimStudio")?;
         w.set(r"Software\Classes\slimstudio", "URL Protocol", "")?;
         w.set(r"Software\Classes\slimstudio\DefaultIcon", "", &icon)?;
-        w.set(r"Software\Classes\slimstudio\shell\open\command", "", &open)?;
+        w.set(r"Software\Classes\slimstudio\shell\open\command", "", &format!("\"{exe}\" {} \"%1\"", crate::open::OPEN_URL))?;
     } else {
         w.remove_tree(r"Software\Classes\slimstudio")?;
     }
@@ -165,7 +165,7 @@ mod tests {
         assert_eq!(get(r"Software\Classes\Directory\Background\shell\SlimStudio\command", "").as_deref(), Some(r#""C:\软件\Slim Studio\slimstudio.exe" "%V""#));
         // 换了安装位置，跟着改。
         assert!(sync_in(HKEY_CURRENT_USER, &prefix, Path::new(r"D:\s\slimstudio.exe"), true, false).unwrap());
-        assert_eq!(get(r"Software\Classes\slimstudio\shell\open\command", "").as_deref(), Some(r#""D:\s\slimstudio.exe" "%1""#));
+        assert_eq!(get(r"Software\Classes\slimstudio\shell\open\command", "").as_deref(), Some(r#""D:\s\slimstudio.exe" --open-url "%1""#));
         assert_eq!(get(r"Software\Classes\Directory\shell\SlimStudio", ""), None);
         // 两个开关互不影响。
         assert!(sync(false, true));

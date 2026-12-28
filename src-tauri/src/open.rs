@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State, Url, WebviewWindow};
 
 pub const SCHEME: &str = "slimstudio";
+/// Windows 登记链接时用的参数，见 shell_menu.rs。
+pub const OPEN_URL: &str = "--open-url";
 
 /// 行列从 1 起；没有给出时为空。
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -82,6 +84,11 @@ fn split_position(a: &str) -> (&str, Option<u32>, Option<u32>) {
 /// 命令行参数，第一个是程序自己。`--goto`、`-g` 与 VS Code 写法相同，写不写都一样。
 pub fn parse(args: &[String], cwd: &Path) -> Request {
     let mut r = Request::default();
+    // 系统打开链接时用的写法：只认这一个，后面的一概不理。
+    // 有的程序不转义引号，链接里就能夹带别的参数。
+    if args.get(1).is_some_and(|a| a == OPEN_URL) {
+        return args.get(2).and_then(|u| link(&Url::parse(u).ok()?)).unwrap_or_default();
+    }
     let mut options = true;
     let mut args = args.iter().skip(1);
     while let Some(a) = args.next() {
@@ -136,7 +143,7 @@ pub fn link(u: &Url) -> Option<Request> {
     let get = |k: &str| u.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
     let path = if what == "review" { get("path") } else { get("file").or_else(|| get("folder")) }?;
     let p = Path::new(&path);
-    if !p.is_absolute() || path.starts_with(r"\\") || path.starts_with("//") || path.contains('\0') {
+    if !local(p) || path.contains('\0') {
         return None;
     }
     let mut r = Request::default();
@@ -146,6 +153,16 @@ pub fn link(u: &Url) -> Option<Request> {
     }
     r.add(p.to_path_buf(), get("line").and_then(|v| v.parse().ok()), get("column").and_then(|v| v.parse().ok()));
     (!r.is_empty()).then_some(r)
+}
+
+/// 本机上的绝对路径。网页也能写链接：网络路径哪怕只是看一眼，Windows 也会向那台主机发出登录信息。
+fn local(p: &Path) -> bool {
+    #[cfg(windows)]
+    // 看解析结果而不是开头的字符：`\/主机/共享` 这样混着写的也是网络路径。
+    let ok = matches!(p.components().next(), Some(std::path::Component::Prefix(x)) if matches!(x.kind(), std::path::Prefix::Disk(_)));
+    #[cfg(not(windows))]
+    let ok = !p.to_string_lossy().starts_with("//");
+    ok && p.is_absolute()
 }
 
 /// 系统送来的地址：文件，或者链接。
@@ -284,6 +301,12 @@ mod tests {
         assert!(run(&["--open-json", "not json"]).is_empty() && run(&["--open-json"]).is_empty());
         assert_eq!(run(&["--review", "sub"]).files, [FileAt { review: Some(Review::Changes), ..at(&dir.join("sub"), None, None) }]);
         assert_eq!(run(&["--review"]).files, [FileAt { review: Some(Review::Changes), ..at(dir, None, None) }]);
+        // 系统交来的链接：夹带的参数不算数。
+        let u = |extra: &[&str]| run(&[&[OPEN_URL], extra].concat());
+        let mut good = Url::parse("slimstudio://open").unwrap();
+        good.query_pairs_mut().append_pair("file", &dir.join("b.rs").to_string_lossy());
+        assert_eq!(u(&[good.as_str(), "--review", "sub"]).files, [at(&dir.join("b.rs"), None, None)]);
+        assert!(u(&["slimstudio://x", "b.rs"]).is_empty() && u(&["b.rs"]).is_empty() && u(&[]).is_empty());
         // 不认识的选项忽略；`--` 之后的都当作路径。
         assert_eq!(run(&["--flag", "-psn_0_1", "b.rs"]).files.len(), 1);
         assert_eq!(run(&["--", "-x.rs"]).files, [at(&dir.join("-x.rs"), None, None)]);
@@ -312,11 +335,14 @@ mod tests {
         let mut u = Url::parse("slimstudio://open").unwrap();
         u.query_pairs_mut().append_pair("folder", &d.path().to_string_lossy());
         assert_eq!(link(&u).unwrap().directory, canonical(d.path()));
-        for bad in [r"\\server\share\a.rs", "//server/share/a.rs", "a.rs", "", "../a.rs"] {
+        for bad in [r"\\server\share\a.rs", "//server/share/a.rs", r"\/server/share/a.rs", r"\\?\UNC\server\share\a.rs", r"\\.\pipe\x", "a.rs", "", "../a.rs"] {
             let mut u = Url::parse("slimstudio://open").unwrap();
             u.query_pairs_mut().append_pair("file", bad);
             assert_eq!(link(&u), None, "{bad}");
         }
+        // 在别的系统上它只是根目录下一个名字古怪的文件。
+        #[cfg(windows)]
+        assert!(!local(Path::new(r"/\server\share\a.rs")) && local(Path::new("C:/a.rs")));
         let mut u = Url::parse("slimstudio://review").unwrap();
         u.query_pairs_mut().append_pair("path", &d.path().to_string_lossy());
         assert!(link(&u).unwrap().files[0].review.is_some());

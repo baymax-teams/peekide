@@ -31,6 +31,21 @@ const ready = path.join(dir, 'ready');
 const report = () => (fs.existsSync(ready) ? JSON.parse(fs.readFileSync(ready, 'utf8')) : null);
 const link = (f, line) => `slimstudio://open?file=${encodeURIComponent(f)}&line=${line}`;
 
+/** 列出系统推荐用来打开某种文件的程序：显示名与路径。 */
+const HANDLERS = `param([string]$ext)
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices;
+[ComImport, Guid("F04061AC-1659-4a3f-A954-775AA57FC083"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IAssocHandler { void GetName([MarshalAs(UnmanagedType.LPWStr)] out string s); void GetUIName([MarshalAs(UnmanagedType.LPWStr)] out string s); }
+[ComImport, Guid("973810ae-9599-4b88-9e4d-6ee98c9552da"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] public interface IEnumAssocHandlers { [PreserveSig] int Next(int n, out IAssocHandler h, out int got); }
+public static class Handlers {
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)] static extern void SHAssocEnumHandlers(string ext, int filter, out IEnumAssocHandlers e);
+  public static string[] List(string ext) { IEnumAssocHandlers e; SHAssocEnumHandlers(ext, 1, out e); var l = new List<string>(); IAssocHandler h; int got; while (e.Next(1, out h, out got) == 0 && got == 1) { string a, b; h.GetName(out a); h.GetUIName(out b); l.Add(b + " " + a); } return l.ToArray(); }
+}
+'@
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+[Handlers]::List($ext)
+`;
+
 /** 与 AI 工具的用法一样：启动 slimstudio mcp，一行一条消息。设置里没打开，应当说明去哪里打开。 */
 const talk = (exe, env = {}) => execFileSync(exe, ['mcp'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, ...env }, input: [{ id: 1, method: 'initialize', params: {} }, { id: 2, method: 'tools/call', params: { name: 'list_projects' } }].map((m) => `${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`).join('') });
 
@@ -60,6 +75,15 @@ async function windows() {
   check('PATH 里原来的都还在', pathBefore.every((p) => userPath().includes(p)));
   // AI 工具从 PATH 里找到它：正式版是窗口程序，标准输入输出也要能用。
   check('slimstudio mcp', talk('slimstudio', { PATH: `${home};${process.env.PATH}` }).includes('AI Access'));
+  // 资源管理器右键的“打开方式”和 Qoder CN 的列表都来自这个接口，只列系统“推荐”的程序。
+  const list = path.join(dir, 'handlers.ps1');
+  fs.writeFileSync(list, HANDLERS);
+  const offered = (ext) => out('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', list, ext]).split(/\r?\n/);
+  for (const ext of ['.md', '.java', '.go']) {
+    const l = offered(ext);
+    console.log(ext, l.join(' | '));
+    check(`${ext} 的“打开方式”里有我们`, l.some((x) => x.toLowerCase().endsWith(exe.toLowerCase())));
+  }
   // 资源管理器“打开方式”走的就是这条命令；交给已经开着的那一个。
   ps(`Start-Process -FilePath '${exe}' -ArgumentList '"${b}"'`);
   await until('第二个文件进了同一个窗口', () => titles() === path.basename(b));
