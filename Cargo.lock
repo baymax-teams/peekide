@@ -4327,6 +4327,8 @@ name = "slimstudio"
 version = "0.6.0"
 dependencies = [
  "objc2-app-kit",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "slimstudio-core",
@@ -4338,6 +4340,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
+ "tempfile",
  "tokio",
  "webview2-com",
  "windows",

@@ -58,13 +58,17 @@ export function UpdateDialog({ close }: DialogProps<void>) {
         {s.phase === 'failed' && (
           <>
             <div className="selectable update-error" role="alert">{s.message}</div>
+            {s.kept && <div>{tr('The part already downloaded is kept; trying again continues from there.', '已下载的部分还留着，重试时接着下载。')}</div>}
             <div>{tr('You can also download the installer yourself: ', '也可以自己下载安装包：')}<ActionLink onClick={() => void openExternal(RELEASES)}>{tr('open the download page', '打开下载页面')}</ActionLink></div>
           </>
         )}
         {s.phase === 'downloading' && (
           <>
             <ProgressBar value={s.total ? s.received / s.total : null} label={title(s)} />
-            <div className="secondary">{s.total ? `${mb(s.received)} / ${mb(s.total)} MB` : `${mb(s.received)} MB`}</div>
+            <div className="secondary">
+              {s.total ? `${mb(s.received)} / ${mb(s.total)} MB` : `${mb(s.received)} MB`}
+              {s.waiting && ` · ${tr('Connection lost, trying again…', '连接断开，正在重试…')}`}
+            </div>
           </>
         )}
         {s.phase === 'ready' && <div>{tr('SlimStudio closes, installs the update and opens again. Programs started from it are stopped.', 'SlimStudio 会先关闭，装好后自动重新打开。由它启动的程序会一起停止。')}</div>}

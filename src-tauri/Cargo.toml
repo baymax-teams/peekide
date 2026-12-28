@@ -24,6 +24,8 @@ tauri-plugin-clipboard-manager = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
+# 与更新插件共用同一份，TLS 与系统代理由它决定。
+reqwest = { version = "0.13", default-features = false, features = ["stream"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "NSButton", "NSControl", "NSLayoutConstraint", "NSResponder", "NSView", "NSWindow"] }
@@ -33,3 +35,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 webview2-com = "0.39"
 windows-version = "0.1"
 windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+tempfile = "3"

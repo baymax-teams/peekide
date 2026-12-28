@@ -89,6 +89,14 @@ it('手动检查 → 下载 → 停止或完成 → 重启安装', async () => {
   await act(async () => push({ phase: 'downloading', release, received: 1048576, total: 4194304 }));
   expect(text()).toContain('1.0 / 4.0 MB');
   expect(document.querySelector('[role=progressbar]')!.getAttribute('aria-valuenow')).toBe('25');
+  await act(async () => push({ phase: 'downloading', release, received: 1048576, total: 4194304, waiting: true }));
+  expect(text()).toContain('正在重试');
+  await act(async () => push({ phase: 'failed', message: 'reset', release, kept: true }));
+  expect(text()).toContain('重试时接着下载');
+  calls = [];
+  await press('重试');
+  expect(calls).toEqual(['update_download']);
+  await act(async () => push({ phase: 'downloading', release, received: 1048576, total: 4194304 }));
   await press('停止');
   expect(calls).toContain('update_cancel');
   await act(async () => push({ phase: 'ready', release }));

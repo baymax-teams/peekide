@@ -1,6 +1,7 @@
 //! 应用自身的更新：查有没有新版本、下载并核对签名、退出时安装。
 //!
 //! 安装放在所有窗口关闭、后台工作收尾之后：Windows 的安装程序会立即结束本进程，不能让它打断写操作或留下孤儿进程。
+use crate::download;
 use serde::Serialize;
 use slimstudio_core::RpcError;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -12,8 +13,8 @@ use tokio::sync::Notify;
 /// 更新失败后重新启动自己时，用它把原因带给新进程。
 const FAILED: &str = "SLIMSTUDIO_UPDATE_FAILED";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
-/// 下载慢不要紧，一直没有数据才算断了。
-const STALLED: Duration = Duration::from_secs(60);
+/// 查询也会碰上断线，隔一会儿再问，总共问这么多次。
+const CHECK_TRIES: u32 = 3;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,10 +33,21 @@ pub enum Status {
     UpToDate,
     Available { release: Release },
     #[serde(rename_all = "camelCase")]
-    Downloading { release: Release, received: u64, total: Option<u64> },
+    Downloading {
+        release: Release,
+        received: u64,
+        total: Option<u64>,
+        /// 连接断了，正在自动重试。
+        waiting: bool,
+    },
     /// 已下载并核对过签名，等待重新启动。
     Ready { release: Release },
-    Failed { message: String, release: Option<Release> },
+    Failed {
+        message: String,
+        release: Option<Release>,
+        /// 已下载的部分还在，重试时接着下。
+        kept: bool,
+    },
 }
 
 #[derive(Default)]
@@ -82,7 +94,7 @@ fn error(e: impl std::fmt::Display) -> RpcError {
 pub fn update_status(state: State<'_, Updates>) -> Status {
     let mut s = state.inner.lock().unwrap();
     if let Some(message) = s.failed_install.take() {
-        s.status = Status::Failed { message, release: None };
+        s.status = Status::Failed { message, release: None, kept: false };
     }
     s.status.clone()
 }
@@ -100,9 +112,20 @@ pub async fn update_check(app: AppHandle, state: State<'_, Updates>) -> Result<S
     let _ = app.emit("update-changed", Status::Checking);
     let found = async {
         let updater = app.updater_builder().build().map_err(|e| e.to_string())?;
-        tokio::time::timeout(CHECK_TIMEOUT, updater.check()).await.map_err(|_| "timed out".to_string())?.map_err(|e| e.to_string())
+        let mut tries = 0;
+        loop {
+            let r = tokio::time::timeout(CHECK_TIMEOUT, updater.check()).await.map_err(|_| "timed out".to_string()).and_then(|r| r.map_err(|e| e.to_string()));
+            tries += 1;
+            if r.is_ok() || tries == CHECK_TRIES {
+                return r;
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
     }
     .await;
+    if let (Ok(u), Ok(d)) = (&found, dir(&app)) {
+        download::clean(&d, u.as_ref().map(|u| download::part_file(&d, u)).as_deref());
+    }
     Ok(match found {
         Ok(Some(u)) => {
             let release = Release { version: u.version.clone(), notes: u.body.clone().unwrap_or_default(), date: u.date.map(|d| d.to_string()) };
@@ -110,7 +133,7 @@ pub async fn update_check(app: AppHandle, state: State<'_, Updates>) -> Result<S
             state.set(&app, Status::Available { release })
         }
         Ok(None) => state.set(&app, Status::UpToDate),
-        Err(message) => state.set(&app, Status::Failed { message, release: None }),
+        Err(message) => state.set(&app, Status::Failed { message, release: None, kept: false }),
     })
 }
 
@@ -124,7 +147,7 @@ pub fn update_download(app: AppHandle, state: State<'_, Updates>) -> Result<(), 
         }
         let u = s.update.clone().ok_or_else(|| error("no update to download"))?;
         let release = Release { version: u.version.clone(), notes: u.body.clone().unwrap_or_default(), date: u.date.map(|d| d.to_string()) };
-        s.status = Status::Downloading { release: release.clone(), received: 0, total: None };
+        s.status = Status::Downloading { release: release.clone(), received: 0, total: None, waiting: false };
         (u, release)
     };
     let _ = app.emit("update-changed", state.status());
@@ -132,29 +155,47 @@ pub fn update_download(app: AppHandle, state: State<'_, Updates>) -> Result<(), 
     Ok(())
 }
 
+/// 没下完的留在这里，断线、停止、重开应用之后都从断点接着下。
+fn dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    let base = match &app.state::<crate::Isolated>().data_dir {
+        Some(d) => d.clone(),
+        None => app.path().app_data_dir().map_err(|e| e.to_string())?,
+    };
+    Ok(base.join("updates"))
+}
+
+async fn package(app: &AppHandle, update: &Update, release: &Release) -> Result<Vec<u8>, String> {
+    let state = app.state::<Updates>();
+    let part = download::part_file(&dir(app)?, update);
+    let client = reqwest::Client::builder().user_agent("SlimStudio").build().map_err(|e| e.to_string())?;
+    let mut again = false;
+    loop {
+        let mut shown: Option<(Instant, bool)> = None;
+        download::fetch(&client, update.download_url.as_str(), &part, |p| {
+            if shown.is_none_or(|(at, waiting)| waiting != p.waiting || at.elapsed() > Duration::from_millis(150)) {
+                shown = Some((Instant::now(), p.waiting));
+                state.set(app, Status::Downloading { release: release.clone(), received: p.received, total: p.total, waiting: p.waiting });
+            }
+        })
+        .await?;
+        let bytes = tokio::fs::read(&part).await.map_err(|e| e.to_string())?;
+        match update.verify(&bytes) {
+            Ok(()) => return Ok(bytes),
+            Err(e) => {
+                // 接起来的内容不对，留着它以后每次都会失败。
+                let _ = std::fs::remove_file(&part);
+                if std::mem::replace(&mut again, true) {
+                    return Err(e.to_string());
+                }
+            }
+        }
+    }
+}
+
 async fn download(app: AppHandle, update: Update, release: Release) {
     let state = app.state::<Updates>();
-    let last = std::sync::Mutex::new(Instant::now());
-    let (mut received, mut shown) = (0u64, Instant::now());
-    let work = update.download(
-        |n, total| {
-            received += n as u64;
-            *last.lock().unwrap() = Instant::now();
-            if shown.elapsed() > Duration::from_millis(150) {
-                shown = Instant::now();
-                state.set(&app, Status::Downloading { release: release.clone(), received, total });
-            }
-        },
-        || {},
-    );
-    let stalled = async {
-        while last.lock().unwrap().elapsed() < STALLED {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
-    };
     let result = tokio::select! {
-        r = work => r.map_err(|e| e.to_string()),
-        _ = stalled => Err("the connection stalled".into()),
+        r = package(&app, &update, &release) => r,
         _ = state.cancel.notified() => {
             state.set(&app, Status::Available { release });
             return;
@@ -166,7 +207,9 @@ async fn download(app: AppHandle, update: Update, release: Release) {
             state.set(&app, Status::Ready { release });
         }
         Err(message) => {
-            state.set(&app, Status::Failed { message, release: Some(release) });
+            crate::logfile::write(&format!("update: {message}"));
+            let kept = dir(&app).is_ok_and(|d| std::fs::metadata(download::part_file(&d, &update)).is_ok_and(|m| m.len() > 0));
+            state.set(&app, Status::Failed { message, release: Some(release), kept });
         }
     }
 }

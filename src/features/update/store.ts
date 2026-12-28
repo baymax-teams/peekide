@@ -18,8 +18,8 @@ export interface Release {
 export type UpdateStatus =
   | { phase: 'idle' | 'checking' | 'upToDate' }
   | { phase: 'available' | 'ready'; release: Release }
-  | { phase: 'downloading'; release: Release; received: number; total: number | null }
-  | { phase: 'failed'; message: string; release: Release | null };
+  | { phase: 'downloading'; release: Release; received: number; total: number | null; waiting?: boolean }
+  | { phase: 'failed'; message: string; release: Release | null; kept?: boolean };
 
 export interface UpdateBackend {
   available: boolean;
