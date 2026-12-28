@@ -76,9 +76,14 @@
 }
 
 .welcome-corner {
+  padding: 8px;
+}
+
+.welcome-corner .welcome-tab {
   display: flex;
-  gap: 4px;
-  padding: 14px 15px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
 }
 
 .welcome-main {

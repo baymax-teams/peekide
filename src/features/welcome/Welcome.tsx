@@ -60,8 +60,7 @@ export function Welcome() {
           </div>
           <span style={{ flex: 1 }} />
           <div className="welcome-corner">
-            <IconButton icon="settings" text={tr('Settings', '设置')} onClick={() => runAction('app.settings')} />
-            <IconButton icon="help" text={tr('Help', '帮助')} onClick={(e) => openMenuAt(e.currentTarget, ['app.keymap', 'app.showDataDir', 'app.about'], { placement: 'top-start' })} />
+            <button type="button" className="welcome-tab" onClick={() => runAction('app.settings')}><Icon name="settings" />{tr('Settings', '设置')}</button>
           </div>
         </aside>
         <main className="welcome-main">{tab === 'projects' ? <Projects /> : <Customize />}</main>
