@@ -9,7 +9,7 @@ identity.json：{"team": "…", "key": "证书的 SHA-1", "keychain": "钥匙串
 
 只适合应用里只有一个可执行文件的情况。有 Framework、插件、辅助程序的要从内到外逐个签，这里会拒绝。
 """
-import argparse, contextlib, fcntl, hashlib, json, os, plistlib, shlex, shutil, signal, struct, subprocess as sp, sys, time
+import argparse, contextlib, fcntl, hashlib, json, os, plistlib, re, shlex, shutil, signal, struct, subprocess as sp, sys, time
 from pathlib import Path
 
 os.umask(0o022)
@@ -174,29 +174,61 @@ class Package:
             run('xcrun', 'stapler', 'validate', again / self.app.name)
 
 
-def notarize(packages, who):
-    """几个一起提交。凭据在提交时读取，之后只是等结果。"""
+def submission(p, auth):
+    # 默认的“加速”线路在有些网络里丢包很重，一块都传不完；直连存储所在地慢一点，但是稳。
+    return ['xcrun', 'notarytool', 'submit', str(p.signed), *auth, '--no-s3-acceleration', '--wait', '--timeout', '60m', '--no-progress', '--output-format', 'json']
+
+
+def notarize(packages, who, tries=4):
+    """几个一起提交。凭据在提交时读取，之后只是等结果。传断了趁钥匙串还开着马上重试。"""
     auth = ['--keychain-profile', who['profile'], '--keychain', who['keychain']]
-    jobs = []
-    for p in packages:
-        say(f'{p.name}：正在上传给 Apple')
-        jobs.append((p, sp.Popen(['xcrun', 'notarytool', 'submit', str(p.signed), *auth, '--wait', '--timeout', '60m', '--no-progress', '--output-format', 'json'], stdout=sp.PIPE, stderr=sp.PIPE)))
-    bad = []
-    for p, job in jobs:
-        out, err = job.communicate()
-        try:
-            r = json.loads(out)
-        except ValueError:
-            r = {'status': (err or out).decode(errors='replace').strip()[-600:]}
-        p.note.update(submission=r.get('id'), status=r.get('status'))
-        say(f'{p.name}：{r.get("status")}（提交编号 {r.get("id")}）')
-        if r.get('id'):
-            log = sp.run(['xcrun', 'notarytool', 'log', r['id'], *auth], stdout=sp.PIPE, stderr=sp.DEVNULL).stdout
-            (p.signed.parent / f'{p.name}.notary.json').write_bytes(log)
-        if r.get('status') != 'Accepted':
-            bad.append(p.name)
+    jobs, bad = {}, []
+
+    def submit(p, n):
+        files = [open(p.dir / f'submit{n}.{x}', 'w+b') for x in ('out', 'err')]
+        jobs[p] = n, files, sp.Popen(submission(p, auth), stdin=sp.DEVNULL, stdout=files[0], stderr=files[1])
+
+    try:
+        for p in packages:
+            say(f'{p.name}：正在上传给 Apple')
+            submit(p, 1)
+        while jobs:
+            time.sleep(1)
+            for p, (n, files, job) in list(jobs.items()):
+                if job.poll() is None:
+                    continue
+                del jobs[p]
+                texts = []
+                for f in files:
+                    f.seek(0)
+                    texts.append(f.read().decode(errors='replace').strip())
+                    f.close()
+                try:
+                    r = json.loads(texts[0])
+                except ValueError:
+                    r = {}
+                if not r.get('id'):
+                    why = (texts[1] or texts[0])[-200:]
+                    # 只有网络问题值得重试；凭据不对，再试也一样。
+                    if n < tries and re.search(r'HTTPClientError|deadline|timed? ?out|multipart|connection|network', texts[0] + texts[1], re.I):
+                        say(f'{p.name}：没传完就断了，第 {n} 次重试')
+                        submit(p, n + 1)
+                        continue
+                    r = {'status': f'没有传上去：{why}'}
+                p.note.update(submission=r.get('id'), status=r.get('status'))
+                say(f'{p.name}：{r.get("status")}（提交编号 {r.get("id")}）')
+                if r.get('id'):
+                    # 等得久了钥匙串会自己锁上，那时取不到日志，不影响结果。
+                    with contextlib.suppress(sp.TimeoutExpired):
+                        log = sp.run(['xcrun', 'notarytool', 'log', r['id'], *auth], stdin=sp.DEVNULL, stdout=sp.PIPE, stderr=sp.DEVNULL, timeout=60).stdout
+                        (p.signed.parent / f'{p.name}.notary.json').write_bytes(log)
+                if r.get('status') != 'Accepted':
+                    bad.append(p.name)
+    finally:
+        for _, _, job in jobs.values():
+            job.kill()
     if bad:
-        raise RuntimeError('没有通过公证：' + '、'.join(bad))
+        raise RuntimeError('公证没有完成：' + '、'.join(bad))
 
 
 def work(root, who):
