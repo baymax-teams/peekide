@@ -22,7 +22,8 @@ pub fn is_test(command: &Option<String>) -> bool {
 pub async fn toolchain(ctx: &mut Context<'_>, sdk: &Option<String>) -> Result<()> {
     let r = sdk::resolve(ctx.eng, ctx.project, &ctx.cwd, Kind::Rust, sdk.as_deref()).await?;
     if r.sdk.is_some() || r.spec.is_some() {
-        r.require()?.apply(&mut ctx.env);
+        r.clone().require()?.apply(&mut ctx.env);
+        ctx.used.push(r);
     }
     ctx.default_env("CARGO_TERM_COLOR", "always");
     Ok(())

@@ -6,7 +6,7 @@ use super::java;
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
 use crate::modules::debug;
-use crate::modules::sdk::{self, Kind};
+use crate::modules::sdk::{self, Kind, Resolved};
 use crate::ports;
 use crate::proc::{self, Output, Proc, Stream};
 use crate::util;
@@ -46,6 +46,8 @@ struct State {
     ended: Option<i64>,
     command: String,
     debug_port: Option<u16>,
+    /// 用到的 SDK 与选它的依据，每种语言一份。
+    sdks: Vec<Resolved>,
 }
 
 pub struct Session {
@@ -86,7 +88,7 @@ impl Session {
         json!({
             "id": self.id, "configId": self.config.id, "name": self.config.name, "config": self.config, "shared": self.shared, "group": self.group,
             "phase": s.phase, "pid": s.pid, "port": self.port, "url": self.url, "debug": self.debug, "debugPort": s.debug_port,
-            "exitCode": s.code, "error": s.error, "started": self.started, "ended": s.ended, "command": s.command,
+            "exitCode": s.code, "error": s.error, "started": self.started, "ended": s.ended, "command": s.command, "sdks": s.sdks,
         })
     }
     pub fn write(&self, data: &[u8]) {
@@ -203,7 +205,7 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
             debug,
             started: util::now_ms(),
             out: Default::default(),
-            st: Mutex::new(State { phase: Phase::Preparing, pid: None, code: None, error: None, ended: None, command: String::new(), debug_port: None }),
+            st: Mutex::new(State { phase: Phase::Preparing, pid: None, code: None, error: None, ended: None, command: String::new(), debug_port: None, sdks: vec![] }),
             current: Default::default(),
             stop: CancellationToken::new(),
             config: item.config,
@@ -382,6 +384,23 @@ async fn launch(eng: &Arc<Engine>, s: &Arc<Session>, cmd: Command) -> Result<Arc
     Ok(proc)
 }
 
+/// 说明用了哪份 SDK。JDK 选错时编译往往卡住或报看不懂的错，因此在第一条命令之前就写进控制台。
+fn report(eng: &Engine, s: &Session, ctx: &mut Context<'_>) {
+    let new: Vec<Resolved> = std::mem::take(&mut ctx.used).into_iter().filter(|r| !s.st.lock().sdks.contains(r)).collect();
+    if new.is_empty() {
+        return;
+    }
+    for r in &new {
+        if let Some(j) = r.sdk.as_ref().filter(|_| r.kind == Kind::Java) {
+            s.out.push(Stream::Info, &format!("JDK {}  {}\n", j.version, j.home.display()));
+        }
+    }
+    s.update(eng, |st| {
+        st.sdks.retain(|o| new.iter().all(|r| r.kind != o.kind));
+        st.sdks.extend(new);
+    });
+}
+
 /// 执行一步准备工作；失败则整个启动终止。
 pub async fn step(eng: &Arc<Engine>, s: &Arc<Session>, cmd: Command) -> Result<()> {
     let display = cmd.display.clone();
@@ -403,6 +422,7 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
     let (how, _held) = if s.debug { debugger::launch(eng, &s.config, tool).map(|(l, h)| (Some(Arc::new(l)), h))? } else { (None, None) };
     let mut ctx = Context::new(eng, p, &s.config, s.port, how.clone())?;
     let cmd = assemble(eng, s, &mut ctx, &s.config).await?;
+    report(eng, s, &mut ctx);
     let command = cmd.display.clone();
     if let Some(l) = &how {
         s.out.hide(l.noise());
@@ -458,7 +478,9 @@ async fn assemble(eng: &Arc<Engine>, s: &Arc<Session>, ctx: &mut Context<'_>, c:
         return Err(RpcError::new("noModule", format!("Cannot find the module of {main_class}")).with(json!({"mainClass": main_class})));
     };
     let env = ctx.env.clone();
-    let classpath = match java::plan(ctx, c, &m).await? {
+    let plan = java::plan(ctx, c, &m).await?;
+    report(eng, s, ctx);
+    let classpath = match plan {
         java::Plan::Ready(cp) => cp,
         java::Plan::Run(mut prepare) => {
             let from = s.out.end();

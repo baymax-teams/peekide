@@ -245,7 +245,7 @@ fn project_choices(p: &Project) -> Result<BTreeMap<Kind, String>> {
     Ok(util::read_json(&project_file(p))?.unwrap_or_default())
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Resolved {
     pub kind: Kind,

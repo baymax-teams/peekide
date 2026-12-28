@@ -15,8 +15,8 @@ import { confirmTrust } from './TrustDialog';
 import { portQuestion } from './text';
 
 export type StartOptions = { debug?: boolean; ignorePort?: boolean; install?: boolean; ignoreDependencies?: boolean; installDebugger?: boolean };
-/** 已保存的配置用 id，临时的直接给出内容。 */
-export type Target = { id: string } | { config: Omit<RunConfig, 'id'> };
+/** 已保存的配置用 id，否则直接给出内容；keep 时启动后留下一份临时配置并选中它。 */
+export type Target = { id: string } | { config: Omit<RunConfig, 'id'>; keep?: boolean };
 
 interface State {
   project: string | null;
@@ -125,7 +125,7 @@ export async function start(target: Target, options: StartOptions = {}): Promise
   const project = useProject.getState().project?.id;
   if (!project) return false;
   await saveAllDocuments();
-  const args = 'id' in target ? { id: target.id } : { config: { ...target.config, id: '' } as RunConfig };
+  const args = 'id' in target ? { id: target.id } : { config: { ...target.config, id: '' } as RunConfig, keep: target.keep };
   for (;;) {
     try {
       const { sessions } = await rpc('run.start', { project, ...args, options });
@@ -133,6 +133,8 @@ export async function start(target: Target, options: StartOptions = {}): Promise
       const first = useRuns.getState().sessions.find((s) => sessions.includes(s.id));
       if (first) {
         useRuns.setState({ selected: first.configId });
+        const kept = 'keep' in target && target.keep && useRuns.getState().configs.find((c) => c.id === first.configId);
+        if (kept) chooseConfig(kept);
         // 调试时看调试窗口；停下时它会自己打开。
         activateToolWindow(options.debug ? 'debug' : 'run');
       }
@@ -186,12 +188,16 @@ export async function stop(list: readonly RunSession[]) {
   await Promise.all(list.filter(isLive).map((s) => rpc('run.stop', { session: s.id }).catch(() => {})));
 }
 
-export async function save(config: RunConfig, shared: boolean): Promise<RunItem> {
+/** 用户保存过的就不再是临时配置。 */
+export async function save({ temporary: _t, ...config }: RunConfig, shared: boolean): Promise<RunItem> {
   const project = useProject.getState().project!.id;
-  const item = await rpc('run.save', { project, config, shared });
+  const item = await rpc('run.save', { project, config: config as RunConfig, shared });
   await reloadRuns();
   return item;
 }
+
+/** 临时配置转为正式的。 */
+export const keepConfig = ({ shared, ...c }: RunItem) => save(c as RunConfig, shared);
 
 export async function remove(items: readonly RunItem[]) {
   const project = useProject.getState().project!.id;

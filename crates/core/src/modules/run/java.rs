@@ -132,7 +132,8 @@ pub struct Prepare {
 }
 enum After {
     Maven { file: Option<PathBuf>, cache: PathBuf, cached: Cached, started: u64 },
-    Gradle,
+    /// `done` 存在说明依赖已经准备过一次。
+    Gradle { done: PathBuf },
 }
 
 const GRADLE_MARK: &str = "SLIMSTUDIO_CLASSPATH=";
@@ -171,8 +172,13 @@ async fn plan_inner(ctx: &mut Context<'_>, m: &Module, sdk: &Option<String>, bui
         let init = ctx.tmp_file("classpath.gradle")?;
         std::fs::write(&init, GRADLE_INIT)?;
         let task = format!(":{}slimstudioClasspath", if rel.is_empty() { String::new() } else { format!("{}:", rel.replace('/', ":")) });
-        let args = vec!["-q".into(), "--console=plain".into(), "-I".into(), init.into(), task.into()];
-        return Ok(Plan::Run(Box::new(Prepare { command: gradle_command(ctx, &None, args).await?, after: After::Gradle })));
+        let mut args = vec!["--console=plain".into(), "-I".into(), init.into(), task.into()];
+        // 第一次要下载依赖，可能好几分钟，得让人看见它在做什么；以后只关心结果。
+        let done = ctx.eng.data_dir.join("classpath").join(format!("{}.gradle", &util::sha1_hex(m.dir.to_string_lossy().as_bytes())[..16]));
+        if done.exists() {
+            args.insert(0, "-q".into());
+        }
+        return Ok(Plan::Run(Box::new(Prepare { command: gradle_command(ctx, &None, args).await?, after: After::Gradle { done } })));
     }
     let mut text = format!("provided={provided}\n");
     for p in poms(&m.root) {
@@ -187,7 +193,8 @@ async fn plan_inner(ctx: &mut Context<'_>, m: &Module, sdk: &Option<String>, bui
     if fresh && (!build || !stale(&cached, m)) {
         return Ok(Plan::Ready(cached.entries));
     }
-    let mut args: Vec<OsString> = vec!["-q".into()];
+    // 要下载依赖时照常输出；只是重新编译时不必。
+    let mut args: Vec<OsString> = vec![if fresh { "-q" } else { "-B" }.into()];
     if !rel.is_empty() {
         args.extend(["-pl".into(), rel.into(), "-am".into()]);
     }
@@ -216,8 +223,11 @@ impl Prepare {
     /// 准备命令成功后取得 classpath。`output` 是它的全部输出。
     pub fn finish(self, m: &Module, output: &str) -> Result<Vec<PathBuf>> {
         match self.after {
-            After::Gradle => {
+            After::Gradle { done } => {
                 let line = output.lines().rev().find_map(|l| l.trim().strip_prefix(GRADLE_MARK)).ok_or_else(|| RpcError::new("noClasspath", "Gradle did not report the classpath"))?;
+                if let Some(d) = done.parent() {
+                    let _ = std::fs::create_dir_all(d).and_then(|_| std::fs::write(&done, ""));
+                }
                 Ok(std::env::split_paths(line).collect())
             }
             After::Maven { file, cache, mut cached, started } => {

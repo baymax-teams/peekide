@@ -49,8 +49,8 @@ function useRunGutter({ file, rev, text }: FileContext): GutterSlot | null {
         const c = at.get(line);
         if (!c) return;
         openMenuAt({ left: event.clientX, right: event.clientX, top: event.clientY, bottom: event.clientY }, [
-          { text: tr(`Run “${c.name}”`, `运行“${c.name}”`), icon: 'run', run: () => void start({ config: c }) },
-          canDebug(c) && { text: tr(`Debug “${c.name}”`, `调试“${c.name}”`), icon: 'debug', run: () => void start({ config: c }, { debug: true }) },
+          { text: tr(`Run “${c.name}”`, `运行“${c.name}”`), icon: 'run', run: () => void start({ config: c, keep: true }) },
+          canDebug(c) && { text: tr(`Debug “${c.name}”`, `调试“${c.name}”`), icon: 'debug', run: () => void start({ config: c, keep: true }, { debug: true }) },
           { text: tr('Save as Configuration…', '保存为配置…'), icon: 'save', run: () => editConfig(null, { ...c, id: '' } as RunConfig) },
         ]);
       },
@@ -61,7 +61,7 @@ function useRunGutter({ file, rev, text }: FileContext): GutterSlot | null {
 async function runFile(file: FileId) {
   try {
     const config = await rpc('run.forFile', { project: currentProject().id, file });
-    if (config) await start({ config });
+    if (config) await start({ config, keep: true });
     else notifyError(tr('Cannot Run', '无法运行'), new Error(tr(`“${file.path}” has no entry point`, `“${file.path}”没有可以运行的入口`)));
   } catch (e) {
     notifyError(tr('Cannot Run', '无法运行'), e);

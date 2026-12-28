@@ -1,5 +1,6 @@
 import type { FileId } from './changes';
 import type { ProjectId } from './common';
+import type { ResolvedSdk } from './sdk';
 
 export type RunType = 'java' | 'jar' | 'maven' | 'gradle' | 'npm' | 'node' | 'python' | 'go' | 'cargo' | 'shell' | 'compound';
 
@@ -29,6 +30,8 @@ export interface RunConfig {
   terminal?: boolean;
   stopTimeout?: number;
   encoding?: string;
+  /** 从文件里直接运行时自动留下的，数量有限，旧的会让位；用户保存过就不再是。 */
+  temporary?: boolean;
   /** 各类型自己的字段。 */
   [field: string]: any;
 }
@@ -58,6 +61,8 @@ export interface RunSession {
   ended: number | null;
   /** 主程序的命令行；还没启动时为空。 */
   command: string;
+  /** 用到的 SDK 与选它的依据，准备阶段就有。 */
+  sdks: ResolvedSdk[];
 }
 
 export interface ConsolePage {
@@ -109,7 +114,8 @@ export interface RunCommands {
    * debuggerMissing（{kind, name, path} → installDebugger，下载到 path；kind 为 debugpy、delve 或 codelldb）。
    */
   'run.start': {
-    args: { project: ProjectId; id?: string; config?: RunConfig; options?: { debug?: boolean; ignorePort?: boolean; install?: boolean; ignoreDependencies?: boolean; installDebugger?: boolean } };
+    /** keep：留下一份临时配置，内容与已有的相同时就用已有的。 */
+    args: { project: ProjectId; id?: string; config?: RunConfig; keep?: boolean; options?: { debug?: boolean; ignorePort?: boolean; install?: boolean; ignoreDependencies?: boolean; installDebugger?: boolean } };
     result: { sessions: string[] };
   };
   /** 请求程序自行退出，超过配置的时间再强制结束；force 或再次调用则立即强制。 */

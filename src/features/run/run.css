@@ -35,6 +35,10 @@
   min-height: 0;
 }
 
+.run-pane {
+  container: run-pane / inline-size;
+}
+
 .run-pane[hidden] {
   display: none;
 }
@@ -66,8 +70,16 @@
   font-weight: var(--font-weight-bold);
 }
 
-.run-phase {
+.run-phase,
+.run-sdk {
   flex: none;
+}
+
+/* 窄的时候让位给右边的按钮；Java 的那一份控制台开头也写着，右键菜单里可以换。 */
+@container run-pane (width < 640px) {
+  .run-sdk {
+    display: none;
+  }
 }
 
 .run-console {

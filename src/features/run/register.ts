@@ -12,6 +12,7 @@ import { RunView } from './RunView';
 import { showPorts } from './PortsDialog';
 import { analyzeStack } from './StackTab';
 import { RunWidget } from './RunWidget';
+import { hintJdk } from './SdkChip';
 import { editConfig } from './editor';
 import { registerRunGutter } from './gutter';
 import { chosenConfig, initRuns, isLive, start, stop, useRuns } from './store';
@@ -30,7 +31,7 @@ async function runCurrent() {
   const file = currentFile();
   if (!file) return;
   const config = await rpc('run.forFile', { project: currentProject().id, file });
-  if (config) await start({ config });
+  if (config) await start({ config, keep: true });
   else notify({ type: 'warning', key: 'run.current', content: tr(`“${file.path}” is not something that can be run`, `“${file.path}”不是可以直接运行的文件`) });
 }
 
@@ -52,3 +53,6 @@ registerActions(
 );
 registerRunGutter();
 initRuns();
+useRuns.subscribe((s, p) => {
+  for (const x of s.sessions) if (x.sdks?.length && !p.sessions.find((o) => o.id === x.id)?.sdks?.length) void hintJdk(x).catch(() => {});
+});

@@ -50,8 +50,11 @@ struct StartArgs {
     project: String,
     /// 已保存的配置。
     id: Option<String>,
-    /// 或临时的配置，不保存。
+    /// 或直接给出内容，不保存。
     config: Option<Config>,
+    /// 启动之后留下一份临时配置，内容与已有的相同时就用已有的。
+    #[serde(default)]
+    keep: bool,
     #[serde(default)]
     options: session::Options,
 }
@@ -129,6 +132,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let p = eng.project(&a.project)?;
             let item = match (a.id, a.config) {
                 (Some(id), _) => config::find(&p, &id)?,
+                (None, Some(c)) if a.keep => config::adopt(&p, c),
                 (None, Some(mut c)) => {
                     if c.id.is_empty() {
                         // 同一个临时配置再次运行时要接替上一次的控制台。
@@ -138,7 +142,13 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 }
                 _ => return Err(RpcError::invalid("id or config is required")),
             };
-            Ok(json!({"sessions": session::start(eng, &p, item, a.options).await?}))
+            let sessions = session::start(eng, &p, item.clone(), a.options).await?;
+            if a.keep {
+                let live: Vec<String> = session::of_project(eng, &p.id).iter().filter(|s| !s.ended()).map(|s| s.config.id.clone()).collect();
+                config::keep(&p, &item, &live)?;
+                eng.emit("run.changed", json!({"project": p.id}));
+            }
+            Ok(json!({"sessions": sessions}))
         }
         "run.stop" => {
             let a: SessionArgs = rpc::args(a)?;

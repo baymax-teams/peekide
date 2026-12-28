@@ -68,6 +68,9 @@ pub struct Config {
     pub stop_timeout: Option<u32>,
     #[serde(default, skip_serializing_if = "blank")]
     pub encoding: Option<String>,
+    /// 从文件里直接运行时自动留下的，数量有限，旧的会让位。
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub temporary: bool,
 }
 
 /// 启动前任务。
@@ -408,6 +411,39 @@ pub fn save(p: &Project, mut c: Config, shared: bool) -> Result<Item> {
         c.id = format!("{SHARED_ID}{}", c.name);
     }
     Ok(Item { config: c, shared })
+}
+
+/// 自动留下的配置最多这么多份。
+const TEMPORARY: usize = 5;
+
+/// 给直接运行的内容找一个归属：已有内容相同的就用它，否则起一个不重名的临时配置，等真正启动了再 [`keep`]。
+pub fn adopt(p: &Project, mut c: Config) -> Item {
+    let bare = |c: &Config| Config { id: String::new(), name: String::new(), folder: None, temporary: false, ..c.clone() };
+    let all = load(p).items;
+    let same = || all.iter().filter(|i| bare(&i.config) == bare(&c));
+    if let Some(i) = same().find(|i| i.config.name == c.name).or_else(|| same().next()) {
+        return i.clone();
+    }
+    let name = c.name.trim().to_string();
+    c.name = (1..).map(|n| if n == 1 { name.clone() } else { format!("{name} ({n})") }).find(|n| all.iter().all(|i| i.config.name != *n)).unwrap_or(name);
+    c.id = util::random_id();
+    c.temporary = true;
+    Item { config: c, shared: false }
+}
+
+/// 保存 [`adopt`] 起的临时配置。超出数量时去掉最早的，`live` 里的正在运行，不动。
+pub fn keep(p: &Project, item: &Item, live: &[String]) -> Result<()> {
+    let all = load(p).items;
+    if !item.config.temporary || all.iter().any(|i| i.config.id == item.config.id) {
+        return Ok(());
+    }
+    let old: Vec<&Config> = all.iter().filter(|i| i.config.temporary && !i.shared).map(|i| &i.config).collect();
+    let drop: Vec<&str> = old.iter().filter(|c| !live.contains(&c.id)).map(|c| c.id.as_str()).take((old.len() + 1).saturating_sub(TEMPORARY)).collect();
+    let v = serde_json::to_value(&item.config)?;
+    rewrite(p, false, |l| {
+        l.retain(|x| !x["id"].as_str().is_some_and(|id| drop.contains(&id)));
+        l.push(v);
+    })
 }
 
 pub fn delete(p: &Project, id: &str) -> Result<()> {

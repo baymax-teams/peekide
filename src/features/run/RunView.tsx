@@ -16,9 +16,11 @@ import { rpc } from '@/api/client';
 import { canDebug } from '@/features/debug/store';
 import { TerminalHost } from '@/features/terminal/TerminalHost';
 import { TerminalPane } from '@/features/terminal/pane';
+import { kindTitle } from '@/features/sdk/model';
+import { SdkChip, chooseSdk, mainSdk } from './SdkChip';
 import { RunConsole } from './console';
 import { editConfig, importConfigs } from './editor';
-import { chooseConfig, discover, isLive, reloadRuns, remove, restart, sessionOf, start, stop, useRuns } from './store';
+import { chooseConfig, discover, isLive, keepConfig, reloadRuns, remove, restart, sessionOf, start, stop, useRuns } from './store';
 import type { Target } from './store';
 import { duration, noteText, phaseText, runError, stateIcon, summary, typeIcon } from './text';
 import { StackText, openStack } from './StackTab';
@@ -91,16 +93,19 @@ export function RunView() {
   };
   const menu = (n: Node): MenuEntry[] => {
     const s = n.session;
+    const sdk = s && mainSdk(s);
     return [
       { text: tr('Run', '运行'), icon: 'run', run: () => nodes.forEach((x) => void launch(x)) },
       canDebug(n.item ?? n.session?.config ?? n.suggestion!) && { text: tr('Debug', '调试'), icon: 'debug', run: () => void launch(n, true) },
       { text: tr('Stop', '停止'), icon: 'stopSquare', disabled: !live.length, run: () => stop(live) },
       '-',
       n.item && { text: tr('Edit…', '编辑…'), icon: 'edit', run: () => editConfig(n.item!.id) },
+      n.item?.temporary && { text: tr('Keep This Configuration', '保留此配置'), icon: 'save', run: () => guard(keepConfig(n.item!)) },
       n.item && { text: tr('Duplicate…', '复制一份…'), icon: 'copy', run: () => editConfig(null, { ...n.item!, id: '', name: `${n.item!.name} (2)` }) },
       n.item && { text: tr('Delete…', '删除…'), icon: 'delete', run: () => guard(del()) },
       !n.item && { text: tr('Save as Configuration…', '保存为配置…'), icon: 'save', run: () => editConfig(null, configOf(n)) },
       s && '-',
+      sdk?.sdk && sdk.origin !== 'config' && { text: tr(`Change ${kindTitle(sdk.kind)} (${sdk.sdk.version})…`, `更换 ${kindTitle(sdk.kind)}（${sdk.sdk.version}）…`), run: () => void chooseSdk(sdk.kind, s) },
       s && { text: tr('Copy Command Line', '复制命令行'), disabled: !s.command, run: () => services.copyToClipboard(s.command) },
       s && !isLive(s) && { text: tr('Clear Result', '清除结果'), run: () => guard(rpc('run.remove', { session: s.id }).then(reloadRuns)) },
     ];
@@ -157,7 +162,7 @@ export function RunView() {
 
 const leaves = (roots: readonly Node[]) => roots.flatMap((r) => r.children ?? [r]);
 const configOf = (n: Node) => {
-  const { source: _s, shared: _h, ...c } = (n.item ?? n.session?.config ?? n.suggestion!) as any;
+  const { source: _s, shared: _h, temporary: _t, ...c } = (n.item ?? n.session?.config ?? n.suggestion!) as any;
   return { ...c, id: '' };
 };
 
@@ -167,16 +172,18 @@ function launch(n: Node, debug = false) {
     return start({ id: n.item.id }, { debug });
   }
   if (n.session) return restart(n.session, { debug });
-  const target: Target = { config: configOf(n) };
+  const target: Target = { config: configOf(n), keep: true };
   return start(target, { debug });
 }
 
 function buildTree(configs: RunItem[], sessions: RunSession[], suggestions: RunSuggestion[] | null): Node[] {
   const out: Node[] = [];
+  const temporary: Node[] = [];
   const folders = new Map<string, Node[]>();
   for (const item of configs) {
     const node: Node = { id: item.id, configId: item.id, item, session: sessionOf(sessions, item.id) };
-    if (!item.folder) out.push(node);
+    if (item.temporary) temporary.push(node);
+    else if (!item.folder) out.push(node);
     else if (folders.has(item.folder)) folders.get(item.folder)!.push(node);
     else {
       const children = [node];
@@ -185,13 +192,12 @@ function buildTree(configs: RunItem[], sessions: RunSession[], suggestions: RunS
     }
   }
   const seen = new Set(configs.map((c) => c.id));
-  const temporary: Node[] = [];
   for (const s of sessions) {
     if (seen.has(s.configId)) continue;
     seen.add(s.configId);
     temporary.push({ id: s.configId, configId: s.configId, session: sessionOf(sessions, s.configId) });
   }
-  if (temporary.length) out.push({ id: 'temporary', title: tr('Not Saved', '未保存'), children: temporary });
+  if (temporary.length) out.push({ id: 'temporary', title: tr('Temporary', '临时配置'), children: temporary });
   // 已经有对应配置或正在临时运行的，不再当作建议。
   const known = new Set([...configs, ...sessions.map((s) => s.config)].map((c) => `${c.type}:${summary(c)}:${c.cwd ?? ''}`));
   const fresh = (suggestions ?? []).filter((s) => !known.has(`${s.type}:${summary(s)}:${s.cwd ?? ''}`));
@@ -286,6 +292,7 @@ function SessionHead({ session: s, items }: { session: RunSession; items?: Toolb
       <span className="run-name ellipsis">{s.name}</span>
       <span className="secondary run-phase">{phaseText(s)}</span>
       <Elapsed session={s} />
+      <SdkChip session={s} />
       {s.url && live && <Link href={s.url}>{s.url.replace(/^https?:\/\//, '')}</Link>}
       {s.debugPort && live && <span className="secondary">{tr(`debug port ${s.debugPort}`, `调试端口 ${s.debugPort}`)}</span>}
       <span className="tw-spacer" />

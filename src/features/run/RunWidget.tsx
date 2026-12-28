@@ -1,14 +1,16 @@
 /** 主工具栏的运行控件：选择配置、运行、停止。 */
 import { useRef, useState } from 'react';
 import { runAction } from '@/actions/registry';
+import type { RunItem } from '@/api/contract';
 import { tr } from '@/i18n';
+import { notifyError } from '@/state/notifications';
 import { useProject } from '@/state/project';
 import { useSettings } from '@/state/settings';
 import { Icon, IconButton, MenuButtonPopup, tip } from '@/ui';
 import type { MenuEntry } from '@/ui';
 import { canDebug } from '@/features/debug/store';
 import { editConfig } from './editor';
-import { chooseConfig, chosenName, isLive, sessionOf, start, useRuns } from './store';
+import { chooseConfig, chosenName, isLive, keepConfig, sessionOf, start, useRuns } from './store';
 import { stateIcon, typeIcon } from './text';
 import './run.css';
 
@@ -21,13 +23,17 @@ export function RunWidget() {
   const current = configs.find((c) => c.name === name) ?? configs[0];
   const session = current && sessionOf(sessions, current.id);
   const live = sessions.some(isLive);
+  const row = (c: RunItem): MenuEntry => {
+    const s = sessionOf(sessions, c.id);
+    return { text: c.name, icon: s && isLive(s) ? stateIcon(s) : typeIcon(c.type), checked: c === current, run: () => chooseConfig(c) };
+  };
   const menu = (): MenuEntry[] => [
-    ...configs.map((c) => {
-      const s = sessionOf(sessions, c.id);
-      return { text: c.name, icon: s && isLive(s) ? stateIcon(s) : typeIcon(c.type), checked: c === current, run: () => chooseConfig(c) };
-    }),
+    ...configs.filter((c) => !c.temporary).map(row),
+    // 从文件里直接运行留下的，跟正式的分开。
+    ...(configs.some((c) => c.temporary) ? ['-', ...configs.filter((c) => c.temporary).map(row)] : []),
     configs.length > 0 && '-',
     { text: tr('Current File', '当前文件'), icon: 'run', disabled: false, run: () => void runAction('run.current') },
+    current?.temporary && { text: tr(`Keep “${current.name}”`, `保留“${current.name}”`), icon: 'save', run: () => void keepConfig(current).catch((e) => notifyError(tr('Operation Failed', '操作失败'), e)) },
     { text: tr('Edit Configurations…', '编辑配置…'), icon: 'edit', run: () => editConfig(current?.id ?? null) },
   ];
   return (

@@ -295,6 +295,15 @@ async fn java_main_class_from_a_multi_module_build() {
     let sdks = r.env.ok("sdk.list", json!({})).await;
     let jdks: Vec<&str> = sdks["sdks"].as_array().unwrap().iter().filter(|s| s["kind"] == "java" && !s["version"].as_str().unwrap().starts_with("1.7")).map(|s| s["home"].as_str().unwrap()).collect();
     assert!(!jdks.is_empty());
+    // 第一次要准备依赖：先说明用的 JDK 与依据，Maven 的过程照常显示（issue 1）。
+    let s = r.temp(json!({"name": "Main", "type": "java", "mainClass": "demo.Main"}), json!({})).await.unwrap();
+    let i = r.until(&s, "exited").await;
+    let page = r.env.ok("run.read", json!({"session": s, "from": 0})).await;
+    let first = page["chunks"][0]["text"].as_str().unwrap().to_string();
+    let java = i["sdks"].as_array().unwrap().iter().find(|x| x["kind"] == "java").cloned().unwrap();
+    assert!(first.starts_with("JDK ") && first.contains(java["sdk"]["home"].as_str().unwrap()), "{first}");
+    assert_eq!((&java["origin"], &java["spec"]), (&json!("pom.xml"), &json!("8+")));
+    assert!(plain(&r.text(&s).await).contains("BUILD SUCCESS"));
     let mut took = vec![];
     for j in &jdks {
         let c = json!({"name": "Main", "type": "java", "mainClass": "demo.Main", "sdk": j, "vmArgs": ["-Dk=a b"], "args": ["x y", "中"], "profiles": ["dev", "本地"]});
@@ -315,7 +324,7 @@ async fn java_main_class_from_a_multi_module_build() {
     println!("unchanged: {:?}", t.elapsed());
     let page = r.env.ok("run.read", json!({"session": s, "from": 0})).await;
     let infos: Vec<&str> = page["chunks"].as_array().unwrap().iter().filter(|c| c["stream"] == "info").map(|c| c["text"].as_str().unwrap()).collect();
-    assert!(infos.len() == 1 && !infos[0].contains("mvn"), "{infos:?}");
+    assert!(infos.len() == 1 && infos[0].starts_with("JDK ") && !infos[0].contains("mvn"), "{infos:?}");
     // 编译错误原样显示，不启动程序。
     r.write("core/src/main/java/demo/Core.java", "package demo; class Core { 错误 }");
     let s = r.temp(base, json!({})).await.unwrap();
@@ -333,7 +342,7 @@ async fn very_long_class_paths() {
     let long: Vec<String> = (0..90).map(|i| format!("{i}{}", "x".repeat(300))).collect();
     let (code, out) = r.run(json!({"name": "Main", "type": "java", "mainClass": "demo.Main", "args": long})).await;
     assert_eq!(code, 0);
-    assert!(out.starts_with("核心 0xxx"), "{}", &out[..200.min(out.len())]);
+    assert!(out.lines().last().unwrap().starts_with("核心 0xxx"));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -427,4 +436,54 @@ async fn thread_dump_of_a_java_program() {
     r.env.ok("run.stop", json!({"session": s, "force": true})).await;
     r.until(&s, "exited").await;
     assert_eq!(r.env.rpc("run.threadDump", json!({"session": s})).await.unwrap_err().code, "notRunning");
+}
+
+/// 从文件里直接运行（issue 2）：留下一份临时配置；内容相同的不重复；最多五份，正在运行的不让位。
+#[tokio::test]
+async fn running_from_a_file_keeps_a_configuration() {
+    let t = R::new().await;
+    let run = async |config: Value| t.env.ok("run.start", json!({"project": t.id, "config": config, "keep": true})).await["sessions"][0].clone();
+    let list = async || t.env.ok("run.list", json!({"project": t.id})).await["configs"].as_array().unwrap().clone();
+    let names = async || list().await.iter().map(|c| c["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+
+    let first = run(shell("dev", LONG)).await;
+    let c = list().await;
+    assert_eq!((c.len(), &c[0]["name"], &c[0]["temporary"], &c[0]["shared"]), (1, &json!("dev"), &json!(true), &json!(false)));
+    assert_eq!(t.info(&first).await["configId"], c[0]["id"]);
+
+    // 内容相同，名字不同也算同一份；接替原来的会话。
+    let again = run(shell("dev 2", LONG)).await;
+    assert_eq!(names().await, ["dev"]);
+    assert_eq!(t.info(&again).await["configId"], c[0]["id"]);
+    t.until(&again, "running").await;
+
+    // 同名但内容不同的另起一个名字。
+    let s = run(shell("dev", "echo 0")).await;
+    t.until(&s, "exited").await;
+    assert_eq!(names().await, ["dev", "dev (2)"]);
+    for i in 1..=4 {
+        let s = run(shell(&format!("t{i}"), &format!("echo {i}"))).await;
+        t.until(&s, "exited").await;
+    }
+    // 最早的还在运行，去掉的是第二早的。
+    assert_eq!(names().await, ["dev", "t1", "t2", "t3", "t4"]);
+
+    // 用户保存过的是正式配置，不占名额，内容相同的直接用它。
+    let mut mine = list().await[1].clone();
+    mine.as_object_mut().unwrap().retain(|k, _| k != "temporary" && k != "shared");
+    t.save(mine.clone()).await;
+    let s = run(shell("other", "echo 1")).await;
+    t.until(&s, "exited").await;
+    assert_eq!(t.info(&s).await["configId"], mine["id"]);
+    assert_eq!(names().await, ["dev", "t1", "t2", "t3", "t4"]);
+
+    // 没有启动成功的不留下。
+    let port = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut busy = shell("busy", LONG);
+    busy["port"] = port.local_addr().unwrap().port().into();
+    let e = t.env.rpc("run.start", json!({"project": t.id, "config": busy, "keep": true})).await.unwrap_err();
+    assert_eq!(e.code, "portBusy");
+    assert_eq!(names().await.len(), 5);
+    t.env.ok("run.stop", json!({"session": again, "force": true})).await;
+    t.until(&again, "exited").await;
 }

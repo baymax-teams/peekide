@@ -168,13 +168,24 @@ test('从 VS Code 导入，不支持的列出来', () =>
   }));
 
 test('行号旁的运行按钮；离开项目时询问正在运行的程序', () =>
-  withProject('run 行号', {}, async ({ page, sessions, row }) => {
+  withProject('run 行号', {}, async ({ page, id, sessions, row }) => {
     await page.evaluate(async () => (await import('/src/state/layout.ts')).activateToolWindow('files'));
     await page.locator('[data-files-tree]').getByRole('treeitem', { name: 'package.json' }).dblclick();
     await page.locator('.run-gutter').first().click();
     await page.getByRole('menuitem', { name: 'Run “dev”' }).click();
     await until(async () => (await sessions())[0]?.phase === 'running', 'running', 15000);
     await row('dev').waitFor();
+    // 运行过的留在右上角，下次直接点；可以转为正式配置。
+    const widget = page.locator('[data-run-widget]');
+    await widget.locator('button.widget', { hasText: 'dev' }).waitFor();
+    const configs = async () => (await env().rpc('run.list', { project: id })).configs;
+    assert.deepEqual((await configs()).map((c) => [c.name, c.temporary]), [['dev', true]]);
+    await row('Temporary').waitFor();
+    await shot(page, 'run-temporary');
+    await widget.locator('button.widget').click();
+    await page.getByRole('menuitem', { name: 'Keep “dev”' }).click();
+    await until(async () => !(await configs())[0].temporary, 'kept');
+    assert.equal(await page.locator('.run-side').getByText('Temporary').count(), 0);
     await action(page, 'project.close');
     await dialog(page).locator('.msg-title', { hasText: 'Programs Are Still Running' }).waitFor();
     await button(page, 'Stop and Continue').click();
@@ -255,4 +266,31 @@ test('端口占用：查找、说明谁占着、结束', () =>
     } finally {
       child.kill();
     }
+  }));
+
+test('运行 Java 时说明用的 JDK 与原因，可以当场换', (t) =>
+  withProject('run JDK', { 'Hi.java': 'public class Hi { public static void main(String[] a) throws Exception { System.out.println("v" + System.getProperty("java.version")); Thread.sleep(60000); } }' }, async ({ page, id, row, pane, text, sessions }) => {
+    const major = (s) => Number(/^(1\.)?(\d+)/.exec(s.version)[2]);
+    const jdks = (await env().rpc('sdk.list', {})).sdks.filter((s) => s.kind === 'java' && major(s) >= 11);
+    if (!jdks.length) return t.skip('没有 JDK 11 以上');
+    await row('Hi').dblclick();
+    const chip = pane.locator('.run-sdk');
+    // 默认布局下控制台太窄，不显示。
+    await page.setViewportSize({ width: 1700, height: 900 });
+    await chip.waitFor({ timeout: 15000 });
+    const used = (await sessions())[0].sdks[0];
+    assert.equal(await chip.innerText(), `JDK ${major(used.sdk)}`);
+    await until(async () => (await text()).startsWith(`JDK ${used.sdk.version}  `), 'console names the JDK', 15000);
+    await until(async () => (await text()).includes(`v${used.sdk.version}`), 'running', 30000);
+    const all = new Set((await env().rpc('sdk.list', {})).sdks.filter((s) => s.kind === 'java').map(major));
+    if (all.size > 1) await page.getByText(`Using JDK ${major(used.sdk)}`).first().waitFor();
+    await chip.getByRole('button').click();
+    await page.getByRole('option', { name: 'Automatic' }).waitFor();
+    await shot(page, 'run-jdk');
+    const other = jdks.find((s) => major(s) !== major(used.sdk));
+    if (!other) return;
+    await page.getByRole('option').filter({ hasText: other.version }).first().click();
+    await until(async () => (await env().rpc('sdk.project', { project: id })).choices.java, 'chosen');
+    await page.getByRole('button', { name: 'Rerun' }).last().click();
+    await until(async () => (await text()).includes(`v${other.version}`), 'restarted with the other JDK', 30000);
   }));

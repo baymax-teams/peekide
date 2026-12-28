@@ -48,7 +48,7 @@ export function duration(ms: number): string {
 
 export function phaseText(s: RunSession): string {
   switch (s.phase) {
-    case 'preparing': return tr('Preparing…', '准备中…');
+    case 'preparing': return s.config.type === 'java' ? tr('Compiling and resolving dependencies…', '正在编译、准备依赖…') : tr('Preparing…', '准备中…');
     case 'running': return s.port ? tr('Starting…', '启动中…') : tr('Running', '运行中');
     case 'ready': return tr('Ready', '就绪');
     case 'stopping': return tr('Stopping…', '正在停止…');

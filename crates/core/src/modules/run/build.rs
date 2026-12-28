@@ -82,6 +82,8 @@ pub struct Context<'a> {
     pub terminal: bool,
     /// 以调试方式启动。
     pub debug: Option<Arc<Launch>>,
+    /// 选用过的 SDK，由会话取走展示。
+    pub used: Vec<sdk::Resolved>,
 }
 
 impl<'a> Context<'a> {
@@ -108,7 +110,7 @@ impl<'a> Context<'a> {
             None => None,
         };
         let cwd = c.cwd.as_deref().filter(|d| !d.trim().is_empty()).map(|d| Vars { project: &project.path, port, env: &env }.path(d)).unwrap_or_else(|| project.path.clone());
-        Ok(Self { eng, project, cwd, env, port, encoding, terminal: c.terminal, debug })
+        Ok(Self { eng, project, cwd, env, port, encoding, terminal: c.terminal, debug, used: vec![] })
     }
 
     /// JVM 的调试端口。
@@ -135,8 +137,10 @@ impl<'a> Context<'a> {
 
     /// 选定 SDK 并让环境变量指向它。
     pub async fn sdk(&mut self, kind: Kind, spec: &Option<String>, dir: &Path) -> Result<Sdk> {
-        let s = sdk::resolve(self.eng, self.project, dir, kind, spec.as_deref()).await?.require()?;
+        let r = sdk::resolve(self.eng, self.project, dir, kind, spec.as_deref()).await?;
+        let s = r.clone().require()?;
         s.apply(&mut self.env);
+        self.used.push(r);
         Ok(s)
     }
 
