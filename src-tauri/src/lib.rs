@@ -188,6 +188,14 @@ fn set_window_project(window: WebviewWindow, state: State<'_, Windows>, project:
 
 /// 标题栏变高变矮后，macOS 的红黄绿按钮跟着居中。其他平台的按钮由界面自己画。
 #[tauri::command]
+fn set_window_title(window: WebviewWindow, title: String) {
+    let _ = window.set_title(&title);
+    // 改标题后系统会把红黄绿按钮放回默认位置。
+    #[cfg(target_os = "macos")]
+    macos_ext::align_buttons(&window);
+}
+
+#[tauri::command]
 fn set_titlebar_height(app: AppHandle, height: u32) {
     #[cfg(target_os = "macos")]
     {
@@ -551,7 +559,7 @@ pub fn run() {
             if request.is_empty() { create_window(&handle, None, false).map(drop)? } else { open::run(&handle, request)? }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![sync_shell_menu, default_apps, command_line_link, codex_handler, rpc, open_window, open_panel, open::take_files, open::open_files, set_window_project, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
+        .invoke_handler(tauri::generate_handler![sync_shell_menu, default_apps, command_line_link, codex_handler, rpc, open_window, open_panel, open::take_files, open::open_files, set_window_project, set_window_title, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
         .build(context)
         .expect("error while running SlimStudio")
         .run(|app, event| match event {

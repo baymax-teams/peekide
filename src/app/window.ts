@@ -136,7 +136,7 @@ export async function setWindowProject(p: ProjectInfo | null) {
 /** 任务栏、窗口切换里看到的名字。 */
 export function setWindowTitle(title: string) {
   document.title = title;
-  if (isTauri) void win().then((w) => w.setTitle(title)).catch(() => {});
+  if (isTauri) void invoke('set_window_title', { title }).catch(() => {});
 }
 
 export const minimizeWindow = async () => isTauri && (await win()).minimize();
