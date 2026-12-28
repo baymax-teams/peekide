@@ -7,6 +7,7 @@
  */
 import { create } from 'zustand';
 import { isTauri } from '@/api/client';
+import type { ProjectInfo } from '@/api/contract';
 import { provide, services } from '@/services';
 import type { Services } from '@/services';
 import { activateToolWindow, setToolWindowVisible, useLayout } from '@/state/layout';
@@ -80,6 +81,11 @@ function open(id: string) {
   if (!project) return;
   given.delete(id);
   waiting.set(id, fresh(id));
+  show(id, project);
+}
+
+/** 打开它的窗口；已经开着就叫到前面。窗口要是没打招呼就没了（崩溃），再点一次照样能开出来。 */
+function show(id: string, project: ProjectInfo) {
   const title = `${getToolWindow(id)?.title() ?? id} – ${project.name}`;
   if (isTauri) {
     void invoke('open_panel', { panel: id, project: { id: project.id, path: project.path, name: project.name }, title, bounds: getSettings().ui[boundsKey(id)] ?? null }).catch(() => {
@@ -220,7 +226,8 @@ export async function initPanels() {
       const state = fresh(id);
       // 主窗口里刚发起的（换了查找内容、新开了终端）一并交过去。
       if (state != null) send(id, 'panel', { type: 'state', state });
-      if (isTauri) void focusWindow(`panel-${id}-${useProject.getState().project?.id}`);
+      const { project } = useProject.getState();
+      if (isTauri) project && show(id, project);
       else send(id, 'panel', { type: 'focus' });
     };
     forwardOwned();
