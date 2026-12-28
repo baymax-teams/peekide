@@ -72,6 +72,7 @@ async function windows() {
   check('登记的命令', get('Software\\Classes\\SlimStudio.File\\shell\\open\\command') === `"${exe}" "%1"`);
   check('没有动默认程序', usual() === before);
   await until('安装目录进了 PATH', () => userPath().includes(home));
+  console.log('PATH', pathBefore, '->', userPath());
   check('PATH 里原来的都还在', pathBefore.every((p) => userPath().includes(p)));
   // AI 工具从 PATH 里找到它：正式版是窗口程序，标准输入输出也要能用。
   check('slimstudio mcp', talk('slimstudio', { PATH: `${home};${process.env.PATH}` }).includes('AI Access'));

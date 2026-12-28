@@ -15,7 +15,9 @@ mod windows {
     fn edit(path: &str, dir: &str, on: bool) -> Option<String> {
         let same = |p: &str| p.trim().trim_matches('"').trim_end_matches('\\').eq_ignore_ascii_case(dir.trim_end_matches('\\'));
         match (path.split(';').any(same), on) {
-            (false, true) if path.is_empty() || path.ends_with(';') => Some(format!("{path}{dir}")),
+            (false, true) if path.is_empty() => Some(dir.to_string()),
+            // Windows 默认的用户 PATH 末尾带分号；照样留着，去掉时才能与原来一字不差。
+            (false, true) if path.ends_with(';') => Some(format!("{path}{dir};")),
             (false, true) => Some(format!("{path};{dir}")),
             (true, false) => Some(path.split(';').filter(|p| !same(p)).collect::<Vec<_>>().join(";")),
             _ => None,
@@ -64,10 +66,15 @@ mod windows {
             let d = r"C:\软件\Slim Studio";
             assert_eq!(edit("", d, true).as_deref(), Some(d));
             assert_eq!(edit(r"%USERPROFILE%\bin;;C:\x\", d, true).as_deref(), Some(r"%USERPROFILE%\bin;;C:\x\;C:\软件\Slim Studio"));
-            assert_eq!(edit(r"C:\x;", d, true).as_deref(), Some(r"C:\x;C:\软件\Slim Studio"));
+            assert_eq!(edit(r"C:\x;", d, true).as_deref(), Some(r"C:\x;C:\软件\Slim Studio;"));
             assert_eq!(edit(r#"C:\x;"c:\软件\slim studio\""#, d, true), None);
             assert_eq!(edit(r"C:\a;C:\软件\Slim Studio\;%B%;C:\软件\Slim Studio 2", d, false).as_deref(), Some(r"C:\a;%B%;C:\软件\Slim Studio 2"));
             assert_eq!(edit(r"C:\a", d, false), None);
+            // 加上再去掉，要与原来一字不差。Windows 默认的用户 PATH 末尾就带一个分号。
+            for old in ["", ";", r"C:\a", r"%USERPROFILE%\AppData\Local\Microsoft\WindowsApps;", r"C:\a;;C:\b;;"] {
+                let new = edit(old, d, true).unwrap();
+                assert_eq!(edit(&new, d, false).as_deref(), Some(old), "{new:?}");
+            }
         }
 
         /// 写在一个临时的键里，不碰真正的 PATH。
