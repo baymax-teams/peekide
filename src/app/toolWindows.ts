@@ -1,10 +1,13 @@
 /** 工具窗口的激活跟踪、整体隐藏与拉伸。 */
 import { create } from 'zustand';
+import { tr } from '@/i18n';
 import { activateToolWindow, setToolWindowVisible, toggleMaximized, useLayout } from '@/state/layout';
 import type { ToolWindowId } from '@/state/layout';
 import { getSettings, setUiState } from '@/state/settings';
 import { getToolWindow, isToolWindowAvailable } from '@/state/toolWindows';
 import type { Edge } from '@/state/toolWindows';
+import { VIEW_MODES, autoHides, isDocked, panelId, sameSlot, saveViewMode, viewModeOf, windowHost } from '@/state/viewMode';
+import type { ViewMode } from '@/state/viewMode';
 
 /** 持有焦点的工具窗口；焦点在编辑区时为 null。菜单、弹窗获得焦点时保持不变。 */
 export const useActiveToolWindow = create<{ active: ToolWindowId | null; last: ToolWindowId | null }>(() => ({ active: null, last: null }));
@@ -12,10 +15,9 @@ export const useActiveToolWindow = create<{ active: ToolWindowId | null; last: T
 export function trackToolWindows() {
   useLayout.subscribe((s, p) => {
     if (s.visible === p.visible) return;
-    // 同一侧只显示一个工具窗口：后打开的替换先打开的。
+    // 同一侧同一层只显示一个工具窗口：后打开的替换先打开的。
     const opened = Object.keys(s.visible).find((id) => s.visible[id] && !p.visible[id]);
-    const old = opened && Object.keys(s.visible).find((id) => id !== opened && s.visible[id] && edgeOf(id) === edgeOf(opened));
-    if (old) setToolWindowVisible(old, false);
+    if (opened) hideRivals(opened);
     const { active } = useActiveToolWindow.getState();
     if (active && !s.visible[active]) {
       useActiveToolWindow.setState({ active: null });
@@ -29,14 +31,58 @@ export function trackToolWindows() {
       });
     }
   });
+  // 焦点本来就在编辑区时再点它不会有 focusin，因此按下鼠标也要看。
+  document.addEventListener('pointerdown', (e) => leftFor(e.target as Element), true);
   document.addEventListener('focusin', (e) => {
     const t = e.target as Element;
+    leftFor(t);
     const id = t.closest<HTMLElement>('[data-tool-window]')?.dataset.toolWindow as ToolWindowId | undefined;
     const s = useActiveToolWindow.getState();
     if (id) {
       if (s.active !== id || s.last !== id) useActiveToolWindow.setState({ active: id, last: id });
     } else if (t.closest('[data-editor-area]') && s.active) useActiveToolWindow.setState({ active: null });
   });
+}
+
+function hideRivals(id: ToolWindowId) {
+  const { visible } = useLayout.getState();
+  for (const o of Object.keys(visible)) if (o !== id && visible[o] && edgeOf(o) === edgeOf(id) && sameSlot(viewModeOf(o), viewModeOf(id))) setToolWindowVisible(o, false);
+}
+
+/** 用户转去编辑区或另一个工具窗口：不固定的收起。菜单、对话框、工具栏不算离开。 */
+function leftFor(t: Element) {
+  const id = t.closest<HTMLElement>('[data-tool-window]')?.dataset.toolWindow;
+  if (!id && !t.closest('[data-editor-area]')) return;
+  const { visible, editors } = useLayout.getState();
+  for (const o of Object.keys(visible)) {
+    if (o === id || !visible[o] || !autoHides(viewModeOf(o))) continue;
+    // 没有打开文件时它占满中央，收起来只剩一片空白。
+    if (viewModeOf(o) === 'unpinned' && getToolWindow(o)?.fill && !editors.length) continue;
+    setToolWindowVisible(o, false);
+  }
+}
+
+export const VIEW_MODE_NAMES: Record<ViewMode, [en: string, zh: string]> = {
+  pinned: ['Dock Pinned', '停靠固定'],
+  unpinned: ['Dock Unpinned', '停靠不固定'],
+  undock: ['Undock', '浮在内容上'],
+  float: ['Float', '浮动'],
+  window: ['Window', '窗口'],
+};
+export const viewModeText = (m: ViewMode) => tr(...VIEW_MODE_NAMES[m]);
+export const viewModesFor = (id: ToolWindowId): ViewMode[] => VIEW_MODES.filter((m) => m !== 'window' || getToolWindow(id)?.detachable);
+
+/** 换一种视图模式，换完仍然显示。 */
+export function setViewMode(id: ToolWindowId, mode: ViewMode) {
+  const old = viewModeOf(id);
+  if (panelId || old === mode) return;
+  if (useLayout.getState().maximized === id) toggleMaximized(id);
+  const shown = !!useLayout.getState().visible[id];
+  if (old === 'window' && shown) windowHost.close(id);
+  saveViewMode(id, mode);
+  hideRivals(id);
+  if (mode === 'window' && shown) windowHost.open(id);
+  else activateToolWindow(id);
 }
 
 /** 焦点交给编辑区；没有编辑器时返回 false。 */
@@ -62,12 +108,13 @@ const focusEditorArea = () => focusEditor() || document.querySelector<HTMLElemen
 
 const HIDDEN = 'layout.hiddenByHideAll';
 
-export const anyToolWindowVisible = () => Object.entries(useLayout.getState().visible).some(([id, v]) => v && isToolWindowAvailable(id));
+export const anyToolWindowVisible = () => Object.entries(useLayout.getState().visible).some(([id, v]) => v && isToolWindowAvailable(id) && viewModeOf(id) !== 'window');
 export const canRestoreWindows = () => !!(getSettings().ui[HIDDEN] as string[] | undefined)?.length;
 
 /** 隐藏全部；再次执行时恢复刚才隐藏的那些。 */
 export function hideAllOrRestore() {
-  const visible = Object.entries(useLayout.getState().visible).filter(([id, v]) => v && isToolWindowAvailable(id)).map(([id]) => id);
+  // 独立窗口在别处，不妨碍这里的内容。
+  const visible = Object.entries(useLayout.getState().visible).filter(([id, v]) => v && isToolWindowAvailable(id) && viewModeOf(id) !== 'window').map(([id]) => id);
   if (visible.length) {
     setUiState(HIDDEN, visible);
     visible.forEach((id) => setToolWindowVisible(id, false));
@@ -99,7 +146,7 @@ export const clampWeight = (w: number) => Math.max(0.1, Math.min(0.85, w));
 
 export function stretch(dir: 'left' | 'right' | 'up' | 'down') {
   const id = activeToolWindow();
-  if (!id) return;
+  if (!id || !(isDocked(viewModeOf(id)) || viewModeOf(id) === 'undock')) return;
   const edge = edgeOf(id);
   const horizontal = dir === 'left' || dir === 'right';
   if ((edge === 'bottom') === horizontal) return;

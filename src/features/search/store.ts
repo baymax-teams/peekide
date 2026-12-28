@@ -123,3 +123,13 @@ export function initSearch() {
     useSearch.setState((x) => ({ ...initial, query: { ...x.query, dir: undefined } }));
   });
 }
+
+/** 查找窗口在主窗口与独立窗口之间移动时，条件与结果一起带走。 */
+export function giveSearch() {
+  const { query, replacing, replacement, result, shown, excluded, usages, focus } = useSearch.getState();
+  return { query, replacing, replacement, result, shown, excluded: [...excluded], usages, focus };
+}
+export function takeSearch(s: ReturnType<typeof giveSearch>) {
+  const { excluded, focus, ...rest } = s;
+  useSearch.setState((x) => ({ ...rest, excluded: new Set(excluded), focus: Math.max(focus, x.focus) + 1 }));
+}

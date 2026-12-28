@@ -20,7 +20,9 @@ import { initGitCheck } from './gitCheck';
 import { initShortcuts } from './shortcuts';
 import { initNativeMenu } from './nativeMenu';
 import { setHome } from './paths';
-import { LAST_PROJECT, confirmLeave, openProjectPath, reloadRecent } from './projects';
+import { panelId } from '@/state/viewMode';
+import { closePanel, initPanels, panelReady } from './panelWindows';
+import { LAST_PROJECT, confirmLeave, openForPanel, openProjectPath, reloadRecent } from './projects';
 import { initRootWatch } from './rootWatch';
 import { initTrustWatch } from './repoTrust';
 import { provideShellServices } from './services';
@@ -41,6 +43,7 @@ export function bootstrap(): Promise<void> {
 
 /** 关闭窗口前：询问，再写出尚未落盘的界面状态。 */
 async function beforeClose(): Promise<boolean> {
+  if (panelId) return closePanel();
   if (!(await confirmLeave('window'))) return false;
   await flushUiState().catch(() => {});
   await refreshWindows();
@@ -82,12 +85,21 @@ async function start() {
   installContextMenus();
   trackToolWindows();
   initWindow(beforeClose);
-  initFolderDrop();
-  initRootWatch();
-  initTrustWatch();
-  initNativeMenu();
-  void reloadRecent().catch(() => {});
+  // 独立窗口里这些由主窗口负责。
+  if (!panelId) {
+    initFolderDrop();
+    initRootWatch();
+    initTrustWatch();
+    initNativeMenu();
+    void reloadRecent().catch(() => {});
+  }
   // 打开失败会自行提示并停在欢迎页，不算启动失败。
+  await initPanels().catch(() => {});
+  if (panelId) {
+    await openForPanel(new URLSearchParams(window.location.search).get('project')!);
+    panelReady();
+    return void reportReady();
+  }
   await openInitialProject().catch(() => {});
   initGitCheck();
   void reportReady();

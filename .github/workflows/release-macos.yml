@@ -73,7 +73,7 @@ jobs:
         if: '!cancelled()'
         with:
           name: screen-macos-${{ matrix.arch }}
-          path: screen.png
+          path: screen*.png
           if-no-files-found: ignore
           retention-days: 14
 

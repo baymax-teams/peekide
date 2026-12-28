@@ -5,6 +5,7 @@ import { useLayout } from '@/state/layout';
 import { useProject } from '@/state/project';
 import { setUiState, useSettings, useUiState } from '@/state/settings';
 import { useToolWindows } from '@/state/toolWindows';
+import { isDocked, useViewModes } from '@/state/viewMode';
 import { projectColor } from '../projectIdentity';
 import { DEFAULT_WEIGHT, SIZE_KEY, clampWeight } from '../toolWindows';
 import type { Edge } from '../toolWindows';
@@ -65,9 +66,10 @@ function Islands() {
   const grid = useRef<HTMLDivElement>(null);
 
   const windows = useToolWindows();
+  const modeOf = useViewModes();
   // 最大化的窗口在换到另一种项目后可能不再可用。
   const full = maximized && windows.some((d) => d.id === maximized) ? maximized : null;
-  const shown = (edge: Edge) => windows.find((d) => d.edge === edge && (full ? d.id === full : visible[d.id]));
+  const shown = (edge: Edge) => windows.find((d) => d.edge === edge && (full ? d.id === full : visible[d.id] && isDocked(modeOf(d.id))));
   const [left, right, bottom] = [shown('left'), shown('right'), shown('bottom')];
   const editor = !full && (hasEditors || !bottom?.fill);
   const both = !!bottom && editor;
@@ -83,6 +85,11 @@ function Islands() {
   return (
     <div className="islands" ref={grid} style={style}>
       {windows.map((d) => {
+        // 在独立窗口里的，这边不留着，免得两边各查各的。
+        if (modeOf(d.id) === 'window') return null;
+        const over = !full && !isDocked(modeOf(d.id));
+        // 浮着的不进网格，位置由它自己决定；换模式时仍是同一个元素，内容不重新加载。
+        if (over) return <RegisteredToolWindow key={d.id} def={d} shown={!!visible[d.id]} style={visible[d.id] ? {} : { display: 'none' }} />;
         const on = d === left || d === right || d === bottom;
         return <RegisteredToolWindow key={d.id} def={d} shown={on} style={at(...PLACE[d.edge], on)} />;
       })}

@@ -316,6 +316,7 @@
 
 .islands {
   display: grid;
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -326,6 +327,12 @@
 :root[data-inactive] .stripe,
 :root[data-inactive] .statusbar {
   opacity: 0.55;
+}
+
+/* 各自成层：内容里的滚动条、浮层只在自己这块里排先后，不会盖到浮动的面板上面。 */
+.island,
+.tw-content {
+  isolation: isolate;
 }
 
 .island {
@@ -404,6 +411,88 @@
   flex: none;
   align-items: center;
   gap: 4px;
+}
+
+/* 浮着的：靠阴影与下面的内容分开。 */
+.tw[data-view-mode='float'],
+.tw[data-view-mode='undock'] {
+  box-shadow: var(--shadow-popup);
+}
+
+.tw[data-view-mode='float'] > .tw-header {
+  touch-action: none;
+}
+
+.tw-grip {
+  position: absolute;
+  z-index: 3;
+  touch-action: none;
+}
+
+.tw-grip[data-dir='n'],
+.tw-grip[data-dir='s'] {
+  right: 16px;
+  left: 16px;
+  height: 5px;
+  cursor: ns-resize;
+}
+
+.tw-grip[data-dir='e'],
+.tw-grip[data-dir='w'] {
+  top: 16px;
+  bottom: 16px;
+  width: 5px;
+  cursor: ew-resize;
+}
+
+.tw-grip[data-dir='ne'],
+.tw-grip[data-dir='nw'],
+.tw-grip[data-dir='se'],
+.tw-grip[data-dir='sw'] {
+  width: 16px;
+  height: 16px;
+}
+
+.tw-grip[data-dir='ne'],
+.tw-grip[data-dir='sw'] {
+  cursor: nesw-resize;
+}
+
+.tw-grip[data-dir='nw'],
+.tw-grip[data-dir='se'] {
+  cursor: nwse-resize;
+}
+
+.tw-grip[data-dir^='n'] {
+  top: 0;
+}
+
+.tw-grip[data-dir^='s'] {
+  bottom: 0;
+}
+
+.tw-grip[data-dir$='e'] {
+  right: 0;
+}
+
+.tw-grip[data-dir$='w'] {
+  left: 0;
+}
+
+/* 独立窗口：只有一个工具窗口，占满整个系统窗口。 */
+.shell-panel .tw {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.shell-panel .tw-header {
+  height: var(--main-toolbar-height);
+  padding-right: 0;
+}
+
+.shell-panel .tw-buttons {
+  padding-right: 8px;
+  opacity: 1;
 }
 
 /* 平时隐藏，悬停或激活才显示；保留占位避免页签跳动。 */

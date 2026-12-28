@@ -101,5 +101,5 @@ const hasGit = (p: ProjectInfo) => p.roots.length > 0 || p.dubiousRoots.length >
 /** 外壳自带的两个窗口；其余由各功能登记。 */
 export function registerGitToolWindows() {
   registerToolWindow({ id: 'commit', title: () => tr('Commit', '提交'), icon: 'twCommit_20', menuIcon: 'twCommit', edge: 'left', order: 10, shortcut: { mac: 'Mod+0', win: 'Alt+0' }, visible: true, available: hasGit, frame: CommitToolWindow });
-  registerToolWindow({ id: 'git', title: () => 'Git', icon: 'twVcs_20', menuIcon: 'twVcs', edge: 'bottom', order: 90, shortcut: { mac: 'Mod+9', win: 'Alt+9' }, visible: true, fill: true, available: hasGit, frame: GitToolWindow });
+  registerToolWindow({ id: 'git', title: () => 'Git', icon: 'twVcs_20', menuIcon: 'twVcs', edge: 'bottom', order: 90, shortcut: { mac: 'Mod+9', win: 'Alt+9' }, visible: true, fill: true, available: hasGit, frame: GitToolWindow, detachable: {} });
 }

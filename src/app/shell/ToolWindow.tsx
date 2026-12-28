@@ -7,7 +7,14 @@ import type { ToolWindowId } from '@/state/layout';
 import { IconButton, Tabs, cx, openContextMenu, openMenuAt } from '@/ui';
 import type { MenuEntry, TabItem } from '@/ui';
 import { TabContentContext } from '../toolWindowContext';
-import { edgeOf, hideToolWindow } from '../toolWindows';
+import { panelId, useViewMode } from '@/state/viewMode';
+import { isMac } from '@/platform';
+import { edgeOf, hideToolWindow, setViewMode, useActiveToolWindow, viewModeText, viewModesFor } from '../toolWindows';
+import { useWindowState } from '../window';
+import { returnToMain } from '../panelWindows';
+import { WindowControls } from './WindowControls';
+import { FloatHandles, OverlayHandle, moveFloat, useFloatStyle, useOverlayStyle } from './floating';
+import { dragWindow } from './titlebar';
 
 interface Props {
   id: ToolWindowId;
@@ -28,16 +35,30 @@ interface Props {
 export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectTab, onCloseTab, showTitle, render }: Props) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const maximized = useLayout((s) => s.maximized === id);
+  const edge = edgeOf(id);
+  const mode = useViewMode(id);
+  const layer = maximized ? 'pinned' : mode;
+  const floating = useFloatStyle(id, edge);
+  const overlay = useOverlayStyle(edge);
+  const front = useActiveToolWindow((s) => s.last === id);
+  const fullscreen = useWindowState((s) => s.fullscreen);
+  // 独立窗口：标题一行就是窗口的标题栏。
+  const alone = panelId === id;
   const current = tabs?.length ? (tabs.find((t) => t.id === activeTab)?.id ?? tabs[0].id) : '';
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   if (shown && !seen.has(current)) setSeen(new Set([...seen, current]));
   const ids = tabs?.length ? tabs.map((t) => t.id) : [''];
 
   const windowMenu = (): MenuEntry[] => [
+    { text: tr('View Mode', '视图模式'), submenu: viewModesFor(id).map((m) => ({ text: viewModeText(m), checked: m === (alone ? 'window' : mode), run: () => (alone ? returnToMain(m) : setViewMode(id, m)) })) },
+    ...(alone ? [] : sizeMenu()),
+  ];
+  const sizeMenu = (): MenuEntry[] => [
+    '-',
     { text: maximized ? tr('Restore Size', '还原大小') : tr('Maximize', '最大化'), shortcut: shortcutText('toolWindow.maximize'), run: () => toggleMaximized(id) },
-    {
+    layer !== 'float' && {
       text: tr('Resize', '调整大小'),
-      submenu: edgeOf(id) === 'bottom' ? ['toolWindow.stretchTop', 'toolWindow.stretchBottom'] : ['toolWindow.stretchLeft', 'toolWindow.stretchRight'],
+      submenu: edge === 'bottom' ? ['toolWindow.stretchTop', 'toolWindow.stretchBottom'] : ['toolWindow.stretchLeft', 'toolWindow.stretchRight'],
     },
     '-',
     { text: tr('Hide', '隐藏'), shortcut: shortcutText('toolWindow.hideActive'), run: () => hideToolWindow(id) },
@@ -56,8 +77,9 @@ export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectT
   return (
     <section
       className="tw island"
-      style={style}
+      style={shown && layer === 'float' ? { ...style, ...floating, zIndex: front ? 31 : 30 } : shown && layer === 'undock' ? { ...style, ...overlay, zIndex: 20 } : style}
       data-tool-window={id}
+      data-view-mode={alone ? 'window' : layer}
       data-context={`toolWindow ${id}ToolWindow`}
       aria-label={title}
       tabIndex={-1}
@@ -68,8 +90,10 @@ export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectT
       }}
     >
       <header
-        className="tw-header"
-        onDoubleClick={(e) => (e.target as Element).closest('button, .tab') || toggleMaximized(id)}
+        className={cx('tw-header', alone && isMac && !fullscreen && 'titlebar-mac')}
+        onPointerDown={layer === 'float' ? (e) => moveFloat(id, e) : undefined}
+        onMouseDown={alone ? dragWindow : undefined}
+        onDoubleClick={(e) => alone || (e.target as Element).closest('button, .tab') || toggleMaximized(id)}
         onContextMenu={(e) => e.defaultPrevented || openContextMenu(e, windowMenu)}
       >
         {(!tabs?.length || showTitle) && <span className="tw-title">{title}</span>}
@@ -78,8 +102,9 @@ export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectT
         <div className="tw-buttons">
           <div className="tw-actions" ref={setSlot} />
           <IconButton icon="moreVertical" text={tr('Options', '选项')} onClick={(e) => openMenuAt(e.currentTarget, windowMenu, { placement: 'bottom-end' })} />
-          <IconButton icon="hide" text={tr('Hide', '隐藏')} shortcut={getAction('toolWindow.hideActive') && shortcutText('toolWindow.hideActive')} onClick={() => hideToolWindow(id)} />
+          {!alone && <IconButton icon="hide" text={tr('Hide', '隐藏')} shortcut={getAction('toolWindow.hideActive') && shortcutText('toolWindow.hideActive')} onClick={() => hideToolWindow(id)} />}
         </div>
+        {alone && !isMac && <WindowControls />}
       </header>
       <div className="tw-content">
         {ids.map((t) =>
@@ -90,6 +115,8 @@ export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectT
           ) : null,
         )}
       </div>
+      {shown && layer === 'float' && <FloatHandles id={id} />}
+      {shown && layer === 'undock' && <OverlayHandle edge={edge} />}
     </section>
   );
 }

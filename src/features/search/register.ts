@@ -17,9 +17,9 @@ import { pickProjectFile, quickOpen } from './QuickOpen';
 import { definitionLinks, goToDefinition, usagesAt } from './definition';
 import { canNavigate, navigate, trackPlaces } from './nav';
 import { trackRecent } from './recent';
-import { initSearch, openSearch } from './store';
+import { giveSearch, initSearch, openSearch, takeSearch } from './store';
 
-registerToolWindow({ id: 'search', title: () => tr('Find', '查找'), icon: 'twFind_20', menuIcon: 'search', edge: 'bottom', order: 20, shortcut: { mac: 'Mod+3', win: 'Alt+3' }, component: SearchView });
+registerToolWindow({ id: 'search', title: () => tr('Find', '查找'), icon: 'twFind_20', menuIcon: 'search', edge: 'bottom', order: 20, shortcut: { mac: 'Mod+3', win: 'Alt+3' }, component: SearchView, detachable: { give: giveSearch, take: takeSearch } });
 
 registerToolWindow({ id: 'structure', title: () => tr('Structure', '结构'), icon: 'twStructure_20', edge: 'left', order: 40, shortcut: { mac: 'Mod+7', win: 'Alt+7' }, component: StructureView });
 

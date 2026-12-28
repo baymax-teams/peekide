@@ -2,6 +2,7 @@
  * 从外部启动应用：确认能打开，并测启动时间与内存。用独立的数据目录，不影响正在使用的 SlimStudio。
  *   node scripts/measure.mjs <可执行文件> [--runs 5] [--project <目录>] [--idle 5] [--json <文件>]
  *   --project sample 现建一个固定大小的样例仓库，各机器之间才好比较
+ *   --shot <文件> 整个屏幕的截图；另外再启动一次，确认工具窗口能放进独立的系统窗口，截图名加 -panel
  * steps：setup 为后端准备好、page 为开始加载页面（都从进程启动算起），其余从开始加载页面算起。
  * 启动时间：从创建进程到界面画出第一帧。第一次要新建网页数据目录，单独列出，其余取中位数。内存：静置若干秒后，本程序与它的网页进程的私有内存之和。
  */
@@ -95,7 +96,16 @@ function sample(dir) {
   return dir;
 }
 
-async function once(dir) {
+/** 上次退出时查找窗口在独立窗口里：再启动时应当照样开出来，并且各自都画出了内容。 */
+async function withPanel(dir) {
+  const file = path.join(dir, 'data', 'settings.json');
+  const s = JSON.parse(fs.readFileSync(file, 'utf8'));
+  s.ui = { ...s.ui, 'layout.visible': { search: true, commit: true, git: true }, 'layout.viewMode': { search: 'window' }, 'layout.window.search': { x: 60, y: 60, w: 620, h: 380 } };
+  fs.writeFileSync(file, JSON.stringify(s));
+  return once(dir, { panel: true });
+}
+
+async function once(dir, { panel = false } = {}) {
   const ready = path.join(dir, 'ready');
   fs.rmSync(ready, { force: true });
   const before = new Set(process.platform === 'darwin' ? processes().map((p) => p.pid) : []);
@@ -113,10 +123,16 @@ async function once(dir) {
       await sleep(5);
     }
     const startMs = Math.round(performance.now() - start);
+    if (panel)
+      while (!JSON.parse(fs.readFileSync(ready, 'utf8')).window.startsWith('panel-')) {
+        if (performance.now() - start > limit * 1000) throw new Error(`the panel window was not ready after ${limit} s\n${log.slice(-3000)}`);
+        await sleep(50);
+      }
     const { setup, page, marks } = JSON.parse(fs.readFileSync(ready, 'utf8'));
     await sleep(idle * 1000);
     if (exited !== null) throw new Error(`exited with ${exited} while idle\n${log.slice(-3000)}`);
-    if (shot && !fs.existsSync(shot)) capture(path.resolve(shot));
+    const picture = shot && (panel ? shot.replace(/(\.\w+)$/, '-panel$1') : shot);
+    if (picture && !fs.existsSync(picture)) capture(path.resolve(picture));
     const list = family(app.pid, before);
     return { startMs, steps: { setup, page, ...marks }, memoryMb: Math.round(list.reduce((s, p) => s + p.bytes, 0) / 1048576), ownMb: Math.round((list.find((p) => p.pid === app.pid)?.bytes ?? 0) / 1048576), processes: list.length };
   } finally {
@@ -138,6 +154,7 @@ for (let i = 0; i < runs; i++) {
   results.push(await once(dir));
   console.log(`#${i + 1}`, JSON.stringify(results.at(-1)));
 }
+if (shotFile) console.log('panel', JSON.stringify(await withPanel(dir)));
 const summary = {
   platform: `${process.platform}-${process.arch}`, cpus: os.cpus().length, runs, firstStartMs: first.startMs,
   startMs: median(results.map((r) => r.startMs)), memoryMb: median(results.map((r) => r.memoryMb)), ownMb: median(results.map((r) => r.ownMb)), processes: median(results.map((r) => r.processes)),

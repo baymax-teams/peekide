@@ -38,6 +38,14 @@ export interface ToolWindowDef {
   /** 窗口内容；需要页签等定制外框时改用 frame。 */
   component?: ComponentType;
   frame?: ComponentType<ToolWindowFrameProps>;
+  /** 能放进独立的系统窗口。那是另一个页面，状态要交接过去；都在后端的写 `{}` 即可。 */
+  detachable?: Handoff;
+}
+
+export interface Handoff {
+  /** 交出状态：只能是可以转成 JSON 的内容。 */
+  give?: () => unknown;
+  take?: (state: any) => void | Promise<void>;
 }
 
 const useRegistry = create<{ defs: readonly ToolWindowDef[] }>(() => ({ defs: [] }));

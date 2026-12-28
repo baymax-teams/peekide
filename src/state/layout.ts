@@ -6,6 +6,7 @@ import type { ComponentType } from 'react';
 import { create } from 'zustand';
 import { setUiState, getSettings } from './settings';
 import { eachToolWindow, getToolWindow } from './toolWindows';
+import { panelId, sameSlot, viewModeOf, windowHost } from './viewMode';
 
 /** 登记在 `state/toolWindows` 中的窗口。 */
 export type ToolWindowId = string;
@@ -60,25 +61,32 @@ export const useLayout = create<State>(() => ({
 }));
 
 export function initLayout() {
+  if (panelId) return useLayout.setState({ visible: { [panelId]: true } });
   const saved: Record<string, boolean> = getSettings().ui['layout.visible'] ?? {};
   eachToolWindow((d) =>
     useLayout.setState((s) => {
       const show = saved[d.id] ?? !!d.visible;
       // 同一侧只能有一个；没有记录过的窗口不能挤掉用户上次留下的。
-      const taken = show && Object.keys(s.visible).some((id) => id !== d.id && s.visible[id] && getToolWindow(id)?.edge === d.edge);
+      const taken = show && Object.keys(s.visible).some((id) => id !== d.id && s.visible[id] && getToolWindow(id)?.edge === d.edge && sameSlot(viewModeOf(id), viewModeOf(d.id)));
       return { visible: { ...s.visible, [d.id]: show && !taken } };
     }),
   );
 }
 
 export function setToolWindowVisible(id: ToolWindowId, visible: boolean) {
+  // 独立窗口里只有它自己；其余的在主窗口里显示。
+  if (panelId) return id === panelId ? void (visible || windowHost.close(id)) : visible ? windowHost.activate(id) : undefined;
+  const before = !!useLayout.getState().visible[id];
   useLayout.setState((s) => ({ visible: { ...s.visible, [id]: visible }, maximized: !visible && s.maximized === id ? null : s.maximized }));
   setUiState('layout.visible', useLayout.getState().visible);
+  if (before !== visible && viewModeOf(id) === 'window') windowHost[visible ? 'open' : 'close'](id);
 }
 
 /** 显示工具窗口并聚焦其中带 data-tool-window-focus 的元素。 */
 export function activateToolWindow(id: ToolWindowId) {
-  if (!useLayout.getState().visible[id]) setToolWindowVisible(id, true);
+  const shown = useLayout.getState().visible[id];
+  if (!shown) setToolWindowVisible(id, true);
+  if (panelId ? id !== panelId : viewModeOf(id) === 'window') return void (shown && windowHost.focus(id));
   requestAnimationFrame(() => {
     const w = document.querySelector<HTMLElement>(`[data-tool-window="${id}"]`);
     (w?.querySelector<HTMLElement>('[data-tool-window-focus]') ?? w)?.focus();
@@ -87,6 +95,7 @@ export function activateToolWindow(id: ToolWindowId) {
 
 /** 与 IDEA 的 Alt+N 一致：未显示则显示并聚焦；已聚焦则隐藏；仅可见则聚焦。 */
 export function toggleToolWindow(id: ToolWindowId) {
+  if (viewModeOf(id) === 'window') return activateToolWindow(id);
   const visible = useLayout.getState().visible[id];
   const el = document.querySelector(`[data-tool-window="${id}"]`);
   if (visible && el?.contains(document.activeElement)) setToolWindowVisible(id, false);

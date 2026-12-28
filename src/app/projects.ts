@@ -13,6 +13,7 @@ import { confirm, messageBox } from '@/ui';
 import { services } from '@/services';
 import { assignColors } from './projectIdentity';
 import { displayPath, samePath } from './paths';
+import { restorePanels } from './panelWindows';
 import { pickDirectory } from './pickers';
 import { withTrust } from './repoTrust';
 import { focusWindow, openWindow, refreshWindows, setWindowProject, useAppWindows } from './window';
@@ -52,7 +53,8 @@ function resetTabs() {
 async function entered(p: ProjectInfo) {
   assignColors([p.path]);
   setUiState(LAST_PROJECT, p.path);
-  void setWindowProject(p);
+  // 外壳得知换了项目时会关掉旧项目的独立窗口，因此要排在它后面。
+  void setWindowProject(p).then(restorePanels, () => {});
   void reloadRecent();
   if (p.invalidRoots?.length) {
     notify({
@@ -68,6 +70,11 @@ async function entered(p: ProjectInfo) {
   // 与 Git 有关的窗口此时都不可用，至少把文件列出来。
   if (!p.roots.length && !p.dubiousRoots.length) activateToolWindow('files');
   await askTrust(p);
+}
+
+/** 独立窗口：主窗口已经打开并确认过这个项目，这里只是再连上它。 */
+export async function openForPanel(path: string) {
+  await openProject(path);
 }
 
 /** git 因目录属主不同而拒绝访问时，经用户同意再加入 safe.directory。 */

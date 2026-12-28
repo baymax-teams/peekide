@@ -1,0 +1,205 @@
+// 工具窗口的视图模式：停靠固定、停靠不固定、浮在内容上、浮动、独立窗口。
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, test } from 'node:test';
+import { action, open, ready, settings, setup, shop, shot, teardown, temp, until } from './shell-lib.mjs';
+
+before(setup);
+after(teardown);
+
+const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
+const FILES = { 'a.txt': 'apple\nbanana\napple pie\n', 'b.txt': 'cherry\napple\n', 'long.txt': Array.from({ length: 80 }, (_, i) => `line ${i + 1}`).join('\n') };
+const withFiles = (name, fn) => {
+  const dir = temp(name);
+  for (const [p, t] of Object.entries(FILES)) fs.writeFileSync(path.join(dir, p), t);
+  return open(async (page, ctx) => {
+    await page.evaluate(async (d) => (await import('/src/app/projects.ts')).openProjectPath(d, 'this'), dir);
+    await page.locator('[data-files-tree]').getByRole('treeitem').first().waitFor({ timeout: 15000 });
+    await page.locator('[data-files-tree]').getByRole('treeitem', { name: 'long.txt' }).dblclick();
+    await page.locator('[data-editor-area] .cm-content').waitFor();
+    await fn({ page, ctx, dir });
+  });
+};
+const tool = (page, id) => page.locator(`[data-tool-window=${id}]`);
+const setMode = async (page, id, name) => {
+  await tool(page, id).hover();
+  await tool(page, id).locator('.tw-buttons').getByRole('button', { name: 'Options' }).click();
+  await page.getByRole('menuitem', { name: 'View Mode' }).click();
+  await page.getByRole('menuitemcheckbox', { name, exact: true }).or(page.getByRole('menuitem', { name, exact: true })).first().click();
+};
+const box = (l) => l.boundingBox();
+const near = (a, b, d = 3) => assert.ok(Math.abs(a - b) <= d, `${a} ≈ ${b}`);
+
+test('浮动、浮在内容上、停靠不固定：位置、收起时机、内容不重来', () =>
+  withFiles('视图 模式', async ({ page }) => {
+    const editor = page.locator('[data-editor-area]');
+    const whole = await box(editor);
+    await page.keyboard.press(`${mod}+Shift+F`);
+    const find = tool(page, 'search');
+    await find.getByLabel('Find', { exact: true }).fill('apple');
+    await find.getByText('3 matches in 2 files').waitFor();
+    assert.ok((await box(editor)).height < whole.height - 100, '停靠时编辑区让出地方');
+    await find.evaluate((e) => (e.mark = 'same'));
+
+    // 浮动：不占地方，点编辑区也不收起，可以拖动、缩放，位置会记住。
+    await setMode(page, 'search', 'Float');
+    assert.equal(await find.getAttribute('data-view-mode'), 'float');
+    near((await box(editor)).height, whole.height);
+    assert.equal(await find.evaluate((e) => e.mark), 'same', '还是同一个元素');
+    assert.equal(await find.getByLabel('Find', { exact: true }).inputValue(), 'apple');
+    await editor.locator('.cm-content').click({ position: { x: 5, y: 5 } });
+    assert.ok(await find.isVisible());
+    const from = await box(find);
+    const title = await box(find.locator('.tw-title'));
+    await page.mouse.move(title.x + title.width + 60, title.y + 10);
+    await page.mouse.down();
+    await page.mouse.move(title.x + title.width + 90, title.y + 50, { steps: 4 });
+    await page.mouse.up();
+    const to = await box(find);
+    near(to.x - from.x, 30);
+    near(to.y - from.y, 40);
+    await page.mouse.move(to.x + to.width - 7, to.y + to.height - 7);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width - 107, to.y + to.height - 67, { steps: 4 });
+    await page.mouse.up();
+    const small = await box(find);
+    near(small.width, to.width - 100, 5);
+    near(small.height, to.height - 60, 5);
+    await shot(page, 'view-float');
+    // 同一侧停靠的另一个窗口可以同时显示。
+    await action(page, 'toolWindow.run');
+    await tool(page, 'run').waitFor();
+    assert.ok(await find.isVisible());
+    await action(page, 'toolWindow.hideActive');
+    // 主窗口变小后仍抓得到标题；最大化与还原。
+    await page.setViewportSize({ width: 820, height: 520 });
+    const squeezed = await box(find);
+    assert.ok(squeezed.x + 100 < 820 && squeezed.y + 40 < 520, JSON.stringify(squeezed));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await find.locator('.tw-header').dblclick({ position: { x: 200, y: 10 } });
+    assert.ok((await box(find)).width > 1000);
+    await find.locator('.tw-header').dblclick({ position: { x: 200, y: 10 } });
+    near((await box(find)).width, small.width, 5);
+
+    // 浮在内容上：不挤占，点编辑区就收起，再打开还是这个模式。
+    await setMode(page, 'search', 'Undock');
+    near((await box(editor)).height, whole.height);
+    const over = await box(find);
+    near(over.y + over.height, whole.y + whole.height, 6);
+    await shot(page, 'view-undock');
+    await editor.locator('.cm-content').click({ position: { x: 5, y: 5 } });
+    await find.waitFor({ state: 'hidden' });
+    await action(page, 'toolWindow.search');
+    await find.waitFor();
+    assert.equal(await find.getAttribute('data-view-mode'), 'undock');
+
+    // 停靠不固定：占地方；打开菜单不算离开，点编辑区才收起。
+    await setMode(page, 'search', 'Dock Unpinned');
+    assert.ok((await box(editor)).height < whole.height - 100);
+    await tool(page, 'search').locator('.tw-buttons').getByRole('button', { name: 'Options' }).click();
+    await page.keyboard.press('Escape');
+    assert.ok(await find.isVisible());
+    await editor.locator('.cm-content').click({ position: { x: 5, y: 5 } });
+    await find.waitFor({ state: 'hidden' });
+    near((await box(editor)).height, whole.height);
+
+    // 停靠固定：一直在。
+    await action(page, 'toolWindow.search');
+    await setMode(page, 'search', 'Dock Pinned');
+    await editor.locator('.cm-content').click({ position: { x: 5, y: 5 } });
+    assert.ok(await find.isVisible());
+    assert.equal(await find.evaluate((e) => e.mark), 'same');
+    assert.equal(await find.getByLabel('Find', { exact: true }).inputValue(), 'apple');
+    assert.equal((await settings(page)).ui['layout.viewMode'].search, 'pinned');
+  }));
+
+test('独立窗口：条件与结果带过去，打开文件在主窗口，关掉或换模式时带回来', () =>
+  withFiles('视图 窗口', async ({ page, ctx }) => {
+    const popup = async (f) => {
+      const [p] = await Promise.all([ctx.waitForEvent('page'), f()]);
+      p.setDefaultTimeout(10000);
+      return p;
+    };
+    await page.keyboard.press(`${mod}+Shift+F`);
+    const here = tool(page, 'search');
+    await here.getByLabel('Find', { exact: true }).fill('apple');
+    await here.getByText('3 matches in 2 files').waitFor();
+    let win = await popup(() => setMode(page, 'search', 'Window'));
+    let find = tool(win, 'search');
+    await find.getByText('3 matches in 2 files').waitFor();
+    assert.equal(await find.getByLabel('Find', { exact: true }).inputValue(), 'apple');
+    assert.equal(await win.locator('.stripe, .titlebar').count(), 0, '只有这一个工具窗口');
+    await here.waitFor({ state: 'hidden' });
+    await shot(win, 'view-window');
+
+    // 打开结果：标签出现在主窗口。
+    await find.getByLabel('Find', { exact: true }).focus();
+    await win.keyboard.press('ArrowDown');
+    await win.keyboard.press('ArrowDown');
+    await win.keyboard.press('Enter');
+    await page.locator('[data-editor-area] [role=tab][aria-selected=true]', { hasText: 'a.txt' }).waitFor();
+    assert.equal(await win.locator('[data-editor-area] [role=tab]').count(), 0);
+
+    // 在主窗口发起的新查找送到独立窗口；没有新的查找时不会盖掉那边改过的条件。
+    await page.evaluate(async () => (await import('/src/features/search/store.ts')).openSearch({ text: 'cherry' }));
+    await find.getByText('1 matches in 1 files').waitFor();
+    await find.getByLabel('Find', { exact: true }).fill('banana');
+    await find.getByText('1 matches in 1 files').waitFor();
+    await action(page, 'toolWindow.search');
+    await win.waitForTimeout(300);
+    assert.equal(await find.getByLabel('Find', { exact: true }).inputValue(), 'banana');
+
+    // 用户关掉：主窗口那边算收起；再打开时条件还在。
+    await Promise.all([win.waitForEvent('close'), win.evaluate(async () => void (await import('/src/app/window.ts')).closeWindow())]);
+    await until(async () => !(await page.evaluate(async () => (await import('/src/state/layout.ts')).useLayout.getState().visible.search)), 'hidden after closing');
+    win = await popup(() => action(page, 'toolWindow.search'));
+    find = tool(win, 'search');
+    await until(async () => (await find.getByLabel('Find', { exact: true }).inputValue()) === 'banana', 'query is back');
+
+    // 从独立窗口换回停靠。
+    await Promise.all([win.waitForEvent('close'), setMode(win, 'search', 'Dock Pinned').catch(() => {})]);
+    await here.waitFor();
+    assert.equal(await here.getByLabel('Find', { exact: true }).inputValue(), 'banana');
+  }));
+
+test('终端移到独立窗口再移回来，里面的程序不中断', () =>
+  withFiles('视图 终端', async ({ page, ctx }) => {
+    await action(page, 'toolWindow.terminal');
+    const screen = (p) => p.evaluate(async () => (await import('/src/features/terminal/store.ts')).useTerminals.getState().tabs.map((t) => { const b = t.pane.term.buffer.active; return Array.from({ length: b.length }, (_, i) => b.getLine(i)?.translateToString(true) ?? '').join('\n'); }));
+    const type = async (p, text) => {
+      await tool(p, 'terminal').locator('.xterm-helper-textarea').first().focus();
+      await p.keyboard.type(text);
+      await p.keyboard.press('Enter');
+    };
+    await tool(page, 'terminal').locator('.xterm-screen').waitFor({ timeout: 15000 });
+    await until(async () => (await screen(page))[0]?.trim(), 'prompt', 20000);
+    await type(page, 'echo one-$((1+1))x || echo');
+    await until(async () => /one-/.test((await screen(page))[0]), 'first output', 15000);
+    const [win] = await Promise.all([ctx.waitForEvent('page'), setMode(page, 'terminal', 'Window')]);
+    win.setDefaultTimeout(10000);
+    await until(async () => /one-/.test((await screen(win))[0] ?? ''), 'output moved along', 15000);
+    assert.equal((await screen(win)).length, 1, '没有另开一个');
+    assert.equal((await screen(page)).length, 0);
+    await type(win, 'echo second');
+    await until(async () => ((await screen(win))[0].match(/second/g) ?? []).length >= 2, 'still running', 15000);
+    await Promise.all([win.waitForEvent('close'), setMode(win, 'terminal', 'Float').catch(() => {})]);
+    await until(async () => /second/.test((await screen(page))[0] ?? ''), 'back in the main window', 15000);
+    assert.equal(await tool(page, 'terminal').getAttribute('data-view-mode'), 'float');
+  }));
+
+test('Git 日志放进独立窗口：差异在主窗口打开', () =>
+  open(async (page, ctx) => {
+    await until(() => ready(page), 'ready');
+    const [win] = await Promise.all([ctx.waitForEvent('page'), setMode(page, 'git', 'Window')]);
+    win.setDefaultTimeout(15000);
+    const rows = win.locator('[data-context="log.table"] [role=row]');
+    await rows.first().waitFor();
+    await rows.nth(1).click();
+    await win.locator('.log-changes, [data-context^="log.changes"]').getByRole('treeitem').first().waitFor();
+    await shot(win, 'view-window-git');
+    await win.locator('.log-changes, [data-context^="log.changes"]').getByRole('treeitem').last().dblclick();
+    await page.locator('[data-editor-area] [role=tab][aria-selected=true]').waitFor();
+    assert.equal(await win.locator('[data-editor-area] [role=tab]').count(), 0);
+    await win.close();
+  }, { project: shop() }));

@@ -13,6 +13,8 @@ import type { EditCommand } from './editing';
 import { displayPath } from './paths';
 import { setUiState, useUiState, getSettings, patchSettings } from '@/state/settings';
 import { availableToolWindows } from '@/state/toolWindows';
+import { VIEW_MODES } from '@/state/viewMode';
+import { viewModeText } from './toolWindows';
 import { openProjectPath, useRecent } from './projects';
 
 /** 原生菜单额外需要的信息；汉堡菜单忽略这些字段。 */
@@ -148,7 +150,7 @@ export function mainMenu(): TopMenu[] {
       id: 'window', text: tr('Window', '窗口'),
       items: only([
         'window.minimize', 'window.zoom', '-', 'window.next', 'window.previous', '-',
-        { text: tr('Active Tool Window', '活动工具窗口'), submenu: only(['toolWindow.hideActive', 'toolWindow.hideAll', 'toolWindow.last', 'toolWindow.maximize', '-', 'toolWindow.stretchLeft', 'toolWindow.stretchRight', 'toolWindow.stretchTop', 'toolWindow.stretchBottom']) },
+        { text: tr('Active Tool Window', '活动工具窗口'), submenu: only(['toolWindow.hideActive', 'toolWindow.hideAll', 'toolWindow.last', 'toolWindow.maximize', '-', { text: tr('View Mode', '视图模式'), submenu: VIEW_MODES.map((m) => ({ action: `toolWindow.mode.${m}`, text: viewModeText(m) })) }, '-', 'toolWindow.stretchLeft', 'toolWindow.stretchRight', 'toolWindow.stretchTop', 'toolWindow.stretchBottom']) },
         { text: tr('Editor Tabs', '编辑器标签'), submenu: only(['tab.next', 'tab.previous', 'tab.list', '-', 'tab.close', 'tab.closeOthers', 'tab.closeAll']) },
         isMac && '-', isMac && system('BringAllToFront', tr('Bring All to Front', '前置全部窗口')),
       ]),

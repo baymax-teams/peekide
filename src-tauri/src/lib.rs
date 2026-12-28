@@ -28,6 +28,8 @@ struct OpenProject {
 #[derive(Default)]
 struct Windows {
     projects: Mutex<HashMap<String, OpenProject>>,
+    /// 放着单个工具窗口的独立窗口 → 它所属的主窗口。
+    panels: Mutex<HashMap<String, String>>,
     /// 用户选择了退出：最后一个窗口关闭后结束进程（macOS 平时会留在程序坞）。
     quitting: AtomicBool,
 }
@@ -85,8 +87,72 @@ async fn open_window(app: AppHandle, path: Option<String>) -> Result<(), String>
     show_project(&app, path, true).map_err(|e| e.to_string())
 }
 
+/// 工具窗口的独立窗口，标签都以此开头。它们不算“项目窗口”，随主窗口一起关掉。
+const PANEL: &str = "panel-";
+
+fn main_windows(app: &AppHandle) -> HashMap<String, WebviewWindow> {
+    app.webview_windows().into_iter().filter(|(l, _)| !l.starts_with(PANEL)).collect()
+}
+
+/// 主窗口换了项目或关掉：它的独立窗口也没有意义了。
+fn close_panels(app: &AppHandle, owner: &str) {
+    let mine: Vec<String> = app.state::<Windows>().panels.lock().unwrap().iter().filter(|(_, o)| *o == owner).map(|(l, _)| l.clone()).collect();
+    for w in mine.iter().filter_map(|l| app.get_webview_window(l)) {
+        let _ = w.destroy();
+    }
+}
+
+#[derive(Deserialize)]
+struct Bounds {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+/// 把一个工具窗口放进独立的系统窗口；已经开着就激活它。
+#[tauri::command]
+async fn open_panel(window: WebviewWindow, state: State<'_, Windows>, panel: String, project: OpenProject, title: String, bounds: Option<Bounds>) -> Result<(), String> {
+    let app = window.app_handle().clone();
+    if !panel.chars().all(|c| c.is_ascii_alphanumeric()) {
+        return Err("bad panel".into());
+    }
+    let label = format!("{PANEL}{panel}-{}", project.id);
+    if let Some(w) = app.get_webview_window(&label) {
+        focus(&w);
+        return Ok(());
+    }
+    let url = format!("index.html?project={}&panel={panel}", percent(&project.path));
+    let mut b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(url.into())).title(&title).inner_size(900.0, 560.0).min_inner_size(360.0, 220.0).prevent_overflow();
+    // 记住的位置可能在已经拔掉的屏幕上。
+    let monitors = app.available_monitors().unwrap_or_default();
+    let visible = |r: &Bounds| {
+        monitors.iter().any(|m| {
+            let (p, s) = (m.position().to_logical::<f64>(m.scale_factor()), m.size().to_logical::<f64>(m.scale_factor()));
+            r.x + r.w > p.x + 80.0 && r.x < p.x + s.width - 80.0 && r.y >= p.y - 10.0 && r.y < p.y + s.height - 60.0
+        })
+    };
+    b = match bounds.filter(visible) {
+        Some(r) => b.inner_size(r.w, r.h).position(r.x, r.y),
+        None => b.center(),
+    };
+    state.panels.lock().unwrap().insert(label.clone(), window.label().into());
+    // 窗口销毁时据此释放它那一份项目。
+    state.projects.lock().unwrap().insert(label.clone(), project);
+    if let Err(e) = finish_window(&app, b) {
+        state.panels.lock().unwrap().remove(&label);
+        state.projects.lock().unwrap().remove(&label);
+        return Err(e.to_string());
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn set_window_project(window: WebviewWindow, state: State<'_, Windows>, project: Option<OpenProject>) {
+    let changed = state.projects.lock().unwrap().get(window.label()).map(|p| p.id.clone()) != project.as_ref().map(|p| p.id.clone());
+    if changed {
+        close_panels(window.app_handle(), window.label());
+    }
     let _ = window.set_title(project.as_ref().map_or("SlimStudio", |p| &p.name));
     #[cfg(target_os = "macos")]
     macos_ext::align_buttons(&window);
@@ -115,9 +181,7 @@ fn set_titlebar_height(app: AppHandle, height: u32) {
 #[tauri::command]
 fn list_windows(window: WebviewWindow, state: State<'_, Windows>) -> Vec<WindowInfo> {
     let map = state.projects.lock().unwrap();
-    let mut list: Vec<_> = window
-        .app_handle()
-        .webview_windows()
+    let mut list: Vec<_> = main_windows(window.app_handle())
         .into_keys()
         .map(|label| {
             let p = map.get(&label);
@@ -144,7 +208,8 @@ fn quit_app(app: AppHandle, state: State<'_, Windows>) {
 /// 逐个请求关闭窗口，让每个窗口有机会处理未保存的内容。
 fn quit(app: &AppHandle, state: &Windows) {
     state.quitting.store(true, Ordering::SeqCst);
-    let windows = app.webview_windows();
+    // 独立窗口随它的主窗口一起关，不必单独问。
+    let windows = main_windows(app);
     if windows.is_empty() {
         app.exit(0);
     }
@@ -177,10 +242,10 @@ fn material() -> tauri::utils::config::WindowEffectsConfig {
 
 /// 前端启动完成并画出第一帧之后调用。
 #[tauri::command]
-fn window_ready(isolated: State<'_, Isolated>, origin: f64, marks: Value) {
+fn window_ready(window: WebviewWindow, isolated: State<'_, Isolated>, origin: f64, marks: Value) {
     if let Some(p) = &isolated.ready_file {
         // origin 是页面开始加载的时刻；marks 是之后各步完成时的毫秒数。
-        let report = json!({"setup": isolated.setup_ms.load(Ordering::Relaxed), "page": (origin - isolated.started).round(), "marks": marks});
+        let report = json!({"window": window.label(), "setup": isolated.setup_ms.load(Ordering::Relaxed), "page": (origin - isolated.started).round(), "marks": marks});
         // 先写好再改名，等在外面的人不会读到半份。
         let tmp = p.with_extension("tmp");
         let _ = std::fs::write(&tmp, report.to_string()).and_then(|_| std::fs::rename(&tmp, p));
@@ -215,7 +280,7 @@ fn same_path(a: &str, b: &str) -> bool {
 
 fn show_project(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::Result<()> {
     if let Some(p) = &path {
-        let label = app.state::<Windows>().projects.lock().unwrap().iter().find(|(_, o)| same_path(&o.path, p)).map(|(l, _)| l.clone());
+        let label = app.state::<Windows>().projects.lock().unwrap().iter().find(|(l, o)| !l.starts_with(PANEL) && same_path(&o.path, p)).map(|(l, _)| l.clone());
         if let Some(w) = label.and_then(|l| app.get_webview_window(&l)) {
             focus(&w);
             return Ok(());
@@ -224,15 +289,16 @@ fn show_project(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::
     create_window(app, path, welcome)
 }
 
+fn percent(s: &str) -> String {
+    s.bytes().map(|b| format!("%{b:02X}")).collect()
+}
+
 /// `welcome` 为真时不恢复上次的项目，直接停在欢迎页。
 fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::Result<()> {
-    let windows = app.webview_windows();
+    let windows = main_windows(app);
     let label = if windows.contains_key("main") { format!("w{}", slimstudio_core::util::random_id()) } else { "main".to_string() };
     let url = match path {
-        Some(p) => {
-            let q: String = p.bytes().map(|b| format!("%{b:02X}")).collect();
-            format!("index.html?project={q}")
-        }
+        Some(p) => format!("index.html?project={}", percent(&p)),
         None if welcome => "index.html?welcome=1".into(),
         None => "index.html".into(),
     };
@@ -254,6 +320,11 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
             b = b.inner_size(s.width, s.height);
         }
     }
+    finish_window(app, b)
+}
+
+/// 所有窗口共用的外观：自绘标题栏、系统材质、隔离的数据目录。
+fn finish_window<'a>(app: &'a AppHandle, b: WebviewWindowBuilder<'a, tauri::Wry, AppHandle>) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(macos_ext::button_position());
     #[cfg(not(target_os = "macos"))]
@@ -278,6 +349,8 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
 
 /// 窗口消失后释放它打开的项目：WebView 已销毁，前端来不及自己关闭。
 fn on_destroyed(app: &AppHandle, label: &str) {
+    close_panels(app, label);
+    app.state::<Windows>().panels.lock().unwrap().remove(label);
     let gone = app.state::<Windows>().projects.lock().unwrap().remove(label);
     if let Some(p) = gone {
         let eng = app.state::<Core>().0.clone();
@@ -309,7 +382,7 @@ pub fn run() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             // 再次启动：带目录则打开它，否则激活已有窗口。
             let path = directory_arg(&args, std::path::Path::new(&cwd));
-            let existing = app.webview_windows().into_values().next();
+            let existing = main_windows(app).into_values().next();
             match (path, existing) {
                 (None, Some(w)) => focus(&w),
                 (path, _) => {
@@ -370,7 +443,7 @@ pub fn run() {
             create_window(&handle, directory_arg(&args, &std::env::current_dir().unwrap_or_default()), false)?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, open_window, set_window_project, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
+        .invoke_handler(tauri::generate_handler![rpc, open_window, open_panel, set_window_project, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
         .build(tauri::generate_context!())
         .expect("error while running SlimStudio")
         .run(|app, event| match event {
@@ -386,7 +459,7 @@ pub fn run() {
             RunEvent::ExitRequested { api, code: None, .. } if !app.state::<Windows>().quitting.load(Ordering::SeqCst) => api.prevent_exit(),
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { has_visible_windows: false, .. } => {
-                if let Some(w) = app.webview_windows().into_values().next() {
+                if let Some(w) = main_windows(app).into_values().next() {
                     focus(&w);
                 } else {
                     let _ = create_window(app, None, true);

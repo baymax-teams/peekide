@@ -81,7 +81,7 @@ jobs:
         if: '!cancelled()'
         with:
           name: screen-${{ matrix.platform }}
-          path: screen.png
+          path: screen*.png
           if-no-files-found: ignore
           retention-days: 14
       - run: node scripts/release.mjs collect target/release/bundle out ${{ matrix.platform }}

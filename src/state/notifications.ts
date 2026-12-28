@@ -5,6 +5,7 @@ import { errorMessage } from '@/api/errorMessage';
 import { tr } from '@/i18n';
 import { activateToolWindow, useLayout } from './layout';
 import { getSettings, setUiState } from './settings';
+import { panelId } from './viewMode';
 
 export type NotificationType = 'info' | 'warning' | 'error';
 
@@ -46,6 +47,8 @@ let seq = 0;
 
 export function notify(n: NotificationInput): number {
   const id = ++seq;
+  // 后台事件两个窗口都会收到；独立窗口只说自己正在做的事。
+  if (panelId && !document.hasFocus()) return id;
   if (n.dontShowAgain) {
     const mute = `doNotAsk.notify.${n.dontShowAgain}`;
     if (getSettings().ui[mute]) return id;

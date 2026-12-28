@@ -1,40 +1,27 @@
 import { useRef } from 'react';
-import type { MouseEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
 import { services } from '@/services';
 import { useActiveRepo, useProject } from '@/state/project';
 import { Icon, IconButton, Toolbar, cx, tip, useActionViews } from '@/ui';
 import { runAction } from '@/actions/registry';
-import { isTauri } from '@/api/client';
 import { operationText } from '../repoOps';
 import { hasService } from '../serviceUtil';
 import { useSlot } from '../slots';
-import { showSystemMenu, toggleMaximizeWindow, useWindowState } from '../window';
+import { useWindowState } from '../window';
 import { useMenuMode } from '../menu';
 import { askTrust } from '../projects';
 import { MainMenuButton } from './MainMenuButton';
 import { ProjectWidget } from './ProjectWidget';
 import { WindowControls } from './WindowControls';
+import { dragWindow, titleBarMenu } from './titlebar';
 
-const INTERACTIVE = 'button, input, a, select, textarea, [role=button], [role=menubar], [data-no-drag]';
-
-/** 主工具栏兼标题栏：空白处拖动窗口，双击最大化（macOS 遵循系统设置），Windows 右键出系统菜单。 */
+/** 主工具栏兼标题栏。 */
 export function TitleBar({ children, className, controls = true }: { children?: ReactNode; className?: string; controls?: boolean }) {
   const fullscreen = useWindowState((s) => s.fullscreen);
-  const down = (e: MouseEvent) => {
-    if (e.button !== 0 || !isTauri || (e.target as Element).closest(INTERACTIVE)) return;
-    // 双击的第二下不能启动拖动，否则收不到 dblclick。Chromium 的 pointerdown 不带点击次数，只能用 mousedown。
-    if (e.detail === 2) return void toggleMaximizeWindow();
-    void import('@tauri-apps/api/window').then(({ getCurrentWindow }) => getCurrentWindow().startDragging());
-  };
-  const menu = (e: MouseEvent) => {
-    if ((e.target as Element).closest(INTERACTIVE)) return;
-    e.preventDefault();
-    void showSystemMenu(e.clientX, e.clientY);
-  };
   return (
-    <header className={cx('titlebar', className, isMac && !fullscreen && 'titlebar-mac')} onMouseDown={down} onContextMenu={menu}>
+    <header className={cx('titlebar', className, isMac && !fullscreen && 'titlebar-mac')} onMouseDown={dragWindow} onContextMenu={titleBarMenu}>
       {children}
       {!isMac && controls && <WindowControls />}
     </header>

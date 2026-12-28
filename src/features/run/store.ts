@@ -8,6 +8,7 @@ import { activateToolWindow, useLayout } from '@/state/layout';
 import { beforeLeave } from '@/state/leave';
 import { notify, notifyError } from '@/state/notifications';
 import { useProject } from '@/state/project';
+import { panelId } from '@/state/viewMode';
 import { getSettings, setUiState } from '@/state/settings';
 import { confirm, openExternal } from '@/ui';
 import type { ConfirmOptions } from '@/ui';
@@ -236,7 +237,8 @@ export function initRuns() {
     const s = useRuns.getState();
     if (e.project !== s.project) return;
     useRuns.setState({ sessions: e.sessions });
-    announce(s.sessions, e.sessions);
+    // 打开网页、报告意外停止由主窗口负责，否则会做两遍。
+    if (!panelId) announce(s.sessions, e.sessions);
   });
   let last: string | undefined;
   const follow = () => {

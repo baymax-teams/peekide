@@ -2,6 +2,7 @@
  * 后台检查传入提交（IDEA 的 LS_REMOTE 策略）：启动时一次，之后每 20 分钟，只比较哈希，不获取对象，也从不弹窗。
  * 开启自动 fetch 后由后端定时获取，这里不再重复请求。
  */
+import { panelId } from '@/state/viewMode';
 import { create } from 'zustand';
 import { rpc } from '@/api/client';
 import type { LocalBranch, RepoInfo, Root, Settings } from '@/api/contract';
@@ -58,6 +59,8 @@ async function check(): Promise<void> {
 
 /** 随项目切换启停定时器。 */
 export function startIncomingChecks() {
+  // 独立窗口与主窗口是同一个项目，由主窗口检查。
+  if (panelId) return;
   let timer: ReturnType<typeof setInterval> | undefined;
   let current: string | null = null;
   const restart = () => {

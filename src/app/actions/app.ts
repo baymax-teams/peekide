@@ -20,7 +20,8 @@ import { KEYMAP_KEY, currentKeymap } from '../shortcuts';
 import { hasSlot } from '../slots';
 import { previewTheme } from '@/theme/theme';
 import { editorActions } from './editor';
-import { activeToolWindow, anyToolWindowVisible, canRestoreWindows, focusEditor, hideAllOrRestore, hideToolWindow, jumpToLast, maximizeActive, stretch, useActiveToolWindow } from '../toolWindows';
+import { activeToolWindow, anyToolWindowVisible, canRestoreWindows, focusEditor, hideAllOrRestore, hideToolWindow, jumpToLast, maximizeActive, setViewMode, stretch, useActiveToolWindow, VIEW_MODE_NAMES, viewModesFor } from '../toolWindows';
+import { VIEW_MODES, viewModeOf } from '@/state/viewMode';
 import { closeWindow, cycleWindow, minimizeWindow, openWindow, quitApp, toggleFullscreen, toggleMaximizeWindow, useAppWindows, useWindowState } from '../window';
 
 const hasProject = () => !!useProject.getState().project;
@@ -139,6 +140,10 @@ const defs: Def[] = [
   { id: 'toolWindow.hideActive', en: 'Hide Active Tool Window', zh: '隐藏当前工具窗口', shortcut: { mac: 'Shift+Escape', win: 'Shift+Escape' }, inTextFields: true, enabled: () => !!(activeToolWindow() ?? lastVisible()), run: () => { const id = activeToolWindow() ?? lastVisible(); if (id) hideToolWindow(id); } },
   { id: 'toolWindow.hideAll', en: 'Hide All Tool Windows', zh: '隐藏所有工具窗口', shortcut: { mac: 'Mod+Shift+F12', win: 'Ctrl+Shift+F12' }, enabled: () => hasProject() && (anyToolWindowVisible() || canRestoreWindows()), run: hideAllOrRestore },
   { id: 'toolWindow.maximize', en: 'Maximize Tool Window', zh: '最大化工具窗口', shortcut: { mac: 'Mod+Shift+Quote', win: 'Ctrl+Shift+Quote' }, enabled: () => hasProject() && anyToolWindowVisible(), checked: () => !!useLayout.getState().maximized, run: maximizeActive },
+  ...VIEW_MODES.map((m): Def => ({
+    id: `toolWindow.mode.${m}`, en: `View Mode: ${VIEW_MODE_NAMES[m][0]}`, zh: `视图模式：${VIEW_MODE_NAMES[m][1]}`,
+    enabled: () => !!target() && viewModesFor(target()!).includes(m), checked: () => !!target() && viewModeOf(target()!) === m, run: () => target() && setViewMode(target()!, m),
+  })),
   { id: 'toolWindow.last', en: 'Jump to Last Tool Window', zh: '跳到上一个工具窗口', shortcut: { mac: 'F12', win: 'F12' }, enabled: hasProject, run: jumpToLast },
   { id: 'toolWindow.stretchLeft', en: 'Stretch to Left', zh: '向左拉伸', shortcut: { mac: 'Ctrl+Alt+Left', win: 'Ctrl+Alt+Shift+Left' }, enabled: () => !!activeToolWindow(), run: () => stretch('left') },
   { id: 'toolWindow.stretchRight', en: 'Stretch to Right', zh: '向右拉伸', shortcut: { mac: 'Ctrl+Alt+Right', win: 'Ctrl+Alt+Shift+Right' }, enabled: () => !!activeToolWindow(), run: () => stretch('right') },
@@ -172,6 +177,9 @@ const defs: Def[] = [
   { id: 'window.next', en: 'Next Project Window', zh: '下一个项目窗口', shortcut: { mac: 'Mod+Alt+Backquote', win: 'Ctrl+Alt+BracketRight' }, enabled: () => useAppWindows.getState().windows.length > 1, run: () => cycleWindow(1) },
   { id: 'window.previous', en: 'Previous Project Window', zh: '上一个项目窗口', shortcut: { mac: 'Mod+Alt+Shift+Backquote', win: 'Ctrl+Alt+BracketLeft' }, enabled: () => useAppWindows.getState().windows.length > 1, run: () => cycleWindow(-1) },
 ];
+
+/** 菜单里的“当前工具窗口”。 */
+const target = () => activeToolWindow() ?? lastVisible();
 
 /** 焦点不在任何工具窗口时，“隐藏当前工具窗口”作用于最近用过且仍可见的那个。 */
 function lastVisible() {

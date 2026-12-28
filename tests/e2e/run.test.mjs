@@ -185,7 +185,7 @@ test('行号旁的运行按钮；离开项目时询问正在运行的程序', ()
     await widget.locator('button.widget').click();
     await page.getByRole('menuitem', { name: 'Keep “dev”' }).click();
     await until(async () => !(await configs())[0].temporary, 'kept');
-    assert.equal(await page.locator('.run-side').getByText('Temporary').count(), 0);
+    await page.locator('.run-side').getByText('Temporary').waitFor({ state: 'detached' });
     await action(page, 'project.close');
     await dialog(page).locator('.msg-title', { hasText: 'Programs Are Still Running' }).waitFor();
     await button(page, 'Stop and Continue').click();

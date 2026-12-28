@@ -32,17 +32,28 @@ export async function loadShells(): Promise<TerminalShell[]> {
 let seq = 0;
 const closers = new Map<string, () => void>();
 
-export async function newTerminal(o: { cwd?: string; shell?: string } = {}) {
+/** 移到另一个窗口的终端：程序还在后端跑着，接上去接着用。 */
+interface Moved {
+  id: string | null;
+  title: string;
+  cwd: string;
+  shell?: string;
+}
+const moved = new Map<string, () => Moved>();
+
+export async function newTerminal(o: { cwd?: string; shell?: string; from?: Moved; /** 只加标签，不把窗口叫到前面。 */ quiet?: boolean } = {}) {
   const project = useProject.getState().project;
   if (!project) return;
   const shells = await loadShells().catch(() => []);
   const shell = shells.find((s) => s.id === o.shell) ?? defaultShell(shells);
   const cwd = o.cwd ?? project.path;
   const key = `t${++seq}`;
-  let id: string | null = null;
+  let id: string | null = o.from?.id ?? null;
   const pane = new TerminalPane(
     {
       open: async (cols, rows) => {
+        // 换了窗口，大小也变了；程序会照新的重画。
+        if (id) return void (await rpc('terminal.resize', { id, cols, rows }).catch(() => {}));
         const r = await rpc('terminal.open', { project: project.id, cwd, shell: shell?.id, cols, rows });
         id = r.id;
         // 打开期间标签可能已经关了。
@@ -57,8 +68,8 @@ export async function newTerminal(o: { cwd?: string; shell?: string } = {}) {
   const name = shell?.name ?? tr('Terminal', '终端');
   const { tabs } = useTerminals.getState();
   const used = new Set(tabs.map((t) => t.title));
-  let title = name;
-  for (let i = 2; used.has(title); i++) title = `${name} (${i})`;
+  let title = o.from?.title ?? name;
+  for (let i = 2; used.has(title); i++) title = `${o.from?.title ?? name} (${i})`;
   const started = Date.now();
   pane.onEnd = (code) => {
     // 正常退出就把标签收掉；出错或一闪而过时留着，让人看清楚发生了什么。
@@ -68,8 +79,30 @@ export async function newTerminal(o: { cwd?: string; shell?: string } = {}) {
   };
   pane.onDismiss = () => closeTerminal(key);
   closers.set(key, () => id && void rpc('terminal.close', { id }).catch(() => {}));
+  moved.set(key, () => ({ id, title, cwd, shell: shell?.id }));
   useTerminals.setState((s) => ({ tabs: [...s.tabs, { key, title, pane, ended: false }], active: key, focus: s.focus + 1 }));
-  activateToolWindow('terminal');
+  if (!o.quiet) activateToolWindow('terminal');
+}
+
+/** 交出全部终端：这边只收掉标签，不结束里面的程序。已经结束的不带走。 */
+export function giveTerminals() {
+  const { tabs, active } = useTerminals.getState();
+  if (!tabs.length) return null;
+  const list = tabs.filter((t) => !t.ended).map((t) => ({ ...moved.get(t.key)!(), active: t.key === active }));
+  useTerminals.setState({ tabs: [], active: null });
+  for (const t of tabs) {
+    closers.delete(t.key);
+    moved.delete(t.key);
+    t.pane.dispose();
+  }
+  return list;
+}
+export async function takeTerminals(list: (Moved & { active: boolean })[]) {
+  // 正常情况下还没有别的标签；从主窗口新开了一个再叫过来时，接在后面。
+  for (const t of list) await newTerminal({ cwd: t.cwd, shell: t.shell, from: t, quiet: true });
+  const { tabs } = useTerminals.getState();
+  const at = tabs.length - list.length + list.findIndex((t) => t.active);
+  if (tabs[at]) useTerminals.setState((s) => ({ active: tabs[at].key, focus: s.focus + 1 }));
 }
 
 let first: Promise<void> | null = null;
@@ -89,6 +122,7 @@ export function closeTerminal(key: string) {
   const { pane } = s.tabs[i];
   closers.get(key)?.();
   closers.delete(key);
+  moved.delete(key);
   pane.dispose();
 }
 

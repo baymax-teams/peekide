@@ -32,7 +32,7 @@ export const useMaven = create<State>(() => ({ project: null, modules: [], profi
 /** 项目里有 pom.xml 时窗口才出现。 */
 const register = () =>
   registerToolWindow({
-    id: 'maven', title: () => 'Maven', icon: 'twMaven_20', edge: 'right', order: 10, component: MavenView,
+    id: 'maven', title: () => 'Maven', icon: 'twMaven_20', edge: 'right', order: 10, component: MavenView, detachable: {},
     available: (p) => useMaven.getState().project === p.id && useMaven.getState().modules.length > 0,
   });
 
