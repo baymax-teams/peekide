@@ -9,7 +9,7 @@ identity.json：{"team": "…", "key": "证书的 SHA-1", "keychain": "钥匙串
 
 只适合应用里只有一个可执行文件的情况。有 Framework、插件、辅助程序的要从内到外逐个签，这里会拒绝。
 """
-import argparse, contextlib, fcntl, hashlib, json, os, plistlib, shlex, shutil, struct, subprocess as sp, sys, time
+import argparse, contextlib, fcntl, hashlib, json, os, plistlib, shlex, shutil, signal, struct, subprocess as sp, sys, time
 from pathlib import Path
 
 os.umask(0o022)
@@ -243,7 +243,14 @@ def work(root, who):
         say(f'  {p.name}  {p.stat().st_size / 1048576:.1f} MB')
 
 
+def stopped(*_):
+    raise KeyboardInterrupt('被中断')
+
+
 def main():
+    # 窗口被关掉时默认会直接结束，来不及锁上钥匙串；改成和 Ctrl+C 一样，把收尾做完。
+    for s in (signal.SIGHUP, signal.SIGTERM):
+        signal.signal(s, stopped)
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('dir', type=Path)
     g = a.add_mutually_exclusive_group(required=True)
