@@ -2,6 +2,16 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
+## 0.6.0
+
+- On macOS the app is signed and notarized by Apple: it opens without going to System Settings first
+- Installed copies update to the signed version as usual
+
+---
+
+- macOS 上的应用已签名并经 Apple 公证，不用再到系统设置里手动放行
+- 已经装好的可以照常更新到签名的版本
+
 ## 0.5.0
 
 - Debug Go and Rust programs and single tests: conditions, hit counts, logging breakpoints, stepping, variables, changing values, and stopping at a panic. Attaching to a running Delve works too

@@ -59,11 +59,11 @@
 
 | プラットフォーム | ファイル | 補足 |
 | --- | --- | --- |
-| Windows 10 以降（Intel / AMD） | `SlimStudio_0.5.0_windows-x86_64-setup.exe` | コード署名はありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。 |
-| Windows 11（ARM） | `SlimStudio_0.5.0_windows-aarch64-setup.exe` | 同上。 |
-| macOS 12 以降（Intel） | `SlimStudio_0.5.0_macos-x86_64.dmg` | Apple の証明書による署名がないため、初回は macOS にブロックされます。SlimStudio を「アプリケーション」にドラッグして一度開き、**システム設定 → プライバシーとセキュリティ** で **このまま開く** を選んでください。 |
-| macOS 12 以降（Apple シリコン） | `SlimStudio_0.5.0_macos-aarch64.dmg` | 同上。 |
-| Linux（Intel / AMD） | `SlimStudio_0.5.0_linux-x86_64.AppImage` | 最近のディストリビューションで動作します。実行権限を付けて起動してください。`.deb` と `.rpm` もあります。 |
+| Windows 10 以降（Intel / AMD） | `SlimStudio_0.6.0_windows-x86_64-setup.exe` | コード署名はありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。 |
+| Windows 11（ARM） | `SlimStudio_0.6.0_windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 以降（Intel） | `SlimStudio_0.6.0_macos-x86_64.dmg` | 署名済みで、Apple の公証を受けています。SlimStudio を「アプリケーション」にドラッグして開くだけです。 |
+| macOS 12 以降（Apple シリコン） | `SlimStudio_0.6.0_macos-aarch64.dmg` | 同上。 |
+| Linux（Intel / AMD） | `SlimStudio_0.6.0_linux-x86_64.AppImage` | 最近のディストリビューションで動作します。実行権限を付けて起動してください。`.deb` と `.rpm` もあります。 |
 
 新しいバージョンの確認とインストールはアプリ内で行えます（**Help → Check for Updates**）。自動確認は設定でオフにできます。
 
@@ -91,7 +91,7 @@ Tauri 2、Rust、React、TypeScript で作られています。
 
 ## 現在の状況
 
-これは初期リリース（0.5.0）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/slimstudio/issues) でお知らせください。
+これは初期リリース（0.6.0）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/slimstudio/issues) でお知らせください。
 
 ## ライセンス
 

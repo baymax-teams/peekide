@@ -1,0 +1,109 @@
+name: SlimStudio Release (macOS)
+
+# 由 scripts/sign-macos.mjs 在上传签好的 macOS 安装包之后触发。
+# 先在两种 macOS 机器上当成“刚从网上下载的”核对并打开，再补上更新包的签名、更新清单与校验和。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the draft release
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-macos-${{ inputs.tag }}
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  GH_REPO: ${{ github.repository }}
+  TAG: ${{ inputs.tag }}
+  # 证书所属的团队，写死在这里：别的证书签的不能放行。
+  APPLE_TEAM: G5J7URYYG5
+
+jobs:
+  verify:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    # 草稿只有能写的令牌才看得见。
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS Intel, os: macos-15-intel, arch: x86_64 }
+          - { name: macOS Apple Silicon, os: macos-latest, arch: aarch64 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Check the signature like a fresh download
+        run: |
+          gh release download "$TAG" -p "*_macos-${{ matrix.arch }}.dmg" -p "*_macos-${{ matrix.arch }}.app.tar.gz"
+          dmg=$(ls *.dmg); tgz=$(ls *.app.tar.gz)
+          # 浏览器下载的文件都带着这个标记，系统见到它才会检查公证。
+          mark="0083;$(printf %x "$(date +%s)");Safari;"
+          xattr -w com.apple.quarantine "$mark" "$dmg"
+          spctl -a -t open --context context:primary-signature -vv "$dmg" 2>&1 | tee /dev/stderr | grep -q 'source=Notarized Developer ID'
+          xcrun stapler validate "$dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mount" "$dmg"
+          mkdir installed updated
+          ditto mount/SlimStudio.app installed/SlimStudio.app
+          tar -xzf "$tgz" -C updated
+          hdiutil detach mount
+          for app in installed/SlimStudio.app updated/SlimStudio.app; do
+            xattr -w com.apple.quarantine "$mark" "$app"
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dvvvv "$app" 2>&1 | tee "$app.txt"
+            grep -q "TeamIdentifier=$APPLE_TEAM" "$app.txt"
+            grep -q 'flags=.*runtime' "$app.txt"
+            spctl -a -t exec -vv "$app" 2>&1 | tee /dev/stderr | grep -q 'source=Notarized Developer ID'
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${TAG#v}"
+          done
+          xcrun stapler validate updated/SlimStudio.app
+          # 安装包与更新包里必须是同一个应用。
+          test "$(grep ^CDHash= installed/SlimStudio.app.txt)" = "$(grep ^CDHash= updated/SlimStudio.app.txt)"
+      - name: Launch once
+        run: node scripts/measure.mjs installed/SlimStudio.app/Contents/MacOS/slimstudio --runs 3 --idle 5 --project sample --shot screen.png
+      - uses: actions/upload-artifact@v7
+        if: '!cancelled()'
+        with:
+          name: screen-macos-${{ matrix.arch }}
+          path: screen.png
+          if-no-files-found: ignore
+          retention-days: 14
+
+  complete:
+    name: Update manifest
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # 版本说明与清单都按标签那时的代码来。
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Sign the updates and publish the manifest to the draft
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          mkdir out && gh release download "$TAG" -D out
+          rm -f out/latest.json out/SHA256SUMS out/*_macos-*.sig
+          for f in out/*_macos-*.app.tar.gz; do npx tauri signer sign --app-version "${TAG#v}" "$f"; done
+          node scripts/release.mjs manifest out "${TAG#v}"
+          cat out/latest.json out/SHA256SUMS
+          gh release upload "$TAG" out/latest.json out/SHA256SUMS out/*_macos-*.sig --clobber
+          gh release edit "$TAG" --title "SlimStudio ${TAG#v}"
+          gh release view "$TAG" --json assets --jq '.assets[].name'

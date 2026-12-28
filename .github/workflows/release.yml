@@ -1,6 +1,8 @@
 name: SlimStudio Release
 
-# 推送 v 开头的标签：五个平台各自打包并签名，全部成功后建立一份草稿发布，检查无误再手动公开。
+# 推送 v 开头的标签：五个平台各自打包，全部成功后建立一份草稿发布。
+# 草稿里先没有 macOS 的文件和更新清单：苹果的证书在一台 Mac 上，私钥不能导出，要有人在那里签名并公证。
+# 接着运行 scripts/sign-macos.mjs，它会触发 release-macos.yml 核对并补齐，之后再手动公开。
 # 手动运行：只打包，安装包留在本次运行的产物里，不建立发布。
 #
 # 需要的仓库密钥（与 src-tauri/tauri.conf.json 里的 pubkey 是一对，丢了就无法再给已安装的用户推送更新）：
@@ -60,7 +62,7 @@ jobs:
       - run: npm ci
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
-      # macOS 只做临时签名（tauri.conf.json 里的 signingIdentity），使用者需自行放行。
+      # macOS 在这里只做临时签名（tauri.conf.json 里的 signingIdentity），正式签名在后面。
       - name: Build installers
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -89,6 +91,15 @@ jobs:
           path: out/*
           if-no-files-found: error
           retention-days: 14
+      # 送去签名只要这一个文件，单独放，取的时候快些。
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'macOS'
+        with:
+          name: unsigned-${{ matrix.platform }}
+          path: out/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
 
   # 清单只在这里生成一次。让各平台分别上传会同时改同一份 latest.json，互相覆盖。
   draft:
@@ -105,9 +116,11 @@ jobs:
           path: out
           merge-multiple: true
       - run: |
+          # 在这里只确认五个平台都齐了。
           version=$(node -p "require('./package.json').version")
           node scripts/release.mjs manifest out "$version"
           cat out/latest.json out/SHA256SUMS
+          rm out/latest.json out/SHA256SUMS out/*_macos-*
       - if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -117,4 +130,4 @@ jobs:
             printf '\n---\n\n'
             cat .github/install-notes.md
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" out/* --draft --verify-tag --title "SlimStudio ${GITHUB_REF_NAME#v}" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" out/* --draft --verify-tag --title "SlimStudio ${GITHUB_REF_NAME#v} (macOS pending)" --notes-file notes.md

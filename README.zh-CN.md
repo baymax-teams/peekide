@@ -59,11 +59,11 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 及以上，Intel 或 AMD | `SlimStudio_0.5.0_windows-x86_64-setup.exe` | 没有代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。 |
-| Windows 11，ARM | `SlimStudio_0.5.0_windows-aarch64-setup.exe` | 同上。 |
-| macOS 12 及以上，Intel | `SlimStudio_0.5.0_macos-x86_64.dmg` | 没有 Apple 证书签名，首次打开会被 macOS 拦下。把 SlimStudio 拖进“应用程序”，先打开一次，再到 **系统设置 → 隐私与安全性** 点 **仍要打开**。 |
-| macOS 12 及以上，Apple 芯片 | `SlimStudio_0.5.0_macos-aarch64.dmg` | 同上。 |
-| Linux，Intel 或 AMD | `SlimStudio_0.5.0_linux-x86_64.AppImage` | 较新的发行版都能用，加上可执行权限后直接运行。另有 `.deb` 和 `.rpm`。 |
+| Windows 10 及以上，Intel 或 AMD | `SlimStudio_0.6.0_windows-x86_64-setup.exe` | 没有代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。 |
+| Windows 11，ARM | `SlimStudio_0.6.0_windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 及以上，Intel | `SlimStudio_0.6.0_macos-x86_64.dmg` | 已签名并经 Apple 公证。把 SlimStudio 拖进“应用程序”，直接打开即可。 |
+| macOS 12 及以上，Apple 芯片 | `SlimStudio_0.6.0_macos-aarch64.dmg` | 同上。 |
+| Linux，Intel 或 AMD | `SlimStudio_0.6.0_linux-x86_64.AppImage` | 较新的发行版都能用，加上可执行权限后直接运行。另有 `.deb` 和 `.rpm`。 |
 
 SlimStudio 会检查新版本并帮你装好：**帮助 → 检查更新**。自动检查可以在设置里关掉。
 
@@ -91,7 +91,7 @@ cargo test -p slimstudio-core
 
 ## 当前状态
 
-这是早期版本（0.5.0）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
+这是早期版本（0.6.0）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
 
 ## 许可证
 

@@ -11,6 +11,6 @@
 
 The other files (`.sig`, `.app.tar.gz`, `latest.json`) are for in-app updates. 其余文件供应用内更新使用，不用下载。
 
-The installers are not signed with a paid certificate. Windows: **More info → Run anyway**. macOS: try to open it once, then **System Settings → Privacy & Security → Open Anyway**.
+macOS: signed and notarized by Apple, opens without extra steps. Windows: not signed with a paid certificate, so choose **More info → Run anyway** the first time.
 
-安装包没有付费证书签名，需要自行放行。Windows：**更多信息 → 仍要运行**。macOS：先打开一次，再到 **系统设置 → 隐私与安全性** 点 **仍要打开**。
+macOS：已签名并经 Apple 公证，可以直接打开。Windows：没有付费证书签名，第一次打开时选 **更多信息 → 仍要运行**。
