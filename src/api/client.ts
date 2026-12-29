@@ -2,7 +2,7 @@
  * 与后端通信的唯一出口。桌面应用里走 Tauri invoke；浏览器开发/测试时走本地 devserver。
  * 浏览器模式的地址与令牌来自 URL：?dev=4517&token=xxx
  */
-import { host } from '@/host';
+import { host, hostLink } from '@/host';
 import { tr } from '@/i18n';
 import type { CommandName, Commands, EventName, Events } from './contract';
 
@@ -88,10 +88,16 @@ const noAnswer = (status?: number) =>
       : tr('The server does not answer. This page goes on as soon as it is back', '服务器没有回应，恢复后页面会自动继续'),
   });
 
+/** 页面正在消失。会原样回来的（浏览器留着的上一页）不算。 */
+let leaving = false;
+if (host) window.addEventListener('pagehide', (e) => (leaving = !e.persisted), { capture: true });
+
 /** 见 {@link host}。 */
 function hostTransport(base: string): Transport {
   return {
     async call(cmd, args) {
+      const { keep } = hostLink();
+      if (leaving && keep) return keep({ cmd, args }), new Promise<never>(() => {});
       const r = await fetch(`${base}/rpc`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-slimstudio': '1' }, body: JSON.stringify({ cmd, args }) }).catch(() => null);
       const j = await r?.json().catch(() => null);
       if (!j || (!r!.ok && r!.status !== 400)) throw noAnswer(r?.status);

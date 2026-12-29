@@ -13,7 +13,8 @@ import { FileHistoryTab, historyActions } from './FileHistoryTab';
 import { FilesView, browseRevision, selectOpenedFile } from './FilesView';
 import { diffAction, openSelectionHistory } from './SelectionHistoryDialog';
 import { compareWithBranch, compareWithRevision } from './compare';
-import { saveAllDocuments } from './fileDocument';
+import { hostLink } from '@/host';
+import { saveAllDocuments, unsavedBytes } from './fileDocument';
 import { registerFileActions } from './fileMenu';
 import { fileName } from './format';
 import { annotate, closeOrphanTabs, openFile } from './open';
@@ -59,3 +60,13 @@ closeOrphanTabs();
 // 与 IDEA 相同：切到别的程序时保存，外部工具才能看到最新内容。
 window.addEventListener('blur', saveAllDocuments);
 onBeforeWorktree(saveAllDocuments);
+// 平时停下来 15 秒才存。刷新、关掉网页，或那个程序撤掉这个页面时，现在就存；请求由那个程序去送，见 api/client.ts。
+if (hostLink().keep) {
+  window.addEventListener('pagehide', () => void saveAllDocuments());
+  // 浏览器只让小的请求在网页关掉之后继续。大的先存着，并请浏览器问一声，争取时间。
+  window.addEventListener('beforeunload', (e) => {
+    if (unsavedBytes() < 50_000) return;
+    void saveAllDocuments();
+    e.preventDefault();
+  });
+}

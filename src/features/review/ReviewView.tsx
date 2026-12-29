@@ -1,13 +1,15 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { FileId, ReviewComment } from '@/api/contract';
 import type { FileContext } from '@/app/fileHooks';
+import { host, hostLink } from '@/host';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { fileKey } from '@/state/changes';
+import { currentProject } from '@/state/project';
 import { Button, Checkbox, EmptyState, IconButton, Select, Spinner, Splitter, confirm, cx, openMenuAt } from '@/ui';
 import { ChangesTree, useChangesTree } from '@/ui/changes';
 import type { GutterSlot } from '@/ui/editor';
-import { copyForAi, currentRound, editComment, openFiles, pickRound, reload, removeComment, removeRound, roundTitle, setResolved, startRound, useReview } from './store';
+import { copyForAi, currentRound, editComment, openFiles, pickRound, reload, removeComment, removeRound, roundTitle, sendToChat, setResolved, startRound, useReview } from './store';
 import './review.css';
 
 const name = (p: string) => p.split('/').pop()!;
@@ -81,7 +83,7 @@ function Comments() {
         <span className="secondary">{open > 0 && tr(`${open} open`, `${open} 条未处理`)}</span>
         <span className="review-gap" />
         {open < comments.length && <IconButton icon="delete" text={tr('Remove Handled Comments…', '清除已处理的意见…')} onClick={() => void clear()} />}
-        <Button disabled={!open} onClick={() => void copyForAi()}>{tr('Copy for AI', '复制给 AI')}</Button>
+        {hostLink().chats ? <SendButton disabled={!open} /> : <Button disabled={!open} onClick={() => void copyForAi()}>{tr('Copy for AI', '复制给 AI')}</Button>}
       </div>
       <div className="review-list">
         {!comments.length && <div className="review-hint secondary">{tr('Right-click a line in the editor or in a diff to leave a comment.', '在编辑器或差异里右键某一行，就能写下意见。')}</div>}
@@ -100,6 +102,26 @@ function Comments() {
       </div>
     </div>
   );
+}
+
+/** 由别的程序提供页面、而它有 AI 对话时：选一个，直接发过去。 */
+function SendButton({ disabled }: { disabled: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const send = (id?: string) => {
+    setBusy(true);
+    void sendToChat(id).finally(() => setBusy(false));
+  };
+  const menu = async (at: HTMLElement) => {
+    const list = await hostLink().chats!.list(currentProject().path).catch(() => []);
+    openMenuAt(at, () => [
+      list.length > 0 && { header: tr(`${host?.name ?? ''} Conversations`, `${host?.name ?? ''} 对话`) },
+      ...list.map((c) => ({ text: c.title, trailing: c.busy ? tr('working, will queue', '工作中，会排队') : c.current ? tr('open now', '当前打开') : undefined, run: () => send(c.id) })),
+      '-',
+      { text: tr('New Conversation', '新对话'), icon: 'add', run: () => send() },
+      { text: tr('Copy Only', '只复制'), icon: 'copy', run: () => void copyForAi() },
+    ]);
+  };
+  return <Button disabled={disabled || busy} aria-haspopup="menu" onClick={(e) => void menu(e.currentTarget)}>{tr('Send to a Conversation', '发到对话')}</Button>;
 }
 
 /** 编辑器里有意见的行旁边的标记。 */

@@ -2,7 +2,8 @@
 import { create } from 'zustand';
 import { on, rpc, toRpcError } from '@/api/client';
 import type { FileChange, FileId, ReviewComment, ReviewRound } from '@/api/contract';
-import { without } from '@/host';
+import { joinPath } from '@/app/paths';
+import { host, hostLink, without } from '@/host';
 import { tr } from '@/i18n';
 import type { DiffFile } from '@/services';
 import { services } from '@/services';
@@ -105,11 +106,34 @@ export async function editComment(c: ReviewComment) {
 export const setResolved = (c: ReviewComment, resolved: boolean) => rpc('review.comment', { project: currentProject().id, id: c.id, resolved });
 export const removeComment = (id?: string) => rpc('review.removeComment', { project: currentProject().id, id });
 
+const ask = () => tr('Please address these review comments:', '请处理下面这些审查意见：');
 export async function copyForAi() {
   const text = await rpc('review.prompt', { project: currentProject().id });
   if (!text) return;
-  await services.copyToClipboard(`${tr('Please address these review comments:', '请处理下面这些审查意见：')}\n\n${text}\n`);
+  await services.copyToClipboard(`${ask()}\n\n${text}\n`);
   notify({ content: without('mcp') ? tr('Copied. Paste it into the conversation with the AI.', '已复制，粘贴到和 AI 的对话里即可。') : tr('Copied. Paste it into your AI client. Clients connected through MCP can read the comments themselves.', '已复制，粘贴给 AI 即可。通过 MCP 接入的 AI 可以自己读取。') });
+}
+
+/** 直接发给提供页面的那个程序里的一个对话；省略 id 时新开一个。 */
+export async function sendToChat(id?: string) {
+  const { chats } = hostLink();
+  const project = currentProject();
+  const sent = (await rpc('review.get', { project: project.id })).comments.filter((c) => !c.resolved);
+  if (!chats || !sent.length) return;
+  // 对话不一定就在这个目录里，所以写完整路径。
+  const text = sent.map((c) => `${joinPath(c.file.root, c.file.path)}:${c.line + 1}\n    ${c.code.trim()}\n${c.text.trim()}`).join('\n\n');
+  try {
+    const chat = await chats.send(project.path, `${ask()}\n\n${text}`, id);
+    // 点的时候可能已经换了项目，所以记住是哪个项目的。
+    const all = () => Promise.all(sent.map((c) => rpc('review.comment', { project: project.id, id: c.id, resolved: true })));
+    notify({
+      key: 'review.sent',
+      content: tr(`Sent ${sent.length} ${sent.length === 1 ? 'comment' : 'comments'} to “${chat.title}”.`, `已把 ${sent.length} 条意见发到对话“${chat.title}”。`),
+      actions: [{ text: tr('Show the Conversation', '查看对话'), keepOpen: true, run: () => chats.show(chat.id) }, { text: tr('Mark as Handled', '标为已处理'), run: () => void all().catch((e) => notifyError(tr('Cannot Change the Comments', '无法修改意见'), e)) }],
+    });
+  } catch (e) {
+    notifyError(tr(`Could Not Send to ${host?.name ?? ''}`, `没有发到 ${host?.name ?? ''} 对话`), e);
+  }
 }
 
 const shown = () => !!useLayout.getState().visible.review;

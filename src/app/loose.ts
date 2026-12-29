@@ -2,6 +2,8 @@
 import { create } from 'zustand';
 import { isTauri, rpc } from '@/api/client';
 import type { FileId } from '@/api/contract';
+import { hostLink } from '@/host';
+import type { HostFile } from '@/host';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { closeEditors, useLayout } from '@/state/layout';
@@ -135,8 +137,24 @@ async function take() {
   if (isTauri) await receive(await invoke<FileAt[]>('take_files'));
 }
 
+const within = (path: string, dir: string) => {
+  const base = slashes(dir).replace(/\/$/, '');
+  return samePath(slashes(path).slice(0, base.length + 1), `${base}/`);
+};
+let turn: Promise<unknown> = Promise.resolve();
+/** 提供页面的程序要求打开的文件：当前项目里有就直接打开，否则先换到它的项目。一个一个来，换项目时可能要问用户。 */
+const openFromHost = (f: HostFile) => (turn = turn.then(async () => {
+  const has = () => {
+    const { project } = useProject.getState();
+    return !!project && [project.path, ...project.roots].some((r) => within(f.path, r));
+  };
+  if (!has()) await openProjectPath(f.project, 'this');
+  if (has()) openAt(f);
+}).catch(() => {}));
+
 /** 窗口可以打开文件之后调用：取走启动时带来的，以后有新的再取。 */
 export async function initOutside() {
+  hostLink().onOpen?.((f) => void openFromHost(f));
   if (isTauri) await (await import('@tauri-apps/api/event')).listen('open-files', () => void take(), { target: (await import('@tauri-apps/api/window')).getCurrentWindow().label });
   await take();
   // 改了“打开方式”的开关就更新系统里的登记。

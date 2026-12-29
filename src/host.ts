@@ -36,3 +36,34 @@ export const hostLang = () => around().hostLang || undefined;
 export function onHostScheme(changed: () => void) {
   if (host) new MutationObserver(changed).observe(document.documentElement, { attributeFilter: ['data-host-scheme'] });
 }
+
+/** 那个程序里的一个 AI 对话。 */
+export interface HostChat {
+  id: string;
+  title: string;
+  /** 正在工作；这时发过去的内容会排队。 */
+  busy?: boolean;
+  /** 此刻在那个程序里打开着的。 */
+  current?: boolean;
+}
+/** 那个程序另外能做的事。由它的脚本在页面启动之前放在 `window.slimstudioHost` 上，可以只给一部分。 */
+export interface HostLink {
+  /** 页面能打开文件之后登记：之前攒下的立刻交出来，以后有新的随时再交。path 为绝对路径，line 从 1 起，project 是要打开的项目。 */
+  onOpen?(open: (file: HostFile) => void): void;
+  /** 页面正在消失，它自己发出的请求会一起取消：最后这几个命令（没存的编辑、写了一半的提交说明）交给那个程序去送，送到为止。 */
+  keep?(call: { cmd: string; args: unknown }): void;
+  /** 可以收下文字的 AI 对话。 */
+  chats?: {
+    /** 与这个项目目录有关的，当前的在前，其次是最近的。 */
+    list(project: string): Promise<HostChat[]>;
+    /** 省略 id 时新开一个对话。对方收下之后才返回。 */
+    send(project: string, text: string, id?: string): Promise<HostChat>;
+    show(id: string): void;
+  };
+}
+export interface HostFile {
+  project: string;
+  path: string;
+  line?: number;
+}
+export const hostLink = (): HostLink => (host && (window as { slimstudioHost?: HostLink }).slimstudioHost) || {};

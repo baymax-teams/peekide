@@ -246,6 +246,9 @@ export async function saveAllDocuments(): Promise<void> {
   await Promise.all([...docs.values()].map((d) => d.save()));
 }
 
+/** 还没存的内容一共多少字节。 */
+export const unsavedBytes = () => new Blob([...docs.values()].filter((d) => isDirty(d.state)).map((d) => d.state.text)).size;
+
 export const documentText = (file: FileId): string | null => {
   const s = docs.get(fileKey(file))?.state;
   return s?.disk && isDirty(s) ? s.text : null;
