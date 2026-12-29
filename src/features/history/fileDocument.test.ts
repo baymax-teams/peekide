@@ -6,7 +6,7 @@ const confirm = vi.hoisted(() => vi.fn());
 vi.mock('@/ui', () => ({ confirm }));
 const [notify, removeNotification] = vi.hoisted(() => [vi.fn(), vi.fn()]);
 vi.mock('@/state/notifications', () => ({ notify, notifyError: vi.fn(), removeNotification }));
-const { closeDocument, keepDocument, openDocument, saveAllDocuments, settleDocument } = await import('./fileDocument');
+const { closeDocument, keepDocument, openDocument, saveAllDocuments, saveLeaving, settleDocument } = await import('./fileDocument');
 
 const file = { root: '/r', path: 'f' };
 let disk = '';
@@ -154,4 +154,22 @@ it('连不上时放弃的编辑，恢复以后不会又写回去；留下的会�
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('页面消失时正好在保存：不等那一次，直接把最新内容交出去；放弃的不交', async () => {
+  const d = await open();
+  const save = rpc.getMockImplementation()!;
+  const sent: string[] = [];
+  rpc.mockImplementation((cmd: string, a: any) => (cmd === 'content.save' ? (sent.push(a.text), new Promise(() => {})) : save(cmd, a)));
+  saveLeaving();
+  expect(sent).toEqual([]);
+  d.edit('two');
+  void d.save();
+  d.edit('two three');
+  saveLeaving();
+  expect(sent).toEqual(['two', 'two three']);
+  d.abandoned = 'two three';
+  saveLeaving();
+  expect(sent).toHaveLength(2);
+  d.dispose();
 });

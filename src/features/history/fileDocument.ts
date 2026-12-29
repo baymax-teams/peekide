@@ -130,6 +130,12 @@ export class FileDocument {
     return this.saving;
   };
 
+  /** 页面正在消失：不等正在进行的那次保存，它的请求会一起取消。那次若已经写成，这一次会因为内容对不上而不生效。 */
+  leave() {
+    const s = this.state;
+    if (isDirty(s) && !s.conflict && this.failed !== s.text && this.abandoned !== s.text) void this.write(s.text, s.disk!, false);
+  }
+
   private async write(text: string, disk: ContentPayload, manual: boolean, encoding = disk.encoding): Promise<boolean> {
     // 原文件没有换行时统一用 LF。
     const eol = disk.eol === 'none' ? 'lf' : disk.eol;
@@ -245,6 +251,9 @@ export async function closeDocument(file: FileId): Promise<boolean> {
 export async function saveAllDocuments(): Promise<void> {
   await Promise.all([...docs.values()].map((d) => d.save()));
 }
+
+/** 页面正在消失时，把还没存的都交出去。 */
+export const saveLeaving = () => docs.forEach((d) => d.leave());
 
 /** 还没存的内容一共多少字节。 */
 export const unsavedBytes = () => new Blob([...docs.values()].filter((d) => isDirty(d.state)).map((d) => d.state.text)).size;
