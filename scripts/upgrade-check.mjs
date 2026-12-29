@@ -148,7 +148,7 @@ async function linux() {
 
   fs.copyFileSync(rpm, path.join(dir, 'old.rpm'));
   fs.copyFileSync(find('rpm', '.rpm'), path.join(dir, 'new.rpm'));
-  const names = out('docker', ['run', '--rm', '-v', `${dir}:/p:ro`, 'fedora:latest', 'sh', '-c', 'rpm -i --nodeps /p/old.rpm && rpm -U --nodeps /p/new.rpm && rpm -qa --qf "%{NAME}\\n" | grep -iE "slim|peek"']);
+  const names = out('docker', ['run', '--rm', '-v', `${dir}:/p:ro`, 'fedora:latest', 'sh', '-c', 'rpm -i --nodeps --nosignature /p/old.rpm && rpm -U --nodeps --nosignature /p/new.rpm && rpm -qa --qf "%{NAME}\\n" | grep -iE "slim|peek"']);
   console.log(names);
   check('rpm 也只剩新的包', /^peek-?ide$/i.test(names));
 }
