@@ -53,3 +53,15 @@
   border-color: transparent !important;
   box-shadow: none !important;
 }
+
+/* 滚动条由终端组件自己画；系统的那条关掉，否则有的系统设置下会并排出现两条。 */
+.term .xterm-viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.term .xterm-scrollable-element > .scrollbar > .slider {
+  box-sizing: border-box;
+  border: 3px solid transparent;
+  border-radius: 7px;
+  background-clip: padding-box;
+}

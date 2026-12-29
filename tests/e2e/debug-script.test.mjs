@@ -85,25 +85,26 @@ test('选中代码右键求值；显示执行点；调试的程序不出现在�
     await d.line(2).locator('span').last().click({ button: 'right' });
     await page.getByRole('menuitem', { name: /Evaluate Expression/ }).click();
     const box = dialog(page);
-    assert.equal(await box.getByLabel('Expression').inputValue(), 'order.qty * order.price');
+    const child = (name) => box.locator('[role=treeitem][aria-level="2"]').filter({ hasText: name });
+    assert.equal(await box.getByLabel('Expression', { exact: true }).inputValue(), 'order.qty * order.price');
     await box.getByRole('treeitem').first().getByText('10', { exact: true }).waitFor();
     // 改一改再求；对象直接展开。
-    await box.getByLabel('Expression').fill('order');
+    await box.getByLabel('Expression', { exact: true }).fill('order');
     await page.keyboard.press('Enter');
-    await box.getByRole('treeitem').filter({ hasText: 'price' }).getByText('5', { exact: true }).waitFor();
+    await child('price').getByText('5', { exact: true }).waitFor();
     // 对里面的一项接着求值，再退回来。
-    await box.getByRole('treeitem').filter({ hasText: 'tags' }).click({ button: 'right' });
+    await child('tags').click({ button: 'right' });
     await page.getByRole('menuitem', { name: /Evaluate Expression/ }).click();
-    await until(async () => (await box.getByLabel('Expression').inputValue()) === 'order.tags', 'the item itself');
+    await until(async () => (await box.getByLabel('Expression', { exact: true }).inputValue()) === 'order.tags', 'the item itself');
     await box.getByRole('treeitem').nth(1).getByText('"a"').waitFor();
     await shot(page, 'debug-evaluate');
     await box.getByRole('button', { name: 'Previous Expression' }).click();
-    await box.getByRole('treeitem').filter({ hasText: 'price' }).waitFor();
-    assert.equal(await box.getByLabel('Expression').inputValue(), 'order');
-    await box.getByLabel('Expression').fill('order.nope.x');
+    await child('price').waitFor();
+    assert.equal(await box.getByLabel('Expression', { exact: true }).inputValue(), 'order');
+    await box.getByLabel('Expression', { exact: true }).fill('order.nope.x');
     await page.keyboard.press('Enter');
     await box.locator('.dbg-bad').waitFor();
-    await box.getByLabel('Expression').fill('order.qty');
+    await box.getByLabel('Expression', { exact: true }).fill('order.qty');
     await button(page, 'Add to Watches').click();
     await d.value('order.qty').getByText('2', { exact: true }).waitFor();
 

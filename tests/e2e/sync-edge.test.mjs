@@ -81,8 +81,7 @@ describe('edge cases', () => {
       await button(page, 'Push').click();
       await page.getByText('Pushing…').first().waitFor();
       await switchTo(page, 'other-clone');
-      // 推送仍在进行，离开前要确认。
-      await page.getByRole('alertdialog').or(page.getByRole('dialog')).getByRole('button', { name: 'Leave', exact: true }).click();
+      // 原项目留在后台，推送接着跑，所以不用询问。
       await until(async () => (await project(page)) === 'other-clone', 'switched');
       await until(() => bare('rev-parse', 'main') === app('rev-parse', 'main'), 'pushed');
       await until(async () => page.evaluate(async () => (await import('/src/features/sync/incoming.ts')).useIncoming.getState().lastCheck), 'new project checked');

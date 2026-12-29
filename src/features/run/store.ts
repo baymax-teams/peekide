@@ -223,16 +223,30 @@ async function runningElsewhere(): Promise<string[]> {
   return all.filter((r) => r.runs && r.path !== here).map((r) => tr(`${r.name}: ${r.runs} program(s)`, `${r.name}：${r.runs} 个程序`));
 }
 
+/** 设置 › 系统 › “关闭窗口时”。空为有程序在运行才问。 */
+const ON_CLOSE = 'shell.closeWindow';
+
 async function askLeave(kind: LeaveKind): Promise<boolean> {
   // 换去别的项目：程序接着跑，标签和项目列表上有小圆点。
   if (kind === 'switch') return true;
   const live = useRuns.getState().sessions.filter(isLive);
   const names = [...live.map((s) => s.name), ...(kind === 'window' ? await runningElsewhere() : [])].join('\n');
-  if (!names) return true;
-  const r = await confirm({
+  const policy = kind === 'window' ? getSettings().ui[ON_CLOSE] : '';
+  if (!names) {
+    const project = useProject.getState().project;
+    if (policy !== 'always' || !project) return true;
+    return !!(await confirm({
+      title: tr('Close Window', '关闭窗口'),
+      message: tr(`Close “${project.name}”?`, `要关闭“${project.name}”吗？`),
+      okText: tr('Close', '关闭'),
+      doNotAsk: { onRemember: () => setUiState(ON_CLOSE, '') },
+    }));
+  }
+  const r = policy === 'stop' ? 'ok' : await confirm({
     title: tr('Programs Are Still Running', '还有程序在运行'),
     message: names,
-    okText: tr('Stop and Continue', '停止并继续'),
+    okText: kind === 'window' ? tr('Stop and Close', '停止并关闭') : tr('Stop and Continue', '停止并继续'),
+    doNotAsk: kind === 'window' ? { onRemember: () => setUiState(ON_CLOSE, 'stop') } : undefined,
     // 关掉最后一个窗口会退出应用，程序也就没有了归属，因此只在切换项目时可以留着。
     extra: kind === 'project' ? tr('Keep Running', '保持运行') : undefined,
   });

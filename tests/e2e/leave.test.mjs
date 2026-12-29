@@ -146,8 +146,8 @@ test('打开后的步骤失败：回到原项目，并关闭后端已打开的�
   await page.getByText('Cannot Open Project').first().waitFor();
   assert.equal(await entered(), false);
   assert.equal(await current(), a.cwd);
-  // 打开 B、关闭 A 与 B、重新打开 A。
-  assert.deepEqual(sent.filter((c) => /^project\.(open|close)$/.test(c.cmd)).map((c) => c.cmd), ['project.close', 'project.open', 'project.close', 'project.open']);
+  // 打开 B、关闭 B；A 一直开着，不用重新打开。
+  assert.deepEqual(sent.filter((c) => /^project\.(open|close)$/.test(c.cmd)).map((c) => c.cmd), ['project.open', 'project.close']);
 });
 
 test('差异标签有外部冲突时，关闭、切换项目、关闭窗口都先询问', async () => {

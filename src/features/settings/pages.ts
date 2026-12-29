@@ -58,6 +58,15 @@ export function settingsPages(): Page[] {
               ],
               comment: tr('Files, terminals and running programs are still there when you switch back in the same window', '在当前窗口里换项目，再换回来时，打开的文件、终端和运行中的程序都还在'),
             },
+            ...(without('desktop') ? [] : [{
+              kind: 'select' as const, path: 'ui.shell.closeWindow' as const, label: tr('When a window is closed:', '关闭窗口时：'),
+              options: [
+                { value: '', label: tr('Ask if programs are running', '有程序在运行时询问') },
+                { value: 'stop', label: tr('Stop the programs and close', '停止程序，直接关闭') },
+                { value: 'always', label: tr('Always ask', '每次都询问') },
+              ],
+              comment: tr('You are always asked about unsaved content and Git operations in progress', '还没存好的内容、正在进行的 Git 操作，不论选哪一项都会询问'),
+            }]),
           ],
         },
         { title: tr('Updates', '更新'), fields: [{ kind: 'check', path: 'ui.update.autoCheck', label: tr('Check for updates automatically', '自动检查更新'), comment: tr('Asks GitHub for the latest version on startup and every 6 hours. Nothing is downloaded until you confirm', '启动时和每隔 6 小时向 GitHub 查询最新版本，确认之后才会下载') }] },

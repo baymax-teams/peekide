@@ -39,6 +39,7 @@ const UI_DEFAULTS = {
   'shell.projectColors': false,
   'shell.mainMenu': 'hamburger',
   'doNotAsk.openProject': '',
+  'shell.closeWindow': '',
   'update.autoCheck': true,
   'keymap.mac': '',
   'keymap.win': '',

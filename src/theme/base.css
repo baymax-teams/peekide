@@ -145,18 +145,19 @@ textarea,
 /*
  * macOS 保留系统悬浮滚动条：一旦定制 ::-webkit-scrollbar，WKWebView 会改成常驻占位样式。
  * Windows / Linux 画成同样的悬浮滑块：细，平时隐去，指针进入所在区域才显现。
+ * 用 :where 不计优先级：各处自己的滚动条样式（编辑器自绘竖条、.no-scrollbar）总能盖过这里，与加载先后无关。
  */
-:root:not([data-platform='macos']) ::-webkit-scrollbar {
+:where(:root:not([data-platform='macos'])) ::-webkit-scrollbar {
   width: var(--scrollbar-width);
   height: var(--scrollbar-width);
 }
 
-:root:not([data-platform='macos']) ::-webkit-scrollbar-track,
-:root:not([data-platform='macos']) ::-webkit-scrollbar-corner {
+:where(:root:not([data-platform='macos'])) ::-webkit-scrollbar-track,
+:where(:root:not([data-platform='macos'])) ::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-:root:not([data-platform='macos']) ::-webkit-scrollbar-thumb {
+:where(:root:not([data-platform='macos'])) ::-webkit-scrollbar-thumb {
   min-width: 32px;
   min-height: 32px;
   border: 3px solid transparent;
@@ -164,19 +165,19 @@ textarea,
   background: transparent padding-box;
 }
 
-:root:not([data-platform='macos']) :hover::-webkit-scrollbar-thumb {
+:where(:root:not([data-platform='macos'])) :hover::-webkit-scrollbar-thumb {
   background: var(--scrollbar) padding-box;
 }
 
-:root:not([data-platform='macos']) ::-webkit-scrollbar-thumb:hover {
+:where(:root:not([data-platform='macos'])) ::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-hover) padding-box;
 }
 
-:root:not([data-platform='macos']) .cm-scroller:hover::-webkit-scrollbar-thumb {
+:where(:root:not([data-platform='macos'])) .cm-scroller:hover::-webkit-scrollbar-thumb {
   background: var(--ed-scrollbar) padding-box;
 }
 
-:root:not([data-platform='macos']) .cm-scroller::-webkit-scrollbar-thumb:hover {
+:where(:root:not([data-platform='macos'])) .cm-scroller::-webkit-scrollbar-thumb:hover {
   background: var(--ed-scrollbar-hover) padding-box;
 }
 
@@ -184,7 +185,6 @@ textarea,
   scrollbar-width: none;
 }
 
-.no-scrollbar::-webkit-scrollbar,
-:root:not([data-platform='macos']) .no-scrollbar::-webkit-scrollbar {
+.no-scrollbar::-webkit-scrollbar {
   display: none;
 }

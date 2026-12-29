@@ -135,8 +135,10 @@ const markLayer = layer({
     u.docChanged || u.viewportChanged || u.startState.field(lineMarksField) !== u.state.field(lineMarksField) || u.selectionSet || u.startState.facet(showCaretRow) !== u.state.facet(showCaretRow),
   markers(view) {
     const out: RectangleMarker[] = [];
-    const left = view.contentDOM.offsetLeft;
-    const width = view.contentDOM.offsetWidth;
+    // 不用 offsetLeft / offsetWidth：它们取整，会比正文宽出不到 1px，撑出一条横向滚动条。
+    const box = view.contentDOM.getBoundingClientRect();
+    const left = (box.left - view.scrollDOM.getBoundingClientRect().left) / view.scaleX + view.scrollDOM.scrollLeft;
+    const width = box.width / view.scaleX;
     const rect = (cls: string, top: number, height: number) => out.push(new RectangleMarker(cls, left, top, width, height));
     const { from, to } = view.viewport;
     if (view.state.facet(showCaretRow)) {

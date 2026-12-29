@@ -193,6 +193,57 @@ test('行号旁的运行按钮；离开项目时询问正在运行的程序', ()
     assert.equal((await sessions())[0].phase, 'exited');
   }));
 
+test('关闭窗口：有程序在运行时询问、直接停止、每次都问，设置里可改', () =>
+  withProject('run 关窗', { 'show.js': 'setTimeout(() => {}, 60000);' }, async ({ page, row, sessions }) => {
+    const close = async () => {
+      await page.evaluate(async () => {
+        window.closing = undefined;
+        void (await import('/src/app/projects.ts')).confirmLeave('window').then((r) => (window.closing = r));
+      });
+    };
+    const answer = () => page.waitForFunction(() => window.closing !== undefined).then((h) => h.evaluate(() => window.closing));
+    const live = async () => (await sessions()).filter((s) => s.phase !== 'exited').length;
+    const start = async () => {
+      await row('dev').dblclick();
+      await until(async () => (await sessions()).some((s) => s.phase === 'running'), 'running', 15000);
+    };
+    const setting = () => page.evaluate(async () => (await import('/src/state/settings.ts')).getSettings().ui['shell.closeWindow']);
+    const title = (t) => dialog(page).locator('.msg-title', { hasText: t });
+
+    await start();
+    await close();
+    await title('Programs Are Still Running').waitFor();
+    await button(page, 'Cancel').click();
+    assert.equal(await answer(), false);
+    assert.equal(await live(), 1);
+    // 勾上“不再询问”，以后直接停止。
+    await close();
+    await title('Programs Are Still Running').waitFor();
+    await dialog(page).getByText("Don't ask again").click();
+    await button(page, 'Stop and Close').click();
+    assert.equal(await answer(), true);
+    assert.equal(await live(), 0);
+    assert.equal(await setting(), 'stop');
+    await start();
+    await close();
+    assert.equal(await answer(), true);
+    assert.equal(await live(), 0);
+
+    // 设置里改成每次都问。
+    await page.evaluate(async () => void (await import('/src/services.ts')).services.openSettings('system'));
+    const field = dialog(page).getByLabel('When a window is closed:');
+    await field.waitFor();
+    await shot(page, 'settings-close-window');
+    await field.click();
+    await page.getByRole('option', { name: 'Always ask' }).click();
+    await button(page, 'OK').click();
+    await until(async () => (await setting()) === 'always', 'saved');
+    await close();
+    await title('Close Window').waitFor();
+    await button(page, 'Close').last().click();
+    assert.equal(await answer(), true);
+  }));
+
 test('复合配置一起启动、一起停止；启动前先运行另一个配置；读取 .env', () =>
   withProject('run 复合', { '.env': 'WHO=env-file\n', 'show.js': `console.log('who=' + process.env.WHO); setTimeout(() => {}, 60000);` }, async ({ page, id, row, text, sessions }) => {
     const save = (config) => env().rpc('run.save', { project: id, shared: false, config: { id: '', ...config } });

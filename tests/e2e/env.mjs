@@ -142,10 +142,12 @@ const PROFILES = path.join(ROOT, 'target', 'e2e-profiles');
  * 每个用例文件都是新目录，连着跑就会把用户的 Windows 账号锁住。先写好 Local State，
  * 让它以为已经查过，且密码从那以后（2100 年）没有变过。
  */
-export async function launchChromium() {
+/** scrollbars：显示系统滚动条。自动化的浏览器默认藏起来，滚动条多一条少一条都看不出。 */
+export async function launchChromium({ scrollbars = false } = {}) {
   const { chromium } = await import('@playwright/test');
   const executablePath = browserExecutable();
-  if (process.platform !== 'win32') return chromium.launch({ executablePath });
+  const ignoreDefaultArgs = scrollbars ? ['--hide-scrollbars'] : undefined;
+  if (process.platform !== 'win32') return chromium.launch({ executablePath, ignoreDefaultArgs });
   fs.mkdirSync(PROFILES, { recursive: true });
   // 上次被强行中断时留下的。
   for (const d of fs.readdirSync(PROFILES)) {
@@ -156,7 +158,7 @@ export async function launchChromium() {
   }
   const dir = fs.mkdtempSync(path.join(PROFILES, 'p-'));
   fs.writeFileSync(path.join(dir, 'Local State'), '{"password_manager":{"os_password_blank":false,"os_password_last_changed":"15746918400000000"}}');
-  const browser = (await chromium.launchPersistentContext(dir, { executablePath })).browser();
+  const browser = (await chromium.launchPersistentContext(dir, { executablePath, ignoreDefaultArgs })).browser();
   const close = browser.close.bind(browser);
   browser.close = async (...a) => {
     await close(...a);
