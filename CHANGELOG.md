@@ -14,6 +14,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Fixed: installing the app changed what double-clicking files does on Windows. .bat, .py, .js and others asked which program to use, and types without a program opened in this app. It is now only offered under “Open with”, for common code, configuration and text files
 - New setting under Appearance & Behavior | System: when a window is closed, ask if programs are running, stop them and close, or always ask
 - Fixed: Ctrl+F4 and Alt+F4 pressed in the file tree or in search results opened the selected files instead of closing the tab or the window
+- Fixed: the file lists in AI Review, Files, Local History and the comparison tabs, and the Maven tree, keep up while files change nonstop, for example during a build or while an AI tool is writing
 - Fixed: what you type into the commit message right after opening or switching a project is no longer dropped; a message you had started writing also survives when the last commit changes elsewhere while Amend is on
 - Fixed: running a program again no longer stops the old one before asking about missing dependencies or a debugger, and closing a window or project tab that turns out to be impossible no longer closes the open files
 - Fixed: breakpoints keep their line when a tab is closed right after an edit; an interrupted refresh no longer leaves an index.lock behind; AI tools reading long program output get its real end
@@ -31,6 +32,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 修复：在 Windows 上装了本应用后，双击文件的行为被改变：.bat、.py、.js 等会弹窗问用什么打开，没有默认程序的类型直接用本应用打开。现在只出现在右键的“打开方式”里，而且只限常用的代码、配置和文本文件
 - 新设置，在“外观与行为 › 系统”：关闭窗口时，可选有程序在运行时询问、停止程序直接关闭、每次都询问
 - 修复：焦点在文件树或查找结果上时，按 Ctrl+F4、Alt+F4 会打开选中的文件，而不是关闭标签或窗口
+- 修复：文件不停在变时（正在编译、AI 正在写文件），“AI 审查”、文件树、本地历史、比较标签页的列表和 Maven 树也会及时更新
 - 修复：刚打开或切换项目就在提交消息框里打字，打的内容不再丢失；开着“修正”时最后一次提交在别处变了，自己写到一半的消息也还在
 - 修复：重新运行时，先问清缺不缺依赖和调试器再停旧程序；关窗口或项目标签没关成时，开着的文件不再先被关掉
 - 修复：刚改完就关标签，断点的行号也记对；刷新被打断不再留下 index.lock；AI 工具读很长的程序输出时，拿到的是真正的末尾

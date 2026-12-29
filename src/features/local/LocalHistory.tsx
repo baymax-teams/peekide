@@ -10,7 +10,8 @@ import { services } from '@/services';
 import { fileKey } from '@/state/changes';
 import { openEditor } from '@/state/layout';
 import { notify, notifyError } from '@/state/notifications';
-import { currentProject } from '@/state/project';
+import { currentProject, useProject } from '@/state/project';
+import { settled } from '@/state/settled';
 import { Button, EmptyState, Spinner, Splitter, confirm, fileIcon, openMenuAt } from '@/ui';
 import { Tree } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
@@ -53,14 +54,11 @@ function LocalHistoryTab({ file, directory }: { file: FileId; directory: boolean
   const load = useCallback(() => rpc('local.list', { project: currentProject().id, file, directory }).then(setList, (e) => (setList([]), notifyError(tr('Local History', '本地历史'), e))), [file.root, file.path]);
   useEffect(() => {
     void load();
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const later = () => {
-      clearTimeout(t);
-      t = setTimeout(() => void load(), 800);
-    };
-    const off = [on('changes.updated', later), on('files.changed', later)];
+    const later = settled(load, 800);
+    const mine = (e: { project: string }) => e.project === useProject.getState().project?.id && later();
+    const off = [on('changes.updated', mine), on('files.changed', mine)];
     return () => {
-      clearTimeout(t);
+      later.cancel();
       off.forEach((f) => f());
     };
   }, [load]);

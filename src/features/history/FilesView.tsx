@@ -18,6 +18,7 @@ import { activateToolWindow, useLayout } from '@/state/layout';
 import { notifyError } from '@/state/notifications';
 import { getRepo, keepStore, plainRoot, useProject } from '@/state/project';
 import { useUiState } from '@/state/settings';
+import { settled } from '@/state/settled';
 import { Icon, IconButton, Spinner, Tabs, fileIcon, openMenuAt } from '@/ui';
 import type { MenuEntry } from '@/ui';
 import { statusColor } from '@/ui/changes';
@@ -229,15 +230,12 @@ function ProjectTree({ active }: { active: boolean }) {
   }, [signature]);
   // 空目录、被忽略的文件不出现在 git 的状态里，靠文件变化事件发现。
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const later = () => {
-      clearTimeout(t);
-      t = setTimeout(refresh, 400);
-    };
-    const off = [on('repo.changed', (e) => e.kinds.includes('worktree') && later()), on('files.changed', later)];
+    const later = settled(refresh, 400);
+    const mine = (e: { project: string }) => e.project === useProject.getState().project?.id;
+    const off = [on('repo.changed', (e) => mine(e) && e.kinds.includes('worktree') && later()), on('files.changed', (e) => mine(e) && later())];
     window.addEventListener('focus', later);
     return () => {
-      clearTimeout(t);
+      later.cancel();
       off.forEach((f) => f());
       window.removeEventListener('focus', later);
     };

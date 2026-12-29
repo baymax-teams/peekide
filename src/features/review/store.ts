@@ -10,6 +10,7 @@ import { services } from '@/services';
 import { activateToolWindow, useLayout } from '@/state/layout';
 import { notify, notifyError } from '@/state/notifications';
 import { currentProject, keepStore, useProject } from '@/state/project';
+import { settled } from '@/state/settled';
 import type { ChangeItem } from '@/ui/changes';
 import { prompt } from '@/ui';
 import { formatDateTime } from './time';
@@ -139,16 +140,14 @@ export async function sendToChat(id?: string) {
 
 const shown = () => !!useLayout.getState().visible.review;
 export function initReview() {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const later = () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => shown() && void loadFiles(), 700);
-  };
+  const later = settled(() => shown() && loadFiles(), 700);
+  // 留在后台的项目也会发。
+  const mine = (e: { project: string }) => e.project === useProject.getState().project?.id && later();
   on('review.changed', (e) => {
     if (e.project === useProject.getState().project?.id) void reload(shown()).catch(() => {});
   });
-  on('changes.updated', later);
-  on('files.changed', later);
+  on('changes.updated', mine);
+  on('files.changed', mine);
   useProject.subscribe((s, prev) => {
     if (s.project?.id === prev.project?.id) return;
     seq++;

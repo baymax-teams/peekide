@@ -12,6 +12,7 @@ import { services } from '@/services';
 import type { DiffRequest } from '@/services';
 import { notifyError } from '@/state/notifications';
 import { useUiState } from '@/state/settings';
+import { settled } from '@/state/settled';
 import { ActionLink, EmptyState, IconButton, Spinner, Splitter, Toolbar, openMenuAt } from '@/ui';
 import type { MenuEntry } from '@/ui';
 import { ChangesTree, useChangesTree, useSelectedItems } from '@/ui/changes';
@@ -76,16 +77,15 @@ export function FilesDiff({ roots, a, b, current }: FilesDiffProps) {
     if (active && stale.current) void load();
   }, [active, load]);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
+    const later = settled(load, 400);
     const off = on('repo.changed', (e) => {
       if (!rootsKey.split('\0').includes(e.root)) return;
       stale.current = true;
-      clearTimeout(timer);
-      if (active) timer = setTimeout(() => void load(), 400);
+      if (active) later();
     });
     return () => {
       off();
-      clearTimeout(timer);
+      later.cancel();
     };
   }, [rootsKey, load, active]);
 

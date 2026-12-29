@@ -14,6 +14,7 @@ import { ChangesTree, useChangesTree, useSelectedItems } from '@/ui/changes';
 import type { ChangeItem } from '@/ui/changes';
 import { getRevision } from './getRevision';
 import { fileKey } from '@/state/changes';
+import { settled } from '@/state/settled';
 import { localTitle } from './requests';
 
 export function CompareTab({ file, rev, title }: { file: FileId; rev: string; title: string }) {
@@ -36,14 +37,12 @@ export function CompareTab({ file, rev, title }: { file: FileId; rev: string; ti
     };
   }, [version, active]);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = settled(() => setVersion((v) => v + 1), 500);
     const off = on('repo.changed', (e) => {
-      if (e.root !== file.root || !e.kinds.some((k) => k === 'worktree' || k === 'head')) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => setVersion((v) => v + 1), 500);
+      if (e.root === file.root && e.kinds.some((k) => k === 'worktree' || k === 'head')) later();
     });
     return () => {
-      clearTimeout(timer);
+      later.cancel();
       off();
     };
   }, []);

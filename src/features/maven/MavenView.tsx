@@ -16,6 +16,7 @@ import { registerToolWindow } from '@/state/toolWindows';
 import { Button, Checkbox, Dialog, EmptyState, fileIcon, SearchField, Spinner, Toolbar, openMenuAt, prompt } from '@/ui';
 import type { MenuEntry } from '@/ui';
 import { openDialog } from '@/state/dialogs';
+import { settled } from '@/state/settled';
 import { Tree, TreeState } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
 import { PHASES, asXml, configOf, coordinates, countConflicts, filterTree, goalsOf } from './model';
@@ -66,13 +67,9 @@ export function initMaven() {
   };
   useProject.subscribe(follow);
   follow();
-  let t: ReturnType<typeof setTimeout> | undefined;
-  const later = () => {
-    clearTimeout(t);
-    t = setTimeout(() => void load(), 1500);
-  };
+  const later = settled(load, 1500, 5000);
   on('repo.changed', (e) => e.project === useProject.getState().project?.id && e.kinds.includes('worktree') && later());
-  on('files.changed', later);
+  on('files.changed', (e) => e.project === useProject.getState().project?.id && later());
 }
 
 interface Node extends TreeNodeLike<Node> {
