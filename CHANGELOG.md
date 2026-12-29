@@ -2,7 +2,7 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
-## 0.6.4
+## 0.7.0
 
 - SlimStudio is now PeekIDE, with a new icon. Updating replaces the old app and carries over your settings, projects and downloaded tools
 - After this update, a few things need your hand: pin the app to the taskbar again (Windows); add the command to your AI tools again, from Settings → AI Access; install the command line tool again in Settings (macOS); open the app yourself once (Linux, .deb and .rpm); and if you stored run configurations in a project, rename its `.slimstudio` folder to `.peekide`

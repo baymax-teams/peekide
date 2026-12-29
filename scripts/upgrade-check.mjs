@@ -90,6 +90,7 @@ async function windows() {
     out(fresh, ['/P', '/R', '/UPDATE', '/ARGS'], { windowsVerbatimArguments: true });
     const now = path.join(path.dirname(was), 'PeekIDE');
     check(`新版装在旁边：${now}`, fs.existsSync(path.join(now, 'peekide.exe')) && get(uninstall('PeekIDE'), 'InstallLocation').replaceAll('"', '') === now);
+    console.log('旧目录里剩下', fs.existsSync(was) ? fs.readdirSync(was) : '没有了', '卸载登记', has(uninstall('SlimStudio')));
     check('旧程序没了', !fs.existsSync(was) && !has(uninstall('SlimStudio')));
     check('开始菜单换成新的', fs.existsSync(path.join(menu, 'PeekIDE.lnk')) && !fs.existsSync(path.join(menu, 'SlimStudio.lnk')));
     check(`桌面图标${icon ? '换成新的' : '没有多出来'}`, fs.existsSync(path.join(desktop, 'PeekIDE.lnk')) === icon && !fs.existsSync(path.join(desktop, 'SlimStudio.lnk')));

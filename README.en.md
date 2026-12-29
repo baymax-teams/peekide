@@ -95,7 +95,7 @@ Built with Tauri 2, Rust, React and TypeScript.
 
 ## Status
 
-This is an early release (0.6.3). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Bug reports are welcome in [Issues](https://github.com/baymax-teams/peekide/issues).
+This is an early release (0.7.0). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Bug reports are welcome in [Issues](https://github.com/baymax-teams/peekide/issues).
 
 ## License
 

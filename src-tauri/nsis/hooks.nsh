@@ -29,8 +29,15 @@ Var OldDir
     ${EndIf}
     ; `_?=` 让它就地运行，这样才等得到结束；代价是它删不掉自己。
     ExecWait '"$OldDir\uninstall.exe" /S _?=$OldDir'
-    Delete "$OldDir\uninstall.exe"
-    RMDir "$OldDir"
+    ; 刚结束的程序过一会儿才放开自己的文件。
+    ${ForEach} $R0 1 40 + 1
+      Delete "$OldDir\uninstall.exe"
+      RMDir "$OldDir"
+      ${IfNot} ${FileExists} "$OldDir\*.*"
+        ${ExitFor}
+      ${EndIf}
+      Sleep 250
+    ${Next}
   ${EndIf}
 !macroend
 
