@@ -91,7 +91,15 @@ test('选中代码右键求值；显示执行点；调试的程序不出现在�
     await box.getByLabel('Expression').fill('order');
     await page.keyboard.press('Enter');
     await box.getByRole('treeitem').filter({ hasText: 'price' }).getByText('5', { exact: true }).waitFor();
+    // 对里面的一项接着求值，再退回来。
+    await box.getByRole('treeitem').filter({ hasText: 'tags' }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Evaluate Expression/ }).click();
+    await until(async () => (await box.getByLabel('Expression').inputValue()) === 'order.tags', 'the item itself');
+    await box.getByRole('treeitem').nth(1).getByText('"a"').waitFor();
     await shot(page, 'debug-evaluate');
+    await box.getByRole('button', { name: 'Previous Expression' }).click();
+    await box.getByRole('treeitem').filter({ hasText: 'price' }).waitFor();
+    assert.equal(await box.getByLabel('Expression').inputValue(), 'order');
     await box.getByLabel('Expression').fill('order.nope.x');
     await page.keyboard.press('Enter');
     await box.locator('.dbg-bad').waitFor();

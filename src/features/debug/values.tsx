@@ -105,10 +105,11 @@ export function varView(n: VarNode): NodeView {
   return { icon: n.watch !== undefined ? 'search' : undefined, text: parts, actions };
 }
 
-/** 没有可做的事的节点（说明、分组）返回 null。 */
-export function varMenu(n: VarNode): MenuEntry[] | null {
+/** 没有可做的事的节点（说明、分组）返回 null。evaluate：对这一项求值，写得出表达式的才行。 */
+export function varMenu(n: VarNode, evaluate: (expression: string) => void): MenuEntry[] | null {
   if (n.loading || ['note', 'more', 'scope'].includes(n.v.kind)) return null;
   return [
+    { text: tr('Evaluate Expression…', '求值表达式…'), icon: 'evaluate', disabled: !n.path, run: () => evaluate(n.path!) },
     { text: tr('Set Value…', '修改值…'), icon: 'edit', shortcut: 'F2', disabled: !n.v.set, run: () => editValue(n) },
     { text: tr('Copy Value', '复制值'), icon: 'copy', run: () => services.copyToClipboard(n.v.value) },
     { text: tr('Copy Name', '复制名称'), run: () => services.copyToClipboard(n.v.name) },

@@ -26,6 +26,12 @@
   opacity: 0.85;
 }
 
+.dbg-eval-line {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
 .dbg-eval {
   display: flex;
   flex-direction: column;
