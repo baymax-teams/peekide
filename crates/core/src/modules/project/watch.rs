@@ -50,6 +50,25 @@ struct Watches {
     roots: Mutex<HashMap<PathBuf, Watch>>,
     containers: Mutex<HashMap<String, RecommendedWatcher>>,
     rescans: Mutex<HashSet<String>>,
+    /// 已经说过系统的监视名额用完了。
+    told: AtomicBool,
+}
+
+/// Linux 给每个用户的监视数、监视器数都有上限，别的编辑器也在用。
+fn out_of_watches(e: &notify::Error) -> bool {
+    match &e.kind {
+        notify::ErrorKind::MaxFilesWatch => true,
+        // EMFILE：监视器数到了上限。
+        notify::ErrorKind::Io(e) => cfg!(target_os = "linux") && e.raw_os_error() == Some(24),
+        _ => false,
+    }
+}
+
+/// 监听没有建成。名额用完的，用户自己调得高，说一次。
+pub(crate) fn not_watching(eng: &Engine, e: &notify::Error) {
+    if out_of_watches(e) && !eng.state.get::<Watches>().told.swap(true, Ordering::Relaxed) {
+        eng.emit("project.watchLimit", serde_json::json!({}));
+    }
 }
 
 struct Watch {
@@ -415,7 +434,8 @@ async fn start(eng: &Arc<Engine>, root: &Path) -> Result<Watch> {
     } else {
         let c = ctx.clone();
         // 大目录上登记监听可能较慢（inotify 需逐目录注册）。
-        tokio::task::spawn_blocking(move || system_watcher(c)).await.map_err(|e| RpcError::internal(e.to_string()))?.ok()
+        let made = tokio::task::spawn_blocking(move || system_watcher(c)).await.map_err(|e| RpcError::internal(e.to_string()))?;
+        made.inspect_err(|e| not_watching(eng, e)).ok()
     };
     let stop = CancellationToken::new();
     let live = watcher.is_some();
@@ -507,6 +527,14 @@ pub(super) fn request_rescan(eng: &Arc<Engine>, project: &str) {
 mod tests {
     use super::*;
     use crate::engine::EngineOptions;
+
+    #[test]
+    fn tells_a_used_up_limit_from_other_failures() {
+        let io = |n| notify::Error::io(std::io::Error::from_raw_os_error(n));
+        assert!(out_of_watches(&notify::Error::new(notify::ErrorKind::MaxFilesWatch)));
+        assert_eq!((out_of_watches(&io(24)), out_of_watches(&io(2))), (cfg!(target_os = "linux"), false));
+        assert!(!out_of_watches(&notify::Error::path_not_found()));
+    }
 
     /// 不接系统监听，等同于 Windows 上事件全部丢失。
     #[tokio::test(flavor = "multi_thread")]

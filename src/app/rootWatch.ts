@@ -1,5 +1,5 @@
 /** 打开的项目中出现新的 Git 根时提示：自动映射时告知已加入，手动映射时询问是否登记。 */
-import { rpc } from '@/api/client';
+import { on, rpc } from '@/api/client';
 import type { ProjectInfo } from '@/api/contract';
 import { tr } from '@/i18n';
 import { services } from '@/services';
@@ -42,7 +42,19 @@ function offer(p: ProjectInfo, found: string[]) {
   });
 }
 
+/** 监视数、监视器数各有上限，一起调高；写进文件，重启电脑后仍有效。 */
+const RAISE = "printf 'fs.inotify.max_user_watches=524288\\nfs.inotify.max_user_instances=512\\n' | sudo tee /etc/sysctl.d/90-inotify.conf && sudo sysctl --system";
+
+export const tellWatchLimit = () =>
+  notify({
+    key: 'watchLimit', type: 'warning', dontShowAgain: 'watchLimit',
+    title: tr('Changes Made Elsewhere May Show Up Late', '在别处做的改动可能晚一点才显示'),
+    content: tr('Linux ran out of file watches, so files are checked once a minute. Run the command in a terminal, then open the project again.', 'Linux 的文件监视名额用完了，改为每分钟检查一次。复制命令到终端执行，再重新打开项目即可恢复。') + `\n${RAISE}`,
+    actions: [{ text: tr('Copy Command', '复制命令'), keepOpen: true, run: () => services.copyToClipboard(RAISE) }],
+  });
+
 export function initRootWatch() {
+  on('project.watchLimit', tellWatchLimit);
   let offered = '';
   useProject.subscribe((s, prev) => {
     const p = s.project;

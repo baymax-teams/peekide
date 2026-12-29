@@ -8,6 +8,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Run and Debug are separate: a program started with Debug appears only in the Debug window, including its build output and start-up errors
 - Debugging: select code and choose Evaluate Expression from the context menu, or press Alt+F8, to see the result in a window. Objects can be expanded and any part of the result evaluated in turn. Show Execution Point (Alt+F10) goes back to the line where the program stopped
 - Data as tables: while debugging Python or JavaScript, open a DataFrame, Series, NumPy array, list of dictionaries, array or Map in a table. Rows are read as you scroll, and the expression can be edited, for example `df[df.qty > 5]`
+- Linux: when the system runs out of file watches, a notification now says so and gives the command that raises the limit. Until now the app silently checked for changes only once a minute
 - Fixed: installing the app changed what double-clicking files does on Windows. .bat, .py, .js and others asked which program to use, and types without a program opened in this app. It is now only offered under “Open with”, for common code, configuration and text files
 - New setting under Appearance & Behavior | System: when a window is closed, ask if programs are running, stop them and close, or always ask
 - Fixed: editors and diffs no longer show two vertical scrollbars side by side, and short files no longer get a horizontal one they do not need
@@ -18,6 +19,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 运行与调试分开：用“调试”启动的程序只出现在调试窗口，编译输出和启动失败的原因也在那里
 - 调试：选中代码，右键“求值表达式…”（或按 Alt+F8），在小窗口里看结果。对象可以展开，结果里的任意一项都能接着求值。“显示执行点”（Alt+F10）跳回程序停下的那一行
 - 数据看成表格：调试 Python、JavaScript 时，DataFrame、Series、NumPy 数组、字典列表、数组、Map 都能打开成表格，滚到哪里读到哪里；表达式可以直接改，例如 `df[df.qty > 5]`
+- Linux：系统的文件监视名额用完时，会提示并给出调高的命令。以前是悄悄改成每分钟检查一次
 - 修复：在 Windows 上装了本应用后，双击文件的行为被改变：.bat、.py、.js 等会弹窗问用什么打开，没有默认程序的类型直接用本应用打开。现在只出现在右键的“打开方式”里，而且只限常用的代码、配置和文本文件
 - 新设置，在“外观与行为 › 系统”：关闭窗口时，可选有程序在运行时询问、停止程序直接关闭、每次都询问
 - 修复：编辑器和差异窗口右边不再并排出现两条滚动条；短文件底部不再多出一条用不着的横向滚动条

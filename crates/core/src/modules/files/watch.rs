@@ -48,13 +48,14 @@ pub fn sync(eng: &Arc<Engine>, wanted: HashMap<String, PathBuf>) {
         if w.0.lock().contains_key(&id) {
             continue;
         }
-        if let Some(x) = start(Arc::downgrade(eng), id.clone(), &path) {
-            w.0.lock().insert(id, x);
+        match start(Arc::downgrade(eng), id.clone(), &path) {
+            Ok(x) => drop(w.0.lock().insert(id, x)),
+            Err(e) => crate::modules::project::watch::not_watching(eng, &e),
         }
     }
 }
 
-fn start(eng: Weak<Engine>, id: String, dir: &Path) -> Option<Watch> {
+fn start(eng: Weak<Engine>, id: String, dir: &Path) -> notify::Result<Watch> {
     let pending: Arc<(Mutex<Pending>, Notify)> = Default::default();
     let (sink, base) = (pending.clone(), dir.to_path_buf());
     let mut watcher = notify::recommended_watcher(move |ev: notify::Result<Event>| {
@@ -79,9 +80,8 @@ fn start(eng: Weak<Engine>, id: String, dir: &Path) -> Option<Watch> {
         p.all |= p.paths.len() > MAX_PATHS;
         drop(p);
         sink.1.notify_one();
-    })
-    .ok()?;
-    watcher.watch(dir, RecursiveMode::Recursive).ok()?;
+    })?;
+    watcher.watch(dir, RecursiveMode::Recursive)?;
     let stop = CancellationToken::new();
     let (token, root) = (stop.clone(), dir.to_path_buf());
     tokio::spawn(async move {
@@ -98,5 +98,5 @@ fn start(eng: Weak<Engine>, id: String, dir: &Path) -> Option<Watch> {
             }
         }
     });
-    Some(Watch { stop, _watcher: watcher })
+    Ok(Watch { stop, _watcher: watcher })
 }

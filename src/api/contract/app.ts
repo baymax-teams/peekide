@@ -280,4 +280,6 @@ export interface AppEvents {
   console: ConsoleLine;
   /** 仓库根列表变化（新增、删除、信任后）。 */
   'project.changed': ProjectInfo;
+  /** Linux：文件监视的名额用完，改为定时检查。每次启动只说一次。 */
+  'project.watchLimit': Record<string, never>;
 }
