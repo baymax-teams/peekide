@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayPath, expandHome, isAbsolute, joinPath, samePath, splitPath } from './paths';
+import { displayPath, expandHome, isAbsolute, joinPath, samePath, splitPath, writtenPath } from './paths';
 
 describe('paths', () => {
   it('缩写家目录，且不误伤同前缀目录', () => {
@@ -11,6 +11,12 @@ describe('paths', () => {
   it('展开 ~', () => {
     expect(expandHome(' ~/x ', '/h')).toBe('/h/x');
     expect(expandHome('~x', '/h')).toBe('~x');
+  });
+  it('自己写的路径：和列出的目录不一样才算；目录还没列出来时写了就算', () => {
+    expect(writtenPath('/a/b', '/a')).toBe('/a/b');
+    expect(writtenPath(' /a ', '/a')).toBe('');
+    expect(writtenPath('/a/b')).toBe('/a/b');
+    expect(writtenPath(' ')).toBe('');
   });
   it('拆分保留根与盘符', () => {
     expect(splitPath('/a/b/', false)).toEqual({ parent: '/a', name: 'b' });

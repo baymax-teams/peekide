@@ -43,3 +43,6 @@ export function joinPath(dir: string, name: string, win = isWindows): string {
 
 export const isAbsolute = (p: string, win = isWindows) => (win ? /^([a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(p) : p.startsWith('/'));
 export const baseName = (p: string) => splitPath(p, true).name || p;
+
+/** 输入框里的路径是不是用户自己写的：和正在列出的目录一样就不是（空串）。目录还没列出来时，写了什么就算什么。 */
+export const writtenPath = (typed: string, listed?: string) => (typed.trim() === (listed === undefined ? '' : displayPath(listed)) ? '' : expandHome(typed));

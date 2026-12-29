@@ -7,7 +7,7 @@ import { tr } from '@/i18n';
 import type { DialogProps } from '@/state/dialogs';
 import { Dialog, FileIcon, Icon, IconButton, Spinner, TextField } from '@/ui';
 import { VirtualList, selectedRows, type RowSelection } from '@/ui/list';
-import { baseName, displayPath, expandHome, joinPath, splitPath } from './paths';
+import { baseName, displayPath, joinPath, splitPath, writtenPath } from './paths';
 import './hostPicker.css';
 
 interface Entry {
@@ -72,7 +72,7 @@ export function HostPicker({ close, title, message, mode, defaultPath, extension
   const rows = (folder?.entries ?? []).filter((e) => e.directory || (mode !== 'directory' && (!extensions?.length || extensions.some((x) => e.name.toLowerCase().endsWith(`.${x.toLowerCase()}`)))));
   const chosen = selection ? rows[selectedRows(selection)[0]] : undefined;
   /** 输入了路径又没按回车：以输入的为准，能不能用由后端判断。 */
-  const written = folder && typed.trim() !== displayPath(folder.path) ? expandHome(typed) : '';
+  const written = writtenPath(typed, folder?.path);
   const result = written && mode !== 'save' ? written : mode === 'directory' ? (chosen?.path ?? folder?.path) : mode === 'file' ? (chosen && !chosen.directory ? chosen.path : '') : folder?.path && name.trim() && !/[\\/]/.test(name) ? joinPath(folder.path, name.trim()) : '';
   /** 输入路径后按回车：要选目录就选它，要选文件时目录则进去接着找。 */
   const enter = async () => {
