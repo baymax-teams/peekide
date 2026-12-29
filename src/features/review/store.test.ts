@@ -26,14 +26,14 @@ afterEach(() => void vi.useRealTimers());
 
 it('项目里不停有文件在变时，文件列表也会更新', async () => {
   for (let i = 0; i < 24; i++) {
-    handlers.get('files.changed')!({ project: 'p' });
+    handlers.get('repo.changed')!({ project: 'p', root: '/r', kinds: ['worktree'] });
     await vi.advanceTimersByTimeAsync(250);
   }
   expect(reads()).toBeGreaterThanOrEqual(2);
 });
 
 it('留在后台的项目有变化时不用重读', async () => {
-  handlers.get('changes.updated')!({ project: 'other', version: 1 });
+  handlers.get('repo.changed')!({ project: 'other', root: '/o', kinds: ['worktree'] });
   handlers.get('files.changed')!({ project: 'other' });
   await vi.advanceTimersByTimeAsync(5000);
   expect(reads()).toBe(0);

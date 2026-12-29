@@ -142,12 +142,13 @@ const shown = () => !!useLayout.getState().visible.review;
 export function initReview() {
   const later = settled(() => shown() && loadFiles(), 700);
   // 留在后台的项目也会发。
-  const mine = (e: { project: string }) => e.project === useProject.getState().project?.id && later();
+  const mine = (e: { project: string }) => e.project === useProject.getState().project?.id;
   on('review.changed', (e) => {
-    if (e.project === useProject.getState().project?.id) void reload(shown()).catch(() => {});
+    if (mine(e)) void reload(shown()).catch(() => {});
   });
-  on('changes.updated', mine);
-  on('files.changed', mine);
+  // changes.updated 只在“哪些文件有改动”变了时才发；同一个文件又改了，要靠 repo.changed。
+  on('repo.changed', (e) => mine(e) && e.kinds.some((k) => k === 'worktree' || k === 'index' || k === 'head') && later());
+  on('files.changed', (e) => mine(e) && later());
   useProject.subscribe((s, prev) => {
     if (s.project?.id === prev.project?.id) return;
     seq++;

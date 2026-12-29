@@ -55,8 +55,8 @@ function LocalHistoryTab({ file, directory }: { file: FileId; directory: boolean
   useEffect(() => {
     void load();
     const later = settled(load, 800);
-    const mine = (e: { project: string }) => e.project === useProject.getState().project?.id && later();
-    const off = [on('changes.updated', mine), on('files.changed', mine)];
+    const mine = (e: { project: string }) => e.project === useProject.getState().project?.id;
+    const off = [on('repo.changed', (e) => mine(e) && e.kinds.includes('worktree') && later()), on('files.changed', (e) => mine(e) && later())];
     return () => {
       later.cancel();
       off.forEach((f) => f());
