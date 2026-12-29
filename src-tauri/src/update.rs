@@ -232,6 +232,35 @@ pub fn update_install(app: AppHandle, state: State<'_, Updates>, windows: State<
     Ok(())
 }
 
+fn install(_app: &AppHandle, update: &Update, bytes: Vec<u8>) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    if let Some(done) = install_rpm(&bytes, &dir(_app)?, "pkexec") {
+        return done;
+    }
+    update.install(bytes).map_err(|e| e.to_string())
+}
+
+/// 新版 Fedora 的 rpm 不装没有 rpm 签名的包，更新插件用的 `rpm -U` 会被拒绝。
+/// 安装包下载后已经用应用自己的密钥核对过，这里让 rpm 不必再要它那一种签名。
+/// 不是 rpm 包，或者没有 pkexec（`elevate`）可用，返回 None，仍由插件来装。
+#[cfg(target_os = "linux")]
+fn install_rpm(bytes: &[u8], dir: &std::path::Path, elevate: &str) -> Option<Result<(), String>> {
+    if !bytes.starts_with(&[0xed, 0xab, 0xee, 0xdb]) {
+        return None;
+    }
+    // 放在用户自己的目录里，别的用户换不掉它。
+    let file = dir.join("package.rpm");
+    std::fs::create_dir_all(dir).and_then(|_| std::fs::write(&file, bytes)).ok()?;
+    let status = std::process::Command::new(elevate).args(["rpm", "-U", "--nosignature"]).arg(&file).status();
+    let _ = std::fs::remove_file(&file);
+    match status {
+        Ok(s) if s.success() => Some(Ok(())),
+        // 126、127：用户关掉了授权窗口，或者没有通过。
+        Ok(s) => Some(Err(format!("rpm: {s}"))),
+        Err(_) => None,
+    }
+}
+
 /// 所有窗口都已关闭、后台工作也已收尾之后调用。需要安装时不会返回。
 pub fn finish(app: &AppHandle) {
     let state = app.state::<Updates>();
@@ -248,9 +277,37 @@ pub fn finish(app: &AppHandle) {
         tauri_plugin_single_instance::destroy(app);
     }
     // Windows 上启动安装程序后本进程直接结束，由安装程序重新打开应用。
-    if let Err(e) = update.install(bytes) {
+    if let Err(e) = install(app, &update, bytes) {
         crate::logfile::write(&format!("update: {e}"));
-        std::env::set_var(FAILED, e.to_string());
+        std::env::set_var(FAILED, e);
     }
     tauri::process::restart(&app.env());
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn rpm_packages_are_installed_without_an_rpm_signature() {
+        let t = tempfile::tempdir().unwrap();
+        let script = |name: &str, text: String| {
+            let f = t.path().join(name);
+            std::fs::write(&f, text).unwrap();
+            std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
+            f.to_str().unwrap().to_string()
+        };
+        let (log, updates) = (t.path().join("log"), t.path().join("updates"));
+        let ok = script("ok", format!("#!/bin/sh\necho \"$1 $2 $3\" > {0}\nhead -c 8 \"$4\" >> {0}\n", log.display()));
+        let no = script("no", "#!/bin/sh\nexit 126\n".into());
+        let rpm = b"\xed\xab\xee\xdbpack";
+        assert_eq!(install_rpm(rpm, &updates, &ok), Some(Ok(())));
+        assert_eq!(std::fs::read(&log).unwrap(), [b"rpm -U --nosignature\n".as_slice(), rpm].concat());
+        assert!(!updates.join("package.rpm").exists());
+        assert!(matches!(install_rpm(rpm, &updates, &no), Some(Err(e)) if e.contains("126")));
+        // 没有提权工具、不是 rpm 包：交还给插件。
+        assert_eq!(install_rpm(rpm, &updates, "/no/such/pkexec"), None);
+        assert_eq!(install_rpm(b"!<arch>\n", &updates, &ok), None);
+    }
 }
