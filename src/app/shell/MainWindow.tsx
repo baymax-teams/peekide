@@ -11,6 +11,7 @@ import { DEFAULT_WEIGHT, SIZE_KEY, clampWeight } from '../toolWindows';
 import type { Edge } from '../toolWindows';
 import { useWindowState } from '../window';
 import { EditorArea } from './EditorArea';
+import { ProjectTabs } from '../projectTabs';
 import { MainToolbar } from './MainToolbar';
 import { StatusBar } from './StatusBar';
 import { Stripe } from './Stripe';
@@ -39,6 +40,7 @@ export function MainWindow() {
     <div className="shell" ref={root}>
       {tint && <div className="shell-tint" data-project-color={color} data-inactive={!focused || undefined} />}
       <MainToolbar />
+      <ProjectTabs />
       <div className="shell-body">
         <Stripe side="left" />
         <Islands />

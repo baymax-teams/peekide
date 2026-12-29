@@ -85,6 +85,13 @@
   margin-left: 8px;
 }
 
+/* 菜单并进工具栏后位置紧：先收起这几个（Git 菜单里都有），让出项目名与分支名。 */
+@media (width < 1400px) {
+  .titlebar:has(.menubar-fixed) .titlebar-git {
+    display: none;
+  }
+}
+
 @media (width < 720px) {
   .titlebar-space {
     min-width: 0;

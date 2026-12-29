@@ -32,6 +32,14 @@ pub struct RecentProject {
     exists: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     branch: Option<String>,
+    /// 还在跑的程序与终端各有几个：项目不在窗口里开着时也看得到。
+    #[serde(skip_serializing_if = "is_zero")]
+    runs: usize,
+    #[serde(skip_serializing_if = "is_zero")]
+    terminals: usize,
+}
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 #[derive(Default)]
@@ -93,9 +101,13 @@ pub async fn list(eng: &Arc<Engine>) -> Result<Vec<RecentProject>> {
         .collect();
     let deadline = tokio::time::Instant::now() + STAT_TIMEOUT;
     let mut out = vec![];
+    let runs = crate::modules::run::session::alive(eng);
+    let terminals = crate::modules::terminal::alive(eng);
     for (i, h) in checks {
         let (exists, branch) = tokio::time::timeout_at(deadline, h).await.ok().and_then(|r| r.ok()).unwrap_or((false, None));
-        out.push(RecentProject { path: i.path, name: i.name, last_opened: i.last_opened, exists, branch });
+        let id = crate::modules::project::id_of(&i.path);
+        let count = |v: &[String]| v.iter().filter(|p| **p == id).count();
+        out.push(RecentProject { path: i.path, name: i.name, last_opened: i.last_opened, exists, branch, runs: count(&runs), terminals: count(&terminals) });
     }
     Ok(out)
 }

@@ -4,7 +4,8 @@ import { rpc } from '@/api/client';
 import type { TerminalShell } from '@/api/contract';
 import { tr } from '@/i18n';
 import { activateToolWindow } from '@/state/layout';
-import { useProject } from '@/state/project';
+import { isSwitching, useProject } from '@/state/project';
+import { panelId, viewModeOf } from '@/state/viewMode';
 import { getSettings, setUiState } from '@/state/settings';
 import { TerminalPane } from './pane';
 
@@ -40,11 +41,14 @@ interface Moved {
   shell?: string;
 }
 const moved = new Map<string, () => Moved>();
+/** 这个窗口里已经接着的终端。 */
+const attached = () => new Set([...moved.values()].map((m) => m().id));
 
 export async function newTerminal(o: { cwd?: string; shell?: string; from?: Moved; /** 只加标签，不把窗口叫到前面。 */ quiet?: boolean } = {}) {
   const project = useProject.getState().project;
   if (!project) return;
   const shells = await loadShells().catch(() => []);
+  if (useProject.getState().project?.id !== project.id || (o.from?.id && attached().has(o.from.id))) return;
   const shell = shells.find((s) => s.id === o.shell) ?? defaultShell(shells);
   const cwd = o.cwd ?? project.path;
   const key = `t${++seq}`;
@@ -109,8 +113,21 @@ let first: Promise<void> | null = null;
 /** 一个终端都没有时打开一个；同时多次调用只打开一次。 */
 export function ensureTerminal(): Promise<void> {
   if (useTerminals.getState().tabs.length) return Promise.resolve();
-  first ??= newTerminal().finally(() => (first = null));
+  // 换走时留下的先接回来，没有才新建。
+  first ??= reattach()
+    .then(() => (useTerminals.getState().tabs.length ? undefined : newTerminal()))
+    .finally(() => (first = null));
   return first;
+}
+
+/** 接上这个项目还开着的终端。 */
+async function reattach() {
+  const project = useProject.getState().project;
+  // 终端在独立窗口里时由那个窗口来接。
+  if (!project || (panelId ? panelId !== 'terminal' : viewModeOf('terminal') === 'window')) return;
+  const list = await rpc('terminal.list', { project: project.id }).catch(() => []);
+  if (useProject.getState().project?.id !== project.id) return;
+  for (const t of list) await newTerminal({ from: { id: t.id, title: t.name, cwd: t.cwd, shell: t.shell }, quiet: true });
 }
 
 export function closeTerminal(key: string) {
@@ -131,6 +148,8 @@ export function initTerminals() {
   useProject.subscribe((s) => {
     if (s.project?.id === last) return;
     last = s.project?.id;
-    for (const t of useTerminals.getState().tabs) closeTerminal(t.key);
+    if (isSwitching()) giveTerminals();
+    else for (const t of useTerminals.getState().tabs) closeTerminal(t.key);
+    if (s.project) void reattach();
   });
 }

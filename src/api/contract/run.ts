@@ -1,3 +1,4 @@
+import type { FoundConfig, UnsupportedConfig } from './ide';
 import type { FileId } from './changes';
 import type { ProjectId } from './common';
 import type { ResolvedSdk } from './sdk';
@@ -143,7 +144,7 @@ export interface RunCommands {
   /** 不带 names 时列出 IDEA、Claude、VS Code 里可以导入的；带 names 时导入为个人配置，同名的跳过。 */
   'run.import': {
     args: { project: ProjectId; names?: string[] };
-    result: { items: (RunConfig & { source: string })[]; unsupported: { name: string; kind: string; source: string }[] } | { added: number };
+    result: { items: FoundConfig[]; unsupported: UnsupportedConfig[] } | { added: number };
   };
   /** 项目里的 Maven / Gradle 模块目录，相对项目目录。 */
   'run.modules': { args: { project: ProjectId }; result: string[] };

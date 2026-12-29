@@ -45,7 +45,6 @@ export interface GitSettings {
 
 export interface CommitSettings {
   clearInitialMessage: boolean;
-  forceNonEmptyMessage: boolean;
   subjectLimit: number;
   bodyLimit: number;
   checkSubjectLimit: boolean;
@@ -101,7 +100,6 @@ export interface LogSettings {
   highlightMyCommits: boolean;
   highlightMergeCommits: boolean;
   highlightCurrentBranch: boolean;
-  highlightCherryPicked: boolean;
   sort: 'off' | 'bek' | 'linear';
   columns: string[];
   branchClickAction: 'navigate' | 'filter' | 'none';
@@ -116,6 +114,8 @@ export interface AppearanceSettings {
   externalEditor: string;
   compactMode: boolean;
   reopenLastProject: boolean;
+  /** 再打开一个项目时，恢复它上次开着的文件。 */
+  restoreTabs: boolean;
   /** 从文件管理器或其他工具打开单个文件时：只看文件、打开所在工程、每次询问。 */
   openFilesIn: 'file' | 'project' | 'ask';
   /** Windows：出现在代码文件的“打开方式”里。 */
@@ -140,6 +140,11 @@ export interface Settings {
 
 export type DeepPartial<T> = T extends any[] ? T : T extends object ? { [K in keyof T]?: DeepPartial<T[K]> | null } : T;
 
+/** 按项目记住的文件标签；光标从 0 起。 */
+export interface OpenTabs {
+  files: { root: Root; path: string; line?: number; column?: number }[];
+  active: number;
+}
 export interface RecentProject {
   path: string;
   name: string;
@@ -148,6 +153,9 @@ export interface RecentProject {
   /** 目录是否仍然存在。 */
   exists: boolean;
   branch?: string;
+  /** 还在跑的程序、终端各有几个。 */
+  runs?: number;
+  terminals?: number;
 }
 
 export interface ConsoleLine {
@@ -241,7 +249,10 @@ export interface AppCommands {
    */
   'project.open': { args: { path: string }; result: ProjectInfo };
   /** 同一目录可被多个窗口打开；每次 open 对应一次 close，全部关闭后才停止监听。 */
-  'project.close': { args: { project: ProjectId }; result: null };
+  'project.close': { args: { project: ProjectId; /** 在同一个窗口里换去别的项目：终端里的程序接着跑。 */ keepTerminals?: boolean }; result: null };
+  /** 编辑区里开着的文件；已经不在的不返回。 */
+  'project.tabs': { args: { project: ProjectId }; result: OpenTabs };
+  'project.setTabs': { args: { project: ProjectId; tabs: OpenTabs }; result: null };
   /** 一个文件属于哪个工程：打开过的优先，其次是所在仓库，再次是带工程文件的目录；都没有则为 null。 */
   'project.enclosing': { args: { path: string }; result: { path: string; name: string } | null };
   /** 目录不存在时创建。对已有仓库重新 init 时忽略 initialBranch。 */

@@ -17,5 +17,9 @@ export interface TerminalCommands {
   'terminal.write': { args: { id: string; data: string }; result: null };
   'terminal.resize': { args: { id: string; cols: number; rows: number }; result: null };
   /** 结束里面的全部程序。 */
+  /** 结束一个项目的全部终端。 */
+  'terminal.closeAll': { args: { project: ProjectId }; result: null };
+  /** 项目还开着的终端，按打开的先后。 */
+  'terminal.list': { args: { project: ProjectId }; result: { id: string; cwd: string; shell: string; name: string }[] };
   'terminal.close': { args: { id: string }; result: null };
 }

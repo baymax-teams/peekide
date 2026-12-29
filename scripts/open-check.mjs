@@ -116,6 +116,23 @@ async function macos() {
   await sleep(4000);
   check('没有因此多开项目窗口', !report());
   out('screencapture', ['-x', 'screen-open.png']);
+  // 退出全屏的动画做完以后，左上角给窗口按钮留的空位要恢复，不能让按钮盖住文字。
+  const window = (s) => out('osascript', ['-e', `tell application "System Events" to tell process "SlimStudio" to ${s}`]);
+  const corner = (name) => {
+    const [x, y] = window('get position of window 1').split(', ');
+    out('screencapture', ['-x', '-R', `${x},${y},360,44`, `screen-${name}.png`]);
+    out('sips', ['-s', 'format', 'bmp', `screen-${name}.png`, '--out', path.join(dir, `${name}.bmp`)]);
+    return fs.readFileSync(path.join(dir, `${name}.bmp`));
+  };
+  const was = corner('corner-before');
+  for (const on of [true, false]) {
+    window(`set value of attribute "AXFullScreen" of window 1 to ${on}`);
+    await sleep(5000);
+  }
+  const now = corner('corner-after');
+  const differ = was.length === now.length ? was.filter((v, i) => Math.abs(v - now[i]) > 40).length / was.length : 1;
+  console.log('标题栏左侧的差别', differ);
+  check('进出全屏后标题栏左侧与原来一样', differ < 0.02);
   const types = out('/usr/libexec/PlistBuddy', ['-c', 'Print CFBundleDocumentTypes', `${app}/Contents/Info.plist`]);
   // 设置里“安装 slimstudio 命令”放的就是这样一个链接。
   out('sudo', ['ln', '-sfn', `${app}/Contents/MacOS/slimstudio`, '/usr/local/bin/slimstudio']);

@@ -39,3 +39,7 @@
   align-items: center;
   gap: 6px;
 }
+
+.sdk-maven {
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+}

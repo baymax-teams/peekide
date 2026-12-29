@@ -86,11 +86,16 @@ export function initWindow(beforeClose: () => Promise<boolean>) {
     new MutationObserver(height).observe(document.documentElement, { attributeFilter: ['data-compact'] });
     height();
   }
-  let timer: ReturnType<typeof setTimeout>;
-  window.addEventListener('resize', () => {
-    clearTimeout(timer);
-    timer = setTimeout(() => void measure(), 60);
-  });
+  // macOS 进出全屏有约一秒的动画，动画完了系统才改口，而最后一次变大小在那之前：多问几次。
+  // 只问一次会一直以为还在全屏，左上角不留空位，窗口按钮就盖住项目名。
+  const moments = isMac ? [60, 500, 1000, 1800, 3000] : [60];
+  let timers: ReturnType<typeof setTimeout>[] = [];
+  const settle = () => {
+    timers.forEach(clearTimeout);
+    timers = moments.map((ms) => setTimeout(() => void measure(), ms));
+  };
+  window.addEventListener('resize', settle);
+  if (isMac) window.addEventListener('focus', settle);
   void win().then((w) => {
     const request = closeHandler(beforeClose, () => w.destroy(), () => invoke('cancel_quit'));
     return w.onCloseRequested((e) => {

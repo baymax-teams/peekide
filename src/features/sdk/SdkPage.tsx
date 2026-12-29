@@ -1,14 +1,14 @@
 /** 设置页“SDK”：本机装了哪些，这个项目用哪个。改动立即生效，不经过“应用”。 */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { rpc } from '@/api/client';
-import type { ResolvedSdk, Sdk, SdkKind } from '@/api/contract';
-import { pickDirectory } from '@/app/pickers';
+import type { MavenFiles, ResolvedSdk, Sdk, SdkKind } from '@/api/contract';
+import { pickDirectory, pickFile } from '@/app/pickers';
 import { without } from '@/host';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
 import { notifyError } from '@/state/notifications';
 import { useProject } from '@/state/project';
-import { Banner, Icon, Select, Spinner, Toolbar, fileIcon, messageBox, tip } from '@/ui';
+import { Banner, Icon, IconButton, Select, Spinner, TextField, Toolbar, fileIcon, messageBox, tip } from '@/ui';
 import { Tree, TreeState } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
 import { KIND_FILE, SDK_KINDS, homeText, kindTitle, missingText, originText, sdkName, specFor } from './model';
@@ -85,9 +85,34 @@ export function SdkPage() {
           {resolved.filter((r) => r.sdk || r.spec).map((r) => (
             <ProjectRow key={r.kind} r={r} choice={choices[r.kind]} sdks={sdks} onChange={(spec) => guard(failed, () => rpc('sdk.setProject', { project: project.id, kind: r.kind, spec }))} />
           ))}
+          {resolved.some((r) => r.kind === 'maven' && r.sdk) && <MavenFilesRows key={project.id} project={project.id} />}
         </section>
       )}
     </div>
+  );
+}
+
+/** Maven 的 settings 文件与本地仓库：只对这个项目生效，运行配置里另外写了的以配置为准。 */
+function MavenFilesRows({ project }: { project: string }) {
+  const [files, setFiles] = useState<MavenFiles | null>(null);
+  useEffect(() => void rpc('maven.files', { project }).then(setFiles, () => {}), [project]);
+  if (!files) return null;
+  const save = (f: MavenFiles) => {
+    setFiles(f);
+    guard(tr('Cannot Save', '无法保存'), () => rpc('maven.setFiles', { project, files: f }));
+  };
+  const row = (key: keyof MavenFiles, label: string, usual: string, pick: () => Promise<string | undefined>) => (
+    <div className="sdk-row sdk-maven">
+      <span className="sdk-kind">{label}</span>
+      <TextField value={files[key] ?? ''} placeholder={usual} mono width="100%" aria-label={label} onChange={(v) => setFiles({ ...files, [key]: v })} onBlur={() => save(files)} />
+      <IconButton icon="open" text={tr('Browse…', '浏览…')} onClick={() => void pick().then((p) => p && save({ ...files, [key]: p }))} />
+    </div>
+  );
+  return (
+    <>
+      {row('settings', tr('Maven settings', 'Maven settings'), '~/.m2/settings.xml', () => pickFile({ outside: true, title: tr('Select settings.xml', '选择 settings.xml'), filters: [{ name: 'XML', extensions: ['xml'] }] }))}
+      {row('localRepository', tr('Local repository', '本地仓库'), '~/.m2/repository', () => pickDirectory({ outside: true, title: tr('Select the Local Repository', '选择本地仓库目录') }))}
+    </>
   );
 }
 

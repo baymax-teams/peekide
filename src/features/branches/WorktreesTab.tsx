@@ -1,5 +1,6 @@
 /** Git 工具窗口中的“工作树”标签。 */
 import { useMemo, useState } from 'react';
+import { rpc } from '@/api/client';
 import type { Worktree } from '@/api/contract';
 import { displayPath } from '@/app/paths';
 import { useAppWindows } from '@/app/window';
@@ -75,6 +76,8 @@ export function WorktreesTab() {
               { text: tr('Open', '打开'), disabled: !canOpen, run: () => void open() },
               '-',
               { text: tr('Delete…', '删除…'), icon: 'delete', disabled: !canDelete, run: () => void remove() },
+              // 目录已经被人直接删掉的，git 里还留着登记。
+              { text: tr('Clean Up Missing Worktrees', '清理目录已不在的工作树'), disabled: !items.some((w) => w.prunable), run: () => void rpc('worktree.prune', { root: repo.root }).catch((x) => notifyError(tr('Could Not Clean Up', '清理失败'), x)) },
             ]);
           }}
           dataAttrs={{ 'data-tool-window-focus': true }}

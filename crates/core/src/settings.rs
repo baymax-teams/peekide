@@ -52,7 +52,6 @@ section!(GitSettings {
 
 section!(CommitSettings {
     clear_initial_message: bool = false,
-    force_non_empty_message: bool = false,
     subject_limit: u32 = 72,
     body_limit: u32 = 72,
     check_subject_limit: bool = true,
@@ -113,7 +112,6 @@ section!(LogSettings {
     highlight_my_commits: bool = true,
     highlight_merge_commits: bool = true,
     highlight_current_branch: bool = true,
-    highlight_cherry_picked: bool = true,
     /// "off" | "bek" | "linear"
     sort: String = "off".into(),
     columns: Vec<String> = vec!["subject".into(), "author".into(), "date".into()],
@@ -134,6 +132,8 @@ section!(AppearanceSettings {
     external_editor: String = String::new(),
     compact_mode: bool = false,
     reopen_last_project: bool = true,
+    /// 再打开一个项目时，恢复它上次开着的文件。
+    restore_tabs: bool = true,
     /// 从文件管理器或其他工具打开单个文件时："file" 只看文件 | "project" 打开所在工程 | "ask" 每次询问
     open_files_in: String = "file".into(),
     /// Windows：出现在代码文件的“打开方式”里。

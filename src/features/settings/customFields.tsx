@@ -150,7 +150,7 @@ const isAnswer = (k: string) => k.startsWith('doNotAsk.') || OTHER_ANSWERS.inclu
 export function ConfirmationsField() {
   const ui = useSettings((s) => s.ui);
   const forget = useDraft((s) => s.forget);
-  const saved = Object.keys(ui).filter((k) => isAnswer(k) && ui[k] != null);
+  const saved = Object.keys(ui).filter((k) => isAnswer(k) && ui[k] != null && ui[k] !== '');
   const count = saved.filter((k) => !forget.includes(k)).length;
   const reset = () => useDraft.setState({ forget: saved });
   return (
@@ -274,20 +274,31 @@ export function CommandLineField() {
   );
 }
 
-/** ChatGPT 桌面端允许用户在它的配置里登记打开方式。 */
-export function CodexField() {
-  const [on, setOn] = useState<boolean | null>(null);
-  useEffect(() => void (isTauri && shell<boolean | null>('codex_handler', { set: null }).then(setOn, () => {})), []);
-  const set = (v: boolean) => shell<boolean | null>('codex_handler', { set: v }).then(setOn, (e: unknown) => notify({
+interface Tool {
+  id: string;
+  name: string;
+  on: boolean;
+  /** 会改动哪个文件。 */
+  file: string;
+}
+
+/** 不读系统“打开方式”、但允许在自己的配置里登记的工具。以后支持新的，只在外壳的名单里加一项。 */
+export function OpenInToolsField() {
+  const [tools, setTools] = useState<Tool[] | null>(isTauri ? null : []);
+  useEffect(() => void (isTauri && shell<Tool[]>('open_in_tools', {}).then(setTools, () => setTools([]))), []);
+  const set = (id: string, on: boolean) => shell<Tool[]>('set_open_in_tool', { id, on }).then(setTools, (e: unknown) => notify({
     type: 'error', title: tr('Nothing was changed', '没有改动'),
-    content: e === 'manual' ? tr('Its config.toml is written in a way SlimStudio cannot safely edit. Please change it by hand.', '它的 config.toml 写法特殊，SlimStudio 不能保证只改自己那一段，请手动修改。') : String(e),
+    content: e === 'manual' ? tr('Its configuration is written in a way SlimStudio cannot safely edit. Please change it by hand.', '它的配置写法特殊，SlimStudio 不能保证只改自己那一段，请手动修改。') : String(e),
   }));
+  if (!tools) return <Spinner />;
   return (
-    <div>
-      {on === null ? <span className="secondary">{tr('Not found on this computer', '这台电脑上没有找到')}</span>
-        : on ? <Button onClick={() => void set(false)}>{tr('Remove from “Open in”', '从“打开方式”里去掉')}</Button>
-          : <Button onClick={() => void set(true)}>{tr('Add SlimStudio to “Open in”', '把 SlimStudio 加进“打开方式”')}</Button>}
-      {on !== null && <div className="secondary">{tr('Changes one section of ~/.codex/config.toml. Restart ChatGPT to see it', '会改动 ~/.codex/config.toml 里的一段，重启 ChatGPT 后生效')}</div>}
+    <div className="set-tools">
+      {tools.map((t) => (
+        <Checkbox key={t.id} checked={t.on} onChange={(on) => void set(t.id, on)} comment={tr(`Changes one section of ${t.file}. Restart it to see the effect`, `会改动 ${t.file} 里的一段，重启它之后生效`)}>
+          {tr(`Add SlimStudio to “Open in” of ${t.name}`, `把 SlimStudio 加进 ${t.name} 的“打开方式”`)}
+        </Checkbox>
+      ))}
+      <div className="secondary">{tools.length ? tr('Tools that read the list of the system, such as the file manager and Qoder, need nothing here', '读系统“打开方式”的工具（文件管理器、Qoder 等）不用在这里加') : tr('No such tool was found. Tools that read the list of the system, such as the file manager and Qoder, need nothing here', '没有找到这样的工具。读系统“打开方式”的（文件管理器、Qoder 等）不用在这里加')}</div>
     </div>
   );
 }

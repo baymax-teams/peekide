@@ -143,6 +143,10 @@ struct Sessions(Mutex<Vec<Arc<Session>>>);
 fn all(eng: &Engine) -> Vec<Arc<Session>> {
     eng.state.get::<Sessions>().0.lock().clone()
 }
+/// 还在跑的各属于哪个项目。
+pub fn alive(eng: &Engine) -> Vec<String> {
+    all(eng).into_iter().filter(|s| !s.ended()).map(|s| s.project.clone()).collect()
+}
 pub fn of_project(eng: &Engine, project: &str) -> Vec<Arc<Session>> {
     all(eng).into_iter().filter(|s| s.project == project).collect()
 }

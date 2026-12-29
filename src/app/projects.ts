@@ -7,6 +7,7 @@ import { tr } from '@/i18n';
 import { activateToolWindow, closeEditors, useLayout } from '@/state/layout';
 import { type LeaveKind, canLeave } from '@/state/leave';
 import { notify, notifyError } from '@/state/notifications';
+import { holdTabs, restoreTabs } from './tabs';
 import { closeProject, openProject, reloadRepos, useProject } from '@/state/project';
 import { getSettings, setUiState } from '@/state/settings';
 import { useTasks } from '@/state/tasks';
@@ -34,6 +35,9 @@ export async function removeRecent(paths: string[]) {
   useRecent.setState((s) => ({ items: s.items.filter((i) => !paths.includes(i.path)) }));
   for (const path of paths) await rpc('app.removeRecent', { path });
 }
+
+/** 打开另一个项目时放在哪里：'ok' 当前窗口、'extra' 新窗口、'tabs' 当前窗口并显示项目标签；没有就每次询问。 */
+export const OPEN_WHERE = 'doNotAsk.openProject';
 
 /** 正在打开的目录；用于显示进度并避免重复点击。 */
 export const useOpening = create<{ path: string | null }>(() => ({ path: null }));
@@ -70,6 +74,7 @@ async function entered(p: ProjectInfo) {
   }
   // 与 Git 有关的窗口此时都不可用，至少把文件列出来。
   if (!p.roots.length && !p.dubiousRoots.length) activateToolWindow('files');
+  await restoreTabs(p);
   await askTrust(p);
 }
 
@@ -105,6 +110,12 @@ export async function askTrust(p: ProjectInfo) {
 
 /** 离开项目或关闭窗口前依次询问：运行中的任务、各功能登记的检查、未保存的标签。返回 false 表示留下。 */
 export async function confirmLeave(kind: LeaveKind): Promise<boolean> {
+  const resume = await holdTabs();
+  const left = await askLeave(kind);
+  if (!left) resume();
+  return left;
+}
+async function askLeave(kind: LeaveKind): Promise<boolean> {
   const running = useTasks.getState().tasks.filter((t) => !t.canceling);
   if (running.length) {
     const ok = await confirm({
@@ -122,12 +133,12 @@ export async function confirmLeave(kind: LeaveKind): Promise<boolean> {
   return (await canLeave(kind)) && closeAllEditors();
 }
 
-/** 离开当前项目；用户可拒绝。 */
-async function leave(): Promise<boolean> {
+/** 离开当前项目；用户可拒绝。switching：换去别的项目，终端留着，换回来接着用。 */
+async function leave(switching = false): Promise<boolean> {
   if (!useProject.getState().project) return true;
   if (!(await confirmLeave('project'))) return false;
   resetTabs();
-  await closeProject();
+  await closeProject(switching);
   return true;
 }
 
@@ -136,7 +147,7 @@ async function openHere(path: string): Promise<boolean> {
   useOpening.setState({ path });
   const previous = useProject.getState().project?.path;
   try {
-    if (!(await leave())) return false;
+    if (!(await leave(true))) return false;
     try {
       await entered(await withTrust(() => openProject(path)));
       return true;

@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,9 +30,14 @@ pub struct Shell {
 
 struct Term {
     project: Option<String>,
+    cwd: PathBuf,
+    shell: Shell,
+    /// 打开的先后。
+    order: u64,
     out: Arc<Output>,
     proc: Arc<Proc>,
 }
+static ORDER: AtomicU64 = AtomicU64::new(0);
 #[derive(Default)]
 struct Terms(Mutex<BTreeMap<String, Arc<Term>>>);
 
@@ -43,6 +49,10 @@ struct OpenArgs {
     shell: Option<String>,
     cols: u16,
     rows: u16,
+}
+#[derive(Deserialize)]
+struct ProjectArgs {
+    project: String,
 }
 #[derive(Deserialize)]
 struct IdArgs {
@@ -94,6 +104,18 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             get(&a.id)?.proc.resize(a.cols, a.rows);
             Ok(Value::Null)
         }
+        // 项目还开着的终端：在同一个窗口里换走又换回来时接着用。
+        "terminal.list" => {
+            let project = rpc::args::<ProjectArgs>(a)?.project;
+            let mut v: Vec<_> = terms.0.lock().iter().filter(|(_, t)| t.project.as_deref() == Some(&project) && t.proc.exit().is_none()).map(|(id, t)| (t.order, json!({"id": id, "cwd": t.cwd, "shell": t.shell.id, "name": t.shell.name}))).collect();
+            v.sort_by_key(|x| x.0);
+            Ok(v.into_iter().map(|x| x.1).collect())
+        }
+        // 用户不再要这个项目了。
+        "terminal.closeAll" => {
+            close(eng, Some(&rpc::args::<ProjectArgs>(a)?.project));
+            Ok(Value::Null)
+        }
         // 关闭标签即结束里面的一切；已经结束的只是清掉记录。
         "terminal.close" => {
             if let Some(t) = terms.0.lock().remove(&rpc::args::<IdArgs>(a)?.id) {
@@ -104,6 +126,11 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
         }
         _ => rpc::unknown(cmd),
     }
+}
+
+/// 还开着的终端各属于哪个项目。
+pub fn alive(eng: &Engine) -> Vec<String> {
+    eng.state.get::<Terms>().0.lock().values().filter(|t| t.proc.exit().is_none()).filter_map(|t| t.project.clone()).collect()
 }
 
 /// 结束某个项目（`None` 为全部）的终端。
@@ -133,10 +160,10 @@ async fn open(eng: &Arc<Engine>, terms: &Terms, a: OpenArgs) -> Result<Value> {
         set_env(&mut env, OsStr::new("CHERE_INVOKING"), "1".into());
     }
     let out = Arc::new(Output::default());
-    let spec = Spec { program: shell.program.clone().into(), args: shell.args.iter().map(OsString::from).collect(), cwd: a.cwd, env, encoding: None, pty: Some((a.cols, a.rows)), deep: false };
+    let spec = Spec { program: shell.program.clone().into(), args: shell.args.iter().map(OsString::from).collect(), cwd: a.cwd.clone(), env, encoding: None, pty: Some((a.cols, a.rows)), deep: false };
     let proc = proc::spawn(spec, out.clone(), &eng.helper.exe)?;
     let id = crate::util::random_id();
-    terms.0.lock().insert(id.clone(), Arc::new(Term { project: a.project, out, proc }));
+    terms.0.lock().insert(id.clone(), Arc::new(Term { project: a.project, cwd: a.cwd, shell: shell.clone(), order: ORDER.fetch_add(1, Ordering::Relaxed), out, proc }));
     Ok(json!({"id": id, "shell": shell}))
 }
 

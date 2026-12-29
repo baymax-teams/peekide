@@ -92,10 +92,20 @@ export async function openProject(path: string): Promise<ProjectInfo> {
   return project;
 }
 
-export async function closeProject() {
+let keeping = false;
+/** 正在换去别的项目：终端等只收起界面，里面的程序接着跑。 */
+export const isSwitching = () => keeping;
+
+/** keep：在同一个窗口里换去别的项目，不结束它的终端。 */
+export async function closeProject(keep = false) {
   const p = useProject.getState().project;
-  useProject.setState({ project: null, repos: [], activeRoot: null, ready: false });
-  if (p) await rpc('project.close', { project: p.id });
+  keeping = keep;
+  try {
+    useProject.setState({ project: null, repos: [], activeRoot: null, ready: false });
+  } finally {
+    keeping = false;
+  }
+  if (p) await rpc('project.close', { project: p.id, keepTerminals: keep });
 }
 
 const REPO_KINDS: RepoChangeKind[] = ['head', 'refs', 'state', 'config', 'stash', 'index'];

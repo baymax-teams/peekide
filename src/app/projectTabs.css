@@ -1,0 +1,54 @@
+.ptabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 8px 4px;
+  overflow: hidden;
+}
+
+.ptab {
+  display: flex;
+  flex: 0 1 200px;
+  align-items: center;
+  gap: 6px;
+  min-width: 64px;
+  height: 28px;
+  padding: 0 4px 0 8px;
+  border-radius: var(--radius-control);
+  color: var(--fg-secondary);
+  cursor: default;
+}
+
+.ptab > .ellipsis {
+  flex: 1;
+}
+
+.ptab:hover {
+  background: var(--titlebar-btn-hover);
+}
+
+.ptab.active {
+  background: var(--bg-island);
+  color: var(--fg);
+}
+
+.ptab .iconbtn {
+  visibility: hidden;
+}
+
+.ptab:hover .iconbtn,
+.ptab.active .iconbtn {
+  visibility: visible;
+}
+
+/* 不在眼前的项目里还有程序或终端开着。 */
+.project-live {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--progress-ok);
+}

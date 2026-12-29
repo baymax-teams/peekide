@@ -1,0 +1,145 @@
+/**
+ * 可选的项目标签：在同一个窗口里换项目时，顶上列出这个窗口开过的几个，点一下就换过去。
+ * 只是切换的快捷入口，同一时刻仍然只载入一个项目；文件标签、终端、运行中的程序由各自的功能留住。
+ * 默认不显示，在 设置 → 系统 → 打开另一个项目时 里选。
+ */
+import { create } from 'zustand';
+import { on, rpc } from '@/api/client';
+import { without } from '@/host';
+import { tr } from '@/i18n';
+import { notifyError } from '@/state/notifications';
+import { useProject } from '@/state/project';
+import { setUiState, useSettings, getSettings } from '@/state/settings';
+import { panelId } from '@/state/viewMode';
+import { IconButton, confirm, cx, openMenuAt, tip } from '@/ui';
+import { runActionLater } from './actions/util';
+import { Avatar } from './Avatar';
+import { displayPath, samePath } from './paths';
+import { OPEN_WHERE, closeCurrentProject, openProjectPath, reloadRecent, useRecent } from './projects';
+import { openWindow } from './window';
+import './projectTabs.css';
+
+interface Item {
+  id: string;
+  path: string;
+  name: string;
+}
+const KEY = 'shell.projectTabs';
+const useItems = create<{ items: Item[] }>(() => ({ items: [] }));
+const set = (items: Item[]) => {
+  useItems.setState({ items });
+  setUiState(KEY, items);
+};
+const enabled = () => !panelId && getSettings().ui[OPEN_WHERE] === 'tabs';
+
+export function initProjectTabs() {
+  if (panelId) return;
+  // 只有应用刚启动、打开上次那个项目的窗口才接着用；另开的窗口从头开始。
+  const first = !new URLSearchParams(window.location.search).has('project');
+  if (first && enabled()) useItems.setState({ items: (getSettings().ui[KEY] as Item[] | undefined) ?? [] });
+  const add = () => {
+    const p = useProject.getState().project;
+    const { items } = useItems.getState();
+    if (p && !items.some((i) => i.id === p.id)) set([...items, { id: p.id, path: p.path, name: p.name }]);
+  };
+  useProject.subscribe((s, prev) => s.project?.id !== prev.project?.id && add());
+  add();
+  let timer: ReturnType<typeof setTimeout>;
+  // 别的项目里的程序启动、结束了，标签上的小圆点要跟着变。
+  on('run.sessions', (e) => {
+    if (!enabled() || e.project === useProject.getState().project?.id) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => void reloadRecent().catch(() => {}), 300);
+  });
+}
+
+const current = () => useProject.getState().project;
+const guard = (p: Promise<unknown>) => void p.catch((e) => notifyError(tr('Operation Failed', '操作失败'), e));
+
+/** 从这一排里拿掉。正开着的先换到旁边那个；终端会结束，运行中的程序不受影响。 */
+async function close(i: Item): Promise<boolean> {
+  const { items } = useItems.getState();
+  const at = items.findIndex((x) => x.id === i.id);
+  const rest = items.filter((x) => x.id !== i.id);
+  if (current()?.id === i.id) {
+    await closeCurrentProject();
+    if (current()) return false;
+    set(rest);
+    const next = rest[Math.min(at, rest.length - 1)];
+    if (next) await openProjectPath(next.path, 'this');
+    return true;
+  }
+  const { terminals = 0 } = useRecent.getState().items.find((r) => samePath(r.path, i.path)) ?? {};
+  if (terminals) {
+    const ok = await confirm({
+      title: tr(`Close “${i.name}”`, `关闭“${i.name}”`),
+      message: tr(`${terminals} terminal(s) of this project are still open and will be ended. Programs started with Run keep running.`, `它还有 ${terminals} 个终端开着，会一起结束。用“运行”启动的程序不受影响。`),
+      okText: tr('Close', '关闭'),
+      type: 'warning',
+    });
+    if (!ok) return false;
+    await rpc('terminal.closeAll', { project: i.id });
+  }
+  set(rest);
+  return true;
+}
+async function closeOthers(keep: Item) {
+  for (const i of [...useItems.getState().items]) if (i.id !== keep.id && !(await close(i))) return;
+}
+async function moveToWindow(i: Item) {
+  if (await close(i)) await openWindow(i.path);
+}
+
+export function ProjectTabs() {
+  const items = useItems((s) => s.items);
+  const on = useSettings((s) => s.ui[OPEN_WHERE] === 'tabs');
+  const project = useProject((s) => s.project);
+  const recent = useRecent((s) => s.items);
+  if (!on || !project || items.length < 2) return null;
+  return (
+    <div className="ptabs" role="tablist" aria-label={tr('Projects', '项目')} onKeyDown={(e) => {
+      const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (!step) return;
+      e.preventDefault();
+      const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')];
+      all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length]?.focus();
+    }}>
+      {items.map((i) => {
+        const active = i.id === project.id;
+        const r = recent.find((x) => samePath(x.path, i.path));
+        const live = !active && !!(r?.runs || r?.terminals);
+        return (
+          <div
+            key={i.id} role="tab" aria-selected={active} tabIndex={active ? 0 : -1} className={cx('ptab', active && 'active')} {...tip(displayPath(i.path) + (live ? `\n${liveText(r)}` : ''))}
+            onClick={() => guard(openProjectPath(i.path, 'this'))}
+            onAuxClick={(e) => e.button === 1 && guard(close(i))}
+            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), guard(openProjectPath(i.path, 'this')))}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              openMenuAt({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, [
+                !without('desktop') && { text: tr('Move to New Window', '移到新窗口'), run: () => guard(moveToWindow(i)) },
+                { text: tr('Close', '关闭'), run: () => guard(close(i)) },
+                { text: tr('Close Others', '关闭其他'), disabled: items.length < 2, run: () => guard(closeOthers(i)) },
+              ], { gap: 0 });
+            }}
+          >
+            <Avatar path={i.path} name={i.name} size={16} />
+            <span className="ellipsis">{i.name}</span>
+            {live && <span className="project-live" />}
+            <IconButton icon="closeSmall" size="small" tabIndex={-1} text={tr('Close', '关闭')} onClick={(e) => (e.stopPropagation(), guard(close(i)))} />
+          </div>
+        );
+      })}
+      <IconButton icon="add" text={tr('Open Another Project', '打开另一个项目')} onClick={(e) => openMenuAt(e.currentTarget, [
+        ...recent.filter((r) => r.exists && !items.some((i) => samePath(i.path, r.path))).slice(0, 12).map((r) => ({ text: r.name, trailing: displayPath(r.path), run: () => guard(openProjectPath(r.path, 'this')) })),
+        '-',
+        { text: tr('Open…', '打开…'), icon: 'open', run: () => void runActionLater('project.open') },
+      ])} />
+    </div>
+  );
+}
+
+/** 说明还有什么在跑。 */
+export function liveText(r?: { runs?: number; terminals?: number }): string {
+  return [r?.runs && tr(`${r.runs} running`, `${r.runs} 个程序在运行`), r?.terminals && tr(`${r.terminals} terminal(s) open`, `${r.terminals} 个终端开着`)].filter(Boolean).join(tr(', ', '，'));
+}

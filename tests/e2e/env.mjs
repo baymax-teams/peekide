@@ -26,6 +26,12 @@ export async function startEnv(opts = {}) {
   const demo = path.join(dir, 'demo');
   if (!fs.existsSync(demo)) createFixture(demo);
   const token = 'dev';
+  // 用例共用一个项目，上一个用例开着的文件不能带到下一个；要测恢复的用例自己打开。
+  const settings = path.join(dir, 'data', 'settings.json');
+  if (!fs.existsSync(settings)) {
+    fs.mkdirSync(path.dirname(settings), { recursive: true });
+    fs.writeFileSync(settings, JSON.stringify({ appearance: { restoreTabs: false } }));
+  }
   const target = process.env.CARGO_TARGET_DIR ?? path.join(ROOT, 'target');
   const exe = path.join(target, 'debug', process.platform === 'win32' ? 'slimstudio-devserver.exe' : 'slimstudio-devserver');
   if (!opts.noBuild) execFileSync('cargo', ['build', '-q', '-p', 'slimstudio-devserver'], { cwd: ROOT, stdio: 'inherit' });
@@ -61,7 +67,7 @@ export async function startEnv(opts = {}) {
       }
     }
   };
-  const devPort = await serve(opts.dev, (port) => run(exe, [], { env: { ...isolatedGitEnv(demo), SLIMSTUDIO_DEV_PORT: String(port), SLIMSTUDIO_DEV_TOKEN: token, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data'), SLIMSTUDIO_TRASH: path.join(dir, 'trash'), /* 否则用例里启动的 node --test 以为自己是子测试 */ NODE_TEST_CONTEXT: undefined } }, 'slimstudio devserver'));
+  const devPort = await serve(opts.dev, (port) => run(exe, [], { env: { ...isolatedGitEnv(demo), SLIMSTUDIO_DEV_PORT: String(port), SLIMSTUDIO_DEV_TOKEN: token, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data'), SLIMSTUDIO_TRASH: path.join(dir, 'trash'), SLIMSTUDIO_IDE_CONFIG: path.join(dir, 'ide'), /* 否则用例里启动的 node --test 以为自己是子测试 */ NODE_TEST_CONTEXT: undefined } }, 'slimstudio devserver'));
   // 可复用已在运行的 vite（--vite 或 SLIMSTUDIO_VITE），多套环境并行时各自只起后端。
   const shared = opts.vite ?? process.env.SLIMSTUDIO_VITE;
   // 几个用例文件同时运行时各起一个，不受“每个项目只许一个”的限制。

@@ -4,7 +4,7 @@ import { guardAction } from '@/app/serviceUtil';
 import { tr } from '@/i18n';
 import { provide } from '@/services';
 import { allRepos } from './common';
-import { canFetch, fetchRepos, isFetching, shallowRepos, unshallow } from './fetch';
+import { canFetch, fetchRepos, isFetching, shallowRepos, unshallow, updateSubmodules } from './fetch';
 import { startIncomingChecks } from './incoming';
 import { openPull } from './pull';
 import { openPush } from './push';
@@ -52,6 +52,13 @@ const actions: Action[] = [
     description: () => (isFetching() ? tr('Fetch in progress…', '正在获取…') : ''),
     isEnabled: canFetch,
     run: guardAction(() => fetchRepos()),
+  },
+  {
+    id: 'git.updateSubmodules',
+    text: () => tr('Update Submodules', '更新子模块'),
+    isVisible: () => allRepos().some((r) => r.submodules.length > 0),
+    isEnabled: () => !busy(),
+    run: guardAction(updateSubmodules),
   },
   {
     id: 'git.unshallow',

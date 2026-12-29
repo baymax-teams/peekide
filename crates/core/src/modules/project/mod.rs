@@ -101,6 +101,38 @@ struct TrustArgs {
     root: PathBuf,
 }
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CloseArgs {
+    project: String,
+    #[serde(default)]
+    keep_terminals: bool,
+}
+#[derive(Serialize, Deserialize, Default)]
+struct Tabs {
+    files: Vec<Tab>,
+    /// 正在看的是第几个。
+    #[serde(default)]
+    active: usize,
+}
+#[derive(Serialize, Deserialize)]
+struct Tab {
+    root: PathBuf,
+    path: String,
+    /// 光标，从 0 起。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    line: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    column: Option<u32>,
+}
+#[derive(Deserialize)]
+struct TabsArgs {
+    project: String,
+    tabs: Tabs,
+}
+fn tabs_file(p: &Project) -> PathBuf {
+    p.data_dir.join("tabs.json")
+}
+#[derive(Deserialize)]
 struct TrustConfigArgs {
     repositories: Vec<trust::Accept>,
 }
@@ -115,7 +147,21 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
         "project.open" => rpc::ok(open(eng, &args::<PathArgs>(a)?.path).await?),
         "project.enclosing" => rpc::ok(enclosing(eng, &args::<PathArgs>(a)?.path)),
         "project.close" => {
-            close(eng, &args::<ProjectArgs>(a)?.project).await?;
+            let a: CloseArgs = args(a)?;
+            close(eng, &a.project, a.keep_terminals).await?;
+            Ok(Value::Null)
+        }
+        // 编辑区里开着哪些文件：换走再换回来、重开应用时照原样打开。
+        "project.tabs" => {
+            let p = eng.project(&args::<ProjectArgs>(a)?.project)?;
+            let mut t: Tabs = crate::util::read_json(&tabs_file(&p)).ok().flatten().unwrap_or_default();
+            t.files.retain(|f| f.root.join(&f.path).is_file());
+            rpc::ok(t)
+        }
+        "project.setTabs" => {
+            let a: TabsArgs = args(a)?;
+            let p = eng.project(&a.project)?;
+            crate::util::write_atomic(&tabs_file(&p), &serde_json::to_vec(&a.tabs)?)?;
             Ok(Value::Null)
         }
         "project.init" => {
@@ -191,7 +237,7 @@ fn untrusted_config(path: &Path, list: &[trust::Untrusted]) -> RpcError {
 }
 
 /// 与 `Engine::register_project` 相同的 id 算法：打开之前就要据此找到映射文件。
-fn id_of(path: &Path) -> String {
+pub(crate) fn id_of(path: &Path) -> String {
     crate::util::sha1_hex(path.to_string_lossy().as_bytes())[..16].to_string()
 }
 
@@ -241,7 +287,7 @@ pub fn enclosing(eng: &Engine, file: &Path) -> Value {
     }
 }
 
-async fn close(eng: &Arc<Engine>, id: &str) -> Result<()> {
+async fn close(eng: &Arc<Engine>, id: &str, keep_terminals: bool) -> Result<()> {
     // 窗口关闭可能重复触发，已不存在时视为成功。
     let Ok(p) = eng.project(id) else { return Ok(()) };
     let st = p.state.get::<ProjectState>();
@@ -252,7 +298,10 @@ async fn close(eng: &Arc<Engine>, id: &str) -> Result<()> {
     };
     if left == 0 {
         eng.projects.write().remove(id);
-        crate::modules::terminal::close(eng, Some(id));
+        // 在同一个窗口里换去别的项目：里面的程序接着跑，换回来再接上。
+        if !keep_terminals {
+            crate::modules::terminal::close(eng, Some(id));
+        }
         crate::modules::lang::close_project(eng, id).await;
         watch::sync(eng).await;
     }

@@ -37,12 +37,17 @@ export interface TopMenu {
 export type MenuMode = 'hamburger' | 'toolbar' | 'separate';
 const MODE = 'shell.mainMenu';
 export const useMenuMode = () => useUiState<MenuMode>(MODE, 'hamburger')[0];
+/** 设置页与“视图”菜单共用同一套名字。 */
+export const menuModeNames = (): [MenuMode, string][] => [
+  ['hamburger', tr('Default (behind the menu button)', '默认（点图标展开）')],
+  ['toolbar', tr('Merged with main toolbar', '与主工具栏合并')],
+  ['separate', tr('Above main toolbar', '显示在主工具栏上方')],
+];
 const menuModes = (): MenuSubmenu => {
   const cur = (getSettings().ui[MODE] as MenuMode | undefined) ?? 'hamburger';
-  const item = (mode: MenuMode, text: string): MenuItem => ({ text, checked: cur === mode, run: () => setUiState(MODE, mode) });
   return {
     text: tr('Main Menu', '主菜单'),
-    submenu: [item('hamburger', tr('Under Hamburger Button', '在汉堡按钮下')), item('toolbar', tr('Merged with Main Toolbar', '与主工具栏合并')), item('separate', tr('In Separate Toolbar', '在单独的工具栏中'))],
+    submenu: menuModeNames().map(([mode, text]): MenuItem => ({ text, checked: cur === mode, run: () => setUiState(MODE, mode) })),
   };
 };
 
@@ -94,7 +99,7 @@ export function mainMenu(): TopMenu[] {
     },
     {
       id: 'file', text: tr('File', '文件'),
-      items: only(['app.newWindow', 'project.open', 'project.clone', 'project.init', recent(), 'project.close', '-', 'file.saveAll', 'file.localHistory', '-', !isMac && 'app.settings', 'app.reload', '-', 'app.exit']),
+      items: only(['app.newWindow', 'project.open', 'project.importFromIde', 'project.clone', 'project.init', recent(), 'project.close', '-', 'file.saveAll', 'file.localHistory', '-', !isMac && 'app.settings', 'app.reload', '-', 'app.exit']),
     },
     {
       id: 'edit', text: tr('Edit', '编辑'),
@@ -132,7 +137,7 @@ export function mainMenu(): TopMenu[] {
     {
       id: 'git', text: 'Git',
       items: only([
-        'git.commit', 'git.push', 'git.update', 'git.pull', 'git.fetch', 'git.unshallow', '-',
+        'git.commit', 'git.push', 'git.update', 'git.pull', 'git.fetch', 'git.updateSubmodules', 'git.unshallow', '-',
         'git.merge', 'git.abortMerge', 'git.rebase', 'git.continueRebase', 'git.skipRebase', 'git.abortRebase', 'git.resolveConflicts', '-',
         'git.branches', 'git.newBranch', 'git.newTag', 'git.checkoutRevision', 'git.resetHead', 'git.cleanupBranches', '-',
         'git.newWorktree', 'git.worktrees', '-',

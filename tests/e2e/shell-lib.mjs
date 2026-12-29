@@ -9,7 +9,7 @@ export const { until, dialog, button, shot, setup, teardown, mod } = common;
 export const env = () => common.env;
 
 const RESET = {
-  appearance: { theme: 'light', language: 'en', compactMode: false, uiFontSize: 13 },
+  appearance: { theme: 'light', language: 'en', compactMode: false, uiFontSize: 13, restoreTabs: false },
   git: { executable: '', autoFetch: false },
   commit: { signOff: false },
 };

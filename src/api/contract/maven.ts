@@ -27,7 +27,15 @@ export interface MavenDependency {
   children: MavenDependency[];
 }
 
+/** 这个项目专用的 settings 文件与本地仓库；缺省按 Maven 自己的规矩。 */
+export interface MavenFiles {
+  settings?: string;
+  localRepository?: string;
+}
+
 export interface MavenCommands {
+  'maven.files': { args: { project: ProjectId }; result: MavenFiles };
+  'maven.setFiles': { args: { project: ProjectId; files: MavenFiles }; result: null };
   'maven.projects': { args: { project: ProjectId }; result: { modules: MavenModule[]; /** 用户 settings.xml 里的 Profile。 */ profiles: string[] } };
   /** 运行 Maven 解析依赖，可能需要下载，可取消。失败时 code=mavenFailed，message 为 Maven 给出的原因。 */
   'maven.dependencies': { args: { project: ProjectId; dir: string; profiles?: string[]; offline?: boolean } & TaskArg; result: MavenDependency[] };

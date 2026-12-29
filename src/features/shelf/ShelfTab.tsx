@@ -1,9 +1,11 @@
 /** “搁置”标签页：搁置及其中文件组成的一棵树。 */
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { rpc } from '@/api/client';
 import { tr } from '@/i18n';
-import { useProject } from '@/state/project';
+import { notifyError } from '@/state/notifications';
+import { currentProject, useProject } from '@/state/project';
 import { useUiState } from '@/state/settings';
-import { EmptyState, Toolbar } from '@/ui';
+import { EmptyState, Toolbar, confirm } from '@/ui';
 import { Tree, TreeState, useDropTarget, type TreeHandle } from '@/ui/tree';
 import { shelfMenu, showDiff, type SavedSource } from './actions';
 import { shelfRequest } from './diff';
@@ -15,6 +17,15 @@ import './shelf.css';
 
 /** 切换标签、隐藏窗口后仍保留展开与选择。 */
 const state = new TreeState();
+
+async function cleanApplied(count: number) {
+  const ok = await confirm({
+    title: tr('Delete Applied Shelved Changes', '删除已应用的搁置更改'),
+    message: tr(`Delete ${count} shelves that have already been applied? This cannot be undone.`, `删除 ${count} 个已经应用过的搁置？删除后无法恢复。`),
+    okText: tr('Delete', '删除'), type: 'warning', danger: true,
+  });
+  if (ok) await rpc('shelf.cleanRecycled', { project: currentProject().id }).catch((e) => notifyError(tr('Could Not Delete', '删除失败'), e));
+}
 
 export default function ShelfTab() {
   const lists = useShelves((s) => s.lists);
@@ -61,6 +72,7 @@ export default function ShelfTab() {
   useSource(src);
   useRevealed(roots, handle, ['shelf']);
   const wide = useWide(box);
+  const applied = (lists ?? []).filter((l) => l.recycled && !l.deleted).length;
   const preview = usePreview('shelf.preview', wide, src);
   useDropTarget(box, { accepts: acceptsChanges, onDrop: dropChanges });
 
@@ -85,6 +97,7 @@ export default function ShelfTab() {
                   repos.length > 1 && { text: tr('Repository', '仓库'), checked: byRepo, run: () => setByRepo(!byRepo) },
                   '-',
                   { text: tr('Show Applied Shelved Changes', '显示已应用的搁置更改'), checked: showApplied, run: () => setShowApplied(!showApplied) },
+                  { text: tr('Delete Applied Shelved Changes…', '删除已应用的搁置更改…'), icon: 'delete', disabled: !applied, run: () => void cleanApplied(applied) },
                 ],
               },
               ...treeButtons(handle),

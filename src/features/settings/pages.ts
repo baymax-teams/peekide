@@ -4,45 +4,90 @@ import { SdkPage } from '@/features/sdk/SdkPage';
 import { ShelfLocationField } from '@/features/shelf/LocationField';
 import { without } from '@/host';
 import { followText, tr } from '@/i18n';
-import { ConfirmationsField, ColumnsField, GitExecutableField, MappingsPage, ProtectedBranchesField, UpdatePathsField, DefaultAppsField, CodexField, CommandLineField } from './customFields';
+import { ConfirmationsField, ColumnsField, GitExecutableField, MappingsPage, ProtectedBranchesField, UpdatePathsField, DefaultAppsField, OpenInToolsField, CommandLineField } from './customFields';
+import { menuModeNames } from '@/app/menu';
 import { KeymapPage } from './KeymapPage';
 import type { Page } from './schema';
 import { isMac, isWindows } from '@/platform';
 
 const DESKTOP_PATHS = ['appearance.externalEditor', 'appearance.openFilesIn', 'appearance.openWith', 'appearance.folderMenu', 'appearance.commandLine', 'ui.update.autoCheck', 'git.executable'];
-const DESKTOP_FIELDS: unknown[] = [DefaultAppsField, CodexField, CommandLineField];
+const DESKTOP_FIELDS: unknown[] = [DefaultAppsField, OpenInToolsField, CommandLineField];
+/** 左侧的次序：常用的在前。没列出的排在最后。 */
+const ORDER = ['appearance', 'system', 'keymap', 'confirmation', 'editor', 'lang', 'diff', 'sdk', 'git', 'commit', 'changelists', 'shelf', 'log', 'mappings', 'opening', 'mcp'];
+const place = (p: Page) => (ORDER.indexOf(p.id) + 1 || ORDER.length + 1);
 
 /** 每次调用重新生成，文案随当前语言。 */
 export function settingsPages(): Page[] {
   const vcs = tr('Version Control', '版本控制');
-  const appearance = tr('Appearance & Behavior', '外观与行为');
+  const behavior = tr('Appearance & Behavior', '外观与行为');
+  const editor = tr('Editor', '编辑器');
+  const tools = tr('Tools', '工具');
   const stagingOff = (s: { git: { stagingAreaEnabled: boolean } }) => !s.git.stagingAreaEnabled;
   const pages: Page[] = [
     {
-      id: 'appearance', title: tr('Appearance', '外观'), parent: appearance,
+      id: 'appearance', title: tr('Appearance', '外观'), parent: behavior,
       groups: [
         {
           fields: [
             { kind: 'select', path: 'appearance.theme', label: tr('Theme:', '主题：'), options: [{ value: 'system', label: followText() }, { value: 'dark', label: tr('Dark', '深色') }, { value: 'light', label: tr('Light', '浅色') }] },
             { kind: 'select', path: 'appearance.language', label: tr('Language:', '语言：'), options: [{ value: 'system', label: followText() }, { value: 'zh', label: '简体中文' }, { value: 'en', label: 'English' }] },
             { kind: 'number', path: 'appearance.uiFontSize', label: tr('Interface font size:', '界面字号：'), min: 9, max: 24 },
+            // macOS 的菜单在系统菜单栏里，没有这一项。
+            ...(isMac ? [] : [{ kind: 'select' as const, path: 'ui.shell.mainMenu' as const, label: tr('Main menu:', '主菜单：'), options: menuModeNames().map(([value, label]) => ({ value, label })) }]),
             { kind: 'check', path: 'appearance.compactMode', label: tr('Compact mode', '紧凑模式'), comment: tr('UI elements take up less screen space', '界面元素占用更少的屏幕空间') },
             { kind: 'check', path: 'ui.shell.projectColors', label: tr('Use project colors in main toolbar', '在主工具栏使用项目颜色'), comment: tr('Distinguish projects with the toolbar gradient at a glance', '用工具栏的渐变色一眼区分项目') },
           ],
         },
+      ],
+    },
+    {
+      id: 'system', title: tr('System', '系统'), parent: behavior,
+      groups: [
         {
-          title: tr('Editor', '编辑器'),
+          title: tr('Projects', '项目'),
           fields: [
-            { kind: 'text', path: 'appearance.editorFont', label: tr('Font:', '字体：'), placeholder: 'Geist Mono', comment: tr('Leave empty to use the built-in font', '留空则用内置字体') },
-            { kind: 'number', path: 'appearance.editorFontSize', label: tr('Size:', '字号：'), min: 8, max: 40 },
+            { kind: 'check', path: 'appearance.reopenLastProject', label: tr('Reopen projects on startup', '启动时重新打开项目') },
+            { kind: 'check', path: 'appearance.restoreTabs', label: tr('Reopen the files that were open in a project', '打开项目时恢复上次开着的文件') },
             {
-              kind: 'text', path: 'appearance.externalEditor', label: tr('External editor:', '外部编辑器：'), mono: true, placeholder: 'code -g {file}:{line}',
-              comment: tr('Command used by “Jump to Source”. {file} and {line} are replaced. Leave empty to use the system default application.', '“跳到源文件”使用的命令，{file} 与 {line} 会被替换。留空则用系统默认程序打开。'),
+              kind: 'select', path: 'ui.doNotAsk.openProject', label: tr('When another project is opened:', '打开另一个项目时：'),
+              options: [
+                { value: '', label: tr('Ask every time', '每次询问') },
+                ...(without('desktop') ? [] : [{ value: 'extra', label: tr('New window', '新窗口') }]),
+                { value: 'ok', label: tr('This window', '当前窗口') },
+                { value: 'tabs', label: tr('This window, with project tabs', '当前窗口，并显示项目标签') },
+              ],
+              comment: tr('Files, terminals and running programs are still there when you switch back in the same window', '在当前窗口里换项目，再换回来时，打开的文件、终端和运行中的程序都还在'),
             },
           ],
         },
+        { title: tr('Updates', '更新'), fields: [{ kind: 'check', path: 'ui.update.autoCheck', label: tr('Check for updates automatically', '自动检查更新'), comment: tr('Asks GitHub for the latest version on startup and every 6 hours. Nothing is downloaded until you confirm', '启动时和每隔 6 小时向 GitHub 查询最新版本，确认之后才会下载') }] },
+      ],
+    },
+    { id: 'keymap', title: tr('Keymap', '键盘快捷键'), parent: behavior, component: KeymapPage, paths: [isMac ? 'ui.keymap.mac' : 'ui.keymap.win'], keywords: [tr('Keyboard shortcuts', '快捷键 键位')] },
+    {
+      id: 'confirmation', title: tr('Confirmation', '确认'), parent: behavior,
+      groups: [
+        { title: tr("Don't ask again", '不再询问'), fields: [{ kind: 'custom', label: tr('Remembered answers', '已记住的选择'), component: ConfirmationsField }] },
+      ],
+    },
+    {
+      id: 'editor', title: tr('Font', '字体'), parent: editor,
+      groups: [
         {
-          title: tr('Opening from Other Programs', '从其他程序打开'),
+          fields: [
+            { kind: 'text', path: 'appearance.editorFont', label: tr('Font:', '字体：'), placeholder: 'Geist Mono', comment: tr('Leave empty to use the built-in font', '留空则用内置字体') },
+            { kind: 'number', path: 'appearance.editorFontSize', label: tr('Size:', '字号：'), min: 8, max: 40 },
+          ],
+        },
+      ],
+    },
+    { id: 'lang', title: tr('Code Intelligence', '代码理解'), parent: editor, component: LangPage, paths: [], keywords: ['LSP language server Go to definition completion Java TypeScript Python Go Rust gopls rust-analyzer jdtls pyright', tr('language server completion', '语言服务器 跳转 补全')] },
+    { id: 'sdk', title: 'SDK', parent: tr('Build and Run', '构建与运行'), component: SdkPage, paths: [], keywords: ['JDK Java Maven Gradle Node.js Python Go Rust virtualenv'] },
+    {
+      id: 'opening', title: tr('Opening Files', '打开方式'), parent: tools, keywords: ['ChatGPT Codex PATH slimstudio', tr('Open with external editor command line', '右键菜单 命令行 外部编辑器 默认程序')],
+      groups: [
+        {
+          title: tr('From Other Programs', '从其他程序打开'),
           fields: [
             {
               kind: 'select', path: 'appearance.openFilesIn', label: tr('When a single file is opened:', '打开单个文件时：'),
@@ -52,20 +97,33 @@ export function settingsPages(): Page[] {
             ...(isWindows ? [
               { kind: 'check' as const, path: 'appearance.openWith' as const, label: tr('Offer SlimStudio under “Open with” for code files', '在代码文件的“打开方式”里列出 SlimStudio'), comment: tr('Also accepts slimstudio:// links from other tools. Your default programs are not changed', '同时接受其他工具发来的 slimstudio:// 链接。不会改动现在的默认程序') },
               { kind: 'check' as const, path: 'appearance.folderMenu' as const, label: tr('Add “Open in SlimStudio” to the context menu of folders', '在文件夹的右键菜单里加上“在 SlimStudio 中打开”') },
-              { kind: 'check' as const, path: 'appearance.commandLine' as const, label: tr('Make the slimstudio command available in terminals', '在终端里可以直接用 slimstudio 命令'), comment: tr('Adds the installation folder to your PATH. AI tools use it to find SlimStudio. Takes effect in terminals opened afterwards', '把安装目录加进你的 PATH，AI 工具也靠它找到 SlimStudio。之后新开的终端里生效') },
               { kind: 'custom' as const, label: tr('Default programs:', '默认程序：'), component: DefaultAppsField },
             ] : []),
-            ...(isMac ? [{ kind: 'custom' as const, label: tr('Command line:', '命令行：'), component: CommandLineField }] : []),
-            { kind: 'custom' as const, label: tr('ChatGPT / Codex:', 'ChatGPT / Codex：'), component: CodexField },
           ],
         },
-        { title: tr('System Settings', '系统设置'), fields: [{ kind: 'check', path: 'appearance.reopenLastProject', label: tr('Reopen projects on startup', '启动时重新打开项目') }, { kind: 'check', path: 'ui.update.autoCheck', label: tr('Check for updates automatically', '自动检查更新'), comment: tr('Asks GitHub for the latest version on startup and every 6 hours. Nothing is downloaded until you confirm', '启动时和每隔 6 小时向 GitHub 查询最新版本，确认之后才会下载') }] },
+        {
+          title: tr('Tools with Their Own List', '有自己名单的工具'),
+          fields: [{ kind: 'custom', label: '', component: OpenInToolsField, keywords: ['ChatGPT Codex'] }],
+        },
+        {
+          title: tr('Command Line', '命令行'),
+          fields: [
+            ...(isWindows ? [{ kind: 'check' as const, path: 'appearance.commandLine' as const, label: tr('Make the slimstudio command available in terminals', '在终端里可以直接用 slimstudio 命令'), comment: tr('Adds the installation folder to your PATH. AI tools use it to find SlimStudio. Takes effect in terminals opened afterwards', '把安装目录加进你的 PATH，AI 工具也靠它找到 SlimStudio。之后新开的终端里生效') }] : []),
+            ...(isMac ? [{ kind: 'custom' as const, label: tr('Command line:', '命令行：'), component: CommandLineField }] : []),
+          ],
+        },
+        {
+          title: tr('Opening Files Elsewhere', '用别的程序打开'),
+          fields: [
+            {
+              kind: 'text', path: 'appearance.externalEditor', label: tr('External editor:', '外部编辑器：'), mono: true, placeholder: 'code -g {file}:{line}',
+              comment: tr('Command used by “Jump to Source”. {file} and {line} are replaced. Leave empty to use the system default application.', '“跳到源文件”使用的命令，{file} 与 {line} 会被替换。留空则用系统默认程序打开。'),
+            },
+          ],
+        },
       ],
     },
-    { id: 'keymap', title: tr('Keymap', '键盘快捷键'), component: KeymapPage, paths: [isMac ? 'ui.keymap.mac' : 'ui.keymap.win'], keywords: [tr('Keyboard shortcuts', '快捷键 键位')] },
-    { id: 'sdk', title: 'SDK', parent: tr('Build and Run', '构建与运行'), component: SdkPage, paths: [], keywords: ['JDK Java Maven Gradle Node.js Python Go Rust virtualenv'] },
-    { id: 'lang', title: tr('Code Intelligence', '代码理解'), component: LangPage, paths: [], keywords: ['LSP language server Go to definition completion Java TypeScript Python Go Rust gopls rust-analyzer jdtls pyright', tr('language server completion', '语言服务器 跳转 补全')] },
-    { id: 'mcp', title: tr('AI Access', 'AI 接入'), component: McpPage, paths: [], keywords: ['MCP Claude Code Cursor Codex AI agent'] },
+    { id: 'mcp', title: tr('AI Access', 'AI 接入'), parent: tools, component: McpPage, paths: [], keywords: ['MCP Claude Code Cursor Codex AI agent'] },
     {
       id: 'mappings', title: tr('Directory Mappings', '目录映射'), parent: vcs, component: MappingsPage,
       keywords: [tr('Unregistered roots Enable automatic mapping detection', '未登记的根 启用自动检测映射')],
@@ -129,12 +187,6 @@ export function settingsPages(): Page[] {
             { kind: 'text', path: 'commit.gpgKey', label: tr('GPG key:', 'GPG 密钥：'), indent: true, mono: true, enabled: (s) => s.commit.gpgSign, placeholder: tr('Default key from Git config', '使用 Git 配置中的默认密钥') },
           ],
         },
-      ],
-    },
-    {
-      id: 'confirmation', title: tr('Confirmation', '确认'), parent: vcs,
-      groups: [
-        { title: tr("Don't ask again", '不再询问'), fields: [{ kind: 'custom', label: tr('Remembered answers', '已记住的选择'), component: ConfirmationsField }] },
       ],
     },
     {
@@ -247,7 +299,7 @@ export function settingsPages(): Page[] {
       ],
     },
     {
-      id: 'diff', title: tr('Diff & Merge', '差异与合并'),
+      id: 'diff', title: tr('Diff & Merge', '差异与合并'), parent: editor,
       groups: [
         {
           title: tr('Diff', '差异'),
@@ -282,6 +334,6 @@ export function settingsPages(): Page[] {
   ];
   // 只对桌面程序有意义的设置项。
   const kept = (f: { path?: string; paths?: string[]; component?: unknown }) => !without('desktop') || !(DESKTOP_PATHS.some((x) => x === f.path || f.paths?.includes(x)) || DESKTOP_FIELDS.includes(f.component));
-  const shown = pages.filter((p) => !without(p.id)).map((p) => (p.groups ? { ...p, groups: p.groups.map((g) => ({ ...g, fields: g.fields.filter(kept) })).filter((g) => g.fields.length) } : p));
-  return shown.map((p) => ({ ...p, path: [tr('Settings', '设置'), p.parent, p.title].filter(Boolean).join(' › ') }));
+  const shown = pages.filter((p) => !without(p.id)).map((p) => (p.groups ? { ...p, groups: p.groups.map((g) => ({ ...g, fields: g.fields.filter(kept) })).filter((g) => g.fields.length) } : p)).filter((p) => !p.groups || p.groups.length);
+  return shown.sort((a, b) => place(a) - place(b)).map((p) => ({ ...p, path: [tr('Settings', '设置'), p.parent, p.title].filter(Boolean).join(' › ') }));
 }

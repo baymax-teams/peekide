@@ -222,7 +222,8 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let found = tokio::task::spawn_blocking(move || import::scan(&dir, &crate::modules::ide::setup(&e, &dir))).await.map_err(|e| RpcError::internal(e.to_string()))?;
             let Some(names) = a.names else { return rpc::ok(found) };
             let mut added = 0;
-            for f in found.items.into_iter().filter(|f| names.contains(&f.config.name)) {
+            for mut f in found.items.into_iter().filter(|f| names.contains(&f.config.name)) {
+                f.config.temporary = false;
                 match config::save(&p, f.config, false) {
                     Ok(_) => added += 1,
                     // 已有同名的保持不动。

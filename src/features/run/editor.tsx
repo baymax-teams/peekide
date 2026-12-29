@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { rpc, toRpcError } from '@/api/client';
-import type { RunConfig, RunItem, RunStep, RunType } from '@/api/contract';
+import type { FoundConfig, RunConfig, RunItem, RunStep, RunType, UnsupportedConfig } from '@/api/contract';
 import { pickDirectory, pickFile } from '@/app/pickers';
 import { joinPath } from '@/app/paths';
 import { SdkSelect } from '@/features/sdk/SdkPage';
@@ -347,7 +347,6 @@ function Steps({ value, others, set }: { value: RunStep[]; others: string[]; set
 
 // ── 导入 ──
 
-type Found = RunConfig & { source: string };
 
 export async function importConfigs() {
   try {
@@ -367,9 +366,9 @@ export async function importConfigs() {
   }
 }
 
-function ImportDialog({ items, unsupported, close }: DialogProps<string[]> & { items: Found[]; unsupported: { name: string; kind: string; source: string }[] }) {
+function ImportDialog({ items, unsupported, close }: DialogProps<string[]> & { items: FoundConfig[]; unsupported: UnsupportedConfig[] }) {
   const exists = useRuns((s) => s.configs).map((c) => c.name);
-  const [on, setOn] = useState(() => new Set(items.filter((i) => !exists.includes(i.name)).map((i) => i.name)));
+  const [on, setOn] = useState(() => new Set(items.filter((i) => !exists.includes(i.name) && !i.temporary).map((i) => i.name)));
   const toggle = (n: string, v: boolean) => {
     const next = new Set(on);
     if (v) next.add(n);
@@ -383,7 +382,8 @@ function ImportDialog({ items, unsupported, close }: DialogProps<string[]> & { i
           const dup = exists.includes(i.name);
           return (
             <Checkbox key={i.name} checked={on.has(i.name)} disabled={dup} onChange={(v) => toggle(i.name, v)}>
-              <span className="rce-found"><Icon name={typeIcon(i.type)} /> {i.name} <span className="secondary ellipsis">{dup ? tr('already exists', '已存在') : `${summary(i)} · ${i.source}`}</span></span>
+              <span className="rce-found"><Icon name={typeIcon(i.type)} /> {i.name} <span className="secondary ellipsis">{dup ? tr('already exists', '已存在') : [i.temporary && tr('temporary', '临时'), summary(i), i.source].filter(Boolean).join(' · ')}</span></span>
+              {i.lost?.map((l) => <span key={l.name} className="rce-lost">{l.what === 'sdk' ? tr(`“${l.name}” was not found. The SDK of the project is used`, `没有找到“${l.name}”，改用项目的 SDK`) : tr(`Task before launch left out: ${l.name}`, `启动前任务没有带过来：${l.name}`)}</span>)}
             </Checkbox>
           );
         })}

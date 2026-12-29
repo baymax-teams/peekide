@@ -23,6 +23,8 @@ import { initNativeMenu } from './nativeMenu';
 import { setHome } from './paths';
 import { panelId } from '@/state/viewMode';
 import { initOutside, useLoose } from './loose';
+import { initProjectTabs } from './projectTabs';
+import { initTabs } from './tabs';
 import { closePanel, initPanels, panelReady } from './panelWindows';
 import { LAST_PROJECT, confirmLeave, openForPanel, openProjectPath, reloadRecent } from './projects';
 import { initRootWatch } from './rootWatch';
@@ -71,6 +73,8 @@ async function start() {
   initProject();
   initChanges();
   initLayout();
+  initTabs();
+  initProjectTabs();
   initTasks();
   initConsole();
   initInteractions();

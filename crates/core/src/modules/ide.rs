@@ -226,7 +226,7 @@ pub struct Setup {
     modules: BTreeMap<String, Vec<(Kind, String)>>,
     pub sdks: Vec<Chosen>,
     pub maven: maven::Files,
-    /// 当时选中的运行配置。
+    /// 当时选中的运行配置，写作 “类型名.配置名”。
     pub selected: Option<String>,
 }
 
@@ -321,7 +321,7 @@ impl Setup {
                 maven: if of("mavenHomeTypeForPersistence").is_none_or(|t| t == "CUSTOM") { of("customMavenHome").or_else(|| of("mavenHome")) } else { None },
                 settings: of("userSettingsFile"),
                 repository: of("localRepository"),
-                selected: component("RunManager").and_then(|n| n.attribute("selected")).and_then(|s| s.split_once('.')).map(|s| s.1.to_string()),
+                selected: component("RunManager").and_then(|n| n.attribute("selected")).map(str::to_string),
             }
         });
         let Some(f) = found else { return };
@@ -396,14 +396,25 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let missing: Vec<&Chosen> = s.sdks.iter().filter(|c| c.home.is_none()).collect();
             let maven = maven::adopt(&p, &s.maven)?;
             let mut added = vec![];
-            for f in found.items {
+            let mut lost = vec![];
+            for mut f in found.items {
                 let want = match &a.names {
                     Some(n) => n.contains(&f.config.name),
                     None => !f.config.temporary,
                 };
+                if !want {
+                    continue;
+                }
+                // 用户点名要的就当作正式的；临时的数量有限，旧的会被挤掉。
+                f.config.temporary = false;
                 let name = f.config.name.clone();
-                match if want { config::save(&p, f.config, false) } else { continue } {
-                    Ok(x) => added.push((name, x.config.id.clone())),
+                match config::save(&p, f.config, false) {
+                    Ok(_) => {
+                        if !f.lost.is_empty() {
+                            lost.push(json!({"name": name, "lost": f.lost}));
+                        }
+                        added.push(name);
+                    }
                     // 已有同名的保持不动。
                     Err(e) if e.code == "nameExists" => {}
                     Err(e) => return Err(e),
@@ -411,8 +422,9 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             }
             eng.emit("sdk.changed", json!({}));
             eng.emit("run.changed", json!({"project": p.id}));
-            let selected = s.selected.and_then(|n| added.iter().find(|x| x.0 == n)).map(|x| x.1.clone());
-            Ok(json!({"sdks": sdks, "missing": missing, "maven": maven, "configs": added.len(), "selected": selected, "unsupported": found.unsupported}))
+            // 类型名里也会有点号（Node.js），只能从末尾对。
+            let selected = s.selected.and_then(|t| added.iter().filter(|n| t.strip_suffix(n.as_str()).is_some_and(|r| r.ends_with('.'))).max_by_key(|n| n.len()).cloned());
+            Ok(json!({"sdks": sdks, "missing": missing, "maven": maven, "configs": added.len(), "lost": lost, "selected": selected, "unsupported": found.unsupported}))
         }
         _ => rpc::unknown(cmd),
     }
@@ -525,7 +537,7 @@ mod tests {
         assert_eq!(s.locate(Kind::Python, &slash(&other)), clean("env-b"));
         assert!(s.is_project(Kind::Java, &d.path().join("jdk17")) && !s.is_project(Kind::Python, &d.path().join("env-b")));
         assert_eq!((s.maven.settings.is_some(), s.maven.local_repository.is_some()), (true, true));
-        assert_eq!(s.selected.as_deref(), Some("后端.v2"));
+        assert_eq!(s.selected.as_deref(), Some("Spring Boot.后端.v2"));
         // 什么都没有的目录。
         let none = Setup::read(&d.path().join("repo"), vec![]);
         assert!(none.sdks.is_empty() && none.maven == Default::default() && none.selected.is_none());

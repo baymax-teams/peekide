@@ -37,6 +37,8 @@ const UI_DEFAULTS = {
   'vcs.history.showDiffPreview': true,
   'vcs.history.diffPreviewAtBottom': false,
   'shell.projectColors': false,
+  'shell.mainMenu': 'hamburger',
+  'doNotAsk.openProject': '',
   'update.autoCheck': true,
   'keymap.mac': '',
   'keymap.win': '',

@@ -102,6 +102,17 @@ async function enableAutoFetch() {
 
 export const shallowRepos = (): RepoInfo[] => allRepos().filter((r) => r.shallow);
 
+/** 把子模块检出到仓库记录的提交；没有初始化过的一并初始化。 */
+export async function updateSubmodules(): Promise<void> {
+  const failed = tr('Failed to Update Submodules', '更新子模块失败');
+  try {
+    for (const r of allRepos().filter((x) => x.submodules.length)) await runTask(tr('Updating submodules…', '正在更新子模块…'), (taskId) => rpc('submodule.update', { root: r.root, init: true, recursive: true, taskId }));
+    notify({ content: tr('Submodules are up to date', '子模块已更新') });
+  } catch (e) {
+    notifyError(failed, e);
+  }
+}
+
 export async function unshallow(): Promise<void> {
   const failed = tr('Failed to unshallow repository', '取消浅克隆失败');
   try {

@@ -432,19 +432,38 @@ fn command_line_link(install: bool) -> Result<bool, String> {
     }
 }
 
-/// ChatGPT 桌面端的“在…中打开”里有没有我们；给出 `set` 时加上或去掉。没装它时为 null。
+#[derive(Serialize)]
+struct OpenInTool {
+    id: &'static str,
+    name: &'static str,
+    on: bool,
+    file: &'static str,
+}
+
+/// 有自己“在…中打开”名单、又允许用户登记的工具。没装的不列。以后支持新的，在这里加一项。
+fn tools_with_a_list(home: &std::path::Path) -> Vec<OpenInTool> {
+    let codex = codex::status(home).map(|on| OpenInTool { id: "codex", name: "ChatGPT / Codex", on, file: "~/.codex/config.toml" });
+    codex.into_iter().collect()
+}
+
 #[tauri::command(async)]
-fn codex_handler(app: AppHandle, set: Option<bool>) -> Result<Option<bool>, String> {
+fn open_in_tools(app: AppHandle) -> Result<Vec<OpenInTool>, String> {
+    Ok(tools_with_a_list(&app.path().home_dir().map_err(|e| e.to_string())?))
+}
+
+#[tauri::command(async)]
+fn set_open_in_tool(app: AppHandle, id: String, on: bool) -> Result<Vec<OpenInTool>, String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    if let Some(on) = set {
-        let exe = slimstudio_core::util::own_exe();
-        let icon = app.state::<Core>().0.data_dir.join("slimstudio.png");
-        if on {
-            std::fs::write(&icon, include_bytes!("../icons/128x128.png")).map_err(|e| e.to_string())?;
-        }
-        codex::set(&home, on.then_some((&exe, &icon)))?;
+    let exe = slimstudio_core::util::own_exe();
+    let icon = app.state::<Core>().0.data_dir.join("slimstudio.png");
+    if on {
+        std::fs::write(&icon, include_bytes!("../icons/128x128.png")).map_err(|e| e.to_string())?;
     }
-    Ok(codex::status(&home))
+    match id.as_str() {
+        "codex" => codex::set(&home, on.then_some((&exe, &icon)))?,
+        _ => return Err(format!("unknown tool {id}")),
+    }
+    Ok(tools_with_a_list(&home))
 }
 
 /// 安装的正式版才登记：开发版与测试用的隔离实例不能把自己写进用户的系统。
@@ -559,7 +578,7 @@ pub fn run() {
             if request.is_empty() { create_window(&handle, None, false).map(drop)? } else { open::run(&handle, request)? }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![sync_shell_menu, default_apps, command_line_link, codex_handler, rpc, open_window, open_panel, open::take_files, open::open_files, set_window_project, set_window_title, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
+        .invoke_handler(tauri::generate_handler![sync_shell_menu, default_apps, command_line_link, open_in_tools, set_open_in_tool, rpc, open_window, open_panel, open::take_files, open::open_files, set_window_project, set_window_title, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
         .build(context)
         .expect("error while running SlimStudio")
         .run(|app, event| match event {

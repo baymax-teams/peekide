@@ -30,7 +30,7 @@ async fn a_project_comes_with_its_settings() {
     put(&d, &format!("{options}/recentProjects.xml"), &format!(r#"<application><component name="RecentProjectsManager"><option name="additionalInfo"><map><entry key="{}"><value><RecentProjectMetaInfo><option name="activationTimestamp" value="7" /></RecentProjectMetaInfo></value></entry></map></option></component></application>"#, slash(&r.path)));
     put(&r.path, ".idea/misc.xml", r#"<project><component name="ProjectRootManager" project-jdk-name="17" project-jdk-type="JavaSDK" /></project>"#);
     put(&r.path, ".idea/workspace.xml", &format!(r#"<project><component name="MavenImportPreferences"><MavenGeneralSettings><option name="localRepository" value="{0}/m2/repo" /><option name="userSettingsFile" value="{0}/m2/settings.xml" /></MavenGeneralSettings></component>
-      <component name="RunManager" selected="Spring Boot.后端">
+      <component name="RunManager" selected="Node.js.后端">
         <configuration name="tmp" type="Application" temporary="true"><option name="MAIN_CLASS_NAME" value="a.T" /></configuration>
         <configuration name="打包" type="MavenRunConfiguration"><option name="goals"><list><option value="package" /></list></option></configuration>
         <configuration name="后端" type="SpringBootApplicationConfigurationType"><option name="SPRING_BOOT_MAIN_CLASS" value="a.App" /><method v="2"><option name="Make" enabled="true" /></method></configuration>
@@ -56,7 +56,7 @@ async fn a_project_comes_with_its_settings() {
     let configs = env.ok("run.list", json!({"project": id})).await["configs"].clone();
     let find = |n: &str| configs.as_array().unwrap().iter().find(|c| c["name"] == n).cloned();
     assert_eq!(find("打包").unwrap()["command"], "own");
-    assert_eq!(done["selected"], find("后端").unwrap()["id"]);
+    assert_eq!(done["selected"], "后端");
     assert!(find("tmp").is_none());
     let sdk = env.ok("sdk.project", json!({"project": id})).await;
     assert!(sdk["choices"]["java"].as_str().unwrap().ends_with("jdk"), "{sdk}");

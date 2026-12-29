@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { runAction } from '@/actions/registry';
+import { getAction, runAction } from '@/actions/registry';
 import { rpc } from '@/api/client';
 import type { RecentProject, Settings } from '@/api/contract';
 import { Avatar } from '@/app/Avatar';
@@ -120,7 +120,7 @@ function Projects() {
           }} />
         <Button onClick={() => runAction('project.clone')}>{tr('Clone Repository', '克隆仓库')}</Button>
         <Button onClick={() => runAction('project.open')}>{tr('Open', '打开')}</Button>
-        <IconButton icon="moreVertical" text={tr('More Actions', '更多操作')} onClick={(e) => openMenuAt(e.currentTarget, [{ action: 'project.init', text: tr('New Repository…', '新建仓库…') }], { placement: 'bottom-end' })} />
+        <IconButton icon="moreVertical" text={tr('More Actions', '更多操作')} onClick={(e) => openMenuAt(e.currentTarget, [{ action: 'project.importFromIde' }, { action: 'project.init', text: tr('New Repository…', '新建仓库…') }].filter((a) => getAction(a.action)), { placement: 'bottom-end' })} />
       </div>
       {clones.map((j) => <CloneRow key={j.id} job={j} />)}
       <VirtualList<RecentProject>
@@ -186,6 +186,7 @@ function CloneRow({ job }: { job: CloneJob }) {
 
 function NoProjects() {
   const buttons = [['project.init', 'welcomeNew', tr('New Repository', '新建仓库')], ['project.open', 'welcomeOpen', tr('Open', '打开')], ['project.clone', 'welcomeClone', tr('Clone Repository', '克隆仓库')]] as const;
+  const others = getAction('project.importFromIde');
   return (
     <div className="welcome-empty">
       <h1>{tr('Welcome to SlimStudio', '欢迎使用 SlimStudio')}</h1>
@@ -196,6 +197,7 @@ function NoProjects() {
           <button key={id} type="button" onClick={() => runAction(id)}><span className="welcome-big-icon"><Icon name={icon} /></span>{text}</button>
         ))}
       </div>
+      {others && <ActionLink onClick={() => runAction('project.importFromIde')}>{tr('Import from another IDE…', '从其他 IDE 导入…')}</ActionLink>}
     </div>
   );
 }
