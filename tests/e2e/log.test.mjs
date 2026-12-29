@@ -435,7 +435,8 @@ describe('改动与详情', () => {
     const order = ['Copy Revision Number', 'Create Patch…', 'Cherry-Pick', 'Show Repository at Revision', 'Compare with Local', 'Reset Current Branch to Here…', 'Revert Commit', 'Undo Commit…', 'Edit Commit Message…', 'Fixup…', 'Squash Into…', 'Drop Commit', 'Interactively Rebase from Here…', 'Push All up to Here…', 'New Branch…', 'New Tag…', 'Go to Child Commit', 'Go to Parent Commit'];
     assert.deepEqual(items.filter((i) => order.includes(i)), order);
     // 已推送到受保护分支的提交不能改写；不是最后一个提交不能撤销。
-    for (const name of ['Undo Commit…', 'Edit Commit Message…', 'Drop Commit']) assert.equal(await ui.menu(name).getAttribute('aria-disabled'), 'true', name);
+    // 能不能改写要查过仓库才知道，查完菜单才变灰。
+    for (const name of ['Undo Commit…', 'Edit Commit Message…', 'Drop Commit']) await until(async () => (await ui.menu(name).getAttribute('aria-disabled')) === 'true', name);
     await ui.page.keyboard.press('Escape');
     await ui.click("Merge branch 'feature/discount'", { button: 'right' });
     assert.equal(await ui.menu('Revert Commit').getAttribute('aria-disabled'), 'true');
