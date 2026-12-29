@@ -14,8 +14,6 @@ use std::sync::Arc;
 /// 放在 rebase-merge 内：变基结束或中止时由 git 连同目录一起删除，不会残留到下一次变基；
 /// 应用重启后继续变基仍能读到。
 const MESSAGES: &str = "peekide-messages.json";
-/// 改名前写下的，升级时变基可能正进行到一半。
-const OLD_MESSAGES: &str = "gitloom-messages.json";
 
 /// 编辑器处理器里发生的错误。git 只知道“编辑器失败”，真正原因从这里取。
 #[derive(Default)]
@@ -101,7 +99,7 @@ fn current_step(root: &Path) -> Option<(String, String)> {
 
 fn saved_message(root: &Path, hash: &str) -> Option<String> {
     let dir = base::git_dir(root).ok()?.join("rebase-merge");
-    let b = std::fs::read(dir.join(MESSAGES)).or_else(|_| std::fs::read(dir.join(OLD_MESSAGES))).ok()?;
+    let b = std::fs::read(dir.join(MESSAGES)).ok()?;
     let map: Vec<(String, String)> = serde_json::from_slice(&b).ok()?;
     map.into_iter().find(|(h, _)| h.starts_with(hash)).map(|(_, m)| m)
 }

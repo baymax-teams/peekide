@@ -50,3 +50,15 @@ pub fn align_buttons(window: &WebviewWindow) {
         }
     });
 }
+
+/// 从 SlimStudio 更新上来时，更新程序只换掉了应用包里的内容，包名还是旧的：改过来，再从新位置打开。
+/// 没有权限、或系统正把它放在只读的临时位置运行时改不了，照常运行。
+pub fn rename_bundle() {
+    let Some(old) = std::env::current_exe().ok().and_then(|e| Some(e.ancestors().nth(3)?.to_path_buf())) else { return };
+    let new = old.with_file_name("PeekIDE.app");
+    if !old.ends_with("SlimStudio.app") || new.exists() || std::fs::rename(&old, &new).is_err() {
+        return;
+    }
+    let _ = std::process::Command::new("/usr/bin/open").arg("-n").arg(&new).arg("--args").args(std::env::args_os().skip(1)).status();
+    std::process::exit(0);
+}

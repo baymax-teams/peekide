@@ -202,43 +202,57 @@ impl Server {
     }
 
     pub async fn install(self, eng: &Arc<Engine>, say: &(dyn Fn(String) + Send + Sync)) -> Result<()> {
+        let tmp = self.home(eng).with_extension("tmp");
+        let r = self.install_in(eng, &tmp, say).await;
+        if r.is_err() {
+            // 刚被结束的程序过一会儿才放开它的文件。
+            for _ in 0..20 {
+                if !tmp.exists() || std::fs::remove_dir_all(&tmp).is_ok() {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+        r
+    }
+
+    async fn install_in(self, eng: &Arc<Engine>, tmp: &Path, say: &(dyn Fn(String) + Send + Sync)) -> Result<()> {
         let home = self.home(eng);
-        let tmp = home.with_extension("tmp");
-        let _ = std::fs::remove_dir_all(&tmp);
+        let _ = std::fs::remove_dir_all(tmp);
         let mut env = environment(true, []);
         let lack = |what: &str| RpcError::new("programNotFound", format!("Program not found: {what}"));
         match self {
             Self::Typescript => {
                 let node = tool(eng, Kind::Node).await.ok_or_else(|| lack("node"))?;
                 node.apply(&mut env);
-                std::fs::create_dir_all(&tmp)?;
+                std::fs::create_dir_all(tmp)?;
                 std::fs::write(tmp.join("package.json"), "{\"private\": true}")?;
-                let npm = find_program(OsStr::new("npm"), &tmp, &env).ok_or_else(|| lack("npm"))?;
-                run(&npm, &["install", "typescript@7", "--no-audit", "--no-fund", "--loglevel=error"], &tmp, &env, say).await?;
+                let npm = find_program(OsStr::new("npm"), tmp, &env).ok_or_else(|| lack("npm"))?;
+                run(&npm, &["install", "typescript@7", "--no-audit", "--no-fund", "--loglevel=error"], tmp, &env, say).await?;
                 typescript(&tmp.join("node_modules")).ok_or_else(|| RpcError::new("installFailed", "The package does not contain a program for this system"))?;
             }
             Self::Python => {
                 let py = tool(eng, Kind::Python).await.and_then(|s| s.program()).ok_or_else(|| lack("python"))?;
-                std::fs::create_dir_all(&tmp)?;
+                std::fs::create_dir_all(tmp)?;
                 let to = tmp.to_string_lossy().into_owned();
-                run(&py, &["-m", "pip", "install", "--disable-pip-version-check", "--no-deps", "--target", &to, "ty"], &tmp, &env, say).await?;
+                run(&py, &["-m", "pip", "install", "--disable-pip-version-check", "--no-deps", "--target", &to, "ty"], tmp, &env, say).await?;
             }
             Self::Go => {
                 let go = tool(eng, Kind::Go).await.ok_or_else(|| lack("go"))?;
                 go.apply(&mut env);
-                std::fs::create_dir_all(&tmp)?;
-                set_env(&mut env, OsStr::new("GOBIN"), tmp.clone().into());
-                run(&go.program().unwrap_or("go".into()), &["install", "golang.org/x/tools/gopls@latest"], &tmp, &env, say).await?;
+                std::fs::create_dir_all(tmp)?;
+                set_env(&mut env, OsStr::new("GOBIN"), tmp.into());
+                run(&go.program().unwrap_or("go".into()), &["install", "golang.org/x/tools/gopls@latest"], tmp, &env, say).await?;
             }
             // 组件归工具链所有，不放进应用目录。
             Self::Rust => {
                 let up = find_program(OsStr::new("rustup"), &eng.data_dir, &env).ok_or_else(|| lack("rustup"))?;
                 return run(&up, &["component", "add", "rust-analyzer"], &eng.data_dir, &env, say).await;
             }
-            Self::Java => jdtls(&tmp, &env, say).await?,
+            Self::Java => jdtls(tmp, &env, say).await?,
         }
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::rename(&tmp, &home)?;
+        std::fs::rename(tmp, &home)?;
         Ok(())
     }
 }

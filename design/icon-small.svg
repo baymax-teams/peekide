@@ -1,7 +1,16 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
-  <!-- 32 像素及以下：满幅底，线条相对更粗。 -->
-  <rect width="16" height="16" rx="3.6" fill="#FFB21A"/>
-  <path d="M4.9 12.9V7" fill="none" stroke="#1B1A17" stroke-width="2.1" stroke-linecap="round"/>
-  <circle cx="8.5" cy="6.6" r="3.6" fill="#FFFFFF" stroke="#1B1A17" stroke-width="2.1"/>
-  <circle cx="9.2" cy="6.6" r="1.35" fill="#1B1A17"/>
+  <!-- 32 像素及以下：满幅底，眼睛更大，代码只留两行。 -->
+  <defs><clipPath id="tile"><rect width="16" height="16" rx="3.6"/></clipPath></defs>
+  <g clip-path="url(#tile)">
+    <rect width="16" height="16" fill="#FFB21A"/>
+    <circle cx="4.7" cy="5.9" r="3.1" fill="#FFFFFF"/>
+    <circle cx="11.3" cy="5.9" r="3.1" fill="#FFFFFF"/>
+    <circle cx="5.2" cy="6.8" r="1.6" fill="#1B1A17"/>
+    <circle cx="10.8" cy="6.8" r="1.6" fill="#1B1A17"/>
+    <rect y="8.7" width="16" height="7.3" fill="#1B1A17"/>
+    <g fill="none" stroke-width="1.6" stroke-linecap="round">
+      <path d="M3.6 11.1H10" stroke="#2FB566"/>
+      <path d="M3.6 13.6H7.4" stroke="#F0554A"/>
+    </g>
+  </g>
 </svg>

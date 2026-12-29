@@ -501,6 +501,8 @@ pub fn run() {
     if std::env::args().nth(1).as_deref() == Some("mcp") {
         return peekide_core::modules::mcp::bridge::main(isolated.data_dir, &context.config().identifier);
     }
+    #[cfg(target_os = "macos")]
+    macos_ext::rename_bundle();
     let mut builder = tauri::Builder::default();
     if isolated.data_dir.is_none() {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -546,7 +548,7 @@ pub fn run() {
             logfile::init(&data_dir);
             // 复制失败不能妨碍启动；旧目录还在，下次会再试。
             if let Some(Err(e)) = own.is_none().then(|| peekide_core::migrate::adopt_data_dir(&data_dir)) {
-                eprintln!("cannot copy GitLoom data: {e}");
+                logfile::write(&format!("cannot copy the data of SlimStudio: {e}"));
             }
             let sink = {
                 let h = handle.clone();

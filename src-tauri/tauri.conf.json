@@ -37,8 +37,8 @@
     "homepage": "https://github.com/baymax-teams/peekide",
     "license": "Apache-2.0",
     "linux": {
-      "deb": { "recommends": ["git"] },
-      "rpm": { "recommends": ["git"] }
+      "deb": { "recommends": ["git"], "conflicts": ["slim-studio"], "replaces": ["slim-studio"] },
+      "rpm": { "recommends": ["git"], "obsoletes": ["slim-studio"] }
     },
     "windows": {
       "nsis": {

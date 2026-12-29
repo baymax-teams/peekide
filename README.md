@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="docs/images/logo.png" width="112" alt="SlimStudio">
-  <h1>SlimStudio</h1>
+  <img src="docs/images/logo.png" width="112" alt="PeekIDE">
+  <h1>PeekIDE</h1>
   <p><b>AI 负责写，你负责看一眼。</b></p>
   <p>看改动、跑服务、断点调试、顺手改两行，一个小应用就够，不用打开整个 IDE。</p>
   <p><b>简体中文</b> · <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
@@ -12,16 +12,16 @@
 
 看这一眼，不用请出大型 IDE 那个吃内存的大家伙，只需要它的 Git 窗口、运行窗口，再加一个轻量的编辑器。
 
-**那就来用 SlimStudio 吧。** 提交图、逐行追溯、并排对比、三方合并、变更列表、交互式变基，都是你熟悉的样子；再加上运行配置、Java / Node.js / Python / Go / Rust 断点调试、终端和搜索。代码让 AI 去写，历史由你说了算。
+**那就来用 PeekIDE 吧。** 提交图、逐行追溯、并排对比、三方合并、变更列表、交互式变基，都是你熟悉的样子；再加上运行配置、Java / Node.js / Python / Go / Rust 断点调试、终端和搜索。代码让 AI 去写，历史由你说了算。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-zh-dark.png">
-  <img src="docs/images/main-zh-light.png" alt="SlimStudio 主窗口：更改列表、逐行注解与提交图">
+  <img src="docs/images/main-zh-light.png" alt="PeekIDE 主窗口：更改列表、逐行注解与提交图">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-zh-dark.png">
-  <img src="docs/images/debug-zh-light.png" alt="用 SlimStudio 调试它自己的发布脚本：断点、行尾的值、调用栈与变量">
+  <img src="docs/images/debug-zh-light.png" alt="用 PeekIDE 调试它自己的发布脚本：断点、行尾的值、调用栈与变量">
 </picture>
 
 ## 功能
@@ -54,24 +54,24 @@
 - **窗口随你摆**：工具窗口可以停靠、自动收起、浮动；查找、运行、终端、Git、Maven 还能放进独立窗口，摆到另一块屏幕上
 - **AI 审查**：让 AI 动手前开始一轮，之后它改过什么一目了然，提交过的也算；在某一行写下意见，一次交还给它
 - **项目直接带过来**：在 IDEA、PyCharm、GoLand、WebStorm 等里打开过的项目，挑一个就能打开，SDK、Maven 设置和运行配置一起带过来
-- **从哪里都能打开**：系统的“打开方式”、`slimstudio 文件:行号` 命令、`slimstudio://` 链接。单个文件用小窗口打开，点一下就能换成打开整个工程
+- **从哪里都能打开**：系统的“打开方式”、`peekide 文件:行号` 命令、`peekide://` 链接。单个文件用小窗口打开，点一下就能换成打开整个工程
 - **给 AI 用**：可选的本机 MCP 服务，让 Claude Code 等客户端启动你保存的配置、读取输出、查看改动、领取你的审查意见、搜索代码。默认关闭
 
 ## 下载
 
-安装包都在[最新版本](https://github.com/baymax-teams/slimstudio/releases/latest)页面。
+安装包都在[最新版本](https://github.com/baymax-teams/peekide/releases/latest)页面。
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 及以上，Intel 或 AMD | `SlimStudio_0.6.3_windows-x86_64-setup.exe` | 没有代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。 |
-| Windows 11，ARM | `SlimStudio_0.6.3_windows-aarch64-setup.exe` | 同上。 |
-| macOS 12 及以上，Intel | `SlimStudio_0.6.3_macos-x86_64.dmg` | 已签名并经 Apple 公证。把 SlimStudio 拖进“应用程序”，直接打开即可。 |
-| macOS 12 及以上，Apple 芯片 | `SlimStudio_0.6.3_macos-aarch64.dmg` | 同上。 |
-| Linux，Intel 或 AMD | `SlimStudio_0.6.3_linux-x86_64.AppImage` | 较新的发行版都能用，加上可执行权限后直接运行。另有 `.deb` 和 `.rpm`。 |
+| Windows 10 及以上，Intel 或 AMD | `…windows-x86_64-setup.exe` | 没有代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。 |
+| Windows 11，ARM | `…windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 及以上，Intel | `…macos-x86_64.dmg` | 已签名并经 Apple 公证。把 PeekIDE 拖进“应用程序”，直接打开即可。 |
+| macOS 12 及以上，Apple 芯片 | `…macos-aarch64.dmg` | 同上。 |
+| Linux，Intel 或 AMD | `…linux-x86_64.AppImage` | 较新的发行版都能用，加上可执行权限后直接运行。另有 `.deb` 和 `.rpm`。 |
 
-SlimStudio 会检查新版本并帮你装好：**帮助 → 检查更新**。自动检查可以在设置里关掉。
+PeekIDE 会检查新版本并帮你装好：**帮助 → 检查更新**。自动检查可以在设置里关掉。
 
-SlimStudio 调用你电脑上已安装的 Git，需要 **Git 2.19 或更高版本**。
+PeekIDE 调用你电脑上已安装的 Git，需要 **Git 2.19 或更高版本**。
 
 ## 从源码构建
 
@@ -88,14 +88,14 @@ npm run app:build
 
 # 测试
 npm test
-cargo test -p slimstudio-core
+cargo test -p peekide-core
 ```
 
 使用 Tauri 2、Rust、React 和 TypeScript 构建。
 
 ## 当前状态
 
-这是早期版本（0.6.3）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
+这是早期版本（0.6.3）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/peekide/issues)。
 
 ## 许可证
 

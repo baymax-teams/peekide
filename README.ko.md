@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="docs/images/logo.png" width="112" alt="SlimStudio">
-  <h1>SlimStudio</h1>
+  <img src="docs/images/logo.png" width="112" alt="PeekIDE">
+  <h1>PeekIDE</h1>
   <p><b>코드는 AI가 쓰고, 당신은 한번 들여다보면 됩니다.</b></p>
   <p>Git, 실행, 디버깅, 간단한 편집을 작은 앱 하나로. IDE 전체를 열 필요가 없습니다.</p>
   <p><a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b></p>
@@ -12,16 +12,16 @@
 
 그러자고 메모리를 잔뜩 먹는 IDE를 통째로 켤 필요는 없습니다. 그 Git 창과 실행 창, 그리고 가벼운 편집기면 됩니다.
 
-**그래서 SlimStudio입니다.** 커밋 그래프, 줄 단위 blame, 나란히 보는 diff, 3-way 병합, 변경 목록, 대화형 리베이스까지 익숙한 기능에 실행 구성, Java·Node.js·Python·Go·Rust 디버거, 터미널, 검색을 더했습니다. 코드는 AI에게 맡기고, 히스토리는 직접 챙기세요.
+**그래서 PeekIDE입니다.** 커밋 그래프, 줄 단위 blame, 나란히 보는 diff, 3-way 병합, 변경 목록, 대화형 리베이스까지 익숙한 기능에 실행 구성, Java·Node.js·Python·Go·Rust 디버거, 터미널, 검색을 더했습니다. 코드는 AI에게 맡기고, 히스토리는 직접 챙기세요.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-en-dark.png">
-  <img src="docs/images/main-en-light.png" alt="SlimStudio 메인 창: 변경 목록, 줄별 주석, 커밋 그래프">
+  <img src="docs/images/main-en-light.png" alt="PeekIDE 메인 창: 변경 목록, 줄별 주석, 커밋 그래프">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-en-dark.png">
-  <img src="docs/images/debug-en-light.png" alt="SlimStudio로 자체 릴리스 스크립트 디버깅: 중단점, 줄 끝의 값, 호출 스택, 변수">
+  <img src="docs/images/debug-en-light.png" alt="PeekIDE로 자체 릴리스 스크립트 디버깅: 중단점, 줄 끝의 값, 호출 스택, 변수">
 </picture>
 
 ## 기능
@@ -54,24 +54,24 @@
 - **창 배치는 마음대로**: 도구 창을 고정하거나, 자동으로 숨기거나, 띄울 수 있습니다. 찾기, 실행, 터미널, Git, Maven은 별도 창으로 꺼내 다른 화면에 둘 수 있습니다
 - **AI 리뷰**: AI에게 맡기기 전에 라운드를 시작하면 그 뒤에 바뀐 내용을 커밋 여부와 관계없이 한눈에 볼 수 있습니다. 줄에 의견을 남겨 한 번에 돌려주세요
 - **프로젝트를 그대로 가져오기**: IDEA, PyCharm, GoLand, WebStorm 등에서 열었던 프로젝트를 고르면 SDK, Maven 설정, 실행 구성까지 함께 열립니다
-- **어디서든 열기**: 시스템의 “연결 프로그램”, `slimstudio 파일:줄` 명령, `slimstudio://` 링크를 지원합니다. 파일 하나는 작은 창에서 열리고, 한 번 클릭하면 프로젝트 전체로 전환됩니다
+- **어디서든 열기**: 시스템의 “연결 프로그램”, `peekide 파일:줄` 명령, `peekide://` 링크를 지원합니다. 파일 하나는 작은 창에서 열리고, 한 번 클릭하면 프로젝트 전체로 전환됩니다
 - **AI 클라이언트용**: 선택해서 켜는 로컬 MCP 서버. Claude Code 등에서 저장된 구성을 시작하고, 출력을 읽고, 변경을 보고, 리뷰 의견을 받아 가고, 검색할 수 있습니다. 기본값은 꺼짐
 
 ## 다운로드
 
-설치 파일은 모두 [최신 릴리스](https://github.com/baymax-teams/slimstudio/releases/latest)에서 받을 수 있습니다.
+설치 파일은 모두 [최신 릴리스](https://github.com/baymax-teams/peekide/releases/latest)에서 받을 수 있습니다.
 
 | 플랫폼 | 파일 | 참고 |
 | --- | --- | --- |
-| Windows 10 이상(Intel, AMD) | `SlimStudio_0.6.3_windows-x86_64-setup.exe` | 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. |
-| Windows 11(ARM) | `SlimStudio_0.6.3_windows-aarch64-setup.exe` | 위와 같습니다. |
-| macOS 12 이상(Intel) | `SlimStudio_0.6.3_macos-x86_64.dmg` | 서명되었으며 Apple 공증을 받았습니다. SlimStudio를 응용 프로그램 폴더로 끌어다 놓고 열면 됩니다. |
-| macOS 12 이상(Apple Silicon) | `SlimStudio_0.6.3_macos-aarch64.dmg` | 위와 같습니다. |
-| Linux(Intel, AMD) | `SlimStudio_0.6.3_linux-x86_64.AppImage` | 최신 배포판에서 동작합니다. 실행 권한을 준 뒤 실행하세요. `.deb`와 `.rpm`도 있습니다. |
+| Windows 10 이상(Intel, AMD) | `…windows-x86_64-setup.exe` | 코드 서명이 없어 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 선택하세요. |
+| Windows 11(ARM) | `…windows-aarch64-setup.exe` | 위와 같습니다. |
+| macOS 12 이상(Intel) | `…macos-x86_64.dmg` | 서명되었으며 Apple 공증을 받았습니다. PeekIDE를 응용 프로그램 폴더로 끌어다 놓고 열면 됩니다. |
+| macOS 12 이상(Apple Silicon) | `…macos-aarch64.dmg` | 위와 같습니다. |
+| Linux(Intel, AMD) | `…linux-x86_64.AppImage` | 최신 배포판에서 동작합니다. 실행 권한을 준 뒤 실행하세요. `.deb`와 `.rpm`도 있습니다. |
 
 새 버전 확인과 설치는 앱 안에서 할 수 있습니다(**Help → Check for Updates**). 자동 확인은 설정에서 끌 수 있습니다.
 
-SlimStudio는 컴퓨터에 설치된 Git을 사용합니다. **Git 2.19 이상**이 필요합니다.
+PeekIDE는 컴퓨터에 설치된 Git을 사용합니다. **Git 2.19 이상**이 필요합니다.
 
 ## 소스에서 빌드
 
@@ -88,14 +88,14 @@ npm run app:build
 
 # 테스트
 npm test
-cargo test -p slimstudio-core
+cargo test -p peekide-core
 ```
 
 Tauri 2, Rust, React, TypeScript로 만들었습니다.
 
 ## 현재 상태
 
-초기 버전(0.6.3)입니다. 모든 변경은 Windows, macOS, Linux(Intel과 ARM)에서 자동으로 테스트합니다. 일상적인 사용은 지금까지 주로 Windows 11(x64)에서 이루어졌습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/slimstudio/issues)에 알려 주세요.
+초기 버전(0.6.3)입니다. 모든 변경은 Windows, macOS, Linux(Intel과 ARM)에서 자동으로 테스트합니다. 일상적인 사용은 지금까지 주로 Windows 11(x64)에서 이루어졌습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/peekide/issues)에 알려 주세요.
 
 ## 라이선스
 

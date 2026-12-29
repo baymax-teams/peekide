@@ -1,6 +1,6 @@
 <div align="center">
-  <img src="docs/images/logo.png" width="112" alt="SlimStudio">
-  <h1>SlimStudio</h1>
+  <img src="docs/images/logo.png" width="112" alt="PeekIDE">
+  <h1>PeekIDE</h1>
   <p><b>書くのは AI。ひと目確かめるのは、あなた。</b></p>
   <p>Git、実行、デバッグ、ちょっとした編集を、小さなアプリひとつで。IDE を丸ごと開く必要はありません。</p>
   <p><a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <b>日本語</b> · <a href="README.ko.md">한국어</a></p>
@@ -12,16 +12,16 @@
 
 そのために、メモリを大量に使う IDE を丸ごと起動する必要はありません。必要なのは、あの Git ウィンドウと実行ウィンドウ、それに軽いエディターだけです。
 
-**そこで SlimStudio です。** コミットグラフ、行単位の blame、左右に並べた差分、3 方向マージ、変更リスト、対話的リベース。使い慣れた機能に、実行構成、Java・Node.js・Python・Go・Rust のデバッガー、ターミナル、検索を加えました。コードは AI に任せて、履歴は自分の手に。
+**そこで PeekIDE です。** コミットグラフ、行単位の blame、左右に並べた差分、3 方向マージ、変更リスト、対話的リベース。使い慣れた機能に、実行構成、Java・Node.js・Python・Go・Rust のデバッガー、ターミナル、検索を加えました。コードは AI に任せて、履歴は自分の手に。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-en-dark.png">
-  <img src="docs/images/main-en-light.png" alt="SlimStudio のメインウィンドウ：変更一覧、行ごとの注釈、コミットグラフ">
+  <img src="docs/images/main-en-light.png" alt="PeekIDE のメインウィンドウ：変更一覧、行ごとの注釈、コミットグラフ">
 </picture>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/debug-en-dark.png">
-  <img src="docs/images/debug-en-light.png" alt="SlimStudio で自身のリリーススクリプトをデバッグ：ブレークポイント、行末の値、呼び出し履歴、変数">
+  <img src="docs/images/debug-en-light.png" alt="PeekIDE で自身のリリーススクリプトをデバッグ：ブレークポイント、行末の値、呼び出し履歴、変数">
 </picture>
 
 ## 機能
@@ -54,24 +54,24 @@
 - **配置は自由に**: ツールウィンドウは固定、自動で隠す、フローティングから選べます。検索、実行、ターミナル、Git、Maven は独立したウィンドウにして別の画面に置けます
 - **AI レビュー**: AI に作業させる前にラウンドを開始すると、その後の変更がコミット済みのものも含めて一覧できます。行にコメントを付けて、まとめて AI に返せます
 - **プロジェクトをそのまま引き継ぐ**: IDEA、PyCharm、GoLand、WebStorm などで開いたことのあるプロジェクトを選ぶだけで、SDK、Maven の設定、実行構成ごと開けます
-- **どこからでも開ける**: 「プログラムから開く」、`slimstudio ファイル:行` コマンド、`slimstudio://` リンクに対応。1 つのファイルは小さなウィンドウで開き、ワンクリックでプロジェクト全体に切り替えられます
+- **どこからでも開ける**: 「プログラムから開く」、`peekide ファイル:行` コマンド、`peekide://` リンクに対応。1 つのファイルは小さなウィンドウで開き、ワンクリックでプロジェクト全体に切り替えられます
 - **AI クライアント向け**: 任意で有効にできるローカルの MCP サーバー。Claude Code などから、保存済みの構成の起動、出力の読み取り、変更の確認、レビューコメントの受け取り、検索が可能。既定では無効
 
 ## ダウンロード
 
-いずれも[最新リリース](https://github.com/baymax-teams/slimstudio/releases/latest)から入手できます。
+いずれも[最新リリース](https://github.com/baymax-teams/peekide/releases/latest)から入手できます。
 
 | プラットフォーム | ファイル | 補足 |
 | --- | --- | --- |
-| Windows 10 以降（Intel / AMD） | `SlimStudio_0.6.3_windows-x86_64-setup.exe` | コード署名はありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。 |
-| Windows 11（ARM） | `SlimStudio_0.6.3_windows-aarch64-setup.exe` | 同上。 |
-| macOS 12 以降（Intel） | `SlimStudio_0.6.3_macos-x86_64.dmg` | 署名済みで、Apple の公証を受けています。SlimStudio を「アプリケーション」にドラッグして開くだけです。 |
-| macOS 12 以降（Apple シリコン） | `SlimStudio_0.6.3_macos-aarch64.dmg` | 同上。 |
-| Linux（Intel / AMD） | `SlimStudio_0.6.3_linux-x86_64.AppImage` | 最近のディストリビューションで動作します。実行権限を付けて起動してください。`.deb` と `.rpm` もあります。 |
+| Windows 10 以降（Intel / AMD） | `…windows-x86_64-setup.exe` | コード署名はありません。SmartScreen の警告が出たら **詳細情報 → 実行** を選んでください。 |
+| Windows 11（ARM） | `…windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 以降（Intel） | `…macos-x86_64.dmg` | 署名済みで、Apple の公証を受けています。PeekIDE を「アプリケーション」にドラッグして開くだけです。 |
+| macOS 12 以降（Apple シリコン） | `…macos-aarch64.dmg` | 同上。 |
+| Linux（Intel / AMD） | `…linux-x86_64.AppImage` | 最近のディストリビューションで動作します。実行権限を付けて起動してください。`.deb` と `.rpm` もあります。 |
 
 新しいバージョンの確認とインストールはアプリ内で行えます（**Help → Check for Updates**）。自動確認は設定でオフにできます。
 
-SlimStudio はお使いのコンピューターにインストール済みの Git を使います。**Git 2.19 以降**が必要です。
+PeekIDE はお使いのコンピューターにインストール済みの Git を使います。**Git 2.19 以降**が必要です。
 
 ## ソースからのビルド
 
@@ -88,14 +88,14 @@ npm run app:build
 
 # テスト
 npm test
-cargo test -p slimstudio-core
+cargo test -p peekide-core
 ```
 
 Tauri 2、Rust、React、TypeScript で作られています。
 
 ## 現在の状況
 
-これは初期リリース（0.6.3）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/slimstudio/issues) でお知らせください。
+これは初期リリース（0.6.3）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/peekide/issues) でお知らせください。
 
 ## ライセンス
 

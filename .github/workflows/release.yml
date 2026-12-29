@@ -85,6 +85,12 @@ jobs:
             macOS) node scripts/open-check.mjs target/release/bundle/macos/PeekIDE.app ;;
             Linux) xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- node scripts/open-check.mjs target/release/bundle/deb/*.deb target/release/peekide ;;
           esac
+      # 从改名前的 0.6.3 升级上来：只剩一个程序，设置和项目都在。
+      - name: Upgrade from SlimStudio
+        run: |
+          run=()
+          [ "$RUNNER_OS" = Linux ] && run=(xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session --)
+          "${run[@]}" node scripts/upgrade-check.mjs target/release/bundle
       - uses: actions/upload-artifact@v7
         if: '!cancelled()'
         with:

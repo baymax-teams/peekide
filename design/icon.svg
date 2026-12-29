@@ -1,7 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- 字母 P 的圆圈是一只往旁边看的眼睛，也像放大镜：看一眼。 -->
-  <rect x="100" y="100" width="824" height="824" rx="190" fill="#FFB21A"/>
-  <path d="M346 764V492" fill="none" stroke="#1B1A17" stroke-width="104" stroke-linecap="round"/>
-  <circle cx="528" cy="474" r="182" fill="#FFFFFF" stroke="#1B1A17" stroke-width="104"/>
-  <circle cx="566" cy="474" r="72" fill="#1B1A17"/>
+  <!-- 从编辑器窗口后面探出头来，看一眼 AI 改的代码。 -->
+  <defs><clipPath id="tile"><rect x="100" y="100" width="824" height="824" rx="190"/></clipPath></defs>
+  <g clip-path="url(#tile)">
+    <rect x="100" y="100" width="824" height="824" fill="#FFB21A"/>
+    <circle cx="352" cy="430" r="150" fill="#FFFFFF"/>
+    <circle cx="672" cy="430" r="150" fill="#FFFFFF"/>
+    <circle cx="374" cy="478" r="74" fill="#1B1A17"/>
+    <circle cx="650" cy="478" r="74" fill="#1B1A17"/>
+    <rect x="100" y="566" width="824" height="358" fill="#1B1A17"/>
+    <g fill="none" stroke-width="60" stroke-linecap="round">
+      <path d="M250 690H590" stroke="#2FB566"/>
+      <path d="M250 812H450" stroke="#F0554A"/>
+      <path d="M560 812H774" stroke="#6B6860"/>
+    </g>
+  </g>
 </svg>
