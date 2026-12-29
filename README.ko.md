@@ -40,7 +40,7 @@
 ### 실행과 디버깅
 
 - **실행 구성**: Java 메인 클래스, JAR, Maven, Gradle, npm, Node.js, Python, Go, Cargo, 셸 명령, 여러 개를 한 번에 시작하는 복합 구성. 자동으로 찾고, `.idea`, `.vscode`, `.claude`에서 가져오거나, `main` 옆 아이콘으로 바로 실행
-- **디버거**: Java, Node.js(JavaScript와 TypeScript), Python, Go, Rust 지원. 조건부, 로그, 예외 중단점. 단계별 실행, 호출 스택, 변수, 조사식, 식 계산. npm 스크립트와 자식 프로세스. 실행 중인 프로그램에 연결. Java는 핫스왑도 지원
+- **디버거**: Java, Node.js(JavaScript와 TypeScript), Python, Go, Rust 지원. 조건부, 로그, 예외 중단점. 단계별 실행, 호출 스택, 변수, 조사식, 식 계산. DataFrame, 배열, 딕셔너리 목록은 표로 볼 수 있습니다. npm 스크립트와 자식 프로세스. 실행 중인 프로그램에 연결. Java는 핫스왑도 지원
 - **콘솔**: 스택 트레이스에서 소스로 이동, 프레임워크 프레임 접기, 포트 준비 표시, 테스트 결과, 스레드 덤프, 포트를 쓰는 프로세스 확인
 - **Maven**: 수명 주기, 프로필, 테스트 건너뛰기, 오프라인 모드, 의존성 트리
 - **SDK**: 설치된 JDK, Maven, Gradle, Node.js, Python, Go, Rust를 자동으로 찾고, 프로젝트마다 버전을 선택
