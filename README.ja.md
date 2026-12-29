@@ -95,7 +95,7 @@ Tauri 2、Rust、React、TypeScript で作られています。
 
 ## 現在の状況
 
-これは初期リリース（0.7.0）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/peekide/issues) でお知らせください。
+これは初期リリース（0.7.1）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。不具合は [Issues](https://github.com/baymax-teams/peekide/issues) でお知らせください。
 
 ## ライセンス
 

@@ -95,7 +95,7 @@ cargo test -p peekide-core
 
 ## 目前狀態
 
-這是早期版本（0.7.0）。每次變更都會在 Windows、macOS、Linux 上自動測試，Intel 與 ARM 都涵蓋；日常使用目前主要在 Windows 11（x64）上。遇到問題歡迎提 [Issue](https://github.com/baymax-teams/peekide/issues)。
+這是早期版本（0.7.1）。每次變更都會在 Windows、macOS、Linux 上自動測試，Intel 與 ARM 都涵蓋；日常使用目前主要在 Windows 11（x64）上。遇到問題歡迎提 [Issue](https://github.com/baymax-teams/peekide/issues)。
 
 ## 授權條款
 
