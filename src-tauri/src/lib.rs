@@ -37,6 +37,8 @@ struct OpenProject {
 #[derive(Default)]
 struct Windows {
     projects: Mutex<HashMap<String, OpenProject>>,
+    /// 用项目标签时，窗口里留在后台的那些。
+    parked: Mutex<HashMap<String, Vec<OpenProject>>>,
     /// 放着单个工具窗口的独立窗口 → 它所属的主窗口。
     panels: Mutex<HashMap<String, String>>,
     /// 单文件窗口的标签；零散文件都放进它，不另开。换成打开项目之后就不再是了。
@@ -73,6 +75,7 @@ struct WindowInfo {
     path: Option<String>,
     name: Option<String>,
     current: bool,
+    parked: Vec<String>,
 }
 
 #[tauri::command]
@@ -165,7 +168,7 @@ async fn open_panel(window: WebviewWindow, state: State<'_, Windows>, panel: Str
 }
 
 #[tauri::command]
-fn set_window_project(window: WebviewWindow, state: State<'_, Windows>, project: Option<OpenProject>) {
+fn set_window_project(window: WebviewWindow, state: State<'_, Windows>, project: Option<OpenProject>, parked: Vec<OpenProject>) {
     let changed = state.projects.lock().unwrap().get(window.label()).map(|p| p.id.clone()) != project.as_ref().map(|p| p.id.clone());
     if changed {
         close_panels(window.app_handle(), window.label());
@@ -183,6 +186,7 @@ fn set_window_project(window: WebviewWindow, state: State<'_, Windows>, project:
             None => map.remove(window.label()),
         };
     }
+    state.parked.lock().unwrap().insert(window.label().into(), parked);
     let _ = window.app_handle().emit("windows-changed", ());
 }
 
@@ -209,11 +213,12 @@ fn set_titlebar_height(app: AppHandle, height: u32) {
 #[tauri::command]
 fn list_windows(window: WebviewWindow, state: State<'_, Windows>) -> Vec<WindowInfo> {
     let map = state.projects.lock().unwrap();
+    let parked = state.parked.lock().unwrap();
     let mut list: Vec<_> = main_windows(window.app_handle())
         .into_keys()
         .map(|label| {
             let p = map.get(&label);
-            WindowInfo { path: p.map(|p| p.path.clone()), name: p.map(|p| p.name.clone()), current: label == window.label(), label }
+            WindowInfo { path: p.map(|p| p.path.clone()), name: p.map(|p| p.name.clone()), current: label == window.label(), parked: parked.get(&label).into_iter().flatten().map(|p| p.path.clone()).collect(), label }
         })
         .collect();
     // 固定顺序，“下一个窗口”才能依次经过每一个。
@@ -221,10 +226,14 @@ fn list_windows(window: WebviewWindow, state: State<'_, Windows>) -> Vec<WindowI
     list
 }
 
+/// project：它留在那个窗口的后台，叫到前面后换到它。
 #[tauri::command]
-fn focus_window(app: AppHandle, label: String) {
+fn focus_window(app: AppHandle, label: String, project: Option<String>) {
     if let Some(w) = app.get_webview_window(&label) {
         focus(&w);
+        if let Some(p) = project {
+            let _ = app.emit_to(&label, "show-project", p);
+        }
     }
 }
 
@@ -314,6 +323,12 @@ fn show_project(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::
             focus(&w);
             return Ok(w.label().into());
         }
+        // 留在某个窗口的后台：换过去，不要再开一遍。
+        let label = app.state::<Windows>().parked.lock().unwrap().iter().find(|(_, l)| l.iter().any(|o| same_path(&o.path, p))).map(|(l, _)| l.clone());
+        if let Some(l) = label.filter(|l| app.get_webview_window(l).is_some()) {
+            focus_window(app.clone(), l.clone(), Some(p.clone()));
+            return Ok(l);
+        }
     }
     create_window(app, path, welcome)
 }
@@ -392,8 +407,8 @@ fn on_destroyed(app: &AppHandle, label: &str) {
     state.panels.lock().unwrap().remove(label);
     state.files.lock().unwrap().remove(label);
     state.loose.lock().unwrap().take_if(|l| l == label);
-    let gone = app.state::<Windows>().projects.lock().unwrap().remove(label);
-    if let Some(p) = gone {
+    let gone = state.projects.lock().unwrap().remove(label).into_iter().chain(state.parked.lock().unwrap().remove(label).into_iter().flatten()).collect::<Vec<_>>();
+    for p in gone {
         let eng = app.state::<Core>().0.clone();
         tauri::async_runtime::spawn(async move {
             let _ = peekide_core::rpc::rpc(&eng, "project.close", json!({ "project": p.id })).await;

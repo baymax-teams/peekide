@@ -17,7 +17,7 @@ import { Avatar } from './Avatar';
 import { displayPath, samePath } from './paths';
 import { OPEN_WHERE, closeCurrentProject, openProjectPath, reloadRecent, replaceProject, useOpening, useRecent } from './projects';
 import { mayDropTabs } from './tabs';
-import { openWindow } from './window';
+import { openWindow, setWindowProject } from './window';
 import './projectTabs.css';
 
 interface Item {
@@ -71,6 +71,8 @@ async function close(i: Item): Promise<boolean> {
     return true;
   }
   if (!(await mayDropTabs(i.id))) return false;
+  // 列表可能是旧的：漏问一声就会把开着的终端关掉。
+  await reloadRecent().catch(() => {});
   const { terminals = 0 } = useRecent.getState().items.find((r) => samePath(r.path, i.path)) ?? {};
   if (terminals) {
     const ok = await confirm({
@@ -81,7 +83,10 @@ async function close(i: Item): Promise<boolean> {
     });
     if (!ok) return false;
   }
-  if (isParked(i.id)) await closeParked(i.id);
+  if (isParked(i.id)) {
+    await closeParked(i.id);
+    void setWindowProject(useProject.getState().project);
+  }
   // 上次打开应用时留下的标签，这次还没点开过。
   else if (terminals) await rpc('terminal.closeAll', { project: i.id });
   set(rest);

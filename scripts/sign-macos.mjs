@@ -90,7 +90,8 @@ async function finish() {
   if (gh('release', 'view', tag, '--json', 'isDraft', '--jq', '.isDraft') !== 'true') throw new Error(`${tag} 不是草稿，不能再换文件`);
   console.log('上传到草稿发布…');
   gh('release', 'upload', tag, ...files, '--clobber');
-  gh('workflow', 'run', 'release-macos.yml', '-f', `tag=${tag}`);
+  // 核对用的脚本要和这个版本对得上，不能用主线上已经往前走了的。
+  gh('workflow', 'run', 'release-macos.yml', '--ref', tag, '-f', `tag=${tag}`);
   console.log('已上传。流水线会在两种 macOS 机器上核对，再补上更新签名与清单；通过后标题里的“macOS pending”会去掉。');
 }
 

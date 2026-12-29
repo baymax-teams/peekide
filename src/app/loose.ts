@@ -8,7 +8,7 @@ import { tr } from '@/i18n';
 import { services } from '@/services';
 import { closeEditors, useLayout } from '@/state/layout';
 import type { EditorTab } from '@/state/layout';
-import { plainRoot, useProject } from '@/state/project';
+import { parkedProjects, plainRoot, useProject } from '@/state/project';
 import { getSettings, patchSettings, setUiState, useSettingsStore } from '@/state/settings';
 import { isWindows } from '@/platform';
 import { confirm } from '@/ui';
@@ -64,7 +64,15 @@ const pathOf = (f: FileId) => joinPath(f.root, f.path);
 /** 单文件窗口按设置处理新来的文件。 */
 async function receive(files: FileAt[]) {
   if (!files.length) return;
-  if (!useLoose.getState().on) return files.forEach(show);
+  if (!useLoose.getState().on) {
+    for (const f of files) {
+      // 属于留在后台的项目：先换过去，别的功能（改动、跳转）才对得上。
+      const owner = belongs(f.path) ? undefined : parkedProjects().find((p) => within(f.path, p.path));
+      if (owner) await openProjectPath(owner.path, 'this');
+      show(f);
+    }
+    return;
+  }
   let how = getSettings().appearance.openFilesIn;
   if (how !== 'file') {
     const project = await rpc('project.enclosing', { path: files[0].path }).catch(() => null);
@@ -141,21 +149,23 @@ const within = (path: string, dir: string) => {
   const base = slashes(dir).replace(/\/$/, '');
   return samePath(slashes(path).slice(0, base.length + 1), `${base}/`);
 };
+/** 在正在看的项目里。 */
+const belongs = (path: string) => {
+  const { project } = useProject.getState();
+  return !!project && [project.path, ...project.roots].some((r) => within(path, r));
+};
 let turn: Promise<unknown> = Promise.resolve();
 /** 提供页面的程序要求打开的文件：当前项目里有就直接打开，否则先换到它的项目。一个一个来，换项目时可能要问用户。 */
 const openFromHost = (f: HostFile) => (turn = turn.then(async () => {
-  const has = () => {
-    const { project } = useProject.getState();
-    return !!project && [project.path, ...project.roots].some((r) => within(f.path, r));
-  };
-  if (!has()) await openProjectPath(f.project, 'this');
-  if (has()) openAt(f);
+  if (!belongs(f.path)) await openProjectPath(f.project, 'this');
+  if (belongs(f.path)) openAt(f);
 }).catch(() => {}));
 
 /** 窗口可以打开文件之后调用：取走启动时带来的，以后有新的再取。 */
 export async function initOutside() {
   hostLink().onOpen?.((f) => void openFromHost(f));
   if (isTauri) await (await import('@tauri-apps/api/event')).listen('open-files', () => void take(), { target: (await import('@tauri-apps/api/window')).getCurrentWindow().label });
+  if (isTauri) await (await import('@tauri-apps/api/event')).listen<string>('show-project', (e) => void openProjectPath(e.payload, 'this'), { target: (await import('@tauri-apps/api/window')).getCurrentWindow().label });
   await take();
   // 改了“打开方式”的开关就更新系统里的登记。
   if (isTauri && isWindows) useSettingsStore.subscribe((s, p) => { const [a, b] = [s.settings?.appearance, p.settings?.appearance]; if (a && b && (a.openWith !== b.openWith || a.folderMenu !== b.folderMenu || a.commandLine !== b.commandLine)) void invoke('sync_shell_menu'); });

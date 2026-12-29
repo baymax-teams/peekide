@@ -225,9 +225,11 @@ export async function openProjectPath(path: string, where?: 'this' | 'new'): Pro
   if (cur && samePath(cur.path, path)) return true;
   if (without('desktop')) where = 'this';
   await refreshWindows();
-  const other = useAppWindows.getState().windows.find((w) => !w.current && w.path && samePath(w.path, path));
-  if (other) {
-    await focusWindow(other.label);
+  const windows = useAppWindows.getState().windows.filter((w) => !w.current);
+  const other = windows.find((w) => w.path && samePath(w.path, path));
+  const holder = other ?? windows.find((w) => w.parked.some((p) => samePath(p, path)));
+  if (holder) {
+    await focusWindow(holder.label, other ? undefined : path);
     return true;
   }
   if (!where && cur) {

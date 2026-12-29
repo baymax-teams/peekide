@@ -90,7 +90,7 @@ export function settingsPages(): Page[] {
         },
       ],
     },
-    { id: 'lang', title: tr('Code Intelligence', '代码理解'), parent: editor, component: LangPage, paths: [], keywords: ['LSP language server Go to definition completion Java TypeScript Python Go Rust gopls rust-analyzer jdtls pyright', tr('language server completion', '语言服务器 跳转 补全')] },
+    { id: 'lang', title: tr('Code Intelligence', '代码理解'), parent: editor, component: LangPage, paths: [], keywords: ['LSP language server Go to definition completion Java TypeScript Python Go Rust gopls rust-analyzer jdtls ty', tr('language server completion', '语言服务器 跳转 补全')] },
     { id: 'sdk', title: 'SDK', parent: tr('Build and Run', '构建与运行'), component: SdkPage, paths: [], keywords: ['JDK Java Maven Gradle Node.js Python Go Rust virtualenv'] },
     {
       id: 'opening', title: tr('Opening Files', '打开方式'), parent: tools, keywords: ['ChatGPT Codex PATH peekide', tr('Open with external editor command line', '右键菜单 命令行 外部编辑器 默认程序')],

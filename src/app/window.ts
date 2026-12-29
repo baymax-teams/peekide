@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { isTauri } from '@/api/client';
 import type { ProjectInfo } from '@/api/contract';
 import { isMac, isWindows } from '@/platform';
+import { parkedProjects } from '@/state/project';
 
 export interface WindowState {
   focused: boolean;
@@ -17,6 +18,8 @@ export interface AppWindow {
   path: string | null;
   name: string | null;
   current: boolean;
+  /** 留在后台的项目（项目标签）。 */
+  parked: string[];
 }
 
 /** 本机打开的全部窗口；浏览器模式只有自己。 */
@@ -138,11 +141,12 @@ export async function refreshWindows() {
   if (isTauri) useAppWindows.setState({ windows: await invoke<AppWindow[]>('list_windows') });
 }
 
-/** 告诉外壳本窗口打开了哪个项目：窗口列表、标题以及窗口销毁时的清理都依赖它。 */
+/** 告诉外壳本窗口打开了哪些项目，包括留在后台的：窗口列表、标题、从外部打开的文件交给谁、窗口销毁时的清理都依赖它。 */
 export async function setWindowProject(p: ProjectInfo | null) {
   document.title = p ? p.name : 'PeekIDE';
   if (!isTauri) return;
-  await invoke('set_window_project', { project: p && { id: p.id, path: p.path, name: p.name } });
+  const brief = (x: ProjectInfo) => ({ id: x.id, path: x.path, name: x.name });
+  await invoke('set_window_project', { project: p && brief(p), parked: parkedProjects().map(brief) });
 }
 
 /** 任务栏、窗口切换里看到的名字。 */
@@ -178,7 +182,8 @@ export async function openWindow(path?: string) {
   window.open(u, '_blank');
 }
 
-export const focusWindow = async (label: string) => isTauri && invoke('focus_window', { label });
+/** project：它留在那个窗口的后台，叫到前面后换到它。 */
+export const focusWindow = async (label: string, project?: string) => isTauri && invoke('focus_window', { label, project: project ?? null });
 
 /** 按列表顺序切换到下一个 / 上一个窗口。 */
 export async function cycleWindow(step: 1 | -1) {

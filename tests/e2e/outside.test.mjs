@@ -119,3 +119,23 @@ test('从别处点过来看改动：没提交的、AI 这一轮的、只看一�
     await until(async () => (await files()) === 'lib/b.js', 'only below a directory');
   }, { project: dir });
 });
+
+test('从外部打开的文件属于留在后台的项目：换到那个项目再打开', () => {
+  const [a, b] = [make('外部 甲', { 'src/a.js': 'one\ntwo\nthree\n' }), make('外部 乙', { 'b.js': 'b\n' })];
+  return open(async (page) => {
+    await env().rpc('app.patchSettings', { patch: { ui: { 'doNotAsk.openProject': 'tabs' } } });
+    const go = (d) => page.evaluate(async (d) => (await import('/src/app/projects.ts')).openProjectPath(d, 'this'), d);
+    const project = () => page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project?.name);
+    const arrive = (l) => page.evaluate(async (l) => (await import('/src/app/loose.ts')).openOutside(l), l);
+    await go(a);
+    await go(b);
+    await until(async () => (await project()) === path.basename(b), 'second project');
+    await arrive([path.join(a, 'src', 'a.js')]);
+    await until(async () => (await project()) === path.basename(a), 'switched to its project');
+    await until(async () => (await active(page)) === 'a.js', 'and opened there');
+    await arrive([path.join(b, 'b.js'), path.join(a, 'src', 'a.js')]);
+    await until(async () => (await project()) === path.basename(a) && (await active(page)) === 'a.js', 'one after the other, ending on the last');
+    await go(b);
+    assert.deepEqual(await tabs(page), ['b.js']);
+  });
+});

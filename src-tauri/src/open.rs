@@ -221,9 +221,16 @@ pub fn run(app: &AppHandle, mut r: Request) -> tauri::Result<()> {
     let mut loose = vec![];
     let mut owned: Vec<(String, Vec<FileAt>)> = vec![];
     {
-        let projects = state.projects.lock().unwrap();
+        let (projects, parked) = (state.projects.lock().unwrap(), state.parked.lock().unwrap());
+        // 正在看的在前：同一个项目不会既在前台又在后台，次序只影响一样长的情形。
+        let open: Vec<(&str, &str)> = projects
+            .iter()
+            .filter(|(l, _)| !l.starts_with(crate::PANEL))
+            .map(|(l, p)| (l.as_str(), p.path.as_str()))
+            .chain(parked.iter().flat_map(|(l, v)| v.iter().map(|p| (l.as_str(), p.path.as_str()))))
+            .collect();
         for f in r.files {
-            let owner = projects.iter().filter(|(l, p)| !l.starts_with(crate::PANEL) && inside(&f.path, &p.path)).max_by_key(|(_, p)| p.path.len()).map(|(l, _)| l.clone());
+            let owner = owner(&open, &f.path);
             match owner {
                 Some(l) => match owned.iter_mut().find(|(o, _)| *o == l) {
                     Some((_, v)) => v.push(f),
@@ -249,6 +256,11 @@ pub fn run(app: &AppHandle, mut r: Request) -> tauri::Result<()> {
         }
     }
     Ok(())
+}
+
+/// 文件属于哪个窗口：项目套着项目时归最里面的那个。
+fn owner(open: &[(&str, &str)], file: &str) -> Option<String> {
+    open.iter().rev().filter(|(_, dir)| inside(file, dir)).max_by_key(|(_, dir)| dir.len()).map(|(l, _)| l.to_string())
 }
 
 /// 先放进信箱再通知：窗口可能还没加载完，它准备好之后会自己来取。
@@ -278,6 +290,15 @@ mod tests {
 
     fn at(p: &Path, line: Option<u32>, column: Option<u32>) -> FileAt {
         FileAt { path: canonical(p).unwrap(), line, column, review: None }
+    }
+
+    #[test]
+    fn files_go_to_the_innermost_open_project() {
+        let open = [("main", "/w/a"), ("two", "/w/a/sub"), ("main", "/w/b")];
+        assert_eq!(owner(&open, "/w/a/x.rs").as_deref(), Some("main"));
+        assert_eq!(owner(&open, "/w/a/sub/x.rs").as_deref(), Some("two"));
+        assert_eq!(owner(&open, "/w/b/x.rs").as_deref(), Some("main"));
+        assert_eq!((owner(&open, "/w/c/x.rs"), owner(&open, "/w/ab/x.rs")), (None, None));
     }
 
     #[test]
