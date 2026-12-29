@@ -153,7 +153,7 @@ async fn preview_truncates() {
         let from = if i == 0 { "from refs/heads/main^0\n" } else { "" };
         s += &format!("commit refs/heads/big\ncommitter T <t@e> {} +0000\ndata 1\nx\n{from}\n", 1_700_000_000 + i);
     }
-    slimstudio_core::GitCmd::new(&env.eng, &p.mine.path, "fast-import").arg("--quiet").stdin(s).run_ok().await.unwrap();
+    peekide_core::GitCmd::new(&env.eng, &p.mine.path, "fast-import").arg("--quiet").stdin(s).run_ok().await.unwrap();
     let v = env.ok("sync.pushPreview", json!({"root": p.mine.path, "source": "big"})).await;
     assert_eq!((len(&v["commits"]), v["totalCommits"].clone()), (1000, json!(1100)));
 }

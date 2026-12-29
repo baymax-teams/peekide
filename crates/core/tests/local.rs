@@ -83,7 +83,7 @@ async fn edits_rollbacks_renames_and_deletions_are_kept() {
     let v = l.list("lib/a.txt", false).await;
     assert_eq!((v.len(), &v[0]["kind"], &v[0]["from"]), (6, &json!("rename"), &json!("src/a.txt")));
 
-    *l.env.eng.state.get::<slimstudio_core::modules::changes::trash::TrashOverride>().0.write() = Some(l.env.root_dir().join("bin"));
+    *l.env.eng.state.get::<peekide_core::modules::changes::trash::TrashOverride>().0.write() = Some(l.env.root_dir().join("bin"));
     l.save("lib/new.txt", "新\n").await;
     l.env.ok("files.trash", json!({"project": l.id, "files": [file("lib")]})).await;
     let v = l.list("lib", true).await;
@@ -114,7 +114,7 @@ async fn history_survives_restart_and_skips_secrets() {
 /// 移动途中恰好读了一次 Git 状态（文件监听随时会触发），新路径仍要接着旧路径的历史。
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refresh_in_the_middle_of_a_move_keeps_the_history() {
-    use slimstudio_core::modules::local;
+    use peekide_core::modules::local;
     let l = L::new().await;
     l.save("src/a.txt", "v2\n").await;
     l.refresh().await;

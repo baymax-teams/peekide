@@ -244,7 +244,7 @@ const HOST: Record<string, string> = {
   'Outside the workspaces: {}': '不在工作区里：{}',
   'Not a path inside the project: {}': '不是项目里的路径：{}',
   '{} is not available in the web version': '网页版不提供 {}',
-  'The SlimStudio backend does not answer': 'SlimStudio 的后端没有回应',
+  'The PeekIDE backend does not answer': 'PeekIDE 的后端没有回应',
   'There is no such folder': '没有这个目录',
   'This is a file, not a folder': '这是文件，不是目录',
   'This folder cannot be read': '无法读取这个目录',

@@ -1,5 +1,5 @@
 // 提交窗口的端到端用例：真实后端 + 真实仓库，逐项核对 git 结果。其余用例见 commit-*.test.mjs。
-// 运行：SLIMSTUDIO_VITE=http://127.0.0.1:1430 node --test tests/e2e/commit.test.mjs
+// 运行：PEEKIDE_VITE=http://127.0.0.1:1430 node --test tests/e2e/commit.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

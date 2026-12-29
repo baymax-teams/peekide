@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 /// 放在 rebase-merge 内：变基结束或中止时由 git 连同目录一起删除，不会残留到下一次变基；
 /// 应用重启后继续变基仍能读到。
-const MESSAGES: &str = "slimstudio-messages.json";
+const MESSAGES: &str = "peekide-messages.json";
 /// 改名前写下的，升级时变基可能正进行到一半。
 const OLD_MESSAGES: &str = "gitloom-messages.json";
 

@@ -104,7 +104,7 @@ export interface TestSuite {
 export interface RunCommands {
   /** problems：配置文件里读不懂的条目，逐条说明。 */
   'run.list': { args: { project: ProjectId }; result: { configs: RunItem[]; problems: string[]; sessions: RunSession[] } };
-  /** 新建或修改（按 id）。shared 为真时写进项目的 `.slimstudio/launch.json`。重名时 code=nameExists。 */
+  /** 新建或修改（按 id）。shared 为真时写进项目的 `.peekide/launch.json`。重名时 code=nameExists。 */
   'run.save': { args: { project: ProjectId; config: RunConfig; shared: boolean }; result: RunItem };
   'run.delete': { args: { project: ProjectId; id: string }; result: null };
   /**

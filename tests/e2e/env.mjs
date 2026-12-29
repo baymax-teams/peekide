@@ -22,7 +22,7 @@ const freePort = () =>
   });
 
 export async function startEnv(opts = {}) {
-  const dir = fs.realpathSync(opts.dir ? (fs.mkdirSync(opts.dir, { recursive: true }), opts.dir) : fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-e2e-')));
+  const dir = fs.realpathSync(opts.dir ? (fs.mkdirSync(opts.dir, { recursive: true }), opts.dir) : fs.mkdtempSync(path.join(os.tmpdir(), 'peekide-e2e-')));
   const demo = path.join(dir, 'demo');
   if (!fs.existsSync(demo)) createFixture(demo);
   const token = 'dev';
@@ -33,8 +33,8 @@ export async function startEnv(opts = {}) {
     fs.writeFileSync(settings, JSON.stringify({ appearance: { restoreTabs: false } }));
   }
   const target = process.env.CARGO_TARGET_DIR ?? path.join(ROOT, 'target');
-  const exe = path.join(target, 'debug', process.platform === 'win32' ? 'slimstudio-devserver.exe' : 'slimstudio-devserver');
-  if (!opts.noBuild) execFileSync('cargo', ['build', '-q', '-p', 'slimstudio-devserver'], { cwd: ROOT, stdio: 'inherit' });
+  const exe = path.join(target, 'debug', process.platform === 'win32' ? 'peekide-devserver.exe' : 'peekide-devserver');
+  if (!opts.noBuild) execFileSync('cargo', ['build', '-q', '-p', 'peekide-devserver'], { cwd: ROOT, stdio: 'inherit' });
   const procs = [];
   const stop = () => procs.forEach((p) => p.kill());
   const run = (cmd, args, extra, ready) =>
@@ -67,9 +67,9 @@ export async function startEnv(opts = {}) {
       }
     }
   };
-  const devPort = await serve(opts.dev, (port) => run(exe, [], { env: { ...isolatedGitEnv(demo), SLIMSTUDIO_DEV_PORT: String(port), SLIMSTUDIO_DEV_TOKEN: token, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data'), SLIMSTUDIO_TRASH: path.join(dir, 'trash'), SLIMSTUDIO_IDE_CONFIG: path.join(dir, 'ide'), /* 否则用例里启动的 node --test 以为自己是子测试 */ NODE_TEST_CONTEXT: undefined } }, 'slimstudio devserver'));
-  // 可复用已在运行的 vite（--vite 或 SLIMSTUDIO_VITE），多套环境并行时各自只起后端。
-  const shared = opts.vite ?? process.env.SLIMSTUDIO_VITE;
+  const devPort = await serve(opts.dev, (port) => run(exe, [], { env: { ...isolatedGitEnv(demo), PEEKIDE_DEV_PORT: String(port), PEEKIDE_DEV_TOKEN: token, PEEKIDE_DATA_DIR: path.join(dir, 'data'), PEEKIDE_TRASH: path.join(dir, 'trash'), PEEKIDE_IDE_CONFIG: path.join(dir, 'ide'), /* 否则用例里启动的 node --test 以为自己是子测试 */ NODE_TEST_CONTEXT: undefined } }, 'peekide devserver'));
+  // 可复用已在运行的 vite（--vite 或 PEEKIDE_VITE），多套环境并行时各自只起后端。
+  const shared = opts.vite ?? process.env.PEEKIDE_VITE;
   // 几个用例文件同时运行时各起一个，不受“每个项目只许一个”的限制。
   const vitePort = shared ? null : await serve(opts.port, (port) => run(process.execPath, [path.join(ROOT, 'node_modules/vite/bin/vite.js'), '--port', String(port), '--strictPort', '--bypass-lock'], {}, `:${port}`));
   const project = opts.project === undefined ? path.join(demo, 'shop-app') : opts.project ? path.join(demo, opts.project) : null;

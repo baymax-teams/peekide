@@ -1,7 +1,7 @@
 //! branch / tag / remote / worktree / submodule 命令。
 mod common;
 use common::{TestEnv, TestRepo};
-use slimstudio_core::GitCmd;
+use peekide_core::GitCmd;
 use serde_json::{json, Value};
 use std::path::Path;
 

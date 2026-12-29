@@ -1,4 +1,4 @@
-//! 把 SlimStudio 加进 ChatGPT 桌面端（Codex）的“在…中打开”。
+//! 把 PeekIDE 加进 ChatGPT 桌面端（Codex）的“在…中打开”。
 //!
 //! 它内置的名单加不进去，但允许在自己的配置文件里登记一个打开方式：
 //! <https://learn.chatgpt.com/docs/config-file/config-advanced>
@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use toml::{Table, Value};
 
-const HEADER: &str = "[desktop.custom_file_handlers.slimstudio]";
+const HEADER: &str = "[desktop.custom_file_handlers.peekide]";
 
 fn file(home: &Path) -> Option<PathBuf> {
     let dir = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty()).map_or_else(|| home.join(".codex"), PathBuf::from);
@@ -20,7 +20,7 @@ fn handlers(t: &Table) -> Option<&Table> {
 /// None：这台电脑上没有它的配置目录。
 pub fn status(home: &Path) -> Option<bool> {
     let text = std::fs::read_to_string(file(home)?).unwrap_or_default();
-    Some(text.parse::<Table>().is_ok_and(|t| handlers(&t).is_some_and(|h| h.contains_key("slimstudio"))))
+    Some(text.parse::<Table>().is_ok_and(|t| handlers(&t).is_some_and(|h| h.contains_key("peekide"))))
 }
 
 pub fn set(home: &Path, on: Option<(&Path, &Path)>) -> Result<(), String> {
@@ -34,7 +34,7 @@ pub fn set(home: &Path, on: Option<(&Path, &Path)>) -> Result<(), String> {
     if new != old {
         // 配置可能是指向别处的链接，写到它真正所在的地方。
         let f = f.canonicalize().unwrap_or(f);
-        slimstudio_core::util::write_atomic(&f, new.as_bytes()).map_err(|e| e.message)?;
+        peekide_core::util::write_atomic(&f, new.as_bytes()).map_err(|e| e.message)?;
     }
     Ok(())
 }
@@ -67,7 +67,7 @@ fn edit(old: &str, on: Option<(&Path, &Path)>) -> Option<String> {
     if let Some((exe, icon)) = on {
         let text = |p: &Path| Value::String(p.to_string_lossy().into_owned());
         let mut entry = Table::new();
-        entry.insert("label".into(), Value::String("SlimStudio".into()));
+        entry.insert("label".into(), Value::String("PeekIDE".into()));
         entry.insert("icon".into(), text(icon));
         entry.insert("command".into(), text(exe));
         entry.insert("args".into(), Value::Array(vec![Value::String("--open-json".into())]));
@@ -83,7 +83,7 @@ fn edit(old: &str, on: Option<(&Path, &Path)>) -> Option<String> {
         for (k, v) in &entry {
             new.push_str(&format!("{k} = {v}{nl}"));
         }
-        want.entry("desktop").or_insert_with(|| Table::new().into()).as_table_mut()?.entry("custom_file_handlers").or_insert_with(|| Table::new().into()).as_table_mut()?.insert("slimstudio".into(), entry.into());
+        want.entry("desktop").or_insert_with(|| Table::new().into()).as_table_mut()?.entry("custom_file_handlers").or_insert_with(|| Table::new().into()).as_table_mut()?.insert("peekide".into(), entry.into());
     }
     (new.parse::<Table>().ok()? == want).then_some(new)
 }
@@ -92,7 +92,7 @@ fn edit(old: &str, on: Option<(&Path, &Path)>) -> Option<String> {
 fn remove(t: &mut Table) {
     let Some(d) = t.get_mut("desktop").and_then(Value::as_table_mut) else { return };
     let Some(h) = d.get_mut("custom_file_handlers").and_then(Value::as_table_mut) else { return };
-    if h.remove("slimstudio").is_some() && h.is_empty() {
+    if h.remove("peekide").is_some() && h.is_empty() {
         d.remove("custom_file_handlers");
         if d.is_empty() {
             t.remove("desktop");
@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn adds_and_removes_only_our_section() {
-        let (exe, icon) = (Path::new(r"C:\软件\it's\slimstudio.exe"), Path::new("/i.png"));
+        let (exe, icon) = (Path::new(r"C:\软件\it's\peekide.exe"), Path::new("/i.png"));
         let on = Some((exe, icon));
         for old in [
             "",
@@ -117,7 +117,7 @@ mod tests {
             let new = edit(old, on).unwrap();
             assert!(new.starts_with(old), "{new}");
             let t: Table = new.parse().unwrap();
-            let h = &handlers(&t).unwrap()["slimstudio"];
+            let h = &handlers(&t).unwrap()["peekide"];
             assert_eq!((h["command"].as_str(), h["args"][0].as_str(), h["input"].as_str()), (exe.to_str(), Some("--open-json"), Some("json_argument")));
             assert_eq!(edit(&new, on).as_deref(), Some(new.as_str()), "再加一次不变");
             assert_eq!(edit(&new, None).unwrap(), old);
@@ -129,7 +129,7 @@ mod tests {
         assert!(!new.contains("old") && new.contains("[b]\nc = 2\n"));
         assert_eq!(edit(&mid, None).as_deref(), Some("a = 1\n\n[b]\nc = 2\n"));
         // 写法不同、动了会牵连别的，或者本来就读不懂：不碰。
-        assert_eq!(edit("desktop = { custom_file_handlers = { slimstudio = { label = \"x\" } } }\n", None), None);
+        assert_eq!(edit("desktop = { custom_file_handlers = { peekide = { label = \"x\" } } }\n", None), None);
         assert_eq!(edit(&format!("{HEADER}\nlabel = \"x\"\n\nextra = 1\n"), None), None);
         assert_eq!(edit("not toml", on), None);
     }

@@ -544,7 +544,7 @@ pub fn utf8_locale() -> &'static str {
 }
 
 #[cfg(unix)]
-const ENV_MARK: &str = "__SLIMSTUDIO_ENV__";
+const ENV_MARK: &str = "__PEEKIDE_ENV__";
 
 #[cfg(unix)]
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -661,7 +661,7 @@ mod tests {
 
     #[test]
     fn shell_env_is_parsed() {
-        let out = b"welcome!\n__SLIMSTUDIO_ENV__\0PATH=/a:/b\0MULTI=x\ny=1\0PWD=/x\0_=/usr/bin/env\0";
+        let out = b"welcome!\n__PEEKIDE_ENV__\0PATH=/a:/b\0MULTI=x\ny=1\0PWD=/x\0_=/usr/bin/env\0";
         let vars = parse_shell_env(out).unwrap();
         assert_eq!(vars, [("PATH".into(), "/a:/b".into()), ("MULTI".into(), OsString::from("x\ny=1"))]);
         assert!(parse_shell_env(b"exec: not found").is_none());

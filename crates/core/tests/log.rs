@@ -893,7 +893,7 @@ async fn first_block_then_full() {
 }
 
 /// 约 10 万提交的性能测量：
-/// `cargo test --release -p slimstudio_core --test log performance -- --ignored --nocapture`
+/// `cargo test --release -p peekide_core --test log performance -- --ignored --nocapture`
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
 async fn performance() {

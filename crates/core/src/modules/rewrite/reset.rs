@@ -96,7 +96,7 @@ async fn reset_one(eng: &Arc<Engine>, i: &Item, mode: ResetMode, save_changes: b
             return Ok(());
         }
     }
-    let reason = format!("reset to {target} by SlimStudio");
+    let reason = format!("reset to {target} by PeekIDE");
     let mut out = run(eng, root, mode, &hash, &reason).await?;
     let mut stored = false;
     if save_changes && mode == ResetMode::Keep && matches!(base::classify(&out), Failure::LocalChanges(_)) && !out.ok() {
@@ -148,7 +148,7 @@ pub async fn undo_commit(eng: &Arc<Engine>, a: UndoCommitArgs) -> Result<UndoCom
     let message = full_message(eng, root, &head).await?;
     let files = GitCmd::new(eng, root, "diff-tree").args(["-r", "-z", "--name-only", "--no-renames", &parent, &head]).silent().run_ok().await?;
     let branch = base::current_branch(eng, root).await?;
-    let out = run(eng, root, ResetMode::Soft, &parent, "undo commit by SlimStudio").await?;
+    let out = run(eng, root, ResetMode::Soft, &parent, "undo commit by PeekIDE").await?;
     if !out.ok() {
         return Err(out.to_error("reset"));
     }
@@ -173,7 +173,7 @@ pub async fn undo(eng: &Arc<Engine>, t: &UndoToken) -> Result<Outcome> {
         return Err(RpcError::new("pushedToProtected", "Commits have already been pushed to a protected branch").with(serde_json::json!({"protectedBranch": branch})));
     }
     let mode = if t.soft { ResetMode::Soft } else { ResetMode::Keep };
-    let out = run(eng, root, mode, &before, "undo by SlimStudio").await?;
+    let out = run(eng, root, mode, &before, "undo by PeekIDE").await?;
     use crate::types::HistoryResult::*;
     Ok(if out.ok() {
         success(&head, &before)

@@ -8,7 +8,7 @@ use std::ffi::OsString;
 
 /// macOS 会从正式签名的应用（强化运行时）的环境里去掉 `DYLD_` 开头的变量，用户给程序设的也就到不了程序。
 /// 换个名字带过来，再由 [`main`] 还原。
-const CARRIED: &str = "SLIMSTUDIO_CARRIED_";
+const CARRIED: &str = "PEEKIDE_CARRIED_";
 
 pub fn carry(env: &mut [(OsString, OsString)]) {
     for (k, _) in env {
@@ -141,7 +141,7 @@ mod tests {
     fn test_only_dyld_variables_are_renamed() {
         let mut env: Vec<(OsString, OsString)> = [("DYLD_LIBRARY_PATH", "/a b"), ("PATH", "/bin"), ("MY_DYLD_X", "1")].map(|(k, v)| (k.into(), v.into())).into();
         carry(&mut env);
-        assert_eq!(env.iter().map(|(k, _)| k.to_str().unwrap()).collect::<Vec<_>>(), ["SLIMSTUDIO_CARRIED_DYLD_LIBRARY_PATH", "PATH", "MY_DYLD_X"]);
+        assert_eq!(env.iter().map(|(k, _)| k.to_str().unwrap()).collect::<Vec<_>>(), ["PEEKIDE_CARRIED_DYLD_LIBRARY_PATH", "PATH", "MY_DYLD_X"]);
         assert_eq!(env[0].1, "/a b");
     }
 }

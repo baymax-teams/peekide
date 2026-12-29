@@ -430,7 +430,7 @@ async fn move_head(eng: &Arc<Engine>, root: &Path, old: &Commit, new: &Commit, r
                 return Ok(out);
             }
         }
-        let message = format!("{reflog} by SlimStudio");
+        let message = format!("{reflog} by PeekIDE");
         let o = GitCmd::new(eng, root, "update-ref").args(["-m", &message, "HEAD", &new.hash, &old.hash]).run().await?;
         if !o.ok() {
             if old.tree != new.tree {

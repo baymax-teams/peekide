@@ -198,7 +198,7 @@ async fn rename(eng: &Arc<Engine>, root: &Path, old: &str, new: &str) -> Result<
     if !nested {
         return run(old.into(), new.into()).await;
     }
-    let tmp = format!("slimstudio-tmp-{}", crate::util::random_id());
+    let tmp = format!("peekide-tmp-{}", crate::util::random_id());
     run(old.into(), tmp.clone()).await?;
     if let Err(e) = run(tmp.clone(), new.into()).await {
         run(tmp, old.into()).await?;

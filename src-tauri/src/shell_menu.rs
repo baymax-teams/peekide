@@ -8,9 +8,9 @@ use std::path::Path;
 use winreg::enums::HKEY_CURRENT_USER;
 use winreg::{RegKey, HKEY};
 
-const PROG_ID: &str = "SlimStudio.File";
-const NAME: &str = "SlimStudio";
-const CAPABILITIES: &str = r"Software\SlimStudio\Capabilities";
+const PROG_ID: &str = "PeekIDE.File";
+const NAME: &str = "PeekIDE";
+const CAPABILITIES: &str = r"Software\PeekIDE\Capabilities";
 
 /// 编辑器认识的文本类文件。图片、压缩包等不加：我们不是合适的打开方式。
 const EXTENSIONS: &str = "java kt kts groovy gradle scala js mjs cjs jsx ts mts cts tsx vue svelte astro py pyi go rs c h cc cpp cxx hpp cs swift rb php lua dart r sql sh bash zsh bat cmd ps1 \
@@ -74,7 +74,7 @@ impl Writer {
 fn sync_in(root: HKEY, prefix: &str, exe: &Path, open_with: bool, folder_menu: bool) -> Result<bool> {
     let mut w = Writer { root: RegKey::predef(root), prefix: prefix.into(), changed: false };
     let exe = exe.to_string_lossy();
-    let file = exe.rsplit('\\').next().unwrap_or("slimstudio.exe").to_string();
+    let file = exe.rsplit('\\').next().unwrap_or("peekide.exe").to_string();
     let open = format!("\"{exe}\" \"%1\"");
     let icon = format!("\"{exe}\",0");
     let class = format!(r"Software\Classes\{PROG_ID}");
@@ -82,16 +82,16 @@ fn sync_in(root: HKEY, prefix: &str, exe: &Path, open_with: bool, folder_menu: b
 
     // 其他工具用链接把文件和行号交过来。
     if open_with {
-        w.set(r"Software\Classes\slimstudio", "", "URL:SlimStudio")?;
-        w.set(r"Software\Classes\slimstudio", "URL Protocol", "")?;
-        w.set(r"Software\Classes\slimstudio\DefaultIcon", "", &icon)?;
-        w.set(r"Software\Classes\slimstudio\shell\open\command", "", &format!("\"{exe}\" {} \"%1\"", crate::open::OPEN_URL))?;
+        w.set(r"Software\Classes\peekide", "", "URL:PeekIDE")?;
+        w.set(r"Software\Classes\peekide", "URL Protocol", "")?;
+        w.set(r"Software\Classes\peekide\DefaultIcon", "", &icon)?;
+        w.set(r"Software\Classes\peekide\shell\open\command", "", &format!("\"{exe}\" {} \"%1\"", crate::open::OPEN_URL))?;
     } else {
-        w.remove_tree(r"Software\Classes\slimstudio")?;
+        w.remove_tree(r"Software\Classes\peekide")?;
     }
 
     if open_with {
-        w.set(&class, "", "SlimStudio")?;
+        w.set(&class, "", "PeekIDE")?;
         w.set(&format!(r"{class}\DefaultIcon"), "", &icon)?;
         w.set(&format!(r"{class}\shell\open"), "FriendlyAppName", NAME)?;
         w.set(&format!(r"{class}\shell\open\command"), "", &open)?;
@@ -100,7 +100,7 @@ fn sync_in(root: HKEY, prefix: &str, exe: &Path, open_with: bool, folder_menu: b
         w.set(CAPABILITIES, "ApplicationName", NAME)?;
         w.set(CAPABILITIES, "ApplicationDescription", "Read, review, run and ship the code AI writes")?;
         w.set(CAPABILITIES, "ApplicationIcon", &icon)?;
-        w.set(&format!(r"{CAPABILITIES}\UrlAssociations"), "slimstudio", "slimstudio")?;
+        w.set(&format!(r"{CAPABILITIES}\UrlAssociations"), "peekide", "peekide")?;
         w.set(r"Software\RegisteredApplications", NAME, CAPABILITIES)?;
     }
     for e in extensions() {
@@ -120,9 +120,9 @@ fn sync_in(root: HKEY, prefix: &str, exe: &Path, open_with: bool, folder_menu: b
         w.remove_tree(&class)?;
     }
 
-    for (key, arg) in [(r"Software\Classes\Directory\shell\SlimStudio", "%1"), (r"Software\Classes\Directory\Background\shell\SlimStudio", "%V")] {
+    for (key, arg) in [(r"Software\Classes\Directory\shell\PeekIDE", "%1"), (r"Software\Classes\Directory\Background\shell\PeekIDE", "%V")] {
         if folder_menu {
-            w.set(key, "", if chinese() { "在 SlimStudio 中打开" } else { "Open in SlimStudio" })?;
+            w.set(key, "", if chinese() { "在 PeekIDE 中打开" } else { "Open in PeekIDE" })?;
             w.set(key, "Icon", &icon)?;
             w.set(&format!(r"{key}\command"), "", &format!("\"{exe}\" \"{arg}\""))?;
         } else {
@@ -143,7 +143,7 @@ mod tests {
     /// 全部写在 HKCU 下一个临时的键里，不碰用户真正的登记。
     #[test]
     fn registers_without_taking_over_and_cleans_up() {
-        let base = format!(r"Software\SlimStudioTest-{}", slimstudio_core::util::random_id());
+        let base = format!(r"Software\PeekIDETest-{}", peekide_core::util::random_id());
         let prefix = format!(r"{base}\");
         let root = RegKey::predef(HKEY_CURRENT_USER);
         let get = |k: &str, n: &str| root.open_subkey(format!("{prefix}{k}")).and_then(|k| k.get_value::<String, _>(n)).ok();
@@ -153,28 +153,28 @@ mod tests {
         set(r"Software\Classes\.java\OpenWithProgids", "Other.java", "");
         set(r"Software\RegisteredApplications", "Other", "x");
 
-        let exe = Path::new(r"C:\软件\Slim Studio\slimstudio.exe");
+        let exe = Path::new(r"C:\软件\Peek IDE\peekide.exe");
         let sync = |o, f| sync_in(HKEY_CURRENT_USER, &prefix, exe, o, f).unwrap();
         assert!(sync(true, true));
         assert!(!sync(true, true), "没有变化时不再写");
         assert_eq!(get(r"Software\Classes\.java", "").as_deref(), Some("Other.java"), "不抢默认程序");
         assert_eq!(get(r"Software\Classes\.java\OpenWithProgids", PROG_ID).as_deref(), Some(""));
-        assert_eq!(get(r"Software\Classes\SlimStudio.File\shell\open\command", "").as_deref(), Some(r#""C:\软件\Slim Studio\slimstudio.exe" "%1""#));
-        assert_eq!(get(r"Software\SlimStudio\Capabilities\FileAssociations", ".rs").as_deref(), Some(PROG_ID));
-        assert_eq!(get(r"Software\Classes\Applications\slimstudio.exe\SupportedTypes", ".py").as_deref(), Some(""));
-        assert_eq!(get(r"Software\Classes\Directory\Background\shell\SlimStudio\command", "").as_deref(), Some(r#""C:\软件\Slim Studio\slimstudio.exe" "%V""#));
+        assert_eq!(get(r"Software\Classes\PeekIDE.File\shell\open\command", "").as_deref(), Some(r#""C:\软件\Peek IDE\peekide.exe" "%1""#));
+        assert_eq!(get(r"Software\PeekIDE\Capabilities\FileAssociations", ".rs").as_deref(), Some(PROG_ID));
+        assert_eq!(get(r"Software\Classes\Applications\peekide.exe\SupportedTypes", ".py").as_deref(), Some(""));
+        assert_eq!(get(r"Software\Classes\Directory\Background\shell\PeekIDE\command", "").as_deref(), Some(r#""C:\软件\Peek IDE\peekide.exe" "%V""#));
         // 换了安装位置，跟着改。
-        assert!(sync_in(HKEY_CURRENT_USER, &prefix, Path::new(r"D:\s\slimstudio.exe"), true, false).unwrap());
-        assert_eq!(get(r"Software\Classes\slimstudio\shell\open\command", "").as_deref(), Some(r#""D:\s\slimstudio.exe" --open-url "%1""#));
-        assert_eq!(get(r"Software\Classes\Directory\shell\SlimStudio", ""), None);
+        assert!(sync_in(HKEY_CURRENT_USER, &prefix, Path::new(r"D:\s\peekide.exe"), true, false).unwrap());
+        assert_eq!(get(r"Software\Classes\peekide\shell\open\command", "").as_deref(), Some(r#""D:\s\peekide.exe" --open-url "%1""#));
+        assert_eq!(get(r"Software\Classes\Directory\shell\PeekIDE", ""), None);
         // 两个开关互不影响。
         assert!(sync(false, true));
-        assert_eq!(get(r"Software\Classes\slimstudio\shell\open\command", ""), None);
-        assert!(get(r"Software\Classes\Directory\shell\SlimStudio", "").is_some());
+        assert_eq!(get(r"Software\Classes\peekide\shell\open\command", ""), None);
+        assert!(get(r"Software\Classes\Directory\shell\PeekIDE", "").is_some());
         // 清除：自己的都没了，别人的都在。
         assert!(sync(false, false));
         assert!(!sync(false, false));
-        for k in [r"Software\Classes\SlimStudio.File", r"Software\Classes\slimstudio", r"Software\Classes\Applications\slimstudio.exe", CAPABILITIES] {
+        for k in [r"Software\Classes\PeekIDE.File", r"Software\Classes\peekide", r"Software\Classes\Applications\peekide.exe", CAPABILITIES] {
             assert!(root.open_subkey(format!("{prefix}{k}")).is_err(), "{k}");
         }
         assert_eq!(get(r"Software\Classes\.java\OpenWithProgids", PROG_ID), None);

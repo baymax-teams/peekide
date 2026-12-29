@@ -1,8 +1,8 @@
 //! 补丁往返的字节保真与整体撤回：编码、BOM、换行、文件模式、目录与文件互换。
 mod common;
 use common::{TestEnv, TestRepo};
-use slimstudio_core::engine::Project;
-use slimstudio_core::modules::shelf::load_content;
+use peekide_core::engine::Project;
+use peekide_core::modules::shelf::load_content;
 use serde_json::{json, Value};
 
 const BOM: &str = "\u{feff}";

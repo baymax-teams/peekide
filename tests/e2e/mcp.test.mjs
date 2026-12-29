@@ -10,7 +10,7 @@ test('开启、复制配置、调用、更换口令、关闭', () =>
   open(async (page) => {
     await page.evaluate(async () => void (await import('/src/services.ts')).services.openSettings('mcp'));
     const box = dialog(page);
-    const toggle = box.getByText('Let AI clients use SlimStudio (MCP server)');
+    const toggle = box.getByText('Let AI clients use PeekIDE (MCP server)');
     await toggle.click();
     await box.getByText('claude mcp add').waitFor();
     // 页面上不显示口令，复制出来的才有。
@@ -18,8 +18,8 @@ test('开启、复制配置、调用、更换口令、关闭', () =>
     await shot(page, 'mcp');
     await box.getByRole('button', { name: 'Copy' }).last().click();
     const config = await until(() => page.evaluate(() => navigator.clipboard.readText().then((t) => (t.includes('mcpServers') ? JSON.parse(t) : null), () => null)), 'copied').catch(() => null)
-      ?? { mcpServers: { slimstudio: await page.evaluate(async () => { const s = await (await import('/src/api/client.ts')).rpc('mcp.status', {}); return { url: s.url, headers: { Authorization: `Bearer ${s.token}` } }; }) } };
-    const { url, headers } = config.mcpServers.slimstudio;
+      ?? { mcpServers: { peekide: await page.evaluate(async () => { const s = await (await import('/src/api/client.ts')).rpc('mcp.status', {}); return { url: s.url, headers: { Authorization: `Bearer ${s.token}` } }; }) } };
+    const { url, headers } = config.mcpServers.peekide;
     const call = (h = headers) => fetch(url, { method: 'POST', headers: { ...h, 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_projects', arguments: {} } }) });
     const r = await call();
     assert.equal(r.status, 200);

@@ -66,7 +66,7 @@ fn start(eng: Weak<Engine>, id: String, dir: &Path) -> Option<Watch> {
                 for x in &e.paths {
                     let Ok(r) = x.strip_prefix(&base) else { continue };
                     let r = r.to_string_lossy().replace('\\', "/");
-                    if !r.is_empty() && !r.split('/').any(|c| NOISY.contains(&c) || c.starts_with(".slimstudio-tmp-")) {
+                    if !r.is_empty() && !r.split('/').any(|c| NOISY.contains(&c) || c.starts_with(".peekide-tmp-")) {
                         p.paths.insert(r);
                     }
                 }

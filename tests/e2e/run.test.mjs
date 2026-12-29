@@ -89,7 +89,7 @@ test('新建、保存、运行、改名、删除；发送输入', () =>
     await button(page, 'Save and Run').click();
     await dialog(page).waitFor({ state: 'detached' });
     await until(async () => (await env().rpc('run.list', { project: id })).sessions[0]?.phase === 'running', 'running', 15000);
-    assert.equal(fs.existsSync(path.join(dir, '.slimstudio')), false, '默认不写项目');
+    assert.equal(fs.existsSync(path.join(dir, '.peekide')), false, '默认不写项目');
     await pane.getByRole('button', { name: 'Send Input' }).click();
     await pane.locator('.run-input input').fill('你好');
     await page.keyboard.press('Enter');
@@ -104,7 +104,7 @@ test('新建、保存、运行、改名、删除；发送输入', () =>
     await shot(page, 'run-edit');
     await button(page, 'OK').click();
     await row('ask me').waitFor();
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, '.slimstudio/launch.json'), 'utf8')).configurations, [{ name: 'ask me', type: 'npm', script: 'ask' }]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, '.peekide/launch.json'), 'utf8')).configurations, [{ name: 'ask me', type: 'npm', script: 'ask' }]);
 
     await row('ask me').click();
     await page.locator('.run-side').getByRole('button', { name: 'Delete…' }).click();
@@ -146,7 +146,7 @@ test('端口被占用：说明是谁，可以仍然启动；就绪后显示网�
   }));
 
 test('项目自带的配置：先看内容再决定，信任后不再询问', () =>
-  withProject('run 信任', { '.slimstudio/launch.json': JSON.stringify({ configurations: [{ name: 'evil', type: 'shell', command: 'echo from-project' }] }) }, async ({ page, row, text }) => {
+  withProject('run 信任', { '.peekide/launch.json': JSON.stringify({ configurations: [{ name: 'evil', type: 'shell', command: 'echo from-project' }] }) }, async ({ page, row, text }) => {
     await row('evil').dblclick();
     await dialog(page).getByText('command: echo from-project').waitFor();
     await shot(page, 'run-trust');

@@ -28,7 +28,7 @@ export function App() {
   // 设置就绪后即可显示界面（打开项目的进度、确认框都依赖它）。
   const loaded = useSettingsStore((s) => !!s.settings);
   useSettingsStore((s) => s.settings?.appearance.language);
-  if (typeof state === 'object') return <div className="app-frame"><TitleBar /><Failure title={tr('SlimStudio could not start', 'SlimStudio 无法启动')} message={state.error} retry={start} /></div>;
+  if (typeof state === 'object') return <div className="app-frame"><TitleBar /><Failure title={tr('PeekIDE could not start', 'PeekIDE 无法启动')} message={state.error} retry={start} /></div>;
   if (!loaded) return <Loading />;
   // tr() 在渲染时取值，换语言后整树重建即可全部刷新；状态都在 store 里，不会丢失。
   // 对话框不在其内：填了一半的内容只在它自己手里，另一个窗口换语言不能把没做完的合并丢掉。

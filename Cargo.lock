@@ -3169,6 +3169,93 @@ dependencies = [
 ]
 
 [[package]]
+name = "peekide"
+version = "0.6.3"
+dependencies = [
+ "objc2-app-kit",
+ "peekide-core",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-clipboard-manager",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tauri-plugin-window-state",
+ "tempfile",
+ "tokio",
+ "toml 1.2.3+spec-1.1.0",
+ "webview2-com",
+ "windows",
+ "windows-version",
+ "winreg 0.55.0",
+]
+
+[[package]]
+name = "peekide-core"
+version = "0.6.3"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chardetng",
+ "chrono",
+ "dirs 6.0.0",
+ "encoding_rs",
+ "flate2",
+ "futures-util",
+ "ignore",
+ "libc",
+ "notify",
+ "once_cell",
+ "parking_lot",
+ "portable-pty",
+ "rand 0.9.5",
+ "regex",
+ "roxmltree",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "similar-asserts",
+ "tar",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
+ "tokio-util",
+ "windows-sys 0.61.2",
+ "winreg 0.55.0",
+]
+
+[[package]]
+name = "peekide-devserver"
+version = "0.6.3"
+dependencies = [
+ "axum",
+ "peekide-core",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-stream",
+]
+
+[[package]]
+name = "peekide-server"
+version = "0.6.3"
+dependencies = [
+ "axum",
+ "peekide-core",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-stream",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4321,93 +4408,6 @@ name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
-
-[[package]]
-name = "slimstudio"
-version = "0.6.3"
-dependencies = [
- "objc2-app-kit",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "slimstudio-core",
- "tauri",
- "tauri-build",
- "tauri-plugin-clipboard-manager",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tauri-plugin-window-state",
- "tempfile",
- "tokio",
- "toml 1.2.3+spec-1.1.0",
- "webview2-com",
- "windows",
- "windows-version",
- "winreg 0.55.0",
-]
-
-[[package]]
-name = "slimstudio-core"
-version = "0.6.3"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "chardetng",
- "chrono",
- "dirs 6.0.0",
- "encoding_rs",
- "flate2",
- "futures-util",
- "ignore",
- "libc",
- "notify",
- "once_cell",
- "parking_lot",
- "portable-pty",
- "rand 0.9.5",
- "regex",
- "roxmltree",
- "serde",
- "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "similar-asserts",
- "tar",
- "tempfile",
- "tokio",
- "tokio-tungstenite",
- "tokio-util",
- "windows-sys 0.61.2",
- "winreg 0.55.0",
-]
-
-[[package]]
-name = "slimstudio-devserver"
-version = "0.6.3"
-dependencies = [
- "axum",
- "serde",
- "serde_json",
- "slimstudio-core",
- "tokio",
- "tokio-stream",
-]
-
-[[package]]
-name = "slimstudio-server"
-version = "0.6.3"
-dependencies = [
- "axum",
- "serde",
- "serde_json",
- "slimstudio-core",
- "tempfile",
- "tokio",
- "tokio-stream",
-]
 
 [[package]]
 name = "smallvec"

@@ -190,8 +190,8 @@ fn hello(p: &Value) -> Value {
     let want = p["protocolVersion"].as_str().unwrap_or_default();
     let v = VERSIONS.iter().find(|v| **v == want).unwrap_or(&VERSIONS[0]);
     json!({
-        "protocolVersion": v, "capabilities": {"tools": {}}, "serverInfo": {"name": "slimstudio", "version": env!("CARGO_PKG_VERSION")},
-        "instructions": "SlimStudio is the user's IDE. Use these tools to start and stop the programs the user has configured, read their console output, look at uncommitted changes and search the open projects. Call start_round before you begin a task so the user can review exactly what you changed, and read review_comments when the user says they have left feedback. When you have finished, use open to show the user the changes. Programs keep running in the IDE where the user can see them.",
+        "protocolVersion": v, "capabilities": {"tools": {}}, "serverInfo": {"name": "peekide", "version": env!("CARGO_PKG_VERSION")},
+        "instructions": "PeekIDE is the user's IDE. Use these tools to start and stop the programs the user has configured, read their console output, look at uncommitted changes and search the open projects. Call start_round before you begin a task so the user can review exactly what you changed, and read review_comments when the user says they have left feedback. When you have finished, use open to show the user the changes. Programs keep running in the IDE where the user can see them.",
     })
 }
 
@@ -209,7 +209,7 @@ fn clip(t: &str) -> String {
 fn explain(e: &RpcError) -> String {
     let d = e.details.clone().unwrap_or_default();
     match e.code.as_str() {
-        "untrustedRun" => "This configuration came with the project and the user has not approved it yet. Ask the user to run it once in SlimStudio.".into(),
+        "untrustedRun" => "This configuration came with the project and the user has not approved it yet. Ask the user to run it once in PeekIDE.".into(),
         "portBusy" => format!("Port {} is already in use by {}.", d["port"], d["owner"]["program"].as_str().unwrap_or("another program")),
         "dependenciesMissing" => format!("Dependencies are not installed. Run `{}` in {} first.", d["command"].as_str().unwrap_or(""), d["path"].as_str().unwrap_or("")),
         _ => e.message.clone(),
@@ -229,7 +229,7 @@ fn tools() -> Value {
         tool("test_results", "Results of the tests run by a Maven or Gradle configuration, with failure messages.", json!({"project": project, "name": name}), &["name"], true),
         tool("list_changes", "List files with uncommitted changes.", json!({"project": project}), &[], true),
         tool("diff", "Unified diff of uncommitted changes compared with the last commit.", json!({"project": project, "path": {"type": "string", "description": "Limit to this file or directory, relative to the repository."}}), &[], true),
-        tool("open", "Bring SlimStudio to the front and show the user something: the changes to review, or a file at a line. A project that is not open yet is opened when its absolute path is given.", json!({"project": {"type": "string", "description": "Project name, or its absolute path. May be omitted when only one project is open."}, "path": {"type": "string", "description": "A file, relative to the project or absolute. Omit to show all changes."}, "line": {"type": "integer", "minimum": 1}, "changes": {"type": "boolean", "description": "Show the changes in the file rather than the file itself. Default false."}}), &[], false),
+        tool("open", "Bring PeekIDE to the front and show the user something: the changes to review, or a file at a line. A project that is not open yet is opened when its absolute path is given.", json!({"project": {"type": "string", "description": "Project name, or its absolute path. May be omitted when only one project is open."}, "path": {"type": "string", "description": "A file, relative to the project or absolute. Omit to show all changes."}, "line": {"type": "integer", "minimum": 1}, "changes": {"type": "boolean", "description": "Show the changes in the file rather than the file itself. Default false."}}), &[], false),
         tool("start_round", "Mark the start of a task. The user can then see everything that changed from this point, committed or not, as one set. Does not touch files, the index or branches.", json!({"project": project, "title": {"type": "string", "description": "A few words about the task."}}), &[], false),
         tool("review_comments", "Read the review comments the user has left on lines of code, with an id, file, line and the code they refer to.", json!({"project": project}), &[], true),
         tool("resolve_comment", "Mark a review comment as handled, with a short note on what you did.", json!({"project": project, "id": {"type": "string"}, "note": {"type": "string"}}), &["id"], false),
@@ -264,7 +264,7 @@ fn find_project(eng: &Engine, want: Option<&str>) -> Result<Arc<Project>> {
     let list = || all.iter().map(|p| format!("{} ({})", name(p), p.path.display())).collect::<Vec<_>>().join(", ");
     match want.map(str::trim).filter(|w| !w.is_empty()) {
         None if all.len() == 1 => Ok(all[0].clone()),
-        None if all.is_empty() => Err(RpcError::not_found("No project is open in SlimStudio")),
+        None if all.is_empty() => Err(RpcError::not_found("No project is open in PeekIDE")),
         None => Err(RpcError::invalid(format!("Several projects are open, name one of: {}", list()))),
         Some(w) => {
             let same = |a: &str| a.replace('\\', "/").trim_end_matches('/').eq_ignore_ascii_case(w.replace('\\', "/").trim_end_matches('/'));
@@ -300,14 +300,14 @@ async fn call(eng: &Arc<Engine>, tool: &str, a: Value) -> Result<String> {
             None => None,
         };
         eng.emit("outside.open", json!({"directory": dir, "file": file, "line": a.line, "review": if file.is_none() { Some("round") } else if a.changes { Some("changes") } else { None }}));
-        return Ok("Shown in SlimStudio.".into());
+        return Ok("Shown in PeekIDE.".into());
     }
     let p = find_project(eng, a.project.as_deref())?;
     match tool {
         "list_run_configurations" => {
             let l = route(eng, "run.list", json!({"project": p.id})).await?;
             let v: Vec<String> = l["configs"].as_array().into_iter().flatten().map(|c| format!("{}\t{}\t{}", c["name"].as_str().unwrap_or(""), c["type"].as_str().unwrap_or(""), latest(&l, &c["id"]).map_or("not started".into(), |s| state(&s)))).collect();
-            Ok(if v.is_empty() { "The project has no run configurations. The user can add them in SlimStudio.".into() } else { v.join("\n") })
+            Ok(if v.is_empty() { "The project has no run configurations. The user can add them in PeekIDE.".into() } else { v.join("\n") })
         }
         "start" => {
             let (id, _) = session(eng, &p, &a.name).await?;

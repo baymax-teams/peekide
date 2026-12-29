@@ -1,4 +1,4 @@
-//! 开发/自动化测试用桥接：把 slimstudio_core 的 rpc 暴露到 127.0.0.1，供浏览器里的前端调用。
+//! 开发/自动化测试用桥接：把 peekide_core 的 rpc 暴露到 127.0.0.1，供浏览器里的前端调用。
 //! 不随正式应用分发。所有请求都必须携带启动时打印的令牌。
 use axum::{
     extract::{Query, State},
@@ -7,7 +7,7 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use slimstudio_core::{events::AppEvent, Engine, EngineOptions};
+use peekide_core::{events::AppEvent, Engine, EngineOptions};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::HashMap, convert::Infallible, path::PathBuf, sync::Arc};
@@ -48,7 +48,7 @@ async fn call(State(app): State<App>, method: Method, headers: HeaderMap, body: 
     };
     let eng = app.eng.clone();
     // 与桌面壳一致：浏览器断开不应中断正在执行的 git 操作。
-    let res = tokio::spawn(async move { slimstudio_core::rpc::rpc(&eng, &c.cmd, c.args).await }).await;
+    let res = tokio::spawn(async move { peekide_core::rpc::rpc(&eng, &c.cmd, c.args).await }).await;
     cors(match res {
         Ok(Ok(v)) => Json(json!({"ok": v})).into_response(),
         Ok(Err(e)) => Json(json!({"err": e})).into_response(),
@@ -68,11 +68,11 @@ async fn events(State(app): State<App>, Query(q): Query<HashMap<String, String>>
 
 #[tokio::main]
 async fn main() {
-    slimstudio_core::helper::maybe_run_helper();
+    peekide_core::helper::maybe_run_helper();
     let var = |k: &str| std::env::var(k).ok();
-    let port: Option<u16> = var("SLIMSTUDIO_DEV_PORT").and_then(|p| p.parse().ok());
-    let token = var("SLIMSTUDIO_DEV_TOKEN").unwrap_or_else(slimstudio_core::util::random_id);
-    let data_dir = var("SLIMSTUDIO_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("slimstudio-dev"));
+    let port: Option<u16> = var("PEEKIDE_DEV_PORT").and_then(|p| p.parse().ok());
+    let token = var("PEEKIDE_DEV_TOKEN").unwrap_or_else(peekide_core::util::random_id);
+    let data_dir = var("PEEKIDE_DATA_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("peekide-dev"));
     let (tx, _) = broadcast::channel(4096);
     let sink_tx = tx.clone();
     let eng = Engine::new(EngineOptions {
@@ -85,12 +85,12 @@ async fn main() {
     .await
     .expect("engine");
     // 测试时不往真正的回收站里放东西。
-    if let Some(dir) = var("SLIMSTUDIO_TRASH") {
-        *eng.state.get::<slimstudio_core::modules::changes::trash::TrashOverride>().0.write() = Some(dir.into());
+    if let Some(dir) = var("PEEKIDE_TRASH") {
+        *eng.state.get::<peekide_core::modules::changes::trash::TrashOverride>().0.write() = Some(dir.into());
     }
     // 测试不读这台电脑上其他 IDE 真正的配置。
-    if let Some(dir) = var("SLIMSTUDIO_IDE_CONFIG") {
-        *eng.state.get::<slimstudio_core::modules::ide::Override>().0.write() = Some(dir.into());
+    if let Some(dir) = var("PEEKIDE_IDE_CONFIG") {
+        *eng.state.get::<peekide_core::modules::ide::Override>().0.write() = Some(dir.into());
     }
     let app = App { eng, tx, token: Arc::new(token.clone()) };
     let router = Router::new()
@@ -105,6 +105,6 @@ async fn main() {
         (_, r) => r,
     }
     .expect("bind");
-    println!("slimstudio devserver http://{} token={token}", l.local_addr().unwrap());
+    println!("peekide devserver http://{} token={token}", l.local_addr().unwrap());
     axum::serve(l, router).await.unwrap();
 }

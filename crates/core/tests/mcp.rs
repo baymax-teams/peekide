@@ -37,7 +37,7 @@ async fn an_ai_client_can_run_and_inspect_a_project() {
 
     let (_, b) = post(&url, &token, r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{}}}"#).await;
     let v: Value = serde_json::from_str(&b).unwrap();
-    assert_eq!((&v["result"]["protocolVersion"], &v["result"]["serverInfo"]["name"]), (&json!("2025-03-26"), &json!("slimstudio")));
+    assert_eq!((&v["result"]["protocolVersion"], &v["result"]["serverInfo"]["name"]), (&json!("2025-03-26"), &json!("peekide")));
     assert_eq!(post(&url, &token, r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).await, (202, String::new()));
     let (_, b) = post(&url, &token, r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).await;
     assert!(b.contains("\"read_output\"") && b.contains("inputSchema"));
@@ -79,10 +79,10 @@ async fn an_ai_client_can_run_and_inspect_a_project() {
     assert!(tokio::net::TcpStream::connect(url.strip_prefix("http://").unwrap().split('/').next().unwrap()).await.is_err());
 }
 
-/// `slimstudio mcp`：标准输入输出接到正在运行的服务；关掉之后同一条连接上说明原因。
+/// `peekide mcp`：标准输入输出接到正在运行的服务；关掉之后同一条连接上说明原因。
 #[tokio::test(flavor = "multi_thread")]
 async fn tools_can_connect_through_the_command() {
-    use slimstudio_core::modules::mcp::bridge;
+    use peekide_core::modules::mcp::bridge;
     #[derive(Clone, Default)]
     struct Out(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
     impl std::io::Write for Out {
@@ -124,7 +124,7 @@ async fn tools_can_connect_through_the_command() {
     .await;
     assert_eq!(l.len(), 5, "通知没有回答");
     assert!(text(&l[1]).contains("shop"));
-    assert_eq!(text(&l[2]), "Shown in SlimStudio.");
+    assert_eq!(text(&l[2]), "Shown in PeekIDE.");
     assert!(l[3]["result"]["isError"] == true && l[4]["result"]["isError"] == true);
     let shown = env.events_named("outside.open");
     assert_eq!(shown.len(), 1);

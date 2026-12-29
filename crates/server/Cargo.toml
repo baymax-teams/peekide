@@ -1,12 +1,12 @@
 [package]
-name = "slimstudio-server"
+name = "peekide-server"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish = false
 
 [dependencies]
-slimstudio-core.workspace = true
+peekide-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

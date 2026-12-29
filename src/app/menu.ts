@@ -94,8 +94,8 @@ export function mainMenu(): TopMenu[] {
   const file = currentFile();
   const menus: (TopMenu | false)[] = [
     isMac && {
-      id: 'app', text: 'SlimStudio',
-      items: ['app.about', ...only(['app.checkUpdates']), '-', 'app.settings', '-', system('Services', tr('Services', '服务')), '-', system('Hide', tr('Hide SlimStudio', '隐藏 SlimStudio')), system('HideOthers', tr('Hide Others', '隐藏其他')), system('ShowAll', tr('Show All', '全部显示')), '-', 'app.quit'],
+      id: 'app', text: 'PeekIDE',
+      items: ['app.about', ...only(['app.checkUpdates']), '-', 'app.settings', '-', system('Services', tr('Services', '服务')), '-', system('Hide', tr('Hide PeekIDE', '隐藏 PeekIDE')), system('HideOthers', tr('Hide Others', '隐藏其他')), system('ShowAll', tr('Show All', '全部显示')), '-', 'app.quit'],
     },
     {
       id: 'file', text: tr('File', '文件'),

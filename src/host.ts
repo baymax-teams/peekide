@@ -1,6 +1,6 @@
 /**
  * 页面由别的程序提供时（如 DSH 插件），那个程序在页面里写明接口在哪、哪些功能不提供：
- * `<meta name="slimstudio-host" content='{"base":"/prefix","platform":"linux","home":"/home/me","without":["desktop","terminal"]}'>`。
+ * `<meta name="peekide-host" content='{"base":"/prefix","platform":"linux","home":"/home/me","without":["desktop","terminal"]}'>`。
  * 接口与页面同源：`<base>/rpc`、`<base>/events`、`<base>/folders`。登录、来源与命令的检查由那个程序负责，
  * 这里的 without 只决定界面上显示什么。
  */
@@ -17,7 +17,7 @@ export interface HostPage {
 }
 
 function read(): HostPage | null {
-  const text = typeof document === 'undefined' ? null : document.querySelector('meta[name="slimstudio-host"]')?.getAttribute('content');
+  const text = typeof document === 'undefined' ? null : document.querySelector('meta[name="peekide-host"]')?.getAttribute('content');
   if (!text) return null;
   const h = JSON.parse(text);
   return { base: String(h.base), name: h.name, platform: h.platform, home: h.home, without: Array.isArray(h.without) ? h.without : [] };
@@ -46,7 +46,7 @@ export interface HostChat {
   /** 此刻在那个程序里打开着的。 */
   current?: boolean;
 }
-/** 那个程序另外能做的事。由它的脚本在页面启动之前放在 `window.slimstudioHost` 上，可以只给一部分。 */
+/** 那个程序另外能做的事。由它的脚本在页面启动之前放在 `window.peekideHost` 上，可以只给一部分。 */
 export interface HostLink {
   /** 页面能打开文件之后登记：之前攒下的立刻交出来，以后有新的随时再交。path 为绝对路径，line 从 1 起，project 是要打开的项目。 */
   onOpen?(open: (file: HostFile) => void): void;
@@ -66,4 +66,4 @@ export interface HostFile {
   path: string;
   line?: number;
 }
-export const hostLink = (): HostLink => (host && (window as { slimstudioHost?: HostLink }).slimstudioHost) || {};
+export const hostLink = (): HostLink => (host && (window as { peekideHost?: HostLink }).peekideHost) || {};

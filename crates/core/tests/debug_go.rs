@@ -110,7 +110,7 @@ fn link(from: &Path, to: &Path) {
 /// 准备好 Delve：没有缓存时走一遍真正的“先询问、再安装”。没有 Go 时返回 None。
 async fn project() -> Option<D> {
     if std::process::Command::new("go").arg("version").output().is_err() {
-        let must = std::env::var("SLIMSTUDIO_REQUIRE_LANG").unwrap_or_default();
+        let must = std::env::var("PEEKIDE_REQUIRE_LANG").unwrap_or_default();
         assert!(!must.split(' ').any(|l| l == "go"), "go is required");
         return None;
     }

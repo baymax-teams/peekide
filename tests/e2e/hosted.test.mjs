@@ -20,7 +20,7 @@ const make = (name) => {
 /** 那个程序的替身：在页面自己的脚本之前放好接口。 */
 const host = (page, waiting = []) => page.addInitScript((waiting) => {
   const h = (window.host = { waiting, open: null, sent: [], shown: [], kept: [], fail: '' });
-  window.slimstudioHost = {
+  window.peekideHost = {
     onOpen: (open) => { h.open = open; for (const f of h.waiting.splice(0)) open(f); },
     keep: (call) => void h.kept.push(call),
     chats: {
@@ -32,7 +32,7 @@ const host = (page, waiting = []) => page.addInitScript((waiting) => {
 }, waiting);
 const tab = (page) => page.locator('[data-editor-area] [role=tab][aria-selected=true]').innerText().then((t) => t.trim());
 const project = (page) => page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project?.path);
-const hosted = { skip: !process.env.SLIMSTUDIO_HOSTED && '页面不是由别的程序提供的' };
+const hosted = { skip: !process.env.PEEKIDE_HOSTED && '页面不是由别的程序提供的' };
 
 test('打开文件：启动前攒下的、当前项目里的、别的项目里的；没保存时先问', hosted, () => {
   const [one, two] = [make('来源 一'), make('来源 二')];

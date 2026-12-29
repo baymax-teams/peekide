@@ -17,13 +17,13 @@ function AboutDialog({ close }: DialogProps<void>) {
   const [info, setInfo] = useState<AppInfo | null>(null);
   useEffect(() => void rpc('app.info', {}).then(setInfo, () => {}), []);
   const update = getAction('app.checkUpdates');
-  const text = info ? [`SlimStudio ${info.version}`, `${PLATFORM[info.platform]} · Git ${info.git.version || '—'}`, info.git.path].filter(Boolean).join('\n') : '';
+  const text = info ? [`PeekIDE ${info.version}`, `${PLATFORM[info.platform]} · Git ${info.git.version || '—'}`, info.git.path].filter(Boolean).join('\n') : '';
   return (
-    <Dialog title={tr('About SlimStudio', '关于 SlimStudio')} width={460} onOk={() => close()} okText={tr('Close', '关闭')} cancelText={null} extraButtons={[...(update?.isVisible?.() ? [{ text: tr('Check for Updates…', '检查更新…'), run: () => (close(), void update.run()) }] : []), { text: tr('Copy and Close', '复制并关闭'), run: () => (void services.copyToClipboard(text), close()) }]}>
+    <Dialog title={tr('About PeekIDE', '关于 PeekIDE')} width={460} onOk={() => close()} okText={tr('Close', '关闭')} cancelText={null} extraButtons={[...(update?.isVisible?.() ? [{ text: tr('Check for Updates…', '检查更新…'), run: () => (close(), void update.run()) }] : []), { text: tr('Copy and Close', '复制并关闭'), run: () => (void services.copyToClipboard(text), close()) }]}>
       <div className="about">
         <Logo size={56} />
         <div className="about-body selectable">
-          <div className="about-name">SlimStudio {info?.version}</div>
+          <div className="about-name">PeekIDE {info?.version}</div>
           <div>{tr('AI writes the code. You take a peek.', 'AI 负责写，你负责看一眼。')}</div>
           {info && (
             <div className="secondary">

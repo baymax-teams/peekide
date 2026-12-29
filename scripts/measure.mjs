@@ -1,5 +1,5 @@
 /**
- * 从外部启动应用：确认能打开，并测启动时间与内存。用独立的数据目录，不影响正在使用的 SlimStudio。
+ * 从外部启动应用：确认能打开，并测启动时间与内存。用独立的数据目录，不影响正在使用的 PeekIDE。
  *   node scripts/measure.mjs <可执行文件> [--runs 5] [--project <目录>] [--idle 5] [--json <文件>]
  *   --project sample 现建一个固定大小的样例仓库，各机器之间才好比较
  *   --shot <文件> 整个屏幕的截图；另外再启动一次，确认工具窗口能放进独立的系统窗口，截图名加 -panel
@@ -110,7 +110,7 @@ async function once(dir, { panel = false } = {}) {
   fs.rmSync(ready, { force: true });
   const before = new Set(process.platform === 'darwin' ? processes().map((p) => p.pid) : []);
   const start = performance.now();
-  const app = spawn(exe, project ? [path.resolve(project)] : [], { env: { ...process.env, SLIMSTUDIO_DATA_DIR: path.join(dir, 'data'), SLIMSTUDIO_READY_FILE: ready }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const app = spawn(exe, project ? [path.resolve(project)] : [], { env: { ...process.env, PEEKIDE_DATA_DIR: path.join(dir, 'data'), PEEKIDE_READY_FILE: ready }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = '';
   let exited = null;
   app.stdout.on('data', (d) => (log += d));
@@ -146,7 +146,7 @@ async function once(dir, { panel = false } = {}) {
 }
 
 const results = [];
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-measure-'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'peekide-measure-'));
 if (project === 'sample') project = sample(path.join(dir, 'sample'));
 const first = await once(dir);
 console.log('first', JSON.stringify(first));

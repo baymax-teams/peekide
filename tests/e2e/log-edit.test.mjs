@@ -10,7 +10,7 @@ const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 let env, browser, context, seq = 0;
 
 before(async () => {
-  env = await startEnv({ dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
+  env = await startEnv({ dir: process.env.PEEKIDE_E2E_DIR, noBuild: !!process.env.PEEKIDE_NO_BUILD });
   browser = await launchChromium();
 });
 after(async () => {

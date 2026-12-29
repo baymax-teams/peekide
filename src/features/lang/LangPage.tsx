@@ -23,7 +23,7 @@ const ABOUT = (): Record<LangStatus['server'], string> => ({
   go: tr('The official Go language server', 'Go 官方的语言服务器'),
   rust: tr('Added to your toolchain with rustup', '通过 rustup 装进你的工具链'),
 });
-const SOURCE = () => ({ project: tr('from the project', '项目自带'), system: tr('installed on this computer', '本机已安装'), app: tr('installed by SlimStudio', '由 SlimStudio 安装') });
+const SOURCE = () => ({ project: tr('from the project', '项目自带'), system: tr('installed on this computer', '本机已安装'), app: tr('installed by PeekIDE', '由 PeekIDE 安装') });
 const size = (n: number) => (n > 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${Math.round(n / (1 << 20))} MB`);
 
 function stateText(s: LangStatus): string {

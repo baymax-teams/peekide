@@ -235,7 +235,7 @@ async fn resolve_keeps_encoding_and_mode() {
 }
 
 fn encode_gbk(s: &str) -> Vec<u8> {
-    slimstudio_core::util::encode_text(s, "GBK", false, "lf")
+    peekide_core::util::encode_text(s, "GBK", false, "lf")
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -443,7 +443,7 @@ async fn history_streams_and_cancels() {
     env.ok("history.close", json!({"historyId": "unknown"})).await;
 
     let eng = env.eng.clone();
-    let task = tokio::spawn(async move { slimstudio_core::rpc::rpc(&eng, "history.open", json!({"root": args["root"], "path": "f", "isDirectory": false, "taskId": "T"})).await });
+    let task = tokio::spawn(async move { peekide_core::rpc::rpc(&eng, "history.open", json!({"root": args["root"], "path": "f", "isDirectory": false, "taskId": "T"})).await });
     while !env.eng.cancel_task("T") {
         if task.is_finished() {
             return;

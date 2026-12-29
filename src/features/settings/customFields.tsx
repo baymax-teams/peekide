@@ -247,7 +247,7 @@ export function DefaultAppsField() {
   return (
     <div>
       <Button variant="link" disabled={!isTauri} onClick={() => void import('@tauri-apps/api/core').then(({ invoke }) => invoke('default_apps'))}>{tr('Choose in Windows settings…', '在 Windows 设置里选择…')}</Button>
-      <div className="secondary">{tr('Makes “default app” in other tools open files in SlimStudio', '设为默认后，其他工具里的“用默认应用打开”就会用 SlimStudio')}</div>
+      <div className="secondary">{tr('Makes “default app” in other tools open files in PeekIDE', '设为默认后，其他工具里的“用默认应用打开”就会用 PeekIDE')}</div>
     </div>
   );
 }
@@ -262,14 +262,14 @@ export function CommandLineField() {
     if (e === 'canceled') return;
     notify({
       type: 'error', title: tr('Cannot install the command', '无法安装命令'),
-      content: e === 'translocated' ? tr('Move SlimStudio to the Applications folder first, then open it from there.', '请先把 SlimStudio 拖到“应用程序”文件夹，再从那里打开。')
-        : e === 'occupied' ? tr('/usr/local/bin/slimstudio already exists and is not a link.', '/usr/local/bin/slimstudio 已经存在，而且不是链接。') : String(e),
+      content: e === 'translocated' ? tr('Move PeekIDE to the Applications folder first, then open it from there.', '请先把 PeekIDE 拖到“应用程序”文件夹，再从那里打开。')
+        : e === 'occupied' ? tr('/usr/local/bin/peekide already exists and is not a link.', '/usr/local/bin/peekide 已经存在，而且不是链接。') : String(e),
     });
   });
   return (
     <div>
-      {on ? <span>{tr('The slimstudio command is installed', '已经可以在终端里用 slimstudio 命令')}</span> : <Button disabled={!isTauri} onClick={() => void install()}>{tr('Install the slimstudio Command', '安装 slimstudio 命令')}</Button>}
-      {!on && <div className="secondary">{tr('Creates a link in /usr/local/bin. macOS may ask for your password. AI tools use the command to find SlimStudio', '在 /usr/local/bin 放一个链接，系统可能会要你输入密码。AI 工具也靠它找到 SlimStudio')}</div>}
+      {on ? <span>{tr('The peekide command is installed', '已经可以在终端里用 peekide 命令')}</span> : <Button disabled={!isTauri} onClick={() => void install()}>{tr('Install the peekide Command', '安装 peekide 命令')}</Button>}
+      {!on && <div className="secondary">{tr('Creates a link in /usr/local/bin. macOS may ask for your password. AI tools use the command to find PeekIDE', '在 /usr/local/bin 放一个链接，系统可能会要你输入密码。AI 工具也靠它找到 PeekIDE')}</div>}
     </div>
   );
 }
@@ -288,14 +288,14 @@ export function OpenInToolsField() {
   useEffect(() => void (isTauri && shell<Tool[]>('open_in_tools', {}).then(setTools, () => setTools([]))), []);
   const set = (id: string, on: boolean) => shell<Tool[]>('set_open_in_tool', { id, on }).then(setTools, (e: unknown) => notify({
     type: 'error', title: tr('Nothing was changed', '没有改动'),
-    content: e === 'manual' ? tr('Its configuration is written in a way SlimStudio cannot safely edit. Please change it by hand.', '它的配置写法特殊，SlimStudio 不能保证只改自己那一段，请手动修改。') : String(e),
+    content: e === 'manual' ? tr('Its configuration is written in a way PeekIDE cannot safely edit. Please change it by hand.', '它的配置写法特殊，PeekIDE 不能保证只改自己那一段，请手动修改。') : String(e),
   }));
   if (!tools) return <Spinner />;
   return (
     <div className="set-tools">
       {tools.map((t) => (
         <Checkbox key={t.id} checked={t.on} onChange={(on) => void set(t.id, on)} comment={tr(`Changes one section of ${t.file}. Restart it to see the effect`, `会改动 ${t.file} 里的一段，重启它之后生效`)}>
-          {tr(`Add SlimStudio to “Open in” of ${t.name}`, `把 SlimStudio 加进 ${t.name} 的“打开方式”`)}
+          {tr(`Add PeekIDE to “Open in” of ${t.name}`, `把 PeekIDE 加进 ${t.name} 的“打开方式”`)}
         </Checkbox>
       ))}
       <div className="secondary">{tools.length ? tr('Tools that read the list of the system, such as the file manager and Qoder, need nothing here', '读系统“打开方式”的工具（文件管理器、Qoder 等）不用在这里加') : tr('No such tool was found. Tools that read the list of the system, such as the file manager and Qoder, need nothing here', '没有找到这样的工具。读系统“打开方式”的（文件管理器、Qoder 等）不用在这里加')}</div>

@@ -211,7 +211,7 @@
     "deep-link": {
       "desktop": {
         "schemes": [
-          "slimstudio"
+          "peekide"
         ]
       }
     }

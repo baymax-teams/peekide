@@ -1,4 +1,4 @@
-name: SlimStudio Release
+name: PeekIDE Release
 
 # 推送 v 开头的标签：五个平台各自打包，全部成功后建立一份草稿发布。
 # 草稿里先没有 macOS 的文件和更新清单：苹果的证书在一台 Mac 上，私钥不能导出，要有人在那里签名并公证。
@@ -71,7 +71,7 @@ jobs:
       # 能编译不等于能打开：把打包用的程序真正启动一次，等到界面画出来。
       - name: Launch once
         run: |
-          app=target/release/slimstudio
+          app=target/release/peekide
           [ "$RUNNER_OS" = Windows ] && app=$app.exe
           # 桌面会话总在，流水线机器上没有，缺了它各处都要等到超时。
           run=()
@@ -82,8 +82,8 @@ jobs:
         run: |
           case "$RUNNER_OS" in
             Windows) node scripts/open-check.mjs target/release/bundle/nsis/*-setup.exe ;;
-            macOS) node scripts/open-check.mjs target/release/bundle/macos/SlimStudio.app ;;
-            Linux) xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- node scripts/open-check.mjs target/release/bundle/deb/*.deb target/release/slimstudio ;;
+            macOS) node scripts/open-check.mjs target/release/bundle/macos/PeekIDE.app ;;
+            Linux) xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- node scripts/open-check.mjs target/release/bundle/deb/*.deb target/release/peekide ;;
           esac
       - uses: actions/upload-artifact@v7
         if: '!cancelled()'
@@ -138,4 +138,4 @@ jobs:
             printf '\n---\n\n'
             cat .github/install-notes.md
           } > notes.md
-          gh release create "$GITHUB_REF_NAME" out/* --draft --verify-tag --title "SlimStudio ${GITHUB_REF_NAME#v} (macOS pending)" --notes-file notes.md
+          gh release create "$GITHUB_REF_NAME" out/* --draft --verify-tag --title "PeekIDE ${GITHUB_REF_NAME#v} (macOS pending)" --notes-file notes.md

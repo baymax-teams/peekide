@@ -84,7 +84,7 @@ export function settingsPages(): Page[] {
     { id: 'lang', title: tr('Code Intelligence', '代码理解'), parent: editor, component: LangPage, paths: [], keywords: ['LSP language server Go to definition completion Java TypeScript Python Go Rust gopls rust-analyzer jdtls pyright', tr('language server completion', '语言服务器 跳转 补全')] },
     { id: 'sdk', title: 'SDK', parent: tr('Build and Run', '构建与运行'), component: SdkPage, paths: [], keywords: ['JDK Java Maven Gradle Node.js Python Go Rust virtualenv'] },
     {
-      id: 'opening', title: tr('Opening Files', '打开方式'), parent: tools, keywords: ['ChatGPT Codex PATH slimstudio', tr('Open with external editor command line', '右键菜单 命令行 外部编辑器 默认程序')],
+      id: 'opening', title: tr('Opening Files', '打开方式'), parent: tools, keywords: ['ChatGPT Codex PATH peekide', tr('Open with external editor command line', '右键菜单 命令行 外部编辑器 默认程序')],
       groups: [
         {
           title: tr('From Other Programs', '从其他程序打开'),
@@ -95,8 +95,8 @@ export function settingsPages(): Page[] {
               comment: tr('From the file manager or another tool. A file that belongs to a project already open is always shown there', '指从文件管理器或其他工具打开。文件属于已经打开的工程时，总是在那个窗口里显示'),
             },
             ...(isWindows ? [
-              { kind: 'check' as const, path: 'appearance.openWith' as const, label: tr('Offer SlimStudio under “Open with” for code files', '在代码文件的“打开方式”里列出 SlimStudio'), comment: tr('Also accepts slimstudio:// links from other tools. Your default programs are not changed', '同时接受其他工具发来的 slimstudio:// 链接。不会改动现在的默认程序') },
-              { kind: 'check' as const, path: 'appearance.folderMenu' as const, label: tr('Add “Open in SlimStudio” to the context menu of folders', '在文件夹的右键菜单里加上“在 SlimStudio 中打开”') },
+              { kind: 'check' as const, path: 'appearance.openWith' as const, label: tr('Offer PeekIDE under “Open with” for code files', '在代码文件的“打开方式”里列出 PeekIDE'), comment: tr('Also accepts peekide:// links from other tools. Your default programs are not changed', '同时接受其他工具发来的 peekide:// 链接。不会改动现在的默认程序') },
+              { kind: 'check' as const, path: 'appearance.folderMenu' as const, label: tr('Add “Open in PeekIDE” to the context menu of folders', '在文件夹的右键菜单里加上“在 PeekIDE 中打开”') },
               { kind: 'custom' as const, label: tr('Default programs:', '默认程序：'), component: DefaultAppsField },
             ] : []),
           ],
@@ -108,7 +108,7 @@ export function settingsPages(): Page[] {
         {
           title: tr('Command Line', '命令行'),
           fields: [
-            ...(isWindows ? [{ kind: 'check' as const, path: 'appearance.commandLine' as const, label: tr('Make the slimstudio command available in terminals', '在终端里可以直接用 slimstudio 命令'), comment: tr('Adds the installation folder to your PATH. AI tools use it to find SlimStudio. Takes effect in terminals opened afterwards', '把安装目录加进你的 PATH，AI 工具也靠它找到 SlimStudio。之后新开的终端里生效') }] : []),
+            ...(isWindows ? [{ kind: 'check' as const, path: 'appearance.commandLine' as const, label: tr('Make the peekide command available in terminals', '在终端里可以直接用 peekide 命令'), comment: tr('Adds the installation folder to your PATH. AI tools use it to find PeekIDE. Takes effect in terminals opened afterwards', '把安装目录加进你的 PATH，AI 工具也靠它找到 PeekIDE。之后新开的终端里生效') }] : []),
             ...(isMac ? [{ kind: 'custom' as const, label: tr('Command line:', '命令行：'), component: CommandLineField }] : []),
           ],
         },

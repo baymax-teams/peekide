@@ -120,7 +120,7 @@ export interface AppearanceSettings {
   openFilesIn: 'file' | 'project' | 'ask';
   /** Windows：出现在代码文件的“打开方式”里。 */
   openWith: boolean;
-  /** Windows：文件夹右键菜单里有“在 SlimStudio 中打开”。 */
+  /** Windows：文件夹右键菜单里有“在 PeekIDE 中打开”。 */
   folderMenu: boolean;
   /** Windows：安装目录在用户的 PATH 里。 */
   commandLine: boolean;

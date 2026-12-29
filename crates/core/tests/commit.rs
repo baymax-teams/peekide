@@ -1,6 +1,6 @@
 mod common;
 use common::{TestEnv, TestRepo};
-use slimstudio_core::engine::Project;
+use peekide_core::engine::Project;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -679,7 +679,7 @@ async fn waits_for_index_lock() {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore]
 async fn killed_backend_inner() {
-    let Some(root) = std::env::var_os("SLIMSTUDIO_TEST_KILLED_ROOT") else { return };
+    let Some(root) = std::env::var_os("PEEKIDE_TEST_KILLED_ROOT") else { return };
     let env = TestEnv::new().await;
     let r = TestRepo { path: root.into() };
     let p = env.open(&[&r]);
@@ -701,7 +701,7 @@ async fn killed_backend_keeps_staging() {
     hook(&t.r, "pre-commit", "touch .git/started; while [ ! -e .git/go ]; do sleep 0.05; done");
     let mut child = std::process::Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "killed_backend_inner", "--ignored"])
-        .env("SLIMSTUDIO_TEST_KILLED_ROOT", &t.r.path)
+        .env("PEEKIDE_TEST_KILLED_ROOT", &t.r.path)
         .stdout(std::process::Stdio::null())
         .spawn()
         .unwrap();
@@ -723,7 +723,7 @@ async fn killed_backend_keeps_staging() {
     t.env.ok("commit.prepare", json!({"project": t.p.id})).await;
     assert_eq!(t.status(), "MM b");
     assert_eq!((t.files_of("HEAD").as_str(), t.r.git(&["show", ":b"]).as_str()), ("M a", "staged"));
-    assert_eq!(std::fs::read_dir(t.r.path.join(".git/slimstudio")).map(|d| d.count()).unwrap_or(0), 0);
+    assert_eq!(std::fs::read_dir(t.r.path.join(".git/peekide")).map(|d| d.count()).unwrap_or(0), 0);
 }
 
 /// 钩子 `git add` 的内容进入提交；分离索引（split index）与稀疏检出下，其余条目与标志不变。
@@ -996,7 +996,7 @@ fn while_staging(r: &TestRepo, during: impl FnOnce(&TestRepo) + Send + 'static) 
     r.write(".git/info/attributes", "*.slow filter=slow\n");
     let path = r.path.clone();
     std::thread::spawn(move || {
-        let holder = path.join(".git/slimstudio");
+        let holder = path.join(".git/peekide");
         for _ in 0..1000 {
             if std::fs::read_dir(&holder).is_ok_and(|mut d| d.next().is_some()) {
                 break;
@@ -1073,7 +1073,7 @@ async fn auto_gc_keeps_unrelated_staged_objects() {
     let t = T::new().await;
     t.r.commit("a", "1\n", "a");
     // git 只数 objects/17 来估计松散对象的数量，准备一些落在那里的对象才会真的触发清理。
-    let junk: Vec<String> = (0..).map(|i| format!("j{i}\n")).filter(|c| slimstudio_core::util::sha1_hex(format!("blob {}\0{c}", c.len()).as_bytes()).starts_with("17")).take(6).collect();
+    let junk: Vec<String> = (0..).map(|i| format!("j{i}\n")).filter(|c| peekide_core::util::sha1_hex(format!("blob {}\0{c}", c.len()).as_bytes()).starts_with("17")).take(6).collect();
     for (i, c) in junk.iter().enumerate() {
         t.r.write(&format!(".git/junk{i}"), c);
         t.r.git(&["hash-object", "--no-filters", "-w", &format!(".git/junk{i}")]);
@@ -1109,7 +1109,7 @@ async fn auto_gc_keeps_unrelated_staged_objects() {
 async fn signing_never_asks_for_a_password_by_mistake() {
     let t = T::new().await;
     t.r.commit("a", "1\n", "a");
-    t.r.git(&["config", "gpg.program", "slimstudio-no-such-gpg"]);
+    t.r.git(&["config", "gpg.program", "peekide-no-such-gpg"]);
     t.r.write("a", "2\n");
     let run = t.run_with(t.items(&["a"]), "signed", json!({"gpgSign": "KEY9"}));
     let v = tokio::time::timeout(std::time::Duration::from_secs(20), run).await.expect("signing hangs");

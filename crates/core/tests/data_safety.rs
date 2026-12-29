@@ -9,7 +9,7 @@ use std::time::Duration;
 fn stash_policy(env: &TestEnv) {
     env.eng.settings.patch(json!({"git": {"saveChangesPolicy": "stash"}})).unwrap();
 }
-fn files(e: &slimstudio_core::RpcError) -> Value {
+fn files(e: &peekide_core::RpcError) -> Value {
     e.details.as_ref().unwrap()["files"].clone()
 }
 /// 已跟踪文件 `path` 换成同名目录，里面放一个未跟踪文件。
@@ -492,9 +492,9 @@ async fn damaged_changelists_keep_hunk_assignment() {
     let before = read("partial");
     assert_eq!(before.len(), 1);
     std::fs::write(p.data_dir.join("changelists.json"), "{\"lists\": [").unwrap();
-    let e = slimstudio_core::Engine::new(slimstudio_core::EngineOptions { data_dir: env.eng.data_dir.clone(), helper_exe: "x".into(), sink: std::sync::Arc::new(|_| {}) }).await.unwrap();
+    let e = peekide_core::Engine::new(peekide_core::EngineOptions { data_dir: env.eng.data_dir.clone(), helper_exe: "x".into(), sink: std::sync::Arc::new(|_| {}) }).await.unwrap();
     e.register_project(&r.path, vec![r.path.clone()]);
-    slimstudio_core::rpc::rpc(&e, "changes.get", json!({"project": p.id})).await.unwrap();
+    peekide_core::rpc::rpc(&e, "changes.get", json!({"project": p.id})).await.unwrap();
     assert_eq!(read("partial.bak"), before);
 }
 
@@ -504,7 +504,7 @@ async fn damaged_pick_queue_is_reported() {
         let env = TestEnv::new().await;
         let r = env.repo("r");
         let (c1, _) = stopped_pick(&env, &r).await;
-        let q = r.path.join(".git/slimstudio/pick-queue.json");
+        let q = r.path.join(".git/peekide/pick-queue.json");
         let half = std::fs::read(&q).unwrap()[..30].to_vec();
         std::fs::write(&q, &half).unwrap();
         r.write("f", "merged\n");
@@ -593,7 +593,7 @@ async fn undeletable_record_is_emptied() {
     stash_policy(&env);
     let r = env.repo("r");
     finished_outside(&env, &r).await;
-    let dir = r.path.join(".git/slimstudio");
+    let dir = r.path.join(".git/peekide");
     let mode = |m: u32| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(m)).unwrap();
     mode(0o555);
     let v = env.rpc("rewrite.restoreSaved", json!({"root": r.root()})).await;
@@ -610,7 +610,7 @@ async fn stuck_record_is_reported() {
     stash_policy(&env);
     let r = env.repo("r");
     finished_outside(&env, &r).await;
-    let f = r.path.join(".git/slimstudio/saved-changes.json");
+    let f = r.path.join(".git/peekide/saved-changes.json");
     let flag = |x: &str| assert!(std::process::Command::new("chflags").arg(x).arg(&f).status().unwrap().success());
     flag("uchg");
     let e = env.rpc("rewrite.restoreSaved", json!({"root": r.root()})).await;
@@ -659,7 +659,7 @@ async fn saving_does_not_wait_for_hooks() {
     std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     r.write("a", "2\n");
     let (eng, id, root) = (env.eng.clone(), p.id.clone(), r.root());
-    let commit = tokio::spawn(async move { slimstudio_core::rpc::rpc(&eng, "commit.run", json!({"project": id, "items": [{"root": root, "path": "a", "status": "modified"}], "message": "two", "options": {}})).await });
+    let commit = tokio::spawn(async move { peekide_core::rpc::rpc(&eng, "commit.run", json!({"project": id, "items": [{"root": root, "path": "a", "status": "modified"}], "message": "two", "options": {}})).await });
     for _ in 0..200 {
         if r.path.join(".git/started").exists() || commit.is_finished() {
             break;
@@ -717,7 +717,7 @@ async fn commits_thousands_of_files_at_once() {
 /// 目录被整体复制后索引里的时间全部作废：慢过一次就把核对结果存下来，之后不再重读。
 #[tokio::test(flavor = "multi_thread")]
 async fn status_can_save_what_it_verified() {
-    use slimstudio_core::modules::changes::status;
+    use peekide_core::modules::changes::status;
     let env = TestEnv::new().await;
     let r = env.repo("r");
     r.commit("a", "1\n", "one");
@@ -741,7 +741,7 @@ async fn a_submodule_pointing_back_is_checked_once() {
     r.git(&["update-index", "--add", "--cacheinfo", &format!("160000,{head},loop")]);
     r.git(&["commit", "-qm", "loop"]);
     std::os::unix::fs::symlink(".", r.path.join("loop")).unwrap();
-    let check = slimstudio_core::modules::project::trust::check_nested(&env.eng, &r.path);
+    let check = peekide_core::modules::project::trust::check_nested(&env.eng, &r.path);
     assert!(tokio::time::timeout(std::time::Duration::from_secs(10), check).await.expect("never ends").unwrap().is_empty());
 }
 
@@ -784,7 +784,7 @@ async fn get_restores_the_file_type() {
 /// 没人等结果的只读命令，真正干活的 git 进程也要一起结束。
 #[tokio::test(flavor = "multi_thread")]
 async fn an_abandoned_read_stops_git() {
-    use slimstudio_core::git::GitCmd;
+    use peekide_core::git::GitCmd;
     let env = TestEnv::new().await;
     let r = env.repo("r");
     r.commit("a", "1\n", "one");

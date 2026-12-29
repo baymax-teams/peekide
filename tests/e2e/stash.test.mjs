@@ -1,5 +1,5 @@
 // 贮藏，以及创建与应用补丁。
-// node --test tests/e2e/stash.test.mjs（SLIMSTUDIO_VITE 复用已运行的 vite；SLIMSTUDIO_NO_BUILD 跳过后端构建；SLIMSTUDIO_SHOTS 指定截图目录）
+// node --test tests/e2e/stash.test.mjs（PEEKIDE_VITE 复用已运行的 vite；PEEKIDE_NO_BUILD 跳过后端构建；PEEKIDE_SHOTS 指定截图目录）
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';

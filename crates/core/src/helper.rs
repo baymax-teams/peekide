@@ -16,17 +16,17 @@ use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
-const ENV_ADDR: &str = "SLIMSTUDIO_HELPER_ADDR";
-const ENV_TOKEN: &str = "SLIMSTUDIO_HELPER_TOKEN";
-const ENV_SESSION: &str = "SLIMSTUDIO_HELPER_SESSION";
-const ENV_ASKPASS: &str = "SLIMSTUDIO_ASKPASS";
+const ENV_ADDR: &str = "PEEKIDE_HELPER_ADDR";
+const ENV_TOKEN: &str = "PEEKIDE_HELPER_TOKEN";
+const ENV_SESSION: &str = "PEEKIDE_HELPER_SESSION";
+const ENV_ASKPASS: &str = "PEEKIDE_ASKPASS";
 /// 认证会话编号；与编辑器会话分开，因为同一条命令可能两者都用。
-const ENV_AUTH: &str = "SLIMSTUDIO_HELPER_AUTH";
-const EDITOR_FLAG: &str = "--slimstudio-editor";
+const ENV_AUTH: &str = "PEEKIDE_HELPER_AUTH";
+const EDITOR_FLAG: &str = "--peekide-editor";
 /// 仅 Windows：代主进程中断另一个控制台里的 git，见 `platform::interrupt_console`。
-pub const INTERRUPT_FLAG: &str = "--slimstudio-interrupt";
+pub const INTERRUPT_FLAG: &str = "--peekide-interrupt";
 /// 仅 macOS 与 Linux：代主进程启动调试器，见 `relay`。
-pub const RELAY_FLAG: &str = "--slimstudio-relay";
+pub const RELAY_FLAG: &str = "--peekide-relay";
 
 #[derive(Serialize, Deserialize, Debug)]
 struct Request {

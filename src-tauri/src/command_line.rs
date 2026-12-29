@@ -1,4 +1,4 @@
-//! 让命令行和别的工具能直接用 `slimstudio`。
+//! 让命令行和别的工具能直接用 `peekide`。
 //!
 //! Windows：把安装目录加进当前用户的 PATH，卸载时去掉。macOS：在 /usr/local/bin 放一个链接，由用户点按钮。
 //! Linux 的安装包本来就把程序放在 /usr/bin，不用管。
@@ -63,12 +63,12 @@ mod windows {
 
         #[test]
         fn only_our_entry_changes() {
-            let d = r"C:\软件\Slim Studio";
+            let d = r"C:\软件\Peek IDE";
             assert_eq!(edit("", d, true).as_deref(), Some(d));
-            assert_eq!(edit(r"%USERPROFILE%\bin;;C:\x\", d, true).as_deref(), Some(r"%USERPROFILE%\bin;;C:\x\;C:\软件\Slim Studio"));
-            assert_eq!(edit(r"C:\x;", d, true).as_deref(), Some(r"C:\x;C:\软件\Slim Studio;"));
-            assert_eq!(edit(r#"C:\x;"c:\软件\slim studio\""#, d, true), None);
-            assert_eq!(edit(r"C:\a;C:\软件\Slim Studio\;%B%;C:\软件\Slim Studio 2", d, false).as_deref(), Some(r"C:\a;%B%;C:\软件\Slim Studio 2"));
+            assert_eq!(edit(r"%USERPROFILE%\bin;;C:\x\", d, true).as_deref(), Some(r"%USERPROFILE%\bin;;C:\x\;C:\软件\Peek IDE"));
+            assert_eq!(edit(r"C:\x;", d, true).as_deref(), Some(r"C:\x;C:\软件\Peek IDE;"));
+            assert_eq!(edit(r#"C:\x;"c:\软件\peek ide\""#, d, true), None);
+            assert_eq!(edit(r"C:\a;C:\软件\Peek IDE\;%B%;C:\软件\Peek IDE 2", d, false).as_deref(), Some(r"C:\a;%B%;C:\软件\Peek IDE 2"));
             assert_eq!(edit(r"C:\a", d, false), None);
             // 加上再去掉，要与原来一字不差。Windows 默认的用户 PATH 末尾就带一个分号。
             for old in ["", ";", r"C:\a", r"%USERPROFILE%\AppData\Local\Microsoft\WindowsApps;", r"C:\a;;C:\b;;"] {
@@ -80,10 +80,10 @@ mod windows {
         /// 写在一个临时的键里，不碰真正的 PATH。
         #[test]
         fn keeps_the_kind_of_value() {
-            let key = format!(r"Software\SlimStudioTest-{}", slimstudio_core::util::random_id());
+            let key = format!(r"Software\PeekIDETest-{}", peekide_core::util::random_id());
             let root = RegKey::predef(HKEY_CURRENT_USER);
             let k = root.create_subkey(&key).unwrap().0;
-            let exe = Path::new(r"C:\s\slimstudio.exe");
+            let exe = Path::new(r"C:\s\peekide.exe");
             let get = || (k.get_value::<String, _>("Path").unwrap(), k.get_raw_value("Path").unwrap().vtype);
             assert!(sync_in(&key, exe, true).unwrap());
             assert_eq!(get(), (r"C:\s".into(), RegType::REG_EXPAND_SZ));
@@ -101,18 +101,18 @@ mod windows {
 }
 
 #[cfg(target_os = "macos")]
-pub const LINK: &str = "/usr/local/bin/slimstudio";
+pub const LINK: &str = "/usr/local/bin/peekide";
 
 #[cfg(target_os = "macos")]
 pub fn installed() -> bool {
-    std::fs::read_link(LINK).is_ok_and(|to| to == slimstudio_core::util::own_exe())
+    std::fs::read_link(LINK).is_ok_and(|to| to == peekide_core::util::own_exe())
 }
 
 /// 放一个链接。没有写权限时由系统弹出它自己的授权窗口，密码只交给系统。
 #[cfg(target_os = "macos")]
 pub fn install() -> Result<(), String> {
     use std::path::Path;
-    let exe = slimstudio_core::util::own_exe();
+    let exe = peekide_core::util::own_exe();
     let exe = exe.to_str().ok_or("path")?;
     // 从“下载”里直接打开时，系统会把它放到一个临时位置运行，链接过去下次就断了。
     if exe.contains("/AppTranslocation/") || exe.starts_with("/Volumes/") {

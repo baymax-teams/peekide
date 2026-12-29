@@ -106,8 +106,8 @@ function SmartOperationDialog({ operation, title: t, files, allowForce, forceTex
           {tr(`Your local changes to the following files would be overwritten by ${operation}.`, `你对以下文件的本地更改将被${zh}覆盖。`)}
           <br />
           {stash
-            ? tr(`SlimStudio can stash the changes, ${operation} and unstash them after that.`, `SlimStudio 可以先贮藏这些更改，${zh}后再恢复。`)
-            : tr(`SlimStudio can shelve the changes, ${operation} and unshelve them after that.`, `SlimStudio 可以先搁置这些更改，${zh}后再恢复。`)}
+            ? tr(`PeekIDE can stash the changes, ${operation} and unstash them after that.`, `PeekIDE 可以先贮藏这些更改，${zh}后再恢复。`)
+            : tr(`PeekIDE can shelve the changes, ${operation} and unshelve them after that.`, `PeekIDE 可以先搁置这些更改，${zh}后再恢复。`)}
         </div>
         <Toolbar
           label={tr('Changes', '更改')}

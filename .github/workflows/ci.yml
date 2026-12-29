@@ -1,4 +1,4 @@
-name: SlimStudio CI
+name: PeekIDE CI
 
 on:
   push:
@@ -71,12 +71,12 @@ jobs:
         run: |
           rustup component add rust-analyzer rust-src
           go install golang.org/x/tools/gopls@latest
-          echo "SLIMSTUDIO_REQUIRE_LANG=typescript python rust go" >> "$GITHUB_ENV"
+          echo "PEEKIDE_REQUIRE_LANG=typescript python rust go" >> "$GITHUB_ENV"
       - run: cargo test --workspace --no-fail-fast
       # 要下载约 48 MB，只在手动运行时测。
       - if: github.event_name == 'workflow_dispatch'
         shell: bash
-        run: SLIMSTUDIO_JDTLS_JAVA="${JAVA_HOME_21_X64:-${JAVA_HOME_21_arm64:-$JAVA_HOME_21_ARM64}}" cargo test -p slimstudio-core --test lang -- --ignored --nocapture java
+        run: PEEKIDE_JDTLS_JAVA="${JAVA_HOME_21_X64:-${JAVA_HOME_21_arm64:-$JAVA_HOME_21_ARM64}}" cargo test -p peekide-core --test lang -- --ignored --nocapture java
 
   # 真实后端 + 真实仓库 + 浏览器。49 个文件分成 4 份同时跑。
   e2e:
@@ -100,10 +100,10 @@ jobs:
         with:
           shared-key: e2e
           save-if: ${{ matrix.shard == 1 }}
-      - run: cargo build -p slimstudio-devserver
+      - run: cargo build -p peekide-devserver
       - run: |
           files=$(ls tests/e2e/*.test.mjs | awk "NR % 4 == ${{ matrix.shard }} - 1")
           echo "$files"
           node --test --test-concurrency=2 --test-timeout=600000 --test-reporter=spec $files
         env:
-          SLIMSTUDIO_NO_BUILD: 1
+          PEEKIDE_NO_BUILD: 1

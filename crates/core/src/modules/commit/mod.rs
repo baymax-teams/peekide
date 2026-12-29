@@ -498,7 +498,7 @@ async fn verify_base(eng: &Arc<Engine>, root: &Path, before: Option<&str>, amend
     };
     let Some(other) = other else { return Ok(()) };
     if let Some(old) = other {
-        GitCmd::new(eng, root, "update-ref").args(["-m", "commit: undone by SlimStudio, HEAD had moved", "HEAD", &old, &ours]).run_ok().await?;
+        GitCmd::new(eng, root, "update-ref").args(["-m", "commit: undone by PeekIDE, HEAD had moved", "HEAD", &old, &ours]).run_ok().await?;
     }
     Err(head_changed())
 }

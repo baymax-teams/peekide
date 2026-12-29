@@ -271,7 +271,7 @@ pub async fn open(eng: &Arc<Engine>, path: &Path) -> Result<ProjectInfo> {
 }
 
 /// 说明一个目录是工程的文件。
-const MARKERS: [&str; 13] = ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "package.json", "go.mod", "Cargo.toml", "pyproject.toml", ".slimstudio", ".idea", ".vscode", "composer.json"];
+const MARKERS: [&str; 13] = ["pom.xml", "build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts", "package.json", "go.mod", "Cargo.toml", "pyproject.toml", ".peekide", ".idea", ".vscode", "composer.json"];
 
 /// 一个文件属于哪个工程：打开过的优先，其次是所在的仓库，再次是最外层带工程文件的目录。都没有则为空。
 pub fn enclosing(eng: &Engine, file: &Path) -> Value {

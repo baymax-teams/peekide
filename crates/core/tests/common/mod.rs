@@ -3,9 +3,9 @@
 #![allow(dead_code)]
 pub mod debugging;
 
-use slimstudio_core::engine::Project;
-use slimstudio_core::events::AppEvent;
-use slimstudio_core::{Engine, EngineOptions, RpcError};
+use peekide_core::engine::Project;
+use peekide_core::events::AppEvent;
+use peekide_core::{Engine, EngineOptions, RpcError};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -21,7 +21,7 @@ pub struct TestEnv {
 
 fn global_config() {
     INIT.call_once(|| {
-        let p = std::env::temp_dir().join(format!("slimstudio-test-gitconfig-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("peekide-test-gitconfig-{}", std::process::id()));
         std::fs::write(
             &p,
             "[user]\n\tname = Tester\n\temail = tester@example.com\n[init]\n\tdefaultBranch = main\n[commit]\n\tgpgsign = false\n[protocol \"file\"]\n\tallow = always\n[core]\n\tautocrlf = false\n",
@@ -34,7 +34,7 @@ fn global_config() {
 
 /// 交叉编译的测试拿到别的机器上跑时，由环境变量指明辅助程序。
 pub fn helper_exe() -> PathBuf {
-    std::env::var_os("SLIMSTUDIO_TEST_HELPER").map_or_else(|| env!("CARGO_BIN_EXE_slimstudio-helper").into(), PathBuf::from)
+    std::env::var_os("PEEKIDE_TEST_HELPER").map_or_else(|| env!("CARGO_BIN_EXE_peekide-helper").into(), PathBuf::from)
 }
 
 impl TestEnv {
@@ -82,7 +82,7 @@ impl TestEnv {
     }
 
     pub async fn rpc(&self, cmd: &str, args: Value) -> Result<Value, RpcError> {
-        slimstudio_core::rpc::rpc(&self.eng, cmd, args).await
+        peekide_core::rpc::rpc(&self.eng, cmd, args).await
     }
     pub async fn ok(&self, cmd: &str, args: Value) -> Value {
         match self.rpc(cmd, args).await {

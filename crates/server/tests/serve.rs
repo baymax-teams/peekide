@@ -18,7 +18,7 @@ fn serves_on_a_private_socket_and_ends_with_its_parent() {
     // 套接字路径有长度上限（macOS 约 104 字节），系统的临时目录太深。
     let dir = tempfile::Builder::new().prefix("sl").tempdir_in("/tmp").unwrap();
     let socket = dir.path().join("s");
-    let mut p = Command::new(env!("CARGO_BIN_EXE_slimstudio-server")).arg(&socket).arg(dir.path().join("data")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let mut p = Command::new(env!("CARGO_BIN_EXE_peekide-server")).arg(&socket).arg(dir.path().join("data")).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut line = String::new();
     BufReader::new(p.stdout.take().unwrap()).read_line(&mut line).unwrap();
     assert_eq!(line, "ready\n");

@@ -791,7 +791,7 @@ impl Session {
 }
 
 /// 程序里用来通知调试器的函数：日志断点的内容、就要编译的模块。
-const TELL: &str = "__slimstudio";
+const TELL: &str = "__peekide";
 
 /// 条件、次数、日志都交给程序自己判断，不符合时根本不停，循环里也不会变慢。
 fn condition(b: &Breakpoint) -> String {
@@ -807,7 +807,7 @@ fn condition(b: &Breakpoint) -> String {
         s += &format!("try {{ if (!({c})) return false; }} catch {{ return true; }} ");
     }
     if let Some(n) = b.hits {
-        s += &format!("const h = globalThis[Symbol.for('slimstudio.hits')] ??= new Map(); h.set({id}, (h.get({id}) ?? 0) + 1); if (h.get({id}) < {n}) return false; ");
+        s += &format!("const h = globalThis[Symbol.for('peekide.hits')] ??= new Map(); h.set({id}, (h.get({id}) ?? 0) + 1); if (h.get({id}) < {n}) return false; ");
     }
     if let Some(l) = log {
         let text = "typeof v === 'object' && v !== null && !(v instanceof Error) ? JSON.stringify(v) ?? String(v) : String(v)";

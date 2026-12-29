@@ -1,4 +1,4 @@
-# 由 SlimStudio 在调试 Rust 程序时加载进 CodeLLDB。
+# 由 PeekIDE 在调试 Rust 程序时加载进 CodeLLDB。
 import logging
 import sys
 

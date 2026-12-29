@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
-const REPO = 'https://github.com/baymax-teams/slimstudio';
+const REPO = 'https://github.com/baymax-teams/peekide';
 export const PLATFORMS = ['windows-x86_64', 'windows-aarch64', 'macos-x86_64', 'macos-aarch64', 'linux-x86_64'];
 /** 更新清单 latest.json 里 macOS 只能叫 darwin（Tauri 的约定），其他地方一律写 macos。 */
 const updaterKey = (platform) => platform.replace('macos', 'darwin');
@@ -52,7 +52,7 @@ export function targets(file) {
 /** 下载页上按系统和架构一眼能认出来；两种 macOS 架构的更新包原本同名，也在这里分开。 */
 export function publicName(file, version, platform) {
   const ext = /(-setup\.exe|\.app\.tar\.gz|\.AppImage|\.deb|\.rpm|\.dmg)(\.sig)?$/.exec(file);
-  return ext && `SlimStudio_${version}_${platform}${ext[0]}`;
+  return ext && `PeekIDE_${version}_${platform}${ext[0]}`;
 }
 
 function walk(dir) {

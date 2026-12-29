@@ -133,7 +133,7 @@ mod tests {
         assert!(call(&["--status-fd=2", "-bsau", "KEY"]));
         assert!(call(&["-bsau", "Tester <t@example.com>"]));
         assert!(call(&["--keyid-format=long", "--status-fd=1", "--verify", "/tmp/sig", "-"]));
-        for other in [&["Password for 'https://h': "][..], &["-bsau"], &["--verify"], &["--slimstudio-editor", "/r/.git/COMMIT_EDITMSG"], &["D:/repo", "--verify"], &[]] {
+        for other in [&["Password for 'https://h': "][..], &["-bsau"], &["--verify"], &["--peekide-editor", "/r/.git/COMMIT_EDITMSG"], &["D:/repo", "--verify"], &[]] {
             assert!(!call(other), "{other:?}");
         }
     }

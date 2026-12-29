@@ -4,7 +4,7 @@
  *   （按提示连上 Mac，输一次钥匙串密码）
  *   node scripts/sign-macos.mjs finish v0.6.0   取回签好的，核对后传到草稿发布，再让流水线补上更新签名与清单
  *
- * Mac 由环境变量 SLIMSTUDIO_SIGN_HOST 指定（ssh 的主机名），工作目录为 SLIMSTUDIO_SIGN_DIR；
+ * Mac 由环境变量 PEEKIDE_SIGN_HOST 指定（ssh 的主机名），工作目录为 PEEKIDE_SIGN_DIR；
  * 证书是哪一张写在那台 Mac 的 <工作目录>/identity.json，见 sign-macos.py。加 --rehearse 只演练，不用证书。
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -14,9 +14,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const REPO = 'baymax-teams/slimstudio';
-const HOST = process.env.SLIMSTUDIO_SIGN_HOST;
-const DIR = process.env.SLIMSTUDIO_SIGN_DIR ?? 'dev/slimstudio/sign';
+const REPO = 'baymax-teams/peekide';
+const HOST = process.env.PEEKIDE_SIGN_HOST;
+const DIR = process.env.PEEKIDE_SIGN_DIR ?? 'dev/peekide/sign';
 const SESSION = 'slimsign';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,10 +24,10 @@ const args = process.argv.slice(2);
 const rehearse = args.includes('--rehearse');
 const [cmd, tag] = args.filter((a) => !a.startsWith('--'));
 if (!['start', 'finish'].includes(cmd) || !/^v\d+\.\d+\.\d+$/.test(tag ?? '') || !HOST) {
-  console.error('usage: SLIMSTUDIO_SIGN_HOST=<ssh host> node scripts/sign-macos.mjs start|finish v1.2.3 [--rehearse]');
+  console.error('usage: PEEKIDE_SIGN_HOST=<ssh host> node scripts/sign-macos.mjs start|finish v1.2.3 [--rehearse]');
   process.exit(2);
 }
-const local = path.join(os.tmpdir(), `slimstudio-sign-${tag}`);
+const local = path.join(os.tmpdir(), `peekide-sign-${tag}`);
 const remote = `${DIR}/${tag}`;
 
 const gh = (...a) => execFileSync('gh', [...a, '-R', REPO], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();

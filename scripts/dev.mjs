@@ -8,7 +8,7 @@ const free = async (port) => {
   const listens = await new Promise((ok) => { const s = net.createServer().once('error', () => ok(false)).listen(port, '127.0.0.1', () => s.close(() => ok(true))); });
   return listens && !(await new Promise((ok) => { const c = net.connect(port, '127.0.0.1').once('connect', () => (c.destroy(), ok(true))).once('error', () => ok(false)); }));
 };
-let port = +(process.env.SLIMSTUDIO_VITE_PORT ?? 1420);
+let port = +(process.env.PEEKIDE_VITE_PORT ?? 1420);
 while (!(await free(port))) port++;
 const config = { build: { devUrl: `http://localhost:${port}`, beforeDevCommand: `npm run dev -- --port ${port}` } };
 spawn(process.execPath, [createRequire(import.meta.url).resolve('@tauri-apps/cli/tauri.js'), 'dev', '--config', JSON.stringify(config), ...process.argv.slice(2)], { stdio: 'inherit' }).on('exit', (code) => process.exit(code ?? 1));

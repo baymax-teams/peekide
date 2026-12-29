@@ -214,7 +214,7 @@ function Form({ draft: d, others, error, update }: { draft: Draft; others: strin
       <section>
         <div className="set-group-title"><span>{tr('Storage', '保存')}</span></div>
         <Row>
-          <Checkbox checked={d.shared} onChange={(shared) => update((x) => ({ ...x, shared }))} comment={tr('Written to .slimstudio/launch.json so that it can be committed. Otherwise only this computer has it.', '写进 .slimstudio/launch.json，可以随项目提交；不勾选则只保存在这台电脑上。')}>
+          <Checkbox checked={d.shared} onChange={(shared) => update((x) => ({ ...x, shared }))} comment={tr('Written to .peekide/launch.json so that it can be committed. Otherwise only this computer has it.', '写进 .peekide/launch.json，可以随项目提交；不勾选则只保存在这台电脑上。')}>
             {tr('Store in the project', '存到项目')}
           </Checkbox>
         </Row>

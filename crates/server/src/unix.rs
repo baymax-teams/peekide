@@ -7,7 +7,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use slimstudio_core::{events::AppEvent, Engine, EngineOptions};
+use peekide_core::{events::AppEvent, Engine, EngineOptions};
 use std::{convert::Infallible, os::unix::fs::PermissionsExt, path::PathBuf, sync::Arc, time::Duration};
 use tokio::{io::AsyncReadExt, signal::unix::{signal, SignalKind}, sync::broadcast};
 use tokio_stream::{wrappers::BroadcastStream, StreamExt};
@@ -30,7 +30,7 @@ struct Call {
 async fn call(State(app): State<App>, body: String) -> Response {
     let Ok(c) = serde_json::from_str::<Call>(&body) else { return StatusCode::BAD_REQUEST.into_response() };
     // 与桌面版一致：页面断开不应中断正在执行的 git 操作。
-    let res = tokio::spawn(async move { slimstudio_core::rpc::rpc(&app.eng, &c.cmd, c.args).await }).await;
+    let res = tokio::spawn(async move { peekide_core::rpc::rpc(&app.eng, &c.cmd, c.args).await }).await;
     match res {
         Ok(Ok(v)) => Json(json!({"ok": v})).into_response(),
         Ok(Err(e)) => Json(json!({"err": e})).into_response(),
@@ -65,10 +65,10 @@ async fn asked_to_stop() {
 
 #[tokio::main]
 pub async fn main() {
-    slimstudio_core::helper::maybe_run_helper();
+    peekide_core::helper::maybe_run_helper();
     let mut a = std::env::args_os().skip(1).map(PathBuf::from);
     let (Some(socket), Some(data_dir)) = (a.next(), a.next()) else {
-        eprintln!("usage: slimstudio-server <socket file> <data folder>");
+        eprintln!("usage: peekide-server <socket file> <data folder>");
         std::process::exit(2);
     };
     let (tx, _) = broadcast::channel(4096);
@@ -83,10 +83,10 @@ pub async fn main() {
     .await
     .expect("engine");
     // 只给测试用：不往真正的回收站里放东西。
-    if let Some(dir) = std::env::var_os("SLIMSTUDIO_TRASH") {
-        *eng.state.get::<slimstudio_core::modules::changes::trash::TrashOverride>().0.write() = Some(dir.into());
+    if let Some(dir) = std::env::var_os("PEEKIDE_TRASH") {
+        *eng.state.get::<peekide_core::modules::changes::trash::TrashOverride>().0.write() = Some(dir.into());
     }
-    let app = App { id: Arc::new(slimstudio_core::util::random_id()), eng: eng.clone(), tx };
+    let app = App { id: Arc::new(peekide_core::util::random_id()), eng: eng.clone(), tx };
     let router = Router::new()
         .route("/rpc", post(call))
         .route("/events", get(events))

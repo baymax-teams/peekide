@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 const MAX_FILES: usize = 300_000;
 /// 即使没有忽略规则也不进去的目录：内容都是下载或生成的。
-const GENERATED: [&str; 7] = ["node_modules", "__pycache__", ".gradle", ".venv", ".svn", ".hg", ".slimstudio-tmp"];
+const GENERATED: [&str; 7] = ["node_modules", "__pycache__", ".gradle", ".venv", ".svn", ".hg", ".peekide-tmp"];
 
 /// 遍历 `dir`。`everything` 为真时连忽略的文件也包括，但仍不进版本库的内部目录。
 pub fn walk(dir: &Path, everything: bool) -> WalkBuilder {
@@ -26,7 +26,7 @@ fn visible(e: &DirEntry, everything: bool) -> bool {
         return true;
     }
     let name = e.file_name().to_string_lossy();
-    if crate::util::is_dotgit(&name) || name.starts_with(".slimstudio-tmp-") {
+    if crate::util::is_dotgit(&name) || name.starts_with(".peekide-tmp-") {
         return false;
     }
     if everything || !e.file_type().is_some_and(|t| t.is_dir()) {

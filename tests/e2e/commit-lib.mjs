@@ -1,5 +1,5 @@
 // 提交窗口用例的公共部分：环境、每个用例的初始设置与界面操作。
-// SLIMSTUDIO_ENGINE=webkit 改用 WebKit（macOS 桌面版的内核）；SLIMSTUDIO_SHOTS 指定截图目录。
+// PEEKIDE_ENGINE=webkit 改用 WebKit（macOS 桌面版的内核）；PEEKIDE_SHOTS 指定截图目录。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,8 +10,8 @@ import { webkit } from '@playwright/test';
 import { launchChromium, startEnv } from './env.mjs';
 import { isolatedGitEnv } from './fixture.mjs';
 
-export const SHOTS = process.env.SLIMSTUDIO_SHOTS;
-export const engine = process.env.SLIMSTUDIO_ENGINE === 'webkit' ? 'webkit' : 'chromium';
+export const SHOTS = process.env.PEEKIDE_SHOTS;
+export const engine = process.env.PEEKIDE_ENGINE === 'webkit' ? 'webkit' : 'chromium';
 export let env, genv, page;
 let browser;
 let seq = 0;
@@ -23,7 +23,7 @@ function webkitExecutable() {
 }
 
 before(async () => {
-  env = await startEnv({ vite: process.env.SLIMSTUDIO_VITE, dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD, project: null });
+  env = await startEnv({ vite: process.env.PEEKIDE_VITE, dir: process.env.PEEKIDE_E2E_DIR, noBuild: !!process.env.PEEKIDE_NO_BUILD, project: null });
   genv = { ...isolatedGitEnv(env.demo), GIT_EDITOR: 'true' };
   browser = engine === 'webkit' ? await webkit.launch({ executablePath: webkitExecutable() }) : await launchChromium();
 });
@@ -92,7 +92,7 @@ export async function open(cwd, o = {}) {
   page = await context.newPage();
   page.setDefaultTimeout(6000);
   page.setDefaultNavigationTimeout(30000);
-  if (process.env.SLIMSTUDIO_DEBUG) page.on('console', (m) => console.log('[page]', m.text().slice(0, 500)));
+  if (process.env.PEEKIDE_DEBUG) page.on('console', (m) => console.log('[page]', m.text().slice(0, 500)));
   await page.addInitScript(() => new MutationObserver(() => document.querySelector('vite-error-overlay')?.remove()).observe(document, { childList: true, subtree: true }));
   const url = new URL(env.url);
   url.searchParams.set('project', cwd);

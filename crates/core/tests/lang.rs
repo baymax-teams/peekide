@@ -87,9 +87,9 @@ impl L {
     }
 }
 
-/// 本机没装就跳过；流水线上列明必须有的（`SLIMSTUDIO_REQUIRE_LANG`），缺了要报错，不能悄悄算通过。
+/// 本机没装就跳过；流水线上列明必须有的（`PEEKIDE_REQUIRE_LANG`），缺了要报错，不能悄悄算通过。
 fn missing(name: &str, yes: bool) -> bool {
-    let must = std::env::var("SLIMSTUDIO_REQUIRE_LANG").is_ok_and(|v| v.split_whitespace().any(|n| n == name));
+    let must = std::env::var("PEEKIDE_REQUIRE_LANG").is_ok_and(|v| v.split_whitespace().any(|n| n == name));
     assert!(!(yes && must), "{name} is required here but was not found");
     yes
 }
@@ -246,7 +246,7 @@ async fn a_crashing_server_is_given_up() {
     assert_eq!((&s["error"]["code"], &s["found"]), (&json!("serverMissing"), &Value::Null), "{s}");
 }
 
-/// Eclipse JDT LS：下载约 48 MB，要 JDK 21 以上才能运行（可用 SLIMSTUDIO_JDTLS_JAVA 指定）。
+/// Eclipse JDT LS：下载约 48 MB，要 JDK 21 以上才能运行（可用 PEEKIDE_JDTLS_JAVA 指定）。
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "downloads Eclipse JDT LS and needs JDK 21"]
 async fn java() {
@@ -256,7 +256,7 @@ async fn java() {
     let l = L::new("java", &[("pom.xml", pom), ("src/main/java/shop/Order.java", order), ("src/main/java/shop/App.java", app)]).await;
     let s = l.status().await;
     assert_eq!(s["lacks"], Value::Null, "{s}");
-    let (home, saved) = (l.env.eng.data_dir.join("tools/jdtls").components().collect::<PathBuf>(), cache(&format!("jdtls-{}", slimstudio_core::modules::lang::servers::JDTLS.0)));
+    let (home, saved) = (l.env.eng.data_dir.join("tools/jdtls").components().collect::<PathBuf>(), cache(&format!("jdtls-{}", peekide_core::modules::lang::servers::JDTLS.0)));
     // 流水线恢复出来的缓存可能只剩空壳。
     if saved.join("VERSION").is_file() && saved.join("plugins").read_dir().is_ok_and(|d| d.count() > 100) {
         link(&saved, &home);

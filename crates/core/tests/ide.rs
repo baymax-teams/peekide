@@ -2,7 +2,7 @@
 mod common;
 use common::*;
 use serde_json::{json, Value};
-use slimstudio_core::modules::ide::Override;
+use peekide_core::modules::ide::Override;
 use std::path::Path;
 
 fn put(d: &Path, p: &str, t: &str) {

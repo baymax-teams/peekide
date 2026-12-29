@@ -37,14 +37,14 @@ export function Welcome() {
     <div className="welcome">
       <TitleBar className="welcome-title">
         {!isMac && <MainMenuButton />}
-        <span className="welcome-title-text">{tr('Welcome to SlimStudio', '欢迎使用 SlimStudio')}</span>
+        <span className="welcome-title-text">{tr('Welcome to PeekIDE', '欢迎使用 PeekIDE')}</span>
       </TitleBar>
       <div className="welcome-body">
         <aside className="welcome-side">
           <div className="welcome-brand">
             <Logo size={28} />
             <div>
-              <div className="welcome-name">SlimStudio</div>
+              <div className="welcome-name">PeekIDE</div>
               <div className="secondary">{version}</div>
             </div>
           </div>
@@ -189,7 +189,7 @@ function NoProjects() {
   const others = getAction('project.importFromIde');
   return (
     <div className="welcome-empty">
-      <h1>{tr('Welcome to SlimStudio', '欢迎使用 SlimStudio')}</h1>
+      <h1>{tr('Welcome to PeekIDE', '欢迎使用 PeekIDE')}</h1>
       <p>{tr('Create a new repository to start from scratch.', '新建仓库从零开始。')}</p>
       <p>{tr('Open existing repository from disk or version control.', '从磁盘或版本控制打开已有仓库。')}</p>
       <div className="welcome-big">

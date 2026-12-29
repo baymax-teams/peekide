@@ -1,4 +1,4 @@
-//! SlimStudio 核心库：与界面无关，通过 [`rpc::rpc`] 对外提供全部能力。
+//! PeekIDE 核心库：与界面无关，通过 [`rpc::rpc`] 对外提供全部能力。
 pub mod askpass;
 pub mod base;
 pub mod console;

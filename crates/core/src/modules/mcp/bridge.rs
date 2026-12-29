@@ -1,6 +1,6 @@
-//! `slimstudio mcp`：用标准输入输出说 MCP，转给正在运行的应用。
+//! `peekide mcp`：用标准输入输出说 MCP，转给正在运行的应用。
 //!
-//! 各家工具的配置里只写 `slimstudio mcp`，端口与口令由这里从 `mcp.json` 读，换了也不用改配置。
+//! 各家工具的配置里只写 `peekide mcp`，端口与口令由这里从 `mcp.json` 读，换了也不用改配置。
 //! 多数工具只在对话开始时连一次，所以应用没开、AI 接入没打开时也要正常应答，等真正调用时再说明原因。
 use super::{hello, tools, Config};
 use serde_json::{json, Value};
@@ -45,10 +45,10 @@ fn handle(data_dir: &Path, line: &str) -> Option<String> {
     if config.enabled {
         match forward(&config, line) {
             Ok(answer) => return answer,
-            Err(_) => return offline(line, "SlimStudio is not running. Ask the user to open it, then try again."),
+            Err(_) => return offline(line, "PeekIDE is not running. Ask the user to open it, then try again."),
         }
     }
-    offline(line, "AI access is turned off in SlimStudio. Ask the user to turn it on under Settings → AI Access, then try again.")
+    offline(line, "AI access is turned off in PeekIDE. Ask the user to turn it on under Settings → AI Access, then try again.")
 }
 
 /// 转给应用；通知没有回答。
@@ -92,7 +92,7 @@ mod tests {
     fn answers_without_the_application() {
         let d = tempfile::tempdir().unwrap();
         let hi = ask(d.path(), json!({"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}})).unwrap();
-        assert_eq!((hi["result"]["protocolVersion"].as_str(), hi["result"]["serverInfo"]["name"].as_str()), (Some("2025-03-26"), Some("slimstudio")));
+        assert_eq!((hi["result"]["protocolVersion"].as_str(), hi["result"]["serverInfo"]["name"].as_str()), (Some("2025-03-26"), Some("peekide")));
         assert!(ask(d.path(), json!({"id": 2, "method": "tools/list"})).unwrap()["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "open"));
         let call = json!({"id": 3, "method": "tools/call", "params": {"name": "list_projects"}});
         let text = |v: &Value| v["result"]["content"][0]["text"].as_str().unwrap().to_string();

@@ -346,19 +346,19 @@ async fn interactive_stops_and_saved_messages_survive_restart() {
     assert_eq!(kind(&v), "success");
 
     let data = tempfile::tempdir().unwrap();
-    let eng2 = slimstudio_core::Engine::new(slimstudio_core::EngineOptions {
+    let eng2 = peekide_core::Engine::new(peekide_core::EngineOptions {
         data_dir: data.path().into(),
         helper_exe: common::helper_exe(),
         sink: std::sync::Arc::new(|_| {}),
     })
     .await
     .unwrap();
-    let v = slimstudio_core::rpc::rpc(&eng2, "rebase.continue", json!({"root": r.root()})).await.unwrap();
+    let v = peekide_core::rpc::rpc(&eng2, "rebase.continue", json!({"root": r.root()})).await.unwrap();
     assert_eq!((kind(&v), &v["files"]), ("conflicts", &json!(["f"])));
     r.write("f", "c\n");
     r.git(&["add", "f"]);
     // 没有任何人应答交互；若丢失映射这里会一直等待
-    let v = tokio::time::timeout(std::time::Duration::from_secs(20), slimstudio_core::rpc::rpc(&eng2, "rebase.continue", json!({"root": r.root()}))).await.unwrap().unwrap();
+    let v = tokio::time::timeout(std::time::Duration::from_secs(20), peekide_core::rpc::rpc(&eng2, "rebase.continue", json!({"root": r.root()}))).await.unwrap().unwrap();
     assert_eq!((kind(&v), &v["previousHead"]), ("success", &json!(d)));
     assert_eq!(log(&r), ["base", "a 改", "新的 c", "新的 d"]);
     assert_eq!(r.git(&["log", "-1", "--format=%b", "HEAD~1"]), "# 井号行");
@@ -650,7 +650,7 @@ async fn reset_modes_multi_root() {
         assert_eq!(v["previous"][0]["hash"], json!(tip));
         assert!(status(&r).starts_with(st) && (st.is_empty() == status(&r).is_empty()), "{mode}: {}", status(&r));
         assert_eq!(r.read(ODD), text);
-        assert!(r.git(&["reflog", "-1", "--format=%gs"]).contains("SlimStudio"));
+        assert!(r.git(&["reflog", "-1", "--format=%gs"]).contains("PeekIDE"));
     }
     r.git(&["reset", "-q", "--hard", &tip]);
     r.write(ODD, "ONE\n2\n3\n4\nFIVE\n");
@@ -1007,7 +1007,7 @@ async fn apply_selected_changes() {
     assert!(r.read(ODD).contains("<<<<<<<") && r.git(&["show", &format!(":2:{ODD}")]).starts_with("其他"));
     assert_eq!(env.rpc("rewrite.applyChanges", args(true, json!([ODD]))).await.unwrap_err().code, "unmerged");
     assert!(status(&r).contains("A  staged"));
-    assert!(std::fs::read_dir(r.path.join(".git/slimstudio")).unwrap().next().is_none());
+    assert!(std::fs::read_dir(r.path.join(".git/peekide")).unwrap().next().is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -1155,7 +1155,7 @@ async fn queue_survives_non_conflict_stop() {
         }
         let before = log(&r).len();
         r.git(&["config", "commit.gpgsign", "true"]);
-        r.git(&["config", "gpg.program", "slimstudio-no-such-gpg"]);
+        r.git(&["config", "gpg.program", "peekide-no-such-gpg"]);
         let v = env.ok(&format!("{op}.start"), json!({"root": r.root(), "commits": picks})).await;
         assert_eq!((kind(&v), v["remaining"].as_array().unwrap().len()), ("error", 3), "{v}");
         // 命令行与界面都应看到进行中的操作，可以中止。

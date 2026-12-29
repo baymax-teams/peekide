@@ -1,8 +1,8 @@
 //! 搁置与补丁在异常情形下不丢内容：路径被占、撤回、取消、暂存区被锁、外来路径。
 mod common;
 use common::{TestEnv, TestRepo};
-use slimstudio_core::modules::preserve;
-use slimstudio_core::util::sha1_hex;
+use peekide_core::modules::preserve;
+use peekide_core::util::sha1_hex;
 use serde_json::{json, Value};
 use std::path::Path;
 
@@ -216,7 +216,7 @@ async fn staged_content_that_cannot_return_is_kept_and_reported() {
     let l = shelves(&env, &p.id).await;
     assert_eq!((l.len(), l[0]["changes"].as_array().unwrap().len()), (1, 1));
     let id = l[0]["id"].as_str().unwrap();
-    let load = |side: &'static str| slimstudio_core::modules::shelf::load_content(&env.eng, &p.id, id, &r.path, "a.txt", side);
+    let load = |side: &'static str| peekide_core::modules::shelf::load_content(&env.eng, &p.id, id, &r.path, "a.txt", side);
     assert_eq!((load("base").await.unwrap().unwrap(), load("patched").await.unwrap().unwrap()), (b"A\n".to_vec(), b"STAGED\n".to_vec()));
 }
 
@@ -583,9 +583,9 @@ async fn unreadable_saved_changes_stop_the_operation() {
     r.git(&["reset", "-q", "--hard", "HEAD~1"]);
     r.write("f", "local\n");
     env.open(&[&r]);
-    let file = r.path.join(".git/slimstudio/saved-changes.json");
+    let file = r.path.join(".git/peekide/saved-changes.json");
     let old = r#"[{"operation":"merge","time":1,"saved":[]}]"#;
-    r.write(".git/slimstudio/saved-changes.json", old);
+    r.write(".git/peekide/saved-changes.json", old);
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
     let e = env.rpc("pick.start", json!({"root": r.path, "commits": [c], "saveChanges": true})).await;
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
@@ -789,7 +789,7 @@ async fn shelving_keeps_staged_content_without_the_staging_area() {
     let l = shelves(&env, &p.id).await;
     assert_eq!(l.len(), before + 1);
     let kept = l.iter().find(|x| x["description"] == "s (index)").unwrap();
-    let b = slimstudio_core::modules::shelf::load_content(&env.eng, &p.id, kept["id"].as_str().unwrap(), &r.path, "f", "patched").await.unwrap().unwrap();
+    let b = peekide_core::modules::shelf::load_content(&env.eng, &p.id, kept["id"].as_str().unwrap(), &r.path, "f", "patched").await.unwrap().unwrap();
     assert_eq!(b, b"B\n");
 }
 
@@ -805,7 +805,7 @@ async fn shelving_one_of_two_adjacent_parts_keeps_line_order() {
     env.ok("changes.moveHunks", json!({"project": p.id, "file": item(&r, "f"), "hunks": [{"base": [0, 1], "work": [0, 1]}], "to": y})).await;
     let sel = json!({"base": [[0, 1]], "work": [[0, 1]], "workHash": sha1_hex(b"A\nB\nz\n")});
     let id = env.ok("shelf.create", json!({"project": p.id, "items": [{"root": r.path, "path": "f", "selection": sel}], "description": "s"})).await["id"].clone();
-    let b = slimstudio_core::modules::shelf::load_content(&env.eng, &p.id, id.as_str().unwrap(), &r.path, "f", "patched").await.unwrap().unwrap();
+    let b = peekide_core::modules::shelf::load_content(&env.eng, &p.id, id.as_str().unwrap(), &r.path, "f", "patched").await.unwrap().unwrap();
     assert_eq!((String::from_utf8(b).unwrap(), r.read("f")), ("A\nb\nz\n".into(), "a\nB\nz\n".into()));
 }
 

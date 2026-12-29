@@ -1,6 +1,6 @@
 //! 长驻进程层：真实启动系统自带的程序。
 mod common;
-use slimstudio_core::proc::{environment, prepend_path, spawn, Exit, Output, Proc, Spec, Stream};
+use peekide_core::proc::{environment, prepend_path, spawn, Exit, Output, Proc, Spec, Stream};
 use std::ffi::OsString;
 use std::path::Path;
 use std::sync::Arc;
@@ -17,7 +17,7 @@ fn spec(script: &str, dir: &Path) -> Spec {
 }
 fn start(s: Spec) -> (Arc<Proc>, Arc<Output>) {
     // 引擎启动时会做；否则“忽略 Ctrl+C”会从运行测试的外壳继承下来。
-    slimstudio_core::platform::allow_interrupt();
+    peekide_core::platform::allow_interrupt();
     let out = Arc::new(Output::default());
     (spawn(s, out.clone(), &common::helper_exe()).unwrap(), out)
 }
@@ -126,7 +126,7 @@ async fn stop_ends_the_whole_tree() {
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
 async fn processes_die_with_the_application() {
-    const MARK: &str = "SLIMSTUDIO_TEST_CRASH";
+    const MARK: &str = "PEEKIDE_TEST_CRASH";
     let long = LONG.replace("60", "62");
     if std::env::var_os(MARK).is_some() {
         let (_p, _) = start(spec(&format!("cmd /d /c {long}"), &std::env::temp_dir()));

@@ -1,5 +1,5 @@
 {
-  "name": "slimstudio",
+  "name": "peekide",
   "private": true,
   "version": "0.6.3",
   "description": "Lightweight companion IDE: read, review, run and ship the code AI writes",
@@ -11,7 +11,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "tauri": "tauri",
-    "devserver": "cargo run -p slimstudio-devserver --",
+    "devserver": "cargo run -p peekide-devserver --",
     "app:dev": "node scripts/dev.mjs",
     "app:build": "tauri build",
     "icons": "node scripts/icons.mjs"

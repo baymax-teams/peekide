@@ -47,14 +47,14 @@ async function shoot(name, project, scene) {
 
 /** 画面里就是本仓库自己：停在 SCENE 的前两个提交，它们的改动留在工作区里。 */
 const SCENE = '8192de6';
-const repo = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-shots-'))), 'slimstudio');
+const repo = path.join(fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'peekide-shots-'))), 'peekide');
 const git = (...a) => execFileSync('git', a, { cwd: fs.existsSync(repo) ? repo : ROOT, env: isolatedGitEnv(env.demo), stdio: 'ignore' });
 git('clone', '-q', '--branch', 'main', ROOT, repo);
 git('checkout', '-q', '-B', 'main', SCENE);
 git('reset', '-q', 'HEAD~2');
 // 远程分支停在同一处；本机的开发分支与画面无关。
 git('update-ref', 'refs/remotes/origin/main', 'HEAD');
-for (const b of ['refs/remotes/origin/slimstudio', 'refs/remotes/origin/HEAD', 'refs/tags/v0.1.0', 'refs/tags/v0.2.0']) git('update-ref', '--no-deref', '-d', b);
+for (const b of ['refs/remotes/origin/peekide', 'refs/remotes/origin/HEAD', 'refs/tags/v0.1.0', 'refs/tags/v0.2.0']) git('update-ref', '--no-deref', '-d', b);
 // 应用会问远程有没有新提交，让它问一个停在同一处的副本。
 git('clone', '-q', '--bare', repo, `${repo}.git`);
 git('remote', 'set-url', 'origin', `${repo}.git`);

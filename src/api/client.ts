@@ -98,7 +98,7 @@ function hostTransport(base: string): Transport {
     async call(cmd, args) {
       const { keep } = hostLink();
       if (leaving && keep) return keep({ cmd, args }), new Promise<never>(() => {});
-      const r = await fetch(`${base}/rpc`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-slimstudio': '1' }, body: JSON.stringify({ cmd, args }) }).catch(() => null);
+      const r = await fetch(`${base}/rpc`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-peekide': '1' }, body: JSON.stringify({ cmd, args }) }).catch(() => null);
       const j = await r?.json().catch(() => null);
       if (!j || (!r!.ok && r!.status !== 400)) throw noAnswer(r?.status);
       if ('err' in j) throw new RpcError(j.err);

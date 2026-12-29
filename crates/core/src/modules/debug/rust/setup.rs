@@ -4,7 +4,7 @@ use crate::error::{Result, RpcError};
 use crate::util;
 use std::path::{Path, PathBuf};
 
-/// 固定版本：里面的 Python 部分要配合 `slimstudio_lldb.py`，换版本要重新核对。
+/// 固定版本：里面的 Python 部分要配合 `peekide_lldb.py`，换版本要重新核对。
 const VERSION: &str = "1.12.3";
 /// (系统, 架构, 文件名里的写法, SHA-256)
 const FILES: [(&str, &str, &str, &str); 5] = [
@@ -58,8 +58,8 @@ pub async fn install(eng: &Engine, file: PathBuf) -> Result<PathBuf> {
 
 /// 要加载进适配器的脚本。
 pub fn script(eng: &Engine) -> Result<PathBuf> {
-    let file = home(eng).join("slimstudio_lldb.py");
-    let text = include_bytes!("slimstudio_lldb.py");
+    let file = home(eng).join("peekide_lldb.py");
+    let text = include_bytes!("peekide_lldb.py");
     if !std::fs::read(&file).is_ok_and(|b| b == text) {
         util::write_atomic(&file, text)?;
     }

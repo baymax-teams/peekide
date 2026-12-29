@@ -1,4 +1,4 @@
-name: SlimStudio Release (macOS)
+name: PeekIDE Release (macOS)
 
 # 由 scripts/sign-macos.mjs 在上传签好的 macOS 安装包之后触发。
 # 先在两种 macOS 机器上当成“刚从网上下载的”核对并打开，再补上更新包的签名、更新清单与校验和。
@@ -52,10 +52,10 @@ jobs:
           xcrun stapler validate "$dmg"
           hdiutil attach -nobrowse -readonly -mountpoint "$PWD/mount" "$dmg"
           mkdir installed updated
-          ditto mount/SlimStudio.app installed/SlimStudio.app
+          ditto mount/PeekIDE.app installed/PeekIDE.app
           tar -xzf "$tgz" -C updated
           hdiutil detach mount
-          for app in installed/SlimStudio.app updated/SlimStudio.app; do
+          for app in installed/PeekIDE.app updated/PeekIDE.app; do
             xattr -w com.apple.quarantine "$mark" "$app"
             codesign --verify --deep --strict --verbose=2 "$app"
             codesign -dvvvv "$app" 2>&1 | tee "$app.txt"
@@ -64,11 +64,11 @@ jobs:
             spctl -a -t exec -vv "$app" 2>&1 | tee /dev/stderr | grep -q 'source=Notarized Developer ID'
             test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")" = "${TAG#v}"
           done
-          xcrun stapler validate updated/SlimStudio.app
+          xcrun stapler validate updated/PeekIDE.app
           # 安装包与更新包里必须是同一个应用。
-          test "$(grep ^CDHash= installed/SlimStudio.app.txt)" = "$(grep ^CDHash= updated/SlimStudio.app.txt)"
+          test "$(grep ^CDHash= installed/PeekIDE.app.txt)" = "$(grep ^CDHash= updated/PeekIDE.app.txt)"
       - name: Launch once
-        run: node scripts/measure.mjs installed/SlimStudio.app/Contents/MacOS/slimstudio --runs 3 --idle 5 --project sample --shot screen.png
+        run: node scripts/measure.mjs installed/PeekIDE.app/Contents/MacOS/peekide --runs 3 --idle 5 --project sample --shot screen.png
       - uses: actions/upload-artifact@v7
         if: '!cancelled()'
         with:
@@ -105,5 +105,5 @@ jobs:
           node scripts/release.mjs manifest out "${TAG#v}"
           cat out/latest.json out/SHA256SUMS
           gh release upload "$TAG" out/latest.json out/SHA256SUMS out/*_macos-*.sig --clobber
-          gh release edit "$TAG" --title "SlimStudio ${TAG#v}"
+          gh release edit "$TAG" --title "PeekIDE ${TAG#v}"
           gh release view "$TAG" --json assets --jq '.assets[].name'

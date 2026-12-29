@@ -126,7 +126,7 @@ impl<'a> Context<'a> {
         }
         v.push(options);
         if let Some(Launch::Node { dir, .. }) = self.debug.clone().as_deref() {
-            set_env(&mut self.env, OsStr::new("SLIMSTUDIO_DEBUG_DIR"), dir.into());
+            set_env(&mut self.env, OsStr::new("PEEKIDE_DEBUG_DIR"), dir.into());
         }
         set_env(&mut self.env, OsStr::new("NODE_OPTIONS"), v);
     }

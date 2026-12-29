@@ -114,7 +114,7 @@ async fn list(eng: &Arc<Engine>, p: &Arc<Project>, root: &Path, path: &str) -> R
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
             // 本应用原子写入时的临时文件一闪而过，不显示。
-            if name == ".git" || name.starts_with(".slimstudio-tmp-") {
+            if name == ".git" || name.starts_with(".peekide-tmp-") {
                 continue;
             }
             let at = e.path();

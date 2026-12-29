@@ -1,6 +1,6 @@
-SlimStudio (formerly GitLoom)
+PeekIDE (formerly GitLoom)
 
-SlimStudio is an independent project, licensed under the Apache License, Version 2.0.
+PeekIDE is an independent project, licensed under the Apache License, Version 2.0.
 It contains or builds on the work listed below. Thank you to everyone who made it.
 
 1. IntelliJ IDEA Community Edition
@@ -8,7 +8,7 @@ It contains or builds on the work listed below. Thank you to everyone who made i
    https://github.com/JetBrains/intellij-community
    Licensed under the Apache License, Version 2.0
 
-   Most of the icons in src/ui/icons. The ones drawn for SlimStudio are listed
+   Most of the icons in src/ui/icons. The ones drawn for PeekIDE are listed
    in README.txt in that folder.
 
    Parts of the following were ported from Java/Kotlin to Rust/TypeScript and modified:
@@ -19,7 +19,7 @@ It contains or builds on the work listed below. Thank you to everyone who made i
      - push specification matching (crates/core/src/modules/sync)
      - interactive rebase model (src/features/rewrite/todoModel.ts)
 
-   SlimStudio is not affiliated with or endorsed by JetBrains s.r.o.
+   PeekIDE is not affiliated with or endorsed by JetBrains s.r.o.
 
 2. Fonts, licensed under the SIL Open Font License, Version 1.1
      - Inter, Copyright The Inter Project Authors, https://github.com/rsms/inter

@@ -37,7 +37,7 @@ let backend = shell;
 export const setUpdateBackend = (b: UpdateBackend) => void (backend = b);
 export const canUpdate = () => backend.available;
 
-export const RELEASES = 'https://github.com/baymax-teams/slimstudio/releases';
+export const RELEASES = 'https://github.com/baymax-teams/peekide/releases';
 export const useUpdate = create<{ status: UpdateStatus }>(() => ({ status: { phase: 'idle' } }));
 
 const KEY = 'app.update';
@@ -91,7 +91,7 @@ export async function checkQuietly() {
 
 function offer(r: Release) {
   notify({
-    key: KEY, title: tr(`SlimStudio ${r.version} is available`, `SlimStudio ${r.version} 可以更新了`),
+    key: KEY, title: tr(`PeekIDE ${r.version} is available`, `PeekIDE ${r.version} 可以更新了`),
     actions: [
       { text: tr('Update…', '更新…'), run: showUpdate },
       { text: tr('Skip This Version', '跳过此版本'), run: () => skip(r.version) },
@@ -106,7 +106,7 @@ export function initUpdates() {
     useUpdate.setState({ status });
     // 下载期间关掉了对话框的，完成后提醒一次。
     if (status.phase === 'ready' && phase === 'downloading' && !useDialogs.getState().stack.length)
-      notify({ key: KEY, sticky: true, title: tr(`SlimStudio ${status.release.version} is ready to install`, `SlimStudio ${status.release.version} 已下载好`), actions: [{ text: tr('Restart and Update', '重启并更新'), run: () => void installAndRestart() }] });
+      notify({ key: KEY, sticky: true, title: tr(`PeekIDE ${status.release.version} is ready to install`, `PeekIDE ${status.release.version} 已下载好`), actions: [{ text: tr('Restart and Update', '重启并更新'), run: () => void installAndRestart() }] });
     phase = status.phase;
   });
   void call('update_status').then((s) => {

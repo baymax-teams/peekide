@@ -1,4 +1,4 @@
-//! 从外部打开：命令行参数、文件管理器的“打开方式”、macOS 的打开事件、`slimstudio://` 链接。
+//! 从外部打开：命令行参数、文件管理器的“打开方式”、macOS 的打开事件、`peekide://` 链接。
 //!
 //! 目录打开为项目。文件若属于某个窗口里已经打开的项目，就交给那个窗口；其余的放进单文件窗口。
 //! 怎么呈现由前端决定，这里只负责弄清楚“打开什么、交给谁”。
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State, Url, WebviewWindow};
 
-pub const SCHEME: &str = "slimstudio";
+pub const SCHEME: &str = "peekide";
 /// Windows 登记链接时用的参数，见 shell_menu.rs。
 pub const OPEN_URL: &str = "--open-url";
 
@@ -135,7 +135,7 @@ fn merge(r: &mut Request, other: Request) {
     r.files.extend(other.files);
 }
 
-/// `slimstudio://open?file=<路径>&line=12&column=3`、`?folder=<路径>`，以及看改动的 `slimstudio://review?path=<路径>`。
+/// `peekide://open?file=<路径>&line=12&column=3`、`?folder=<路径>`，以及看改动的 `peekide://review?path=<路径>`。
 ///
 /// 任何网页都能发起链接，因此只接受本机的绝对路径：打开网络路径会把登录凭据发给对方的服务器。
 pub fn link(u: &Url) -> Option<Request> {
@@ -199,7 +199,7 @@ pub fn run(app: &AppHandle, mut r: Request) -> tauri::Result<()> {
     if let Some(f) = r.files.iter().find(|f| f.review.is_some()).filter(|_| r.directory.is_none()) {
         let p = Path::new(&f.path);
         let eng = &app.state::<crate::Core>().0;
-        let owner = slimstudio_core::modules::project::enclosing(eng, &if p.is_dir() { p.join("_") } else { p.to_path_buf() });
+        let owner = peekide_core::modules::project::enclosing(eng, &if p.is_dir() { p.join("_") } else { p.to_path_buf() });
         r.directory = owner["path"].as_str().map(str::to_string).or_else(|| p.is_dir().then(|| f.path.clone()));
         if r.directory.is_none() {
             r.files.iter_mut().for_each(|f| f.review = None);
@@ -241,7 +241,7 @@ pub fn run(app: &AppHandle, mut r: Request) -> tauri::Result<()> {
         match current {
             Some(l) => deliver(app, &l, loose),
             None => {
-                let label = format!("files-{}", slimstudio_core::util::random_id());
+                let label = format!("files-{}", peekide_core::util::random_id());
                 *state.loose.lock().unwrap() = Some(label.clone());
                 state.files.lock().unwrap().insert(label.clone(), loose);
                 crate::create_loose_window(app, &label)?;
@@ -303,10 +303,10 @@ mod tests {
         assert_eq!(run(&["--review"]).files, [FileAt { review: Some(Review::Changes), ..at(dir, None, None) }]);
         // 系统交来的链接：夹带的参数不算数。
         let u = |extra: &[&str]| run(&[&[OPEN_URL], extra].concat());
-        let mut good = Url::parse("slimstudio://open").unwrap();
+        let mut good = Url::parse("peekide://open").unwrap();
         good.query_pairs_mut().append_pair("file", &dir.join("b.rs").to_string_lossy());
         assert_eq!(u(&[good.as_str(), "--review", "sub"]).files, [at(&dir.join("b.rs"), None, None)]);
-        assert!(u(&["slimstudio://x", "b.rs"]).is_empty() && u(&["b.rs"]).is_empty() && u(&[]).is_empty());
+        assert!(u(&["peekide://x", "b.rs"]).is_empty() && u(&["b.rs"]).is_empty() && u(&[]).is_empty());
         // 不认识的选项忽略；`--` 之后的都当作路径。
         assert_eq!(run(&["--flag", "-psn_0_1", "b.rs"]).files.len(), 1);
         assert_eq!(run(&["--", "-x.rs"]).files, [at(&dir.join("-x.rs"), None, None)]);
@@ -329,24 +329,24 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("a b.rs");
         std::fs::write(&f, "").unwrap();
-        let mut u = Url::parse("slimstudio://open").unwrap();
+        let mut u = Url::parse("peekide://open").unwrap();
         u.query_pairs_mut().append_pair("file", &f.to_string_lossy()).append_pair("line", "4").append_pair("column", "2");
         assert_eq!(link(&u).unwrap().files, [at(&f, Some(4), Some(2))]);
-        let mut u = Url::parse("slimstudio://open").unwrap();
+        let mut u = Url::parse("peekide://open").unwrap();
         u.query_pairs_mut().append_pair("folder", &d.path().to_string_lossy());
         assert_eq!(link(&u).unwrap().directory, canonical(d.path()));
         for bad in [r"\\server\share\a.rs", "//server/share/a.rs", r"\/server/share/a.rs", r"\\?\UNC\server\share\a.rs", r"\\.\pipe\x", "a.rs", "", "../a.rs"] {
-            let mut u = Url::parse("slimstudio://open").unwrap();
+            let mut u = Url::parse("peekide://open").unwrap();
             u.query_pairs_mut().append_pair("file", bad);
             assert_eq!(link(&u), None, "{bad}");
         }
         // 在别的系统上它只是根目录下一个名字古怪的文件。
         #[cfg(windows)]
         assert!(!local(Path::new(r"/\server\share\a.rs")) && local(Path::new("C:/a.rs")));
-        let mut u = Url::parse("slimstudio://review").unwrap();
+        let mut u = Url::parse("peekide://review").unwrap();
         u.query_pairs_mut().append_pair("path", &d.path().to_string_lossy());
         assert!(link(&u).unwrap().files[0].review.is_some());
-        assert_eq!(link(&Url::parse("slimstudio://run?file=/etc/passwd").unwrap()), None);
+        assert_eq!(link(&Url::parse("peekide://run?file=/etc/passwd").unwrap()), None);
         assert_eq!(link(&Url::parse("https://open/?file=/etc/passwd").unwrap()), None);
         assert_eq!(urls(&[Url::from_file_path(&f).unwrap()]).files, [at(&f, None, None)]);
     }

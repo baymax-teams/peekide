@@ -56,7 +56,7 @@ fn copy_dir(from: &Path, to: &Path, skip: &[&str]) -> std::io::Result<()> {
 /// 仓库的 git 目录下属于本应用的目录：临时索引、拣选队列、待恢复的改动。
 /// 旧版本留下的整个改名过来，进行到一半的操作才能继续。
 pub fn repo_dir(git_dir: &Path) -> PathBuf {
-    let dir = git_dir.join("slimstudio");
+    let dir = git_dir.join("peekide");
     let old = git_dir.join("gitloom");
     if !dir.exists() && old.is_dir() {
         // 失败多半是旧版本正在使用它；此时用新目录，不影响本次操作。
@@ -77,7 +77,7 @@ mod tests {
     #[test]
     fn old_data_is_copied_once() {
         let d = tempfile::tempdir().unwrap();
-        let (old, new) = (d.path().join(OLD_ID), d.path().join("dev.slimstudio.desktop"));
+        let (old, new) = (d.path().join(OLD_ID), d.path().join("dev.peekide.desktop"));
         assert!(!adopt_data_dir(&new).unwrap());
         write(old.join("settings.json"), "{\"a\":1}");
         write(old.join("projects/x/shelf/改动/1.patch"), "p");
@@ -88,7 +88,7 @@ mod tests {
         let read = |p: &str| std::fs::read_to_string(new.join(p)).unwrap();
         assert_eq!((read("settings.json").as_str(), read("projects/x/shelf/改动/1.patch").as_str(), read(".window-state.json").as_str()), ("{\"a\":1}", "p", "new"));
         assert!(!new.join("tmp").exists() && old.join("projects/x/shelf/改动/1.patch").exists());
-        assert!(!d.path().join("dev.slimstudio.desktop.migrating").exists());
+        assert!(!d.path().join("dev.peekide.desktop.migrating").exists());
         // 之后各用各的，旧版再有改动也不会盖过来。
         write(old.join("settings.json"), "{\"a\":2}");
         assert!(!adopt_data_dir(&new).unwrap());

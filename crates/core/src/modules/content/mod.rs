@@ -449,7 +449,7 @@ fn save(a: &SaveArgs) -> Result<String> {
 pub fn write_worktree(abs: &Path, data: &[u8]) -> Result<()> {
     let dir = abs.parent().ok_or_else(|| RpcError::invalid("No parent directory"))?;
     std::fs::create_dir_all(dir)?;
-    let tmp: PathBuf = dir.join(format!(".slimstudio-tmp-{}", crate::util::random_id()));
+    let tmp: PathBuf = dir.join(format!(".peekide-tmp-{}", crate::util::random_id()));
     let staged = std::fs::write(&tmp, data).and_then(|_| match std::fs::metadata(abs) {
         Ok(m) => std::fs::set_permissions(&tmp, m.permissions()),
         Err(_) => Ok(()),

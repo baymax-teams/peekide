@@ -1,7 +1,7 @@
 //! app.* / project.* / repo.* 的集成测试。
 mod common;
 use common::{native, TestEnv, TestRepo};
-use slimstudio_core::modules::project::{autofetch, watch::WatchOptions};
+use peekide_core::modules::project::{autofetch, watch::WatchOptions};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -270,7 +270,7 @@ async fn cancelled_clone_leaves_nothing() {
     let accept = tokio::spawn(async move { l.accept().await.unwrap() });
     let (eng, dir) = (env.eng.clone(), env.root_dir());
     let d = dir.clone();
-    let h = tokio::spawn(async move { slimstudio_core::rpc::rpc(&eng, "project.clone", json!({"url": url, "parentDir": d, "directoryName": "half", "taskId": "c1"})).await });
+    let h = tokio::spawn(async move { peekide_core::rpc::rpc(&eng, "project.clone", json!({"url": url, "parentDir": d, "directoryName": "half", "taskId": "c1"})).await });
     let _conn = tokio::time::timeout(Duration::from_secs(10), accept).await.expect("no connection").unwrap();
     assert_eq!(env.ok("app.cancelTask", json!({"taskId": "c1"})).await, true);
     assert_eq!(h.await.unwrap().unwrap_err().code, "canceled");
@@ -535,10 +535,10 @@ async fn resolve_and_config() {
     set("user.name", Value::Null, false).await.unwrap();
     set("user.name", Value::Null, false).await.unwrap();
     assert_eq!(get("user.name").await, "Tester");
-    set("slimstudiotest.global", json!("a\nb"), true).await.unwrap();
-    assert_eq!(get("slimstudiotest.global").await, "a\nb");
-    set("slimstudiotest.global", Value::Null, true).await.unwrap();
-    assert_eq!(get("slimstudiotest.global").await, Value::Null);
+    set("peekidetest.global", json!("a\nb"), true).await.unwrap();
+    assert_eq!(get("peekidetest.global").await, "a\nb");
+    set("peekidetest.global", Value::Null, true).await.unwrap();
+    assert_eq!(get("peekidetest.global").await, Value::Null);
     // GitCmd 自己传入的 -c 不得冒充用户配置。
     assert_eq!(get("color.ui").await, Value::Null);
     set("color.ui", json!("always"), false).await.unwrap();
@@ -648,7 +648,7 @@ async fn cache_is_invalidated_by_internal_notifications() {
     info(&env, &r).await;
     r.git(&["branch", "now"]);
     // 写操作通知后立刻读取，不依赖监听的延迟。
-    env.eng.notify_repo_changed(&r.path, &[slimstudio_core::types::RepoChangeKind::Refs], None);
+    env.eng.notify_repo_changed(&r.path, &[peekide_core::types::RepoChangeKind::Refs], None);
     assert!(names(&info(&env, &r).await["localBranches"]).contains(&"now"));
 }
 
@@ -770,7 +770,7 @@ async fn risky_config_needs_confirmation() {
     assert_eq!(env.rpc("project.init", json!({"path": r.path})).await.unwrap_err().code, "untrustedConfig");
     assert!(!mark.exists());
 
-    let trust = |e: slimstudio_core::RpcError| {
+    let trust = |e: peekide_core::RpcError| {
         let list = e.details.unwrap()["repositories"].clone();
         async move { env.ok("project.trustConfig", json!({"repositories": list})).await }
     };

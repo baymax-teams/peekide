@@ -11,7 +11,7 @@ pub fn init(data_dir: &Path) {
     if std::fs::create_dir_all(&dir).is_err() {
         return;
     }
-    *FILE.lock().unwrap() = Some(dir.join("slimstudio.log"));
+    *FILE.lock().unwrap() = Some(dir.join("peekide.log"));
     write(&format!("start {} {} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -58,9 +58,9 @@ mod tests {
     #[test]
     fn rotates_and_survives_a_missing_directory() {
         super::write("not initialised");
-        let d = std::env::temp_dir().join(format!("slimstudio-log-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("peekide-log-{}", std::process::id()));
         super::init(&d);
-        let p = d.join("logs/slimstudio.log");
+        let p = d.join("logs/peekide.log");
         assert!(std::fs::read_to_string(&p).unwrap().contains(" start "));
         std::fs::write(&p, vec![b'x'; super::LIMIT as usize + 1]).unwrap();
         super::write("after");

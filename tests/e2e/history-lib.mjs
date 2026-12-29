@@ -9,7 +9,7 @@ export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 export let env, browser, root, repo;
 
 before(async () => {
-  env = await startEnv({ noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
+  env = await startEnv({ noBuild: !!process.env.PEEKIDE_NO_BUILD });
   browser = await launchChromium();
   repo = path.join(env.demo, 'shop-app');
 });

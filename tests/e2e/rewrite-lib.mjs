@@ -1,6 +1,6 @@
 // 历史改写各测试文件共用的环境与操作。每个文件独立启动后端，可以并行。
-// SLIMSTUDIO_VITE 复用已运行的 vite，SLIMSTUDIO_NO_BUILD 跳过后端构建，SLIMSTUDIO_E2E_DIR 指定数据目录，
-// SLIMSTUDIO_SHOTS 指定截图目录，SLIMSTUDIO_SLOW 给浏览器限速（倍数），SLIMSTUDIO_WEBKIT 给出 WebKit 可执行文件时改用 WebKit。
+// PEEKIDE_VITE 复用已运行的 vite，PEEKIDE_NO_BUILD 跳过后端构建，PEEKIDE_E2E_DIR 指定数据目录，
+// PEEKIDE_SHOTS 指定截图目录，PEEKIDE_SLOW 给浏览器限速（倍数），PEEKIDE_WEBKIT 给出 WebKit 可执行文件时改用 WebKit。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,7 +10,7 @@ import { webkit } from '@playwright/test';
 import { explain, launchChromium, remove, startEnv } from './env.mjs';
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
-const shots = process.env.SLIMSTUDIO_SHOTS;
+const shots = process.env.PEEKIDE_SHOTS;
 const features = fileURLToPath(new URL('../../src/features', import.meta.url));
 export const registers = fs.readdirSync(features).flatMap((d) => ['register.ts', 'register.tsx'].filter((f) => fs.existsSync(path.join(features, d, f))).map((f) => `/src/features/${d}/${f}`));
 export let env;
@@ -18,8 +18,8 @@ let browser, seq = 0;
 
 before(async () => {
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  env = await startEnv({ dir: process.env.SLIMSTUDIO_E2E_DIR && path.join(process.env.SLIMSTUDIO_E2E_DIR, String(process.pid)), noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
-  const exe = process.env.SLIMSTUDIO_WEBKIT;
+  env = await startEnv({ dir: process.env.PEEKIDE_E2E_DIR && path.join(process.env.PEEKIDE_E2E_DIR, String(process.pid)), noBuild: !!process.env.PEEKIDE_NO_BUILD });
+  const exe = process.env.PEEKIDE_WEBKIT;
   browser = await (exe ? webkit.launch({ executablePath: exe }) : launchChromium());
 });
 after(async () => {
@@ -65,8 +65,8 @@ export async function open(r, fn, { ui = {}, theme, query = {}, size = [1360, 86
   const ctx = await browser.newContext({ viewport: { width: size[0], height: size[1] }, locale: 'en-US', colorScheme: theme ?? 'dark' });
   const page = await ctx.newPage();
   page.setDefaultTimeout(20000);
-  // 模拟慢的机器，用来重现只在流水线上偶发的失败：SLIMSTUDIO_SLOW=8 为慢 8 倍。
-  if (process.env.SLIMSTUDIO_SLOW) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLIMSTUDIO_SLOW) });
+  // 模拟慢的机器，用来重现只在流水线上偶发的失败：PEEKIDE_SLOW=8 为慢 8 倍。
+  if (process.env.PEEKIDE_SLOW) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.PEEKIDE_SLOW) });
   // 其他文件的编译错误遮罩会挡住点击；功能本身的错误由 pageerror 发现。
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.head.appendChild(document.createElement('style')).append('vite-error-overlay{display:none}')));
   // 后端的提问会发给所有窗口。同时跑的用例共用一个后端，别的用例弹出的对话框会抢走这里的焦点，还可能被这里回答掉。

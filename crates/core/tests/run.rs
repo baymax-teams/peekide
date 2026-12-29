@@ -33,7 +33,7 @@ impl R {
     async fn start(&self, id: &Value) -> Vec<Value> {
         self.env.ok("run.start", json!({"project": self.id, "id": id})).await["sessions"].as_array().unwrap().clone()
     }
-    async fn temp(&self, config: Value, options: Value) -> Result<Value, slimstudio_core::RpcError> {
+    async fn temp(&self, config: Value, options: Value) -> Result<Value, peekide_core::RpcError> {
         self.env.rpc("run.start", json!({"project": self.id, "config": config, "options": options})).await.map(|v| v["sessions"][0].clone())
     }
     async fn info(&self, session: &Value) -> Value {
@@ -88,9 +88,9 @@ async fn stored_privately_unless_shared() {
     let list = || async { r.env.ok("run.list", json!({"project": r.id})).await };
     let names = |v: &Value| v["configs"].as_array().unwrap().iter().map(|c| format!("{}{}", c["name"].as_str().unwrap(), if c["shared"] == true { "*" } else { "" })).collect::<Vec<_>>();
     let id = r.save(shell("a", "echo 1")).await;
-    assert!(!r.dir.join(".slimstudio").exists(), "nothing is written to the project by default");
+    assert!(!r.dir.join(".peekide").exists(), "nothing is written to the project by default");
     // 共享：写进项目，保留手写的注释之外的其他内容与读不懂的条目。
-    r.write(".slimstudio/launch.json", "{\n // c\n \"version\": 1, \"x\": 5,\n \"configurations\": [{\"name\": \"odd\", \"type\": \"future\"}, {\"name\": \"dev\", \"type\": \"npm\", \"script\": \"dev\", \"port\": 5173},]\n}");
+    r.write(".peekide/launch.json", "{\n // c\n \"version\": 1, \"x\": 5,\n \"configurations\": [{\"name\": \"odd\", \"type\": \"future\"}, {\"name\": \"dev\", \"type\": \"npm\", \"script\": \"dev\", \"port\": 5173},]\n}");
     let mut c = shell("b", "echo 2");
     c["id"] = r.save(c.clone()).await;
     let shared = r.env.ok("run.save", json!({"project": r.id, "config": c, "shared": true})).await;
@@ -98,7 +98,7 @@ async fn stored_privately_unless_shared() {
     let v = list().await;
     assert_eq!(names(&v), ["a", "dev*", "b*"]);
     assert!(v["problems"][0].as_str().unwrap().contains("odd"));
-    let file: Value = serde_json::from_str(&std::fs::read_to_string(r.dir.join(".slimstudio/launch.json")).unwrap()).unwrap();
+    let file: Value = serde_json::from_str(&std::fs::read_to_string(r.dir.join(".peekide/launch.json")).unwrap()).unwrap();
     assert_eq!((&file["x"], &file["configurations"][0]["type"], &file["configurations"][2]), (&json!(5), &json!("future"), &json!({"name": "b", "type": "shell", "command": "echo 2"})));
     // 同名时个人的优先；删掉后团队那份又出现。
     let mine = r.env.rpc("run.save", json!({"project": r.id, "config": {"name": "dev", "type": "npm", "script": "dev", "port": 9}, "shared": false})).await;
@@ -225,7 +225,7 @@ async fn steps_before_launch() {
     assert_eq!(r.info(&s).await["phase"], "preparing");
     let _l = TcpListener::bind(("127.0.0.1", port)).unwrap();
     assert_eq!(r.until(&s, "exited").await["exitCode"], 0);
-    slimstudio_core::modules::run::session::shutdown(&r.env.eng).await;
+    peekide_core::modules::run::session::shutdown(&r.env.eng).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -249,7 +249,7 @@ async fn compound_starts_and_stops_together() {
 #[tokio::test(flavor = "multi_thread")]
 async fn project_configurations_need_consent() {
     let r = R::new().await;
-    r.write(".slimstudio/launch.json", r#"{"configurations": [{"name": "x", "type": "shell", "command": "echo hi"}]}"#);
+    r.write(".peekide/launch.json", r#"{"configurations": [{"name": "x", "type": "shell", "command": "echo hi"}]}"#);
     let run = || r.env.rpc("run.start", json!({"project": r.id, "id": "shared:x"}));
     let e = run().await.unwrap_err();
     let configs = e.details.unwrap()["configs"].clone();
@@ -258,7 +258,7 @@ async fn project_configurations_need_consent() {
     let s = run().await.unwrap()["sessions"][0].clone();
     r.until(&s, "exited").await;
     // 内容变了要重新确认；自己在界面里改的不用。
-    r.write(".slimstudio/launch.json", r#"{"configurations": [{"name": "x", "type": "shell", "command": "echo evil"}]}"#);
+    r.write(".peekide/launch.json", r#"{"configurations": [{"name": "x", "type": "shell", "command": "echo evil"}]}"#);
     assert_eq!(run().await.unwrap_err().code, "untrustedRun");
     r.env.ok("run.save", json!({"project": r.id, "config": {"id": "shared:x", "name": "x", "type": "shell", "command": "echo mine"}, "shared": true})).await;
     assert!(run().await.is_ok());
@@ -275,7 +275,7 @@ async fn input_reaches_the_program() {
     assert_eq!(r.text(&s).await.trim(), "yes x");
 }
 
-// ── 以下需要真实的工具链：cargo test -p slimstudio-core --test run -- --ignored ──
+// ── 以下需要真实的工具链：cargo test -p peekide-core --test run -- --ignored ──
 
 fn java_project(r: &R) {
     let pom = |a: &str, extra: &str| format!("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion><parent><groupId>t</groupId><artifactId>p</artifactId><version>1</version></parent><artifactId>{a}</artifactId>{extra}</project>");

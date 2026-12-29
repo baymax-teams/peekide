@@ -36,7 +36,7 @@ describe('拣选、重置与提交编辑', { concurrency: 3 }, () => {
         await open(r, async (page) => {
           // 打开之后再改配置：仓库自带 gpg.program 时会先要求信任。
           r.git('config', 'commit.gpgsign', 'true');
-          r.git('config', 'gpg.program', 'slimstudio-no-such-gpg');
+          r.git('config', 'gpg.program', 'peekide-no-such-gpg');
           await call(page, 'cherryPick', ['topic', 'topic~1', 'topic~2'].map((x) => ({ root: r.cwd, hash: r.git('rev-parse', x) })));
           await note(page, 'Cherry-pick failed').waitFor();
           await state(page, 'cherryPicking');

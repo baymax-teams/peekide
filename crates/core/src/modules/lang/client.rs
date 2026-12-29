@@ -172,7 +172,7 @@ impl Client {
         });
         let uri = to_uri(root);
         let init = json!({
-            "processId": std::process::id(), "clientInfo": {"name": "SlimStudio", "version": env!("CARGO_PKG_VERSION")}, "locale": "en",
+            "processId": std::process::id(), "clientInfo": {"name": "PeekIDE", "version": env!("CARGO_PKG_VERSION")}, "locale": "en",
             "rootPath": root, "rootUri": uri, "workspaceFolders": [{"uri": uri, "name": root.file_name().map(|n| n.to_string_lossy().into_owned())}],
             "capabilities": capabilities(), "initializationOptions": l.options,
         });

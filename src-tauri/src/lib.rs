@@ -1,5 +1,5 @@
-//! 桌面壳：窗口、以及把 slimstudio_core 的 rpc / 事件接到 WebView。菜单由前端按动作表构建。
-use slimstudio_core::{Engine, EngineOptions, RpcError};
+//! 桌面壳：窗口、以及把 peekide_core 的 rpc / 事件接到 WebView。菜单由前端按动作表构建。
+use peekide_core::{Engine, EngineOptions, RpcError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -63,7 +63,7 @@ impl Isolated {
             std::env::remove_var(k);
             v
         };
-        Self { data_dir: take("SLIMSTUDIO_DATA_DIR"), ready_file: take("SLIMSTUDIO_READY_FILE"), started: now(), setup_ms: Default::default() }
+        Self { data_dir: take("PEEKIDE_DATA_DIR"), ready_file: take("PEEKIDE_READY_FILE"), started: now(), setup_ms: Default::default() }
     }
 }
 
@@ -80,7 +80,7 @@ async fn rpc(core: State<'_, Core>, cmd: String, args: Value) -> Result<Value, R
     let eng = core.0.clone();
     // 独立任务：窗口关闭时不要在半途中断写操作。
     let name = cmd.clone();
-    let r = tauri::async_runtime::spawn(async move { slimstudio_core::rpc::rpc(&eng, &cmd, args).await }).await.unwrap_or_else(|e| Err(RpcError::internal(e.to_string())));
+    let r = tauri::async_runtime::spawn(async move { peekide_core::rpc::rpc(&eng, &cmd, args).await }).await.unwrap_or_else(|e| Err(RpcError::internal(e.to_string())));
     // 只记程序自身的问题；用户操作的正常失败（冲突、网络）界面上已经说明。
     if let Some(e) = r.as_ref().err().filter(|e| e.code == "internal") {
         logfile::write(&format!("{name}: {}", e.message));
@@ -173,7 +173,7 @@ fn set_window_project(window: WebviewWindow, state: State<'_, Windows>, project:
     if project.is_some() {
         state.loose.lock().unwrap().take_if(|l| l == window.label());
     }
-    let _ = window.set_title(project.as_ref().map_or("SlimStudio", |p| &p.name));
+    let _ = window.set_title(project.as_ref().map_or("PeekIDE", |p| &p.name));
     #[cfg(target_os = "macos")]
     macos_ext::align_buttons(&window);
     {
@@ -325,14 +325,14 @@ fn percent(s: &str) -> String {
 /// `welcome` 为真时不恢复上次的项目，直接停在欢迎页。
 fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri::Result<String> {
     let windows = main_windows(app);
-    let label = if windows.contains_key("main") { format!("w{}", slimstudio_core::util::random_id()) } else { "main".to_string() };
+    let label = if windows.contains_key("main") { format!("w{}", peekide_core::util::random_id()) } else { "main".to_string() };
     let url = match path {
         Some(p) => format!("index.html?project={}", percent(&p)),
         None if welcome => "index.html?welcome=1".into(),
         None => "index.html".into(),
     };
     // 保持 Tauri 的拖放处理器开启：只有它能给出拖入目录的绝对路径。
-    let mut b = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into())).title("SlimStudio").inner_size(1360.0, 860.0).min_inner_size(820.0, 520.0);
+    let mut b = WebviewWindowBuilder::new(app, &label, WebviewUrl::App(url.into())).title("PeekIDE").inner_size(1360.0, 860.0).min_inner_size(820.0, 520.0);
     // 笔记本的可用区域常常只有 1280×672，放不下就缩小，免得底部的按钮落到任务栏后面。
     b = b.prevent_overflow().center();
     // 新窗口相对当前窗口错开，避免完全重叠。
@@ -356,7 +356,7 @@ fn create_window(app: &AppHandle, path: Option<String>, welcome: bool) -> tauri:
 /// 单文件窗口：只有编辑器，比项目窗口小。位置和大小由前端记在设置里。
 fn create_loose_window(app: &AppHandle, label: &str) -> tauri::Result<()> {
     let saved = app.state::<Core>().0.settings.get().ui.get("layout.window.files").cloned();
-    let b = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html?files=1".into())).title("SlimStudio").inner_size(900.0, 680.0).min_inner_size(420.0, 260.0).prevent_overflow();
+    let b = WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html?files=1".into())).title("PeekIDE").inner_size(900.0, 680.0).min_inner_size(420.0, 260.0).prevent_overflow();
     let b = placed(app, b, saved.and_then(|v| serde_json::from_value(v).ok()));
     finish_window(app, b)
 }
@@ -396,7 +396,7 @@ fn on_destroyed(app: &AppHandle, label: &str) {
     if let Some(p) = gone {
         let eng = app.state::<Core>().0.clone();
         tauri::async_runtime::spawn(async move {
-            let _ = slimstudio_core::rpc::rpc(&eng, "project.close", json!({ "project": p.id })).await;
+            let _ = peekide_core::rpc::rpc(&eng, "project.close", json!({ "project": p.id })).await;
         });
     }
     let _ = app.emit("windows-changed", ());
@@ -412,10 +412,10 @@ fn sync_shell_menu(app: AppHandle) {
 #[tauri::command]
 fn default_apps() {
     #[cfg(windows)]
-    let _ = std::process::Command::new("explorer").arg("ms-settings:defaultapps?registeredAppUser=SlimStudio").spawn();
+    let _ = std::process::Command::new("explorer").arg("ms-settings:defaultapps?registeredAppUser=PeekIDE").spawn();
 }
 
-/// macOS：命令行里能不能直接用 `slimstudio`；`install` 时放一个链接。
+/// macOS：命令行里能不能直接用 `peekide`；`install` 时放一个链接。
 #[tauri::command(async)]
 fn command_line_link(install: bool) -> Result<bool, String> {
     #[cfg(target_os = "macos")]
@@ -454,8 +454,8 @@ fn open_in_tools(app: AppHandle) -> Result<Vec<OpenInTool>, String> {
 #[tauri::command(async)]
 fn set_open_in_tool(app: AppHandle, id: String, on: bool) -> Result<Vec<OpenInTool>, String> {
     let home = app.path().home_dir().map_err(|e| e.to_string())?;
-    let exe = slimstudio_core::util::own_exe();
-    let icon = app.state::<Core>().0.data_dir.join("slimstudio.png");
+    let exe = peekide_core::util::own_exe();
+    let icon = app.state::<Core>().0.data_dir.join("peekide.png");
     if on {
         std::fs::write(&icon, include_bytes!("../icons/128x128.png")).map_err(|e| e.to_string())?;
     }
@@ -499,7 +499,7 @@ pub fn run() {
     let context = tauri::generate_context!();
     // 由 AI 工具启动，与它用标准输入输出说话。
     if std::env::args().nth(1).as_deref() == Some("mcp") {
-        return slimstudio_core::modules::mcp::bridge::main(isolated.data_dir, &context.config().identifier);
+        return peekide_core::modules::mcp::bridge::main(isolated.data_dir, &context.config().identifier);
     }
     let mut builder = tauri::Builder::default();
     if isolated.data_dir.is_none() {
@@ -536,7 +536,7 @@ pub fn run() {
         .manage(isolated)
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            tauri::async_runtime::spawn(slimstudio_core::platform::load_shell_env());
+            tauri::async_runtime::spawn(peekide_core::platform::load_shell_env());
             let handle = app.handle().clone();
             let own = app.state::<Isolated>().data_dir.clone();
             let data_dir = match &own {
@@ -545,12 +545,12 @@ pub fn run() {
             };
             logfile::init(&data_dir);
             // 复制失败不能妨碍启动；旧目录还在，下次会再试。
-            if let Some(Err(e)) = own.is_none().then(|| slimstudio_core::migrate::adopt_data_dir(&data_dir)) {
+            if let Some(Err(e)) = own.is_none().then(|| peekide_core::migrate::adopt_data_dir(&data_dir)) {
                 eprintln!("cannot copy GitLoom data: {e}");
             }
             let sink = {
                 let h = handle.clone();
-                Arc::new(move |e: slimstudio_core::events::AppEvent| {
+                Arc::new(move |e: peekide_core::events::AppEvent| {
                     // AI 要给用户看东西：开窗口是外壳的事。
                     if e.name == "outside.open" {
                         let (h, r) = (h.clone(), open::from_mcp(&e.payload));
@@ -580,7 +580,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![sync_shell_menu, default_apps, command_line_link, open_in_tools, set_open_in_tool, rpc, open_window, open_panel, open::take_files, open::open_files, set_window_project, set_window_title, set_titlebar_height, list_windows, focus_window, has_material, window_ready, log_error, quit_app, cancel_quit, show_system_menu, update::update_status, update::update_check, update::update_download, update::update_cancel, update::update_install])
         .build(context)
-        .expect("error while running SlimStudio")
+        .expect("error while running PeekIDE")
         .run(|app, event| match event {
             RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => on_destroyed(app, &label),
             #[cfg(target_os = "macos")]

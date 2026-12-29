@@ -130,11 +130,11 @@ const defs: Def[] = [
   { id: 'app.settings', en: 'Settings…', zh: '设置…', icon: 'settings', shortcut: { mac: 'Mod+Comma', win: 'Ctrl+Alt+S' }, run: () => services.openSettings() },
   { id: 'app.reload', en: 'Reload All from Disk', zh: '从磁盘重新加载', icon: 'refresh', shortcut: { mac: 'Mod+Alt+Y', win: 'Ctrl+Alt+Y' }, enabled: hasProject, run: refreshAll },
   { id: 'app.exit', en: 'Exit', zh: '退出', visible: () => !isMac, run: quitApp },
-  { id: 'app.quit', en: 'Quit SlimStudio', zh: '退出 SlimStudio', shortcut: { mac: 'Mod+Q' }, visible: () => isMac, run: quitApp },
-  { id: 'app.about', en: 'About SlimStudio', zh: '关于 SlimStudio', run: openAbout },
+  { id: 'app.quit', en: 'Quit PeekIDE', zh: '退出 PeekIDE', shortcut: { mac: 'Mod+Q' }, visible: () => isMac, run: quitApp },
+  { id: 'app.about', en: 'About PeekIDE', zh: '关于 PeekIDE', run: openAbout },
   { id: 'app.findAction', en: 'Find Action…', zh: '查找操作…', icon: 'search', shortcut: { mac: 'Mod+Shift+A', win: 'Ctrl+Shift+A' }, hidden: true, run: findAction },
   { id: 'app.keymap', en: 'Keyboard Shortcuts', zh: '键盘快捷键', run: () => services.openSettings('keymap') },
-  { id: 'app.showLog', en: isMac ? 'Show Log in Finder' : 'Show Log in Explorer', zh: isMac ? '在访达中显示日志' : '在资源管理器中显示日志', visible: () => isTauri, run: async () => { const { dataDir } = await rpc('app.info', {}); await rpc('app.revealInFileManager', { path: [dataDir, 'logs', 'slimstudio.log'].join(dataDir.includes('\\') ? '\\' : '/') }); } },
+  { id: 'app.showLog', en: isMac ? 'Show Log in Finder' : 'Show Log in Explorer', zh: isMac ? '在访达中显示日志' : '在资源管理器中显示日志', visible: () => isTauri, run: async () => { const { dataDir } = await rpc('app.info', {}); await rpc('app.revealInFileManager', { path: [dataDir, 'logs', 'peekide.log'].join(dataDir.includes('\\') ? '\\' : '/') }); } },
   { id: 'app.showDataDir', en: isMac ? 'Show Settings Folder in Finder' : 'Show Settings Folder in Explorer', zh: isMac ? '在访达中显示设置目录' : '在资源管理器中显示设置目录', run: async () => rpc('app.revealInFileManager', { path: (await rpc('app.info', {})).dataDir }) },
 
   // 工具窗口

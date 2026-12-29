@@ -150,7 +150,7 @@ async fn open(eng: &Arc<Engine>, terms: &Terms, a: OpenArgs) -> Result<Value> {
     let shell = list.iter().find(|s| Some(&s.id) == a.shell.as_ref()).or(list.first()).ok_or_else(|| RpcError::new("noShell", "No command interpreter was found"))?;
     let mut env = environment(true, []);
     // 本应用自己用的变量不该影响用户在终端里运行的程序。
-    env.retain(|(k, _)| !k.to_string_lossy().to_ascii_uppercase().starts_with("SLIMSTUDIO_"));
+    env.retain(|(k, _)| !k.to_string_lossy().to_ascii_uppercase().starts_with("PEEKIDE_"));
     let project = a.project.as_deref().map(|p| eng.project(p)).transpose()?;
     if let Some(p) = &project {
         use_project_sdks(eng, p, &a.cwd, &mut env).await;

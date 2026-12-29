@@ -1,5 +1,5 @@
 [package]
-name = "slimstudio-core"
+name = "peekide-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

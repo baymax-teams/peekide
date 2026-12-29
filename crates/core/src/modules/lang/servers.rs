@@ -261,7 +261,7 @@ async fn tool(eng: &Arc<Engine>, kind: Kind) -> Option<Sdk> {
 }
 async fn jdk21(eng: &Arc<Engine>) -> Option<Sdk> {
     // 供测试与没有登记 JDK 的机器指定。
-    if let Some(h) = std::env::var_os("SLIMSTUDIO_JDTLS_JAVA").map(PathBuf::from) {
+    if let Some(h) = std::env::var_os("PEEKIDE_JDTLS_JAVA").map(PathBuf::from) {
         return Some(sdk::detect::make(Kind::Java, h, "21".into(), None, "manual"));
     }
     tool(eng, Kind::Java).await.filter(|s| version::numbers(Kind::Java, &s.version).first().is_some_and(|n| *n >= 21))

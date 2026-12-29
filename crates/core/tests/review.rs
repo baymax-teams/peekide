@@ -68,7 +68,7 @@ async fn comments_follow_their_line_until_handled() {
     assert_eq!(text, json!(format!("[{}] a.txt:4\n    two\n改个名字\n\n[{}] a.txt:5\n    three\ndrop this", two.as_str().unwrap(), env.ok("review.get", json!({"project": id})).await["comments"][1]["id"].as_str().unwrap())));
 
     let p = env.eng.project(id.as_str().unwrap()).unwrap();
-    slimstudio_core::modules::review::resolve(&env.eng, &p, two.as_str().unwrap(), Some(" 改成 second ".into())).unwrap();
+    peekide_core::modules::review::resolve(&env.eng, &p, two.as_str().unwrap(), Some(" 改成 second ".into())).unwrap();
     let c = env.ok("review.get", json!({"project": id})).await["comments"].clone();
     assert_eq!((&c[0]["resolved"], &c[0]["reply"], &c[1]["resolved"]), (&json!(true), &json!("改成 second"), &json!(false)));
     assert!(!env.ok("review.prompt", json!({"project": id})).await.as_str().unwrap().contains("改个名字"));

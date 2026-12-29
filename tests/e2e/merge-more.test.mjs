@@ -1,5 +1,5 @@
 // 三方合并的保存格式、恢复贮藏、补丁冲突、特殊文件与布局。
-// 运行：SLIMSTUDIO_VITE=http://127.0.0.1:1430 node --test tests/e2e/merge-more.test.mjs
+// 运行：PEEKIDE_VITE=http://127.0.0.1:1430 node --test tests/e2e/merge-more.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -168,7 +168,7 @@ test('浅色与中文；macOS 按钮顺序', { skip: !SHOTS }, async () => {
 
 /** Windows 上创建符号链接需要特权或开发者模式。 */
 const canLink = (() => {
-  const p = path.join(os.tmpdir(), `slimstudio-link-${process.pid}`);
+  const p = path.join(os.tmpdir(), `peekide-link-${process.pid}`);
   try {
     fs.symlinkSync('target', p);
     fs.unlinkSync(p);

@@ -1,5 +1,5 @@
 // 分支的边界流程：弹窗快捷键与预选、编辑远程、同名引用、恢复本地更改时的冲突。
-// 运行：SLIMSTUDIO_VITE=http://127.0.0.1:1430 node --test tests/e2e/branches-flows.test.mjs
+// 运行：PEEKIDE_VITE=http://127.0.0.1:1430 node --test tests/e2e/branches-flows.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { describe, test } from 'node:test';

@@ -152,7 +152,7 @@ async fn create_rename_copy_and_delete() {
         assert_eq!(env.rpc("files.move", mv("docs", bad)).await.unwrap_err().code, "invalidArgs", "{bad}");
     }
     let bin = env.root_dir().join("bin");
-    *env.eng.state.get::<slimstudio_core::modules::changes::trash::TrashOverride>().0.write() = Some(bin.clone());
+    *env.eng.state.get::<peekide_core::modules::changes::trash::TrashOverride>().0.write() = Some(bin.clone());
     env.ok("files.trash", args(json!({"files": [at("docs"), at("gone")]}))).await;
     assert!(!r.path.join("docs").exists() && std::fs::read_dir(bin).unwrap().count() == 1);
 }

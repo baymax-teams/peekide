@@ -1,6 +1,6 @@
 //! 运行配置的数据结构与存储。
 //!
-//! 个人配置存在应用数据目录，只有自己看得到；勾选“存到项目”的写进 `.slimstudio/launch.json`，
+//! 个人配置存在应用数据目录，只有自己看得到；勾选“存到项目”的写进 `.peekide/launch.json`，
 //! 是否提交由用户决定。两处同名时以个人的为准，这样可以只改自己的端口或参数而不动团队那份。
 use crate::engine::Project;
 use crate::error::{Result, RpcError};
@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-pub const SHARED_FILE: &str = ".slimstudio/launch.json";
+pub const SHARED_FILE: &str = ".peekide/launch.json";
 const SHARED_ID: &str = "shared:";
 
 fn yes() -> bool {

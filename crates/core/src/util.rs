@@ -323,7 +323,7 @@ pub fn is_case_alias(root: &Path, a: &str, b: &str) -> bool {
 
 /// 本程序自己的路径，写进别的工具的配置里。AppImage 每次运行都解开到临时目录，要用它本来的位置。
 pub fn own_exe() -> std::path::PathBuf {
-    std::env::var_os("APPIMAGE").map(Into::into).or_else(|| std::env::current_exe().ok()).unwrap_or_else(|| "slimstudio".into())
+    std::env::var_os("APPIMAGE").map(Into::into).or_else(|| std::env::current_exe().ok()).unwrap_or_else(|| "peekide".into())
 }
 
 #[cfg(test)]

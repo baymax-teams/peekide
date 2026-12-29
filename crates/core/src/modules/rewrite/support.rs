@@ -52,13 +52,13 @@ pub async fn merge_tree_args(eng: &Arc<Engine>, root: &Path, base: &str, ours: &
         return Ok(None);
     }
     let commit = |tree: String, parent: Option<String>| async move {
-        let mut c = GitCmd::new(eng, root, "commit-tree").args(["-m", "SlimStudio merge input"]);
+        let mut c = GitCmd::new(eng, root, "commit-tree").args(["-m", "PeekIDE merge input"]);
         if let Some(p) = parent {
             c = c.args(["-p", &p]);
         }
         // 固定身份与时间：相同的输入得到相同的提交，也不依赖用户是否配置了姓名。
         for who in ["AUTHOR", "COMMITTER"] {
-            c = c.env(&format!("GIT_{who}_NAME"), "SlimStudio").env(&format!("GIT_{who}_EMAIL"), "slimstudio@localhost").env(&format!("GIT_{who}_DATE"), "@0 +0000");
+            c = c.env(&format!("GIT_{who}_NAME"), "PeekIDE").env(&format!("GIT_{who}_EMAIL"), "peekide@localhost").env(&format!("GIT_{who}_DATE"), "@0 +0000");
         }
         Ok::<_, RpcError>(c.arg(tree).silent().run_ok().await?.text().trim().to_string())
     };

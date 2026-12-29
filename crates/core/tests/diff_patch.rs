@@ -1,6 +1,6 @@
 mod common;
 use common::{TestEnv, TestRepo};
-use slimstudio_core::engine::Project;
+use peekide_core::engine::Project;
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 

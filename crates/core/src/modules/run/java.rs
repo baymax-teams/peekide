@@ -136,13 +136,13 @@ enum After {
     Gradle { done: PathBuf },
 }
 
-const GRADLE_MARK: &str = "SLIMSTUDIO_CLASSPATH=";
+const GRADLE_MARK: &str = "PEEKIDE_CLASSPATH=";
 const GRADLE_INIT: &str = r#"allprojects { p ->
   p.plugins.withId('java') {
-    p.tasks.register('slimstudioClasspath') {
+    p.tasks.register('peekideClasspath') {
       dependsOn 'classes'
       def cp = p.sourceSets.main.runtimeClasspath
-      doLast { println 'SLIMSTUDIO_CLASSPATH=' + cp.asPath }
+      doLast { println 'PEEKIDE_CLASSPATH=' + cp.asPath }
     }
   }
 }
@@ -171,7 +171,7 @@ async fn plan_inner(ctx: &mut Context<'_>, m: &Module, sdk: &Option<String>, bui
         ctx.sdk(Kind::Java, sdk, &m.dir).await?;
         let init = ctx.tmp_file("classpath.gradle")?;
         std::fs::write(&init, GRADLE_INIT)?;
-        let task = format!(":{}slimstudioClasspath", if rel.is_empty() { String::new() } else { format!("{}:", rel.replace('/', ":")) });
+        let task = format!(":{}peekideClasspath", if rel.is_empty() { String::new() } else { format!("{}:", rel.replace('/', ":")) });
         let mut args = vec!["--console=plain".into(), "-I".into(), init.into(), task.into()];
         // 第一次要下载依赖，可能好几分钟，得让人看见它在做什么；以后只关心结果。
         let done = ctx.eng.data_dir.join("classpath").join(format!("{}.gradle", &util::sha1_hex(m.dir.to_string_lossy().as_bytes())[..16]));

@@ -6,13 +6,13 @@ import { launchChromium, remove, startEnv } from './env.mjs';
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 export const mac = process.platform === 'darwin';
-export const shots = process.env.SLIMSTUDIO_SHOTS;
+export const shots = process.env.PEEKIDE_SHOTS;
 export let env, browser, context;
 let seq = 0;
 
 before(async () => {
   if (shots) fs.mkdirSync(shots, { recursive: true });
-  env = await startEnv({ dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD });
+  env = await startEnv({ dir: process.env.PEEKIDE_E2E_DIR, noBuild: !!process.env.PEEKIDE_NO_BUILD });
   browser = await launchChromium();
 });
 after(async () => {

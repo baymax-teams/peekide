@@ -60,7 +60,7 @@ pub async fn into_target(eng: &Arc<Engine>, root: &Path, target: &str, before: O
 
 /// 只用来给三方合并指定基准的临时提交，不会进入历史。
 async fn scratch_commit(eng: &Arc<Engine>, root: &Path, tree: &str, parent: Option<&str>) -> Result<String> {
-    let who = "SlimStudio <slimstudio@localhost> 0 +0000";
+    let who = "PeekIDE <peekide@localhost> 0 +0000";
     let parent = parent.map(|p| format!("parent {p}\n")).unwrap_or_default();
     let data = format!("tree {tree}\n{parent}author {who}\ncommitter {who}\n\nmerge\n");
     let o = GitCmd::new(eng, root, "hash-object").args(["-t", "commit", "-w", "--stdin"]).stdin(data).silent().run_ok().await?;

@@ -1,7 +1,7 @@
-// 由 SlimStudio 在“调试”启动时通过 NODE_OPTIONS 带进每个 Node 进程：打开调试口，登记地址，等调试器连上再往下走。
+// 由 PeekIDE 在“调试”启动时通过 NODE_OPTIONS 带进每个 Node 进程：打开调试口，登记地址，等调试器连上再往下走。
 'use strict';
 (() => {
-  const dir = process.env.SLIMSTUDIO_DEBUG_DIR;
+  const dir = process.env.PEEKIDE_DEBUG_DIR;
   const fs = require('fs');
   // 调试已经结束或断开时目录不在了，之后启动的进程照常运行。
   if (!dir || !fs.existsSync(dir)) return;
@@ -15,7 +15,7 @@
   if (/\/node_modules\/(npm|pnpm|yarn|corepack)\/|\/(npm|npx|pnpm|pnpx|yarn|yarnpkg|corepack)(-cli)?(\.c?js|\.mjs)?$|\/\.yarn\/releases\//i.test(main)) return;
   const inspector = require('inspector');
   if (typeof inspector.waitForDebugger !== 'function') {
-    process._rawDebug('SlimStudio: Node.js 12.7 or later is required for debugging / 调试需要 Node.js 12.7 或更高版本');
+    process._rawDebug('PeekIDE: Node.js 12.7 or later is required for debugging / 调试需要 Node.js 12.7 或更高版本');
     return;
   }
   try {
@@ -25,7 +25,7 @@
     fs.renameSync(`${file}.tmp`, `${file}.json`);
     inspector.waitForDebugger();
   } catch (e) {
-    process._rawDebug(`SlimStudio: ${e && e.message}`);
+    process._rawDebug(`PeekIDE: ${e && e.message}`);
     return;
   }
 
@@ -35,7 +35,7 @@
   const cell = new Int32Array(new SharedArrayBuffer(4));
   let count = 0;
   const loading = (file, map) => {
-    const tell = globalThis.__slimstudio;
+    const tell = globalThis.__peekide;
     if (typeof tell !== 'function') return;
     const done = `${dir}/${process.pid}-${++count}`;
     tell(JSON.stringify({ load: file, map, done }));

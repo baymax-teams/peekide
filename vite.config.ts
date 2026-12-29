@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   clearScreen: false,
-  server: { port: 1420, strictPort: true, host: '127.0.0.1', hmr: process.env.SLIMSTUDIO_NO_HMR ? false : undefined, watch: { ignored: ['**/target/**', '**/src-tauri/**', '**/crates/**'] } },
+  server: { port: 1420, strictPort: true, host: '127.0.0.1', hmr: process.env.PEEKIDE_NO_HMR ? false : undefined, watch: { ignored: ['**/target/**', '**/src-tauri/**', '**/crates/**'] } },
   build: { target: ['safari15', 'chrome105'], chunkSizeWarningLimit: 4000 },
   test: { environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'] },
 });

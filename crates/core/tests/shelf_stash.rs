@@ -1,7 +1,7 @@
 mod common;
 use common::{TestEnv, TestRepo};
-use slimstudio_core::modules::preserve::{self, Saved};
-use slimstudio_core::modules::shelf::load_content;
+use peekide_core::modules::preserve::{self, Saved};
+use peekide_core::modules::shelf::load_content;
 use serde_json::{json, Value};
 
 const ODD: &str = "目录 a/it's \"引号\" [x]*.txt";
@@ -26,7 +26,7 @@ fn put(r: &TestRepo, p: &str, b: &[u8]) {
     std::fs::write(r.path.join(p), b).unwrap();
 }
 fn selection(work: &[u8], base: &[(usize, usize)], w: &[(usize, usize)]) -> Value {
-    json!({"base": base, "work": w, "workHash": slimstudio_core::util::sha1_hex(work)})
+    json!({"base": base, "work": w, "workHash": peekide_core::util::sha1_hex(work)})
 }
 
 struct Shelf<'a> {
@@ -274,7 +274,7 @@ async fn old_deleted_shelves_are_purged() {
     sh.call("shelf.delete", json!({"id": id})).await;
     let p = env.eng.project(&sh.pid).unwrap().data_dir.join("shelf").join(&id).join("shelf.json");
     let mut m: Value = serde_json::from_slice(&std::fs::read(&p).unwrap()).unwrap();
-    m["time"] = json!(slimstudio_core::util::now_ms() - 8 * 24 * 3600 * 1000);
+    m["time"] = json!(peekide_core::util::now_ms() - 8 * 24 * 3600 * 1000);
     std::fs::write(&p, m.to_string()).unwrap();
     assert_eq!(sh.all().await.len(), 0);
     assert!(!p.parent().unwrap().exists());
@@ -746,7 +746,7 @@ async fn preserve_save_failure_restores_everything() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn preserve_ignores_cancellation_and_survives_dropped_stash() {
-    use slimstudio_core::task::{scope, TaskCtx};
+    use peekide_core::task::{scope, TaskCtx};
     let env = TestEnv::new().await;
     policy(&env, "stash").await;
     let r = env.repo("r");
@@ -796,7 +796,7 @@ async fn changelist_membership_is_restored() {
     assert!(names.iter().any(|n| n.ends_with(" [修复]")), "{names:?}");
     assert_eq!(preserve::restore(&env.eng, saved).await.unwrap(), vec![]);
     drop(guard);
-    env.eng.notify_repo_changed(&r.path, &[slimstudio_core::types::RepoChangeKind::Worktree], None);
+    env.eng.notify_repo_changed(&r.path, &[peekide_core::types::RepoChangeKind::Worktree], None);
     assert_eq!(of_b(sh.call("changes.refresh", json!({})).await), Some(list.clone()));
 
     let id = sh.create(vec![item(&r, "b")], "x").await;

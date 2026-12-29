@@ -1,5 +1,5 @@
 // 文件标签、文件窗口、注解、文件历史、选区历史、比较、按版本浏览。
-// node --test tests/e2e/history.test.mjs（可设 SLIMSTUDIO_VITE 复用已运行的 vite，SLIMSTUDIO_NO_BUILD 跳过后端构建）
+// node --test tests/e2e/history.test.mjs（可设 PEEKIDE_VITE 复用已运行的 vite，PEEKIDE_NO_BUILD 跳过后端构建）
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';

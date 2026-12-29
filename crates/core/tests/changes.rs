@@ -1,9 +1,9 @@
 mod common;
 use common::{TestEnv, TestRepo};
-use slimstudio_core::engine::Project;
-use slimstudio_core::modules::changes;
-use slimstudio_core::modules::changes::trash::TrashOverride;
-use slimstudio_core::types::{FileId, RepoChangeKind};
+use peekide_core::engine::Project;
+use peekide_core::modules::changes;
+use peekide_core::modules::changes::trash::TrashOverride;
+use peekide_core::types::{FileId, RepoChangeKind};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -173,7 +173,7 @@ async fn changelist_lifecycle() {
     assert!(names(&t.get().await, "Changes").contains(&format!("{}:modified", odd())));
 
     // 重启后恢复。
-    let env2 = slimstudio_core::Engine::new(slimstudio_core::EngineOptions {
+    let env2 = peekide_core::Engine::new(peekide_core::EngineOptions {
         data_dir: t.env.eng.data_dir.clone(),
         helper_exe: "x".into(),
         sink: Arc::new(|_| {}),
@@ -181,7 +181,7 @@ async fn changelist_lifecycle() {
     .await
     .unwrap();
     env2.register_project(&t.r.path, vec![t.r.path.clone()]);
-    let s2 = slimstudio_core::rpc::rpc(&env2, "changes.get", json!({"project": id})).await.unwrap();
+    let s2 = peekide_core::rpc::rpc(&env2, "changes.get", json!({"project": id})).await.unwrap();
     assert_eq!(s2["changelists"][1]["comment"], "说明");
     assert_eq!(names(&s2, "功能").len(), 1);
 
@@ -250,9 +250,9 @@ async fn hunks_follow_edits_across_lists() {
 
     // 重启后仍按块恢复，关闭期间的编辑也能映射。
     t.r.write(f, &format!("top0\n{v2}"));
-    let eng2 = slimstudio_core::Engine::new(slimstudio_core::EngineOptions { data_dir: t.env.eng.data_dir.clone(), helper_exe: "x".into(), sink: Arc::new(|_| {}) }).await.unwrap();
+    let eng2 = peekide_core::Engine::new(peekide_core::EngineOptions { data_dir: t.env.eng.data_dir.clone(), helper_exe: "x".into(), sink: Arc::new(|_| {}) }).await.unwrap();
     eng2.register_project(&t.r.path, vec![t.r.path.clone()]);
-    let h2 = slimstudio_core::rpc::rpc(&eng2, "changes.hunks", json!({"project": t.p.id, "file": t.id(f)})).await.unwrap();
+    let h2 = peekide_core::rpc::rpc(&eng2, "changes.hunks", json!({"project": t.p.id, "file": t.id(f)})).await.unwrap();
     assert_eq!(h2["hunks"][2]["changelistId"], json!(b));
     assert_eq!(h2["hunks"][2]["work"], json!([17, 19]));
 
@@ -432,12 +432,12 @@ async fn add_delete_ignore() {
     assert_eq!(t.code("changes.ignore", json!({"files": ex, "target": t.r.path.join("a.txt")})).await, "invalidArgs");
 }
 
-/// 真实废纸篓，手动运行：cargo test -p slimstudio_core --test changes -- --ignored
+/// 真实废纸篓，手动运行：cargo test -p peekide_core --test changes -- --ignored
 #[ignore]
 #[tokio::test(flavor = "multi_thread")]
 async fn real_trash() {
     let t = T::new().await;
-    let f = format!("slimstudio 废纸篓 '测试' {}.txt", slimstudio_core::util::random_id());
+    let f = format!("peekide 废纸篓 '测试' {}.txt", peekide_core::util::random_id());
     t.r.write(&f, "x");
     t.env.ok("changes.deleteFiles", json!({"files": [t.id(&f)]})).await;
     assert!(!t.r.exists(&f));
@@ -511,7 +511,7 @@ async fn content_load_all_kinds() {
     assert_eq!(load(rev("HEAD", odd())).await["eol"], "crlf");
     assert_eq!(load(json!({"kind": "index", "root": t.r.path, "path": odd()})).await["text"], "staged\n");
     let w = load(json!({"kind": "worktree", "root": t.r.path, "path": odd()})).await;
-    assert_eq!((&w["text"], &w["hash"]), (&json!("work\n"), &json!(slimstudio_core::util::sha1_hex(b"work\n"))));
+    assert_eq!((&w["text"], &w["hash"]), (&json!("work\n"), &json!(peekide_core::util::sha1_hex(b"work\n"))));
     assert_eq!(load(json!({"kind": "empty"})).await["exists"], false);
     assert_eq!(load(json!({"kind": "text", "text": "a\r\nb"})).await["text"], "a\nb");
     assert_eq!(t.code("content.load", json!({"ref": rev("nope", "x")})).await, "notFound");
@@ -589,7 +589,7 @@ async fn content_save() {
     let h = t.env.ok("content.save", save("新\n", "GBK", false, "crlf", Value::Null)).await;
     let gbk = std::fs::read(t.r.path.join(odd())).unwrap();
     assert_eq!(gbk, b"\xD0\xC2\r\n");
-    assert_eq!(h["hash"], slimstudio_core::util::sha1_hex(&gbk));
+    assert_eq!(h["hash"], peekide_core::util::sha1_hex(&gbk));
     assert_eq!(t.code("content.save", save("x", "UTF-8", false, "lf", Value::Null)).await, "fileChanged");
     assert_eq!(t.code("content.save", save("x", "UTF-8", false, "lf", json!("bad"))).await, "fileChanged");
     assert_eq!(t.code("content.save", save("中", "windows-1252", false, "lf", h["hash"].clone())).await, "unencodable");
@@ -599,7 +599,7 @@ async fn content_save() {
     assert_eq!(std::fs::read_dir(t.r.path.join(odd()).parent().unwrap()).unwrap().count(), 1);
     // 文本里混进的 \r（如从 Windows 剪贴板粘贴）不会原样写出，否则 CRLF 文件每行多出一个空行。
     for (eol, want) in [("crlf", "a\r\nb\r\nc\r\n"), ("lf", "a\nb\nc\n")] {
-        let hash = slimstudio_core::util::sha1_hex(&std::fs::read(t.r.path.join(odd())).unwrap());
+        let hash = peekide_core::util::sha1_hex(&std::fs::read(t.r.path.join(odd())).unwrap());
         t.env.ok("content.save", save("a\r\nb\rc\n", "UTF-8", false, eol, json!(hash))).await;
         assert_eq!(t.r.read(odd()), want);
     }
@@ -616,9 +616,9 @@ async fn content_copy() {
     let copy = |hash: Value| json!({"from": {"kind": "revision", "root": t.r.path, "rev": "HEAD", "path": "图 片.bin"}, "file": t.id("图 片.bin"), "expectedHash": hash});
     assert_eq!(t.code("content.copy", copy(json!("bad"))).await, "fileChanged");
     assert_eq!(std::fs::read(t.r.path.join("图 片.bin")).unwrap(), new);
-    let r = t.env.ok("content.copy", copy(json!(slimstudio_core::util::sha1_hex(&new)))).await;
+    let r = t.env.ok("content.copy", copy(json!(peekide_core::util::sha1_hex(&new)))).await;
     assert_eq!(std::fs::read(t.r.path.join("图 片.bin")).unwrap(), old);
-    assert_eq!(r["hash"], slimstudio_core::util::sha1_hex(&old));
+    assert_eq!(r["hash"], peekide_core::util::sha1_hex(&old));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -649,7 +649,7 @@ async fn large_text_gives_preview() {
     for r in [json!({"kind": "worktree", "root": t.r.path, "path": "big.txt"}), json!({"kind": "revision", "root": t.r.path, "rev": "HEAD", "path": "big.txt"})] {
         let c = t.env.ok("content.load", json!({"ref": r})).await;
         let p = c["text"].as_str().unwrap();
-        assert!(c["tooLarge"] == true && c["size"] == text.len() && c["hash"] == slimstudio_core::util::sha1_hex(text.as_bytes()));
+        assert!(c["tooLarge"] == true && c["size"] == text.len() && c["hash"] == peekide_core::util::sha1_hex(text.as_bytes()));
         assert!(!p.is_empty() && p.len() < 3 * 1024 * 1024 && p.ends_with(line) && text.starts_with(p));
     }
 }
@@ -692,7 +692,7 @@ async fn rollback_never_overwrites_files_at_restored_paths() {
     t.r.write("a.txt", "edited\n");
     t.refuses(&["a.txt"], false, &["a.txt"]).await;
     // 按行回滚删除时也不能写到它上面。
-    let h = json!({"base": [[0, 1]], "work": [], "workHash": slimstudio_core::util::sha1_hex(b"")});
+    let h = json!({"base": [[0, 1]], "work": [], "workHash": peekide_core::util::sha1_hex(b"")});
     let it = json!([{"root": t.r.path, "path": "a.txt", "selection": h}]);
     let r = t.env.ok("changes.rollback", json!({"project": t.p.id, "items": it, "deleteAdded": false})).await;
     assert_eq!(r["errors"][0]["reason"], "wouldOverwrite");
@@ -785,13 +785,13 @@ async fn unreadable_changelists_are_not_overwritten() {
     let lists = t.p.data_dir.join("changelists.json");
     let partial = std::fs::read_dir(t.p.data_dir.join("partial")).unwrap().next().unwrap().unwrap().path();
     let reopen = || async {
-        let e = slimstudio_core::Engine::new(slimstudio_core::EngineOptions { data_dir: t.env.eng.data_dir.clone(), helper_exe: "x".into(), sink: Arc::new(|_| {}) }).await.unwrap();
+        let e = peekide_core::Engine::new(peekide_core::EngineOptions { data_dir: t.env.eng.data_dir.clone(), helper_exe: "x".into(), sink: Arc::new(|_| {}) }).await.unwrap();
         e.register_project(&t.r.path, vec![t.r.path.clone()]);
         e
     };
-    let get = |e: Arc<slimstudio_core::Engine>| {
+    let get = |e: Arc<peekide_core::Engine>| {
         let a = json!({"project": t.p.id});
-        async move { slimstudio_core::rpc::rpc(&e, "changes.get", a).await }
+        async move { peekide_core::rpc::rpc(&e, "changes.get", a).await }
     };
     let mode = |p: &std::path::Path, m| std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
     for f in [&lists, &partial] {
@@ -849,7 +849,7 @@ async fn lines_keep_their_lists_across_a_smart_checkout() {
         // 检出期间留下当时的记账，用来确认中途崩溃也找得回来。
         let hook = t.r.path.join(".git/hooks/post-checkout");
         std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-        std::fs::write(&hook, "#!/bin/sh\n[ ! -f .git/slimstudio/saved-changes.json ] || cp .git/slimstudio/saved-changes.json .git/seen.json\n").unwrap();
+        std::fs::write(&hook, "#!/bin/sh\n[ ! -f .git/peekide/saved-changes.json ] || cp .git/peekide/saved-changes.json .git/seen.json\n").unwrap();
         #[cfg(unix)]
         std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
 
@@ -893,15 +893,15 @@ async fn changes_saved_before_a_crash_can_be_put_back() {
         t.env.ok("changes.moveHunks", json!({"project": t.p.id, "file": t.id("f"), "hunks": [{"base": h[1]["base"], "work": h[1]["work"]}], "to": b})).await;
         {
             let _g = t.env.eng.write_lock(&t.r.path).await.unwrap();
-            assert!(slimstudio_core::modules::rewrite::save_changes(&t.env.eng, &t.r.path, "checkout").await.unwrap());
+            assert!(peekide_core::modules::rewrite::save_changes(&t.env.eng, &t.r.path, "checkout").await.unwrap());
         }
         assert_eq!(t.r.read("f"), base);
         // 期间刷新过，内存里的归属已经没有了。
         t.get().await;
 
-        let eng = slimstudio_core::Engine::new(slimstudio_core::EngineOptions { data_dir: t.env.eng.data_dir.clone(), helper_exe: "x".into(), sink: Arc::new(|_| {}) }).await.unwrap();
+        let eng = peekide_core::Engine::new(peekide_core::EngineOptions { data_dir: t.env.eng.data_dir.clone(), helper_exe: "x".into(), sink: Arc::new(|_| {}) }).await.unwrap();
         eng.register_project(&t.r.path, vec![t.r.path.clone()]);
-        let call = |cmd: &'static str, a: Value| slimstudio_core::rpc::rpc(&eng, cmd, a);
+        let call = |cmd: &'static str, a: Value| peekide_core::rpc::rpc(&eng, cmd, a);
         let pending = call("rewrite.savedChanges", json!({"root": t.r.path})).await.unwrap();
         assert_eq!(pending[0]["operation"], "checkout", "{pending}");
         assert_eq!(call("rewrite.restoreSaved", json!({"root": t.r.path})).await.unwrap(), json!([]));

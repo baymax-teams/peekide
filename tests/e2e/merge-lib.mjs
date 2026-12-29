@@ -1,4 +1,4 @@
-// 三方合并各用例文件共用的环境：真实后端 + 真实仓库。SLIMSTUDIO_WEBKIT 指向 WebKit 可执行文件时改用它运行。
+// 三方合并各用例文件共用的环境：真实后端 + 真实仓库。PEEKIDE_WEBKIT 指向 WebKit 可执行文件时改用它运行。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -8,8 +8,8 @@ import { webkit } from '@playwright/test';
 import { launchChromium, remove, startEnv } from './env.mjs';
 import { isolatedGitEnv } from './fixture.mjs';
 
-const WEBKIT = process.env.SLIMSTUDIO_WEBKIT;
-export const SHOTS = process.env.SLIMSTUDIO_SHOTS;
+const WEBKIT = process.env.PEEKIDE_WEBKIT;
+export const SHOTS = process.env.PEEKIDE_SHOTS;
 export let env;
 export let genv;
 let browser;
@@ -21,8 +21,8 @@ let current;
 
 before(async () => {
   // 上次运行留下的界面偏好（例如按目录分组）会影响用例。
-  if (process.env.SLIMSTUDIO_E2E_DIR) remove(path.join(process.env.SLIMSTUDIO_E2E_DIR, 'data'));
-  env = await startEnv({ vite: process.env.SLIMSTUDIO_VITE, dir: process.env.SLIMSTUDIO_E2E_DIR, noBuild: !!process.env.SLIMSTUDIO_NO_BUILD, project: null });
+  if (process.env.PEEKIDE_E2E_DIR) remove(path.join(process.env.PEEKIDE_E2E_DIR, 'data'));
+  env = await startEnv({ vite: process.env.PEEKIDE_VITE, dir: process.env.PEEKIDE_E2E_DIR, noBuild: !!process.env.PEEKIDE_NO_BUILD, project: null });
   genv = { ...isolatedGitEnv(env.demo), GIT_EDITOR: 'true' };
   browser = WEBKIT ? await webkit.launch({ executablePath: WEBKIT }) : await launchChromium();
 });
@@ -86,7 +86,7 @@ export async function open(r, opts = {}) {
   page.errors = [];
   page.setDefaultTimeout(6000);
   page.setDefaultNavigationTimeout(30000);
-  if (process.env.SLIMSTUDIO_DEBUG) page.on('console', (m) => console.log('[page]', m.text().slice(0, 600)));
+  if (process.env.PEEKIDE_DEBUG) page.on('console', (m) => console.log('[page]', m.text().slice(0, 600)));
   current = page;
   page.on('pageerror', (e) => page.errors.push(String(e)));
   const url = new URL(env.url);

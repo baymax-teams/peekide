@@ -3,7 +3,7 @@
 //! 安装放在所有窗口关闭、后台工作收尾之后：Windows 的安装程序会立即结束本进程，不能让它打断写操作或留下孤儿进程。
 use crate::download;
 use serde::Serialize;
-use slimstudio_core::RpcError;
+use peekide_core::RpcError;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -11,7 +11,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Notify;
 
 /// 更新失败后重新启动自己时，用它把原因带给新进程。
-const FAILED: &str = "SLIMSTUDIO_UPDATE_FAILED";
+const FAILED: &str = "PEEKIDE_UPDATE_FAILED";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 /// 查询也会碰上断线，隔一会儿再问，总共问这么多次。
 const CHECK_TRIES: u32 = 3;
@@ -167,7 +167,7 @@ fn dir(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 async fn package(app: &AppHandle, update: &Update, release: &Release) -> Result<Vec<u8>, String> {
     let state = app.state::<Updates>();
     let part = download::part_file(&dir(app)?, update);
-    let client = reqwest::Client::builder().user_agent("SlimStudio").build().map_err(|e| e.to_string())?;
+    let client = reqwest::Client::builder().user_agent("PeekIDE").build().map_err(|e| e.to_string())?;
     let mut again = false;
     loop {
         let mut shown: Option<(Instant, bool)> = None;

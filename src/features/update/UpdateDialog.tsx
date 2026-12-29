@@ -12,9 +12,9 @@ const mb = (n: number) => (n / 1048576).toFixed(1);
 
 function title(s: UpdateStatus): string {
   switch (s.phase) {
-    case 'available': return tr(`SlimStudio ${s.release.version} is available`, `SlimStudio ${s.release.version} 可以更新了`);
-    case 'downloading': return tr(`Downloading SlimStudio ${s.release.version}`, `正在下载 SlimStudio ${s.release.version}`);
-    case 'ready': return tr(`SlimStudio ${s.release.version} is ready to install`, `SlimStudio ${s.release.version} 已下载好`);
+    case 'available': return tr(`PeekIDE ${s.release.version} is available`, `PeekIDE ${s.release.version} 可以更新了`);
+    case 'downloading': return tr(`Downloading PeekIDE ${s.release.version}`, `正在下载 PeekIDE ${s.release.version}`);
+    case 'ready': return tr(`PeekIDE ${s.release.version} is ready to install`, `PeekIDE ${s.release.version} 已下载好`);
     case 'failed': return tr('Update Failed', '更新失败');
     default: return tr('Check for Updates', '检查更新');
   }
@@ -71,7 +71,7 @@ export function UpdateDialog({ close }: DialogProps<void>) {
             </div>
           </>
         )}
-        {s.phase === 'ready' && <div>{tr('SlimStudio closes, installs the update and opens again. Programs started from it are stopped.', 'SlimStudio 会先关闭，装好后自动重新打开。由它启动的程序会一起停止。')}</div>}
+        {s.phase === 'ready' && <div>{tr('PeekIDE closes, installs the update and opens again. Programs started from it are stopped.', 'PeekIDE 会先关闭，装好后自动重新打开。由它启动的程序会一起停止。')}</div>}
         {release && s.phase !== 'failed' && <Notes release={release} />}
       </div>
     </Dialog>

@@ -155,7 +155,7 @@ pub fn start(eng: &Arc<Engine>, project: &str, origin: Option<Origin>, title: St
 }
 
 /// 日志断点的输出带着这个开头，后面是断点编号。
-const MARK: &str = "\u{1}slimstudio\u{1}";
+const MARK: &str = "\u{1}peekide\u{1}";
 /// `value` 是调试器会换成值的那一段。
 pub fn log_message(b: &Breakpoint, value: &str) -> String {
     format!("{MARK}{}\u{1}{value}\u{1}", b.id)
@@ -284,7 +284,7 @@ impl Session {
         let (dap, mut events) = Dap::new(stream);
         let c = Arc::new(Conn { id: self.next.fetch_add(1, Relaxed), name: Default::default(), dap: dap.clone(), st: Default::default(), files: Default::default(), syncing: Default::default(), leaves: AtomicBool::new(!self.how.hosts()) });
         // 别的服务也可能在听这个端口，等不到应答。
-        let hello = dap.call("initialize", json!({"clientID": "slimstudio", "adapterID": self.how.adapter(), "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path", "supportsVariableType": true, "supportsRunInTerminalRequest": true}));
+        let hello = dap.call("initialize", json!({"clientID": "peekide", "adapterID": self.how.adapter(), "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path", "supportsVariableType": true, "supportsRunInTerminalRequest": true}));
         tokio::time::timeout(Duration::from_secs(20), hello).await.map_err(|_| self.how.wrong())??;
         let ready = async {
             // 配置完成之后才会应答。

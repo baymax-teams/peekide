@@ -36,7 +36,7 @@ pub fn opening(eng: &Engine, p: &Program, pipes: Option<&Path>) -> Result<Openin
         "stopOnEntry": true,
         // 环境变量已经给全了，不再叠加适配器自己的。
         "initCommands": ["settings set target.inherit-env false", "settings set target.max-string-summary-length 65536", format!("command script import '{script}'")],
-        "preRunCommands": ["script import slimstudio_lldb; slimstudio_lldb.ready()"],
+        "preRunCommands": ["script import peekide_lldb; peekide_lldb.ready()"],
         "_adapterSettings": {"evaluationTimeout": 5.0},
     });
     if let Some(d) = pipes {
@@ -212,7 +212,7 @@ fn safe(e: &str) -> String {
 
 /// 每个函数里，同一行的断点只留一处。
 async fn single(c: &Conn) -> Result<()> {
-    c.dap.call("evaluate", json!({"expression": "script slimstudio_lldb.single()", "context": "repl"})).await.map(drop)
+    c.dap.call("evaluate", json!({"expression": "script peekide_lldb.single()", "context": "repl"})).await.map(drop)
 }
 
 impl Rust {

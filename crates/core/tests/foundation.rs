@@ -2,8 +2,8 @@ mod common;
 use common::TestEnv;
 #[cfg(unix)]
 use common::TestRepo;
-use slimstudio_core::helper::Helper;
-use slimstudio_core::{base, GitCmd, RpcError};
+use peekide_core::helper::Helper;
+use peekide_core::{base, GitCmd, RpcError};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
@@ -40,7 +40,7 @@ async fn base_reads_state() {
     assert_eq!(base::current_branch(&env.eng, &r.path).await.unwrap().as_deref(), Some("main"));
     let c = r.commit("f", "x\n", "提交 one");
     r.git(&["checkout", "-q", "--detach"]);
-    assert_eq!(base::repo_state(&env.eng, &r.path).await.unwrap(), slimstudio_core::types::RepoState::Detached);
+    assert_eq!(base::repo_state(&env.eng, &r.path).await.unwrap(), peekide_core::types::RepoState::Detached);
     let out = GitCmd::new(&env.eng, &r.path, "log").arg(format!("--format={}", base::LOG_FORMAT)).run_ok().await.unwrap();
     let log = base::parse_log(&r.path, &out.stdout);
     assert_eq!((log.len(), log[0].hash.as_str(), log[0].subject.as_str()), (1, c.as_str(), "提交 one"));
@@ -70,7 +70,7 @@ async fn until(what: &str, f: impl Fn() -> bool) {
 /// 后台启动一次可取消的 rpc。
 fn start(env: &TestEnv, cmd: &'static str, args: Value) -> tokio::task::JoinHandle<Result<Value, RpcError>> {
     let eng = env.eng.clone();
-    tokio::spawn(async move { slimstudio_core::rpc::rpc(&eng, cmd, args).await })
+    tokio::spawn(async move { peekide_core::rpc::rpc(&eng, cmd, args).await })
 }
 
 #[cfg(unix)]
@@ -139,7 +139,7 @@ async fn configured_git_directory_is_usable() {
     let r = env.repo("r");
     let bin = env.root_dir().join("bin");
     std::fs::create_dir(&bin).unwrap();
-    std::os::unix::fs::symlink(slimstudio_core::platform::detect_git(), bin.join("git")).unwrap();
+    std::os::unix::fs::symlink(peekide_core::platform::detect_git(), bin.join("git")).unwrap();
     assert_eq!(env.ok("app.testGit", json!({"path": bin})).await["ok"], true);
     env.ok("app.patchSettings", json!({"patch": {"git": {"executable": bin}}})).await;
     env.ok("project.open", json!({"path": r.path})).await;
@@ -187,9 +187,9 @@ fn stored_data(env: &TestEnv, r: &TestRepo, project: &str) -> Vec<(std::path::Pa
 }
 
 #[cfg(unix)]
-async fn engine_over(env: &TestEnv, r: &TestRepo) -> Arc<slimstudio_core::Engine> {
-    let o = slimstudio_core::EngineOptions { data_dir: env.dir.path().join("data"), helper_exe: common::helper_exe(), sink: Arc::new(|_| {}) };
-    let eng = slimstudio_core::Engine::new(o).await.unwrap();
+async fn engine_over(env: &TestEnv, r: &TestRepo) -> Arc<peekide_core::Engine> {
+    let o = peekide_core::EngineOptions { data_dir: env.dir.path().join("data"), helper_exe: common::helper_exe(), sink: Arc::new(|_| {}) };
+    let eng = peekide_core::Engine::new(o).await.unwrap();
     eng.register_project(&r.path, vec![r.path.clone()]);
     eng
 }
@@ -217,12 +217,12 @@ async fn unreadable_data_is_not_overwritten() {
         std::fs::write(&file, &text).unwrap();
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
         let eng = engine_over(&env, &r).await;
-        let e = slimstudio_core::rpc::rpc(&eng, cmd, args.clone()).await;
+        let e = peekide_core::rpc::rpc(&eng, cmd, args.clone()).await;
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
         assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "{cmd}");
         assert_eq!(e.unwrap_err().code, "dataUnreadable", "{cmd}");
         // 恢复可读后无需重启。
-        slimstudio_core::rpc::rpc(&eng, cmd, args).await.unwrap();
+        peekide_core::rpc::rpc(&eng, cmd, args).await.unwrap();
         assert!(std::fs::read_to_string(&file).unwrap().contains("mine"), "{cmd}");
         std::fs::remove_file(&file).unwrap();
     }
@@ -239,10 +239,10 @@ async fn unreadable_settings_are_reported() {
     std::fs::write(&file, r#"{"ui":{"mine":1}}"#).unwrap();
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
     let eng = engine_over(&env, &r).await;
-    let e = slimstudio_core::rpc::rpc(&eng, "app.settings", json!({})).await.unwrap_err();
+    let e = peekide_core::rpc::rpc(&eng, "app.settings", json!({})).await.unwrap_err();
     assert_eq!((e.code.as_str(), e.message.contains("settings.json")), ("dataUnreadable", true));
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600)).unwrap();
-    assert_eq!(slimstudio_core::rpc::rpc(&eng, "app.settings", json!({})).await.unwrap()["ui"]["mine"], 1);
+    assert_eq!(peekide_core::rpc::rpc(&eng, "app.settings", json!({})).await.unwrap()["ui"]["mine"], 1);
 }
 
 #[cfg(unix)]
@@ -256,7 +256,7 @@ async fn broken_data_is_backed_up_before_reset() {
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, "{\"mine\": broken").unwrap();
         let eng = engine_over(&env, &r).await;
-        slimstudio_core::rpc::rpc(&eng, cmd, args).await.unwrap();
+        peekide_core::rpc::rpc(&eng, cmd, args).await.unwrap();
         assert_eq!(std::fs::read_to_string(file.with_extension("json.bak")).unwrap(), "{\"mine\": broken", "{cmd}");
         let _ = std::fs::remove_file(&file);
     }

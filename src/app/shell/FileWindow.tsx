@@ -25,7 +25,7 @@ export function FileWindow() {
   const path = file && joinPath(file.root, file.path);
   const [owner, setOwner] = useState<Owner | null>(null);
   useEffect(() => {
-    setWindowTitle(active ? active.title : 'SlimStudio');
+    setWindowTitle(active ? active.title : 'PeekIDE');
     setOwner(null);
     if (!path) return;
     let live = true;
@@ -38,7 +38,7 @@ export function FileWindow() {
     <div className="shell shell-files">
       <TitleBar>
         {!isMac && <MainMenuButton />}
-        <span className="files-path ellipsis" {...tip(path ? displayPath(path) : '')}>{file ? displayPath(file.root) : 'SlimStudio'}</span>
+        <span className="files-path ellipsis" {...tip(path ? displayPath(path) : '')}>{file ? displayPath(file.root) : 'PeekIDE'}</span>
         <span className="titlebar-space" />
         {owner && (
           <Button variant="link" className="files-owner" onClick={() => void switchToProject(owner.path)} {...tip(displayPath(owner.path))}>

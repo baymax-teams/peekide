@@ -30,7 +30,7 @@ enum Stop {
 
 /// 每一份更新包对应一个文件名。取自签名，同一版本重新打包后不会接到旧的那份后面。
 pub fn part_file(dir: &Path, update: &Update) -> PathBuf {
-    dir.join(format!("{}-{}.part", update.version, &slimstudio_core::util::sha1_hex(update.signature.as_bytes())[..16]))
+    dir.join(format!("{}-{}.part", update.version, &peekide_core::util::sha1_hex(update.signature.as_bytes())[..16]))
 }
 
 /// 只留下 `keep`，其余是以前版本没下完或已经装过的。

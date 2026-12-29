@@ -6,8 +6,8 @@ import path from 'node:path';
 import { after, afterEach, before, beforeEach } from 'node:test';
 import { launchChromium, remove, startEnv } from './env.mjs';
 
-const vite = process.env.SLIMSTUDIO_VITE;
-const base = process.env.SLIMSTUDIO_E2E_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-branches-'));
+const vite = process.env.PEEKIDE_VITE;
+const base = process.env.PEEKIDE_E2E_DIR ?? fs.mkdtempSync(path.join(os.tmpdir(), 'peekide-branches-'));
 let browser;
 before(async () => {
   browser = await launchChromium();
@@ -58,7 +58,7 @@ export function suite(project, name) {
   });
   afterEach(async (ctx) => {
     // 截图供排查失败用例。
-    if (process.env.SLIMSTUDIO_E2E_SHOTS) await t.page.screenshot({ path: path.join(process.env.SLIMSTUDIO_E2E_SHOTS, `${ctx.name.slice(0, 12)}.png`) });
+    if (process.env.PEEKIDE_E2E_SHOTS) await t.page.screenshot({ path: path.join(process.env.PEEKIDE_E2E_SHOTS, `${ctx.name.slice(0, 12)}.png`) });
     await t.page.close();
     assert.deepEqual(t.errors, []);
   });

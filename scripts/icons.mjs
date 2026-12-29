@@ -44,7 +44,7 @@ function ico(images) {
 }
 
 const full = await png(large, 1024);
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'slimstudio-icons-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'peekide-icons-'));
 fs.writeFileSync(path.join(tmp, 'icon.png'), full);
 execFileSync(process.execPath, [path.join(ROOT, 'node_modules/@tauri-apps/cli/tauri.js'), 'icon', path.join(tmp, 'icon.png'), '-o', path.join(tmp, 'out')], { stdio: 'ignore' });
 fs.copyFileSync(path.join(tmp, 'out/icon.icns'), path.join(ICONS, 'icon.icns'));
