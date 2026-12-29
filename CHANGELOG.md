@@ -2,6 +2,22 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
+## 0.7.0
+
+- SlimStudio is now PeekIDE, with a new icon. Updating replaces the old app and carries over your settings, projects and downloaded tools
+- After this update, a few things need your hand: pin the app to the taskbar again (Windows); add the command to your AI tools again, from Settings → AI Access; install the command line tool again in Settings (macOS); open the app yourself once (Linux, .deb and .rpm); and if you stored run configurations in a project, rename its `.slimstudio` folder to `.peekide`
+- Links now start with `peekide://`, and the command is `peekide`
+- Fixed: a slow answer to Go to Definition no longer takes the focus away while you are already typing elsewhere
+- Fixed: cancelling the installation of a language server no longer leaves an unfinished download behind
+
+---
+
+- SlimStudio 改名为 PeekIDE，换了新图标。更新后旧程序会被换掉，设置、项目和下载过的工具都会带过来
+- 这次更新后有几件事要你动一下手：把应用重新固定到任务栏（Windows）；在“设置 → AI 接入”里复制新命令，重新添加到 AI 工具；在设置里重新安装命令行工具（macOS）；自己打开一次应用（Linux 的 .deb 和 .rpm）；如果把运行配置存进了项目，把项目里的 `.slimstudio` 文件夹改名为 `.peekide`
+- 链接改为 `peekide://` 开头，命令改为 `peekide`
+- 修复：“跳到定义”的结果来晚了，不再抢走焦点打断正在别处的输入
+- 修复：取消安装语言服务器后，不再留下没下完的文件
+
 ## 0.6.3
 
 - Import from another IDE: pick a project you have opened in IDEA, PyCharm, GoLand, WebStorm, Rider, Android Studio and others, and it opens with its JDK, Python, Go, Node.js and Maven settings and its run configurations. What cannot be brought along is listed. Find it on the welcome page, in the File menu and in the project list at the top left
