@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
@@ -9,7 +9,8 @@ import { runAction } from '@/actions/registry';
 import { operationText } from '../repoOps';
 import { hasService } from '../serviceUtil';
 import { useSlot } from '../slots';
-import { useWindowState } from '../window';
+import { ProjectTabs, useProjectTabsShown } from '../projectTabs';
+import { alignWindowButtons, useWindowState } from '../window';
 import { useMenuMode } from '../menu';
 import { askTrust } from '../projects';
 import { MainMenuButton } from './MainMenuButton';
@@ -17,13 +18,13 @@ import { ProjectWidget } from './ProjectWidget';
 import { WindowControls } from './WindowControls';
 import { dragWindow, titleBarMenu } from './titlebar';
 
-/** 主工具栏兼标题栏。 */
-export function TitleBar({ children, className, controls = true }: { children?: ReactNode; className?: string; controls?: boolean }) {
+/** 主工具栏兼标题栏。top：窗口最上面的一行，系统的窗口按钮在这里。 */
+export function TitleBar({ children, className, top = true }: { children?: ReactNode; className?: string; top?: boolean }) {
   const fullscreen = useWindowState((s) => s.fullscreen);
   return (
-    <header className={cx('titlebar', className, isMac && !fullscreen && 'titlebar-mac')} onMouseDown={dragWindow} onContextMenu={titleBarMenu}>
+    <header className={cx('titlebar', className, isMac && top && !fullscreen && 'titlebar-mac')} onMouseDown={dragWindow} onContextMenu={titleBarMenu}>
       {children}
-      {!isMac && controls && <WindowControls />}
+      {!isMac && top && <WindowControls />}
     </header>
   );
 }
@@ -33,10 +34,13 @@ export function MainToolbar() {
   const Operation = useSlot('operationWidget') ?? OperationButtons;
   const Run = useSlot('runWidget');
   const dirty = useProject((s) => s.project?.roots.length ?? 0) > 0;
-  const separate = useMenuMode() === 'separate' && !isMac;
+  // 分支、运行配置都属于当前项目，所以项目标签在它们上面，和菜单同一行。
+  const tabs = useProjectTabsShown();
+  const above = tabs || (useMenuMode() === 'separate' && !isMac);
+  useEffect(alignWindowButtons, [above]);
   const toolbar = (
-    <TitleBar controls={!separate}>
-      {!isMac && !separate && <MainMenuButton />}
+    <TitleBar top={!above}>
+      {!isMac && !above && <MainMenuButton />}
       <ProjectWidget />
       <div className="titlebar-branch" data-branch-widget>{dirty ? <Branch /> : <NoRepository />}</div>
       <Operation />
@@ -46,10 +50,10 @@ export function MainToolbar() {
       <Toolbar size="large" noOverflow label={tr('Main Toolbar', '主工具栏')} items={[{ action: 'app.findAction', icon: 'search_20' }, { action: 'app.settings', icon: 'settings_20' }]} />
     </TitleBar>
   );
-  if (!separate) return toolbar;
+  if (!above) return toolbar;
   return (
     <>
-      <TitleBar className="titlebar-menu"><MainMenuButton /><span className="titlebar-space" /></TitleBar>
+      <TitleBar className={tabs ? 'titlebar-tabs' : 'titlebar-menu'}>{!isMac && <MainMenuButton />}{tabs && <ProjectTabs />}<span className="titlebar-space" /></TitleBar>
       {toolbar}
     </>
   );

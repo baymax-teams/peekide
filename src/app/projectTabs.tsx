@@ -94,13 +94,18 @@ async function moveToWindow(i: Item) {
   if (await close(i)) await openWindow(i.path);
 }
 
+/** 打开了这个设置，而且这个窗口里开过不止一个项目。 */
+export function useProjectTabsShown(): boolean {
+  const many = useItems((s) => s.items.length > 1);
+  return useSettings((s) => s.ui[OPEN_WHERE] === 'tabs') && many;
+}
+
 export function ProjectTabs() {
   const items = useItems((s) => s.items);
-  const on = useSettings((s) => s.ui[OPEN_WHERE] === 'tabs');
   const project = useProject((s) => s.project);
   const recent = useRecent((s) => s.items);
   const opening = useOpening((s) => s.path);
-  if (!on || !project || items.length < 2) return null;
+  if (!project) return null;
   return (
     <div className="ptabs" role="tablist" aria-label={tr('Projects', '项目')} onKeyDown={(e) => {
       const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;

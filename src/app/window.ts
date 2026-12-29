@@ -71,6 +71,13 @@ export function blockBrowserKeys() {
   if (isTauri && isWindows) window.addEventListener('keydown', (e) => isBrowserKey(e) && e.preventDefault());
 }
 
+/** macOS：最上面一行的高度随紧凑模式、有没有项目标签变化，系统的窗口按钮要跟着居中。 */
+export function alignWindowButtons() {
+  if (!isTauri || !isMac) return;
+  const top = document.querySelector<HTMLElement>('.titlebar')?.offsetHeight;
+  void invoke('set_titlebar_height', { height: top || parseInt(getComputedStyle(document.documentElement).getPropertyValue('--main-toolbar-height')) });
+}
+
 export function initWindow(beforeClose: () => Promise<boolean>) {
   const mark = () => document.documentElement.toggleAttribute('data-inactive', !useWindowState.getState().focused);
   mark();
@@ -83,9 +90,8 @@ export function initWindow(beforeClose: () => Promise<boolean>) {
   }
   void measure();
   if (isMac) {
-    const height = () => void invoke('set_titlebar_height', { height: parseInt(getComputedStyle(document.documentElement).getPropertyValue('--main-toolbar-height')) });
-    new MutationObserver(height).observe(document.documentElement, { attributeFilter: ['data-compact'] });
-    height();
+    new MutationObserver(alignWindowButtons).observe(document.documentElement, { attributeFilter: ['data-compact'] });
+    alignWindowButtons();
   }
   // macOS 进出全屏有约一秒的动画，动画完了系统才改口，而最后一次变大小在那之前：多问几次。
   // 只问一次会一直以为还在全屏，左上角不留空位，窗口按钮就盖住项目名。

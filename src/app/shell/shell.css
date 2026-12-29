@@ -221,6 +221,15 @@
   height: 30px;
 }
 
+/* 项目标签在最上面一行；下面的工具栏挨近一些，看得出属于当前标签。 */
+.titlebar-tabs {
+  height: calc(var(--main-toolbar-height) - 6px);
+}
+
+.titlebar-tabs + .titlebar {
+  height: calc(var(--main-toolbar-height) - 4px);
+}
+
 .menubar-item {
   height: 28px;
   padding: 0 9px;
