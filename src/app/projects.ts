@@ -16,7 +16,7 @@ import { confirm, messageBox } from '@/ui';
 import { services } from '@/services';
 import { assignColors } from './projectIdentity';
 import { displayPath, samePath } from './paths';
-import { restorePanels } from './panelWindows';
+import { recallPanels, restorePanels } from './panelWindows';
 import { pickDirectory } from './pickers';
 import { withTrust } from './repoTrust';
 import { focusWindow, openWindow, refreshWindows, setWindowProject, useAppWindows } from './window';
@@ -165,6 +165,7 @@ async function openHere(path: string, closing = false): Promise<boolean> {
       if (!away) void rpc('project.close', { project: next.project.id, keepTerminals: true }).catch(() => {});
       return resume(), false;
     }
+    if (from) await recallPanels();
     const back = swapProject(next, keep);
     if (from && closing) void finishProject(from.id).catch(() => {});
     else if (from && !keep) void rpc('project.close', { project: from.id, keepTerminals: true }).catch(() => {});

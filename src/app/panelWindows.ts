@@ -66,6 +66,10 @@ const take = async (id: string, state: unknown) => {
 
 /** 已经打开、还没来要状态的，先替它留着。 */
 const waiting = new Map<string, unknown>();
+/** 开着的独立窗口。 */
+const opened = new Set<string>();
+/** 正在收回的，收到内容后继续。 */
+const recalled = new Map<string, () => void>();
 /** 上次交过去的内容。没有变化就不再交，免得旧的盖掉那边后来的改动。 */
 const given = new Map<string, string>();
 const fresh = (id: string): unknown => {
@@ -86,6 +90,7 @@ function open(id: string) {
 
 /** 打开它的窗口；已经开着就叫到前面。窗口要是没打招呼就没了（崩溃），再点一次照样能开出来。 */
 function show(id: string, project: ProjectInfo) {
+  opened.add(id);
   const title = `${getToolWindow(id)?.title() ?? id} – ${project.name}`;
   if (isTauri) {
     void invoke('open_panel', { panel: id, project: { id: project.id, path: project.path, name: project.name }, title, bounds: getSettings().ui[boundsKey(id)] ?? null }).catch(() => {
@@ -120,6 +125,14 @@ async function inMain(m: Envelope) {
     send(id, 'panel', { type: 'state', state: waiting.get(id) ?? null });
     waiting.delete(id);
   } else if (m.type === 'closed') {
+    opened.delete(id);
+    const back = recalled.get(id);
+    if (back) {
+      await take(id, m.state).catch(() => {});
+      // 浏览器不让页面自己开窗口，换回来时没法替用户打开，算作收起。
+      if (!isTauri) setToolWindowVisible(id, false);
+      return back();
+    }
     // 模式已经在这边换掉的，状态收下即可。
     if (m.mode && viewModeOf(id) === 'window') {
       useLayout.setState((s) => ({ visible: { ...s.visible, [id]: false } }));
@@ -150,6 +163,18 @@ function forwardOwned() {
       },
     });
   }
+}
+
+/** 换项目之前：把独立窗口里的终端、查找条件收回来，跟着项目留在后台；换回来时窗口再打开。 */
+export async function recallPanels() {
+  await Promise.all([...opened].map((id) => new Promise<void>((ok) => {
+    recalled.set(id, ok);
+    send(id, 'panel', { type: 'close' });
+    // 窗口已经不在或没有回应。
+    setTimeout(ok, 1000);
+  })));
+  opened.clear();
+  recalled.clear();
 }
 
 /** 上次退出时开着的独立窗口照样打开。浏览器会拦下不是用户点出来的窗口，只在桌面端做。 */

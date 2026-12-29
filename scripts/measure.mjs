@@ -100,7 +100,7 @@ function sample(dir) {
 async function withPanel(dir) {
   const file = path.join(dir, 'data', 'settings.json');
   const s = JSON.parse(fs.readFileSync(file, 'utf8'));
-  s.ui = { ...s.ui, 'layout.visible': { search: true, commit: true, git: true }, 'layout.viewMode': { search: 'window' }, 'layout.window.search': { x: 60, y: 60, w: 620, h: 380 } };
+  s.ui = { ...s.ui, [`layout.visible:${s.ui['shell.lastProject']}`]: { search: true, commit: true, git: true }, 'layout.viewMode': { search: 'window' }, 'layout.window.search': { x: 60, y: 60, w: 620, h: 380 } };
   fs.writeFileSync(file, JSON.stringify(s));
   return once(dir, { panel: true });
 }

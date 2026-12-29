@@ -188,6 +188,36 @@ test('终端移到独立窗口再移回来，里面的程序不中断', () =>
     assert.equal(await tool(page, 'terminal').getAttribute('data-view-mode'), 'float');
   }));
 
+test('终端在独立窗口里时换项目标签：内容收回来，换回来还在，程序不中断', () =>
+  withFiles('视图 换项目', async ({ page, ctx, dir }) => {
+    const other = temp('视图 另一个');
+    const go = (d) => page.evaluate(async (d) => (await import('/src/app/projects.ts')).openProjectPath(d, 'this'), d);
+    const screen = (p) => p.evaluate(async () => {
+      const { terminalsOf, useTerminals } = await import('/src/features/terminal/store.ts');
+      return terminalsOf(useTerminals.getState()).tabs.map((t) => Array.from({ length: t.pane.term.buffer.active.length }, (_, i) => t.pane.term.buffer.active.getLine(i).translateToString(true)).join('\n'));
+    });
+    await page.evaluate(async () => (await import('/src/state/settings.ts')).patchSettings({ ui: { 'doNotAsk.openProject': 'tabs' } }));
+    await action(page, 'toolWindow.terminal');
+    await until(async () => (await screen(page))[0]?.trim(), 'prompt', 20000);
+    const [win] = await Promise.all([ctx.waitForEvent('page'), setMode(page, 'terminal', 'Window')]);
+    win.setDefaultTimeout(10000);
+    await until(async () => (await screen(win))[0]?.trim(), 'moved to its own window', 15000);
+    await tool(win, 'terminal').locator('.xterm-helper-textarea').first().focus();
+    await win.keyboard.type('echo kept-$((40+2))x || echo');
+    await win.keyboard.press('Enter');
+    await until(async () => ((await screen(win))[0].match(/kept-/g) ?? []).length >= 2, 'typed there', 15000);
+
+    await Promise.all([win.waitForEvent('close'), go(other)]);
+    await page.getByRole('tab', { name: '视图 另一个', selected: true }).waitFor();
+    assert.deepEqual(await screen(page), [], '不跟到另一个项目');
+    await go(dir);
+    // 标签收回来了；内容等显示出来才读。
+    await until(async () => (await screen(page)).length === 1, 'still there after coming back');
+    const [again] = await Promise.all([ctx.waitForEvent('page'), action(page, 'toolWindow.terminal')]);
+    await until(async () => /kept-/.test((await screen(again))[0] ?? ''), 'and in its window again', 15000);
+    assert.equal((await screen(again)).length, 1);
+  }));
+
 test('Git 日志放进独立窗口：差异在主窗口打开', () =>
   open(async (page, ctx) => {
     await until(() => ready(page), 'ready');
