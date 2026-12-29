@@ -1,8 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- 一笔画出的 S，末端是运行键：从提交到运行。 -->
+  <!-- 字母 P 的圆圈是一只往旁边看的眼睛，也像放大镜：看一眼。 -->
   <rect x="100" y="100" width="824" height="824" rx="190" fill="#FFB21A"/>
-  <g transform="translate(-6 18)">
-    <path d="M300 716H596a102 102 0 0 0 0-204H412a102 102 0 0 1 0-204H512" fill="none" stroke="#1B1A17" stroke-width="96" stroke-linecap="round"/>
-    <path d="M618 208L768 308L618 408Z" fill="#FFFFFF" stroke="#FFFFFF" stroke-width="46" stroke-linejoin="round"/>
-  </g>
+  <path d="M346 764V492" fill="none" stroke="#1B1A17" stroke-width="104" stroke-linecap="round"/>
+  <circle cx="528" cy="474" r="182" fill="#FFFFFF" stroke="#1B1A17" stroke-width="104"/>
+  <circle cx="566" cy="474" r="72" fill="#1B1A17"/>
 </svg>
