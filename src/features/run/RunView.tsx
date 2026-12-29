@@ -20,7 +20,7 @@ import { kindTitle } from '@/features/sdk/model';
 import { SdkChip, chooseSdk, mainSdk } from './SdkChip';
 import { RunConsole } from './console';
 import { editConfig, importConfigs } from './editor';
-import { chooseConfig, discover, isLive, keepConfig, reloadRuns, remove, restart, sessionOf, start, stop, useRuns } from './store';
+import { chooseConfig, discover, isLive, isRun, keepConfig, reloadRuns, remove, restart, sessionOf, start, stop, useRuns } from './store';
 import type { Target } from './store';
 import { duration, noteText, phaseText, runError, stateIcon, summary, typeIcon } from './text';
 import { StackText, openStack } from './StackTab';
@@ -41,7 +41,8 @@ const suggestionId = (s: RunSuggestion) => `suggest:${s.source}:${s.name}`;
 const guard = (p: Promise<unknown>) => void p.catch((e) => notifyError(tr('Operation Failed', '操作失败'), e));
 
 export function RunView() {
-  const { configs, sessions, suggestions, problems, selected, project } = useRuns();
+  const { configs, sessions: all, suggestions, problems, selected, project } = useRuns();
+  const sessions = useMemo(() => all.filter(isRun), [all]);
   const active = useTabActive();
   const [state] = useState(() => new TreeState());
   const [picked, setPicked] = useState<Node[]>([]);

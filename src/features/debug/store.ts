@@ -147,6 +147,14 @@ export async function showThread(thread: string, navigate: boolean) {
     fail(tr('Cannot Read the Call Stack', '无法读取调用栈'))(e);
   }
 }
+/** 回到程序停下的地方：别的线程、别的帧看远了，或者翻到了别的文件。 */
+export async function showExecutionPoint() {
+  const s = currentSession();
+  if (!s?.stop) return;
+  await showThread(s.stop.thread, true);
+  if (!currentFrame()?.file) notify({ type: 'warning', key: 'debug.executionPoint', content: tr('The program stopped in code without a source file. The call stack shows where.', '程序停在没有源码的地方，位置见调用栈。') });
+  activateDebug();
+}
 export async function moreFrames() {
   const a = at();
   if (!a) return;

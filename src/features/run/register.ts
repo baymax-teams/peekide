@@ -15,12 +15,12 @@ import { RunWidget } from './RunWidget';
 import { hintJdk } from './SdkChip';
 import { editConfig } from './editor';
 import { registerRunGutter } from './gutter';
-import { chosenConfig, initRuns, isLive, start, stop, useRuns } from './store';
+import { chosenConfig, initRuns, isLive, isRun, start, stop, useRuns } from './store';
 import { stateIcon } from './text';
 
 registerToolWindow({
   id: 'run', title: () => tr('Run', '运行'), icon: 'twRun_20', menuIcon: 'run', edge: 'bottom', order: 10,
-  shortcut: { mac: 'Mod+4', win: 'Alt+4' }, useDot: () => useRuns((s) => s.sessions.some(isLive)), component: RunView,
+  shortcut: { mac: 'Mod+4', win: 'Alt+4' }, useDot: () => useRuns((s) => s.sessions.some((x) => isRun(x) && isLive(x))), component: RunView,
   detachable: { give: () => useRuns.getState().selected, take: (selected: string) => useRuns.setState({ selected }) },
 });
 registerSlot('runWidget', RunWidget);

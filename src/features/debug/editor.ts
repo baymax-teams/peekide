@@ -160,7 +160,8 @@ class ValueWidget extends WidgetType {
     el.textContent = this.text;
     return el;
   }
-  ignoreEvent = () => true;
+  // 在它上面点右键，与点在代码上一样。
+  ignoreEvent = (e: Event) => e.type !== 'contextmenu';
 }
 const setHere = StateEffect.define<DecorationSet>();
 const hereField = StateField.define<DecorationSet>({

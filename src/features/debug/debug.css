@@ -26,6 +26,13 @@
   opacity: 0.85;
 }
 
+.dbg-eval {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+}
+
 .dbg-hover {
   max-width: 560px;
   padding: 6px 10px;

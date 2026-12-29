@@ -37,7 +37,7 @@ test('TypeScript：断点打在源文件里，停下看值、悬停、改值、�
     // 展开、监视、改值。
     await d.value('i').dblclick();
     await d.value('qty').getByText('2', { exact: true }).waitFor();
-    await d.win.getByLabel('Evaluate').fill('sum + i.qty * 10');
+    await d.win.locator('[data-debug-evaluate]').fill('sum + i.qty * 10');
     await page.keyboard.press('Enter');
     await d.value('sum + i.qty * 10').getByText('20', { exact: true }).waitFor();
     await d.value('sum').click();
@@ -57,6 +57,63 @@ test('TypeScript：断点打在源文件里，停下看值、悬停、改值、�
     await action(page, 'debug.resume');
     await d.win.getByText('total 105').waitFor({ timeout: 15000 });
     assert.equal(await d.win.getByText('Debugger attached').count(), 0);
+  });
+  await env().rpc('project.close', { project: id });
+});
+
+test('选中代码右键求值；显示执行点；调试的程序不出现在“运行”窗口', async () => {
+  const dir = temp('求值');
+  fs.writeFileSync(path.join(dir, 'app.js'), 'function add(order) {\n  const total = order.qty * order.price;\n  return total;\n}\nconsole.log(\'sum\', add({ qty: 2, price: 5, tags: [\'a\', \'b\'] }));\n');
+  fs.writeFileSync(path.join(dir, 'other.js'), '// other\n');
+  const { id } = await env().rpc('project.open', { path: dir });
+  await env().rpc('run.save', { project: id, shared: false, config: { id: '', name: 'app', type: 'node', program: 'app.js' } });
+  await open(async (page) => {
+    const d = await start(page, dir, 'app.js');
+    await d.gutter(3);
+    await until(async () => (await env().rpc('debug.points', { project: id })).breakpoints.length === 1, 'set');
+    await d.line(1).click();
+    await debug(page);
+    await d.stop(3);
+    // 选中 order.qty * order.price，从右键菜单打开求值窗口。
+    const pick = (line, from, to) => page.evaluate(async ([l, a, b]) => {
+      const { openFiles } = await import('/src/features/history/target.ts');
+      const { view } = [...openFiles.values()].find((f) => f.handle).handle;
+      const at = view.state.doc.line(l).from;
+      view.dispatch({ selection: { anchor: at + a, head: at + b } });
+    }, [line, from, to]);
+    await pick(2, 16, 39);
+    await d.line(2).locator('span').last().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Evaluate Expression/ }).click();
+    const box = dialog(page);
+    assert.equal(await box.getByLabel('Expression').inputValue(), 'order.qty * order.price');
+    await box.getByRole('treeitem').first().getByText('10', { exact: true }).waitFor();
+    // 改一改再求；对象直接展开。
+    await box.getByLabel('Expression').fill('order');
+    await page.keyboard.press('Enter');
+    await box.getByRole('treeitem').filter({ hasText: 'price' }).getByText('5', { exact: true }).waitFor();
+    await shot(page, 'debug-evaluate');
+    await box.getByLabel('Expression').fill('order.nope.x');
+    await page.keyboard.press('Enter');
+    await box.locator('.dbg-bad').waitFor();
+    await box.getByLabel('Expression').fill('order.qty');
+    await button(page, 'Add to Watches').click();
+    await d.value('order.qty').getByText('2', { exact: true }).waitFor();
+
+    // 翻到别的文件，再跳回停下的那一行。
+    await page.evaluate(async (root) => (await import('/src/services.ts')).services.openFile({ ref: { kind: 'worktree', root, path: 'other.js' } }), dir);
+    await page.getByRole('tab', { name: 'other.js', selected: true }).waitFor();
+    await action(page, 'debug.executionPoint');
+    await page.getByRole('tab', { name: 'app.js', selected: true }).waitFor();
+    await d.stop(3);
+
+    // “运行”窗口里它没有在运行，也没有控制台。
+    await action(page, 'toolWindow.run');
+    const run = page.locator('[data-tool-window="run"]');
+    await run.getByRole('treeitem', { name: /app/ }).click();
+    assert.equal(await run.locator('.run-pane').count(), 0);
+    assert.equal(await run.getByText('Running').count(), 0);
+    await action(page, 'debug.resume');
+    await until(async () => (await env().rpc('run.list', { project: id })).sessions.every((x) => x.phase === 'exited'), 'finished', 15000);
   });
   await env().rpc('project.close', { project: id });
 });

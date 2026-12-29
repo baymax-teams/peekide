@@ -102,7 +102,7 @@ test('在行号旁设断点、停下、单步、看变量、监视、改值、�
     await page.keyboard.press('F8');
     await stop(10);
     await value('next').getByText('1', { exact: true }).waitFor();
-    await win.getByLabel('Evaluate').fill('count + next * 10');
+    await win.locator('[data-debug-evaluate]').fill('count + next * 10');
     await page.keyboard.press('Enter');
     await value('count + next * 10').getByText('10', { exact: true }).waitFor();
     await value('this').dblclick();

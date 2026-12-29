@@ -35,6 +35,9 @@ const EMPTY: State = { project: null, configs: [], problems: [], sessions: [], s
 export const useRuns = create<State>(() => EMPTY);
 
 export const isLive = (s: RunSession) => s.phase !== 'exited';
+/** 调试的归“调试”窗口，与“运行”互不相干。 */
+export const isRun = (s: RunSession) => !s.debug;
+export const windowOf = (s: Pick<RunSession, 'debug'>) => (s.debug ? 'debug' : 'run');
 export const sessionOf = (sessions: readonly RunSession[], configId: string) => sessions.find((s) => s.configId === configId && isLive(s)) ?? sessions.find((s) => s.configId === configId);
 
 // ── 主工具栏选中的配置，按项目记住 ──
@@ -87,14 +90,14 @@ function announce(before: readonly RunSession[], after: readonly RunSession[]) {
       void openExternal(s.url);
     }
     const failed = s.phase === 'exited' && old && old.phase !== 'exited' && old.phase !== 'stopping' && (s.error || (s.exitCode ?? 0) !== 0);
-    if (failed && !useLayout.getState().visible.run)
+    if (failed && !useLayout.getState().visible[windowOf(s)])
       notify({ type: 'error', key: `run:${s.configId}`, title: tr(`“${s.name}” stopped unexpectedly`, `“${s.name}”意外停止`), actions: [{ text: tr('Show Output', '查看输出'), run: () => showSession(s) }] });
   }
 }
 
-export function showSession(s: Pick<RunSession, 'configId'>) {
-  useRuns.setState({ selected: s.configId });
-  activateToolWindow('run');
+export function showSession(s: Pick<RunSession, 'configId' | 'debug'>) {
+  if (!s.debug) useRuns.setState({ selected: s.configId });
+  activateToolWindow(windowOf(s));
 }
 
 // ── 启动与停止 ──
@@ -134,11 +137,11 @@ export async function start(target: Target, options: StartOptions = {}): Promise
       await reloadRuns();
       const first = useRuns.getState().sessions.find((s) => sessions.includes(s.id));
       if (first) {
-        useRuns.setState({ selected: first.configId });
+        if (isRun(first)) useRuns.setState({ selected: first.configId });
         const kept = 'keep' in target && target.keep && useRuns.getState().configs.find((c) => c.id === first.configId);
         if (kept) chooseConfig(kept);
         // 调试时看调试窗口；停下时它会自己打开。
-        activateToolWindow(options.debug ? 'debug' : 'run');
+        activateToolWindow(windowOf(first));
       }
       return true;
     } catch (e) {
