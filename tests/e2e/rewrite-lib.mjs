@@ -150,7 +150,11 @@ export async function shot(page, name) {
 }
 
 export const button = (scope, name) => scope.getByRole('button', { name, exact: true });
-export const act = (page, title, text) => note(page, title).getByText(text, { exact: true }).click();
+/** 几个页面同时开着时，浏览器偶尔迟迟不答复测试工具，点击一直等到超时。录过那段时间：页面空闲，按钮就在那里。再点一次即可。 */
+export const act = async (page, title, text) => {
+  const link = note(page, title).getByText(text, { exact: true });
+  await link.click({ timeout: 6000 }).catch(() => link.click());
+};
 export const shared = (a) => `one\n${a}\nthree\n`;
 
 /** main 与 topic 对同一行作了不同修改。 */

@@ -180,16 +180,20 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
     let mut plan = vec![];
     collect(p, item, None, false, &mut vec![], &mut plan)?;
     super::trust::check(p, plan.iter().map(|x| &x.0))?;
-    // 先全部检查一遍，免得组合里前几个已经启动、后面的才报端口被占。
-    let mut ready = vec![];
-    for (item, group, linked) in plan {
-        let port = stop_old_and_pick_port(eng, p, &item.config, &o).await?;
+    // 先全部检查一遍，免得组合里前几个已经启动、后面的才报缺东西。
+    // 这时还不能停旧的：用户在询问里点了取消，原来在跑的应当接着跑。
+    for (item, ..) in &plan {
         if !o.install && !o.ignore_dependencies {
             check_dependencies(eng, p, &item.config).await?;
         }
         if o.debug && !o.install_debugger {
             debugger::check(eng, p, &item.config).await?;
         }
+    }
+    // 端口要等旧的停了才知道空不空。
+    let mut ready = vec![];
+    for (item, group, linked) in plan {
+        let port = stop_old_and_pick_port(eng, p, &item.config, &o).await?;
         ready.push((item, group, linked, port));
     }
     let mut ids = vec![];

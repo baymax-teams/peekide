@@ -249,7 +249,7 @@ export function CommitPanel() {
           ref={editor}
           value={text}
           onChange={typeMessage}
-          readOnly={!ready || busy}
+          readOnly={busy}
           margin={rules.subjectLimit || 72}
           showMargin={showMargin}
           wrapOnTyping={wrap}

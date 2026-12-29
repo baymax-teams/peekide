@@ -23,6 +23,8 @@ fn serves_on_a_private_socket_and_ends_with_its_parent() {
     BufReader::new(p.stdout.take().unwrap()).read_line(&mut line).unwrap();
     assert_eq!(line, "ready\n");
     assert_eq!(std::fs::metadata(&socket).unwrap().permissions().mode() & 0o777, 0o600);
+    let left: Vec<_> = std::fs::read_dir(dir.path()).unwrap().flatten().map(|e| e.file_name()).filter(|n| n.to_string_lossy().starts_with('.')).collect();
+    assert!(left.is_empty(), "{left:?}");
     let t = post(&socket, r#"{"cmd": "app.info"}"#);
     assert!(t.starts_with("HTTP/1.1 200") && t.contains("\"ok\""), "{t}");
     assert!(post(&socket, r#"{"cmd": "nope"}"#).contains("\"err\""));

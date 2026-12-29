@@ -61,6 +61,28 @@ test('TypeScript：断点打在源文件里，停下看值、悬停、改值、�
   await env().rpc('project.close', { project: id });
 });
 
+test('刚在断点上面加了一行就关掉标签：断点的行号也记对了', async () => {
+  const dir = temp('断点 移动');
+  fs.writeFileSync(path.join(dir, 'app.js'), 'const a = 1;\nconst b = 2;\nconsole.log(a + b);\n');
+  const { id } = await env().rpc('project.open', { path: dir });
+  await open(async (page) => {
+    const d = await start(page, dir, 'app.js');
+    await d.gutter(3);
+    const line = async () => (await env().rpc('debug.points', { project: id })).breakpoints[0]?.line;
+    await until(async () => (await line()) === 2, 'set');
+    await d.line(1).click();
+    await page.keyboard.press('Home');
+    await page.keyboard.type('// x\n');
+    await page.evaluate(async () => {
+      const { closeEditors, useLayout } = await import('/src/state/layout.ts');
+      await closeEditors(useLayout.getState().editors.map((e) => e.id));
+    });
+    await until(async () => (await line()) === 3, 'moved along');
+    assert.equal(fs.readFileSync(path.join(dir, 'app.js'), 'utf8').split('\n')[3], 'console.log(a + b);');
+  });
+  await env().rpc('project.close', { project: id });
+});
+
 test('数组、Map 看成表格：滚动加载、改表达式筛选、复制、看不成的说明', async () => {
   const dir = temp('表格');
   fs.writeFileSync(path.join(dir, 'app.js'), "const rows = Array.from({ length: 1000 }, (_, i) => ({ name: 'n' + i, qty: i }));\nconst map = new Map([['k', { a: 1 }]]);\nconsole.log(rows.length, map.size);\n");

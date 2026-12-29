@@ -396,6 +396,21 @@ async fn missing_dependencies_are_installed_on_request() {
 }
 
 
+/// 用户在询问里点取消时，原来在跑的不能已经被停掉。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restart_that_needs_an_answer_leaves_the_old_one_running() {
+    let r = R::new().await;
+    r.write("package.json", r#"{"dependencies": {"no-such-thing": "1.0.0"}}"#);
+    r.write("wait.js", "setInterval(() => {}, 1000);");
+    let c = json!({"name": "n", "type": "node", "program": "wait.js"});
+    let s = r.temp(c.clone(), json!({"ignoreDependencies": true})).await.unwrap();
+    r.until(&s, "running").await;
+    assert_eq!(r.temp(c, json!({})).await.unwrap_err().code, "dependenciesMissing");
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert_eq!(r.until(&s, "running").await["phase"], "running");
+    r.env.ok("run.stop", json!({"session": s, "force": true})).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a JDK and Maven"]
 async fn maven_modules_and_dependency_tree() {

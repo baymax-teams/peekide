@@ -2,7 +2,7 @@
 import { rpc } from '@/api/client';
 import type { GitInfo } from '@/api/contract';
 import { tr } from '@/i18n';
-import { isMac } from '@/platform';
+import { isMac, isWindows } from '@/platform';
 import { services } from '@/services';
 import { notify, removeNotification } from '@/state/notifications';
 import type { NotificationAction, NotificationInput } from '@/state/notifications';
@@ -15,7 +15,7 @@ const KEY = 'git.executable';
 let shown: string | null = null;
 
 const configure = (): NotificationAction => ({ text: tr('Configure…', '配置…'), run: () => services.openSettings('git') });
-const download = (): NotificationAction => ({ text: tr('Download Git…', '下载 Git…'), keepOpen: true, run: () => openExternal(`https://git-scm.com/downloads/${isMac ? 'mac' : 'win'}`) });
+const download = (): NotificationAction => ({ text: tr('Download Git…', '下载 Git…'), keepOpen: true, run: () => openExternal(`https://git-scm.com/downloads/${isMac ? 'mac' : isWindows ? 'win' : 'linux'}`) });
 
 export function gitProblem(git: GitInfo): Pick<NotificationInput, 'title' | 'content' | 'actions'> | null {
   if (git.tooOld) return { title: tr(`Unsupported Git Version ${git.version}`, `不支持的 Git 版本 ${git.version}`), content: tr('At least 2.19 is required', '至少需要 2.19'), actions: [download(), configure()] };

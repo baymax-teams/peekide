@@ -26,7 +26,7 @@ import { initOutside, useLoose } from './loose';
 import { initProjectTabs } from './projectTabs';
 import { initTabs } from './tabs';
 import { closePanel, initPanels, panelReady } from './panelWindows';
-import { LAST_PROJECT, closeAllParked, confirmLeave, openForPanel, openProjectPath, reloadRecent } from './projects';
+import { LAST_PROJECT, closeAllParked, confirmLeave, mayCloseParked, openForPanel, openProjectPath, reloadRecent } from './projects';
 import { initRootWatch } from './rootWatch';
 import { initTrustWatch } from './repoTrust';
 import { provideShellServices } from './services';
@@ -48,7 +48,9 @@ export function bootstrap(): Promise<void> {
 /** 关闭窗口前：询问，再写出尚未落盘的界面状态。 */
 async function beforeClose(): Promise<boolean> {
   if (panelId) return closePanel();
-  if (!(await confirmLeave('window')) || !(await closeAllParked())) return false;
+  // 先问完再动手：确认离开时当前项目的标签就关了，之后不能再有人说不。
+  if (!(await mayCloseParked()) || !(await confirmLeave('window'))) return false;
+  await closeAllParked();
   await flushUiState().catch(() => {});
   await refreshWindows();
   if (useAppWindows.getState().windows.length <= 1) cancelInteractions();

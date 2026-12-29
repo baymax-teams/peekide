@@ -34,6 +34,19 @@ test('C20 commit.template 填入；C21 squash 与 amend 补全', async () => {
   }
 });
 
+test('修正开着时提交在外面变了：换成新的那条消息，关掉修正后自己写的草稿还在', async () => {
+  const r = repo();
+  r.write('a.txt', 'changed\n');
+  await open(r.cwd);
+  await type('my own draft');
+  await page.getByText('Amend', { exact: true }).click();
+  await until(async () => (await message()) === 'base', '载入最后一次提交的消息');
+  r.git('commit', '-q', '--allow-empty', '-m', 'made elsewhere');
+  await until(async () => (await message()) === 'made elsewhere', '换成新的那条');
+  await page.getByText('Amend', { exact: true }).click();
+  await until(async () => (await message()) === 'my own draft', '草稿回来了');
+});
+
 test('C25 修正历史提交发生冲突时一切如旧，并可改为 amend! 提交', async () => {
   const r = repo();
   r.write('a.txt', 'one\n');

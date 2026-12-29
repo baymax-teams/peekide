@@ -435,8 +435,17 @@ fn state(s: &Value) -> String {
 }
 /// 控制台末尾若干行，去掉颜色，`\r` 覆盖的进度只留最后一次。
 async fn console(eng: &Arc<Engine>, s: &Value, lines: usize, contains: Option<&str>) -> Result<String> {
-    let v = route(eng, "run.read", json!({"session": s["id"], "from": 0})).await?;
-    let all: String = v["chunks"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str()).collect();
+    // 一次只给一页，输出多的要一直读到末尾。程序还在不停地写时也有个头。
+    let (mut all, mut from) = (String::new(), 0);
+    for _ in 0..64 {
+        let v = route(eng, "run.read", json!({"session": s["id"], "from": from})).await?;
+        all.extend(v["chunks"].as_array().into_iter().flatten().filter_map(|c| c["text"].as_str()));
+        let next = v["next"].as_u64().unwrap_or(from);
+        if next == from {
+            break;
+        }
+        from = next;
+    }
     let want = contains.map(str::to_lowercase);
     let list: Vec<String> = plain(&all).into_iter().filter(|l| want.as_ref().is_none_or(|w| l.to_lowercase().contains(w))).collect();
     let from = list.len().saturating_sub(lines.clamp(1, 5000));

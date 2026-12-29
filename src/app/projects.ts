@@ -139,7 +139,7 @@ async function leave(): Promise<boolean> {
   return true;
 }
 
-/** 在当前窗口打开。新项目准备好之前界面不动。closing：原来的那个不要了，连同它的程序、终端一起关掉。 */
+/** 在当前窗口打开。新项目准备好之前界面不动，打不开就留在原处，标签也都还在。closing：原来的那个不要了，连同它的程序、终端一起关掉。 */
 async function openHere(path: string, closing = false): Promise<boolean> {
   if (useOpening.getState().path) return false;
   const from = useProject.getState().project;
@@ -147,12 +147,14 @@ async function openHere(path: string, closing = false): Promise<boolean> {
   useOpening.setState({ path });
   let resume = () => {};
   try {
-    if (from) {
+    if (from && !closing) {
       resume = await holdTabs();
-      if (!(await askLeave(closing ? 'project' : 'switch'))) return resume(), false;
+      if (!(await askLeave('switch'))) return resume(), false;
     }
     const away = parkedProjects().find((p) => samePath(p.path, path));
     let next: NextProject;
+    /** 已经替用户打开、又用不上了。 */
+    const giveUp = () => void (away || rpc('project.close', { project: next.project.id, keepTerminals: true }).catch(() => {}));
     try {
       next = (away && parkedProject(away.id)) ?? (await withTrust(() => prepareProject(path)));
     } catch (e) {
@@ -161,10 +163,12 @@ async function openHere(path: string, closing = false): Promise<boolean> {
       if (!from) await setWindowProject(null);
       return false;
     }
-    if (from && !keep && !(await closeAllEditors())) {
-      if (!away) void rpc('project.close', { project: next.project.id, keepTerminals: true }).catch(() => {});
-      return resume(), false;
+    // 要关掉现在这个的：旁边那个确实打得开了才问、才关标签、停程序。
+    if (from && closing) {
+      resume = await holdTabs();
+      if (!(await askLeave('project'))) return resume(), giveUp(), false;
     }
+    if (from && !keep && !(await closeAllEditors())) return resume(), giveUp(), false;
     if (from) await recallPanels();
     const back = swapProject(next, keep);
     if (from && closing) void finishProject(from.id).catch(() => {});
@@ -195,13 +199,13 @@ async function cannotOpen(path: string, e: unknown) {
 /** 关掉当前项目，直接换到旁边那个，不经过欢迎页。 */
 export const replaceProject = (path: string) => openHere(path, true);
 
-/** 窗口要关了：留在后台的项目一起关掉。有没存下来的编辑、用户要留下时返回 false。 */
-export async function closeAllParked(): Promise<boolean> {
-  const all = parkedProjects();
-  for (const p of all) if (!(await mayDropTabs(p.id))) return false;
-  await Promise.all(all.map((p) => closeParked(p.id).catch(() => {})));
+/** 关窗口之前：后台的项目里有没存下来的编辑、用户要留下时返回 false。这时什么都还没关。 */
+export async function mayCloseParked(): Promise<boolean> {
+  for (const p of parkedProjects()) if (!(await mayDropTabs(p.id))) return false;
   return true;
 }
+/** 窗口要关了：留在后台的项目一起关掉。 */
+export const closeAllParked = () => Promise.all(parkedProjects().map((p) => closeParked(p.id).catch(() => {})));
 
 /** 初始化并直接采用返回的项目：project.init 已经替我们打开过一次。 */
 async function initAt(path: string): Promise<boolean> {

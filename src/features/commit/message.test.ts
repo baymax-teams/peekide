@@ -65,3 +65,20 @@ it('保存失败时不保留未存下的草稿标记，之后会重试', async (
   await flushDraft();
   expect(edits()).toEqual([['one', 'draft'], ['one', 'draft']]);
 });
+
+it('仓库信息还没读到就开始写：写的留着并存成草稿，原来的草稿进历史', async () => {
+  vi.useFakeTimers();
+  try {
+    useProject.setState({ project: null });
+    useProject.setState({ project: { id: 'q', path: '/r', roots: [] } as any });
+    useChanges.setState({ snapshot: snap('old draft', 5) });
+    typeMessage('new words');
+    useCommitInfo.setState({ info: { roots: [] } as any });
+    expect(useMessage.getState()).toMatchObject({ text: 'new words', ready: true, listId: 'one' });
+    expect(rpc.mock.calls.filter(([c]) => c === 'commit.saveMessage').map(([, a]) => a.message)).toEqual(['old draft']);
+    await vi.advanceTimersByTimeAsync(1600);
+    expect(edits()).toEqual([['one', 'new words']]);
+  } finally {
+    vi.useRealTimers();
+  }
+});

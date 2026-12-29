@@ -270,7 +270,8 @@ async fn delete_files(eng: &Arc<Engine>, files: &[FileId]) -> Result<()> {
         let mut abs = vec![];
         for p in &paths {
             let a = crate::util::join_repo_path(&root, p)?;
-            if a == root || a.starts_with(root.join(".git")) {
+            // 不区分大小写的磁盘上，`.GIT`、`git~1` 也是它；嵌套仓库的同样不能删。
+            if a == root || p.split(['/', '\\']).any(crate::util::is_dotgit) {
                 return Err(crate::error::RpcError::invalid(format!("Refusing to delete {p:?}")));
             }
             if std::fs::symlink_metadata(&a).is_ok() {

@@ -50,7 +50,8 @@ export async function setAmend(on: boolean, target: AmendTarget | null = null): 
     return;
   }
   const m = useMessage.getState();
-  if (!s.on) before = { text: m.text, loaded: m.loaded, author: getAuthor() };
+  // 提交被外部移动后会重新载入一次，那时框里是旧提交的消息，不能当成用户自己写的记下来。
+  before ??= { text: m.text, loaded: m.loaded, author: getAuthor() };
   // 冻结之后不再存草稿。
   void flushDraft();
   useMessage.setState({ frozen: true });

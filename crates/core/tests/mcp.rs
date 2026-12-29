@@ -23,7 +23,11 @@ async fn an_ai_client_can_run_and_inspect_a_project() {
     std::fs::write(r.path.join("新.txt"), "needle here\n").unwrap();
     let id = env.ok("project.open", json!({"path": r.path})).await["id"].clone();
     let (ok, wait) = if cfg!(windows) { ("echo hello-from-app", "echo up& ping -n 60 127.0.0.1 >nul") } else { ("echo hello-from-app", "echo up; sleep 60") };
-    for (n, c) in [("hello", ok), ("serve", wait)] {
+    // 超过一页（512 KB）的输出。
+    std::fs::write(r.path.join("big.log"), (0..20_000).map(|i| format!("line {i} {}\n", "x".repeat(40))).collect::<String>()).unwrap();
+    std::fs::write(r.path.join(".git/info/exclude"), "big.log\n").unwrap();
+    let flood = if cfg!(windows) { "type big.log" } else { "cat big.log" };
+    for (n, c) in [("hello", ok), ("serve", wait), ("flood", flood)] {
         env.ok("run.save", json!({"project": id, "shared": false, "config": {"name": n, "type": "shell", "command": c}})).await;
     }
 
@@ -60,6 +64,9 @@ async fn an_ai_client_can_run_and_inspect_a_project() {
     assert!(t.contains("hello\tshell\texited with code 0") && t.contains("serve\tshell\trunning"), "{t}");
     assert_eq!(call("stop", json!({"name": "serve"})).await.0, "Stopped.");
     assert!(call("read_output", json!({"name": "hello", "contains": "FROM-APP", "lines": 1})).await.0.ends_with("hello-from-app"));
+    let t = call("start", json!({"name": "flood"})).await.0;
+    assert!(t.trim_end().ends_with(&format!("line 19999 {}", "x".repeat(40))), "{}", &t[t.len().saturating_sub(200)..]);
+    assert!(call("read_output", json!({"name": "flood", "lines": 2})).await.0.contains("line 19998"));
     let (t, bad) = call("start", json!({"name": "nope"})).await;
     assert!(bad && t.contains("Available: ") && t.contains("hello"), "{t}");
     let t = call("list_changes", json!({})).await.0;

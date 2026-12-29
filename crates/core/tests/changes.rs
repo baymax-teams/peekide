@@ -409,6 +409,9 @@ async fn add_delete_ignore() {
     assert_eq!(t.code("changes.deleteFiles", json!({"files": [t.id("")]})).await, "invalidArgs");
     assert_eq!(t.code("changes.deleteFiles", json!({"files": [t.id(".git/config")]})).await, "invalidArgs");
     assert_eq!(t.code("changes.deleteFiles", json!({"files": [t.id("../x")]})).await, "invalidArgs");
+    for p in [".GIT/config", "git~1/config", "sub/.git", "sub/.git/config"] {
+        assert_eq!(t.code("changes.deleteFiles", json!({"files": [t.id(p)]})).await, "invalidArgs", "{p}");
+    }
 
     // 忽略：特殊字符转义，沿用 CRLF。
     t.r.write("sub/a [1]*.tmp".replace('*', if cfg!(windows) { "" } else { "*" }).as_str(), "1");

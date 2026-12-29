@@ -79,15 +79,15 @@ pub async fn read(eng: &Arc<Engine>, root: &Path, o: Opts) -> Result<Status> {
 /// `save`：把核对过的文件时间写回索引。整个目录被复制之后，索引里记的时间全部作废，
 /// 不写回的话每次查询都要把所有文件重新读一遍。平时不写，免得与终端里的 git 抢索引锁。
 pub async fn read_with(eng: &Arc<Engine>, root: &Path, o: Opts, save: bool) -> Result<Status> {
-    let out = GitCmd::new(eng, root, "status")
+    let cmd = GitCmd::new(eng, root, "status")
         .env("GIT_OPTIONAL_LOCKS", if save { "1" } else { "0" })
         .args(["--porcelain=v2", "-z"])
         .arg(if o.renames { "--find-renames" } else { "--no-renames" })
         .arg(if o.untracked { "--untracked-files=all" } else { "--untracked-files=no" })
         .arg(if o.ignored { "--ignored=matching" } else { "--ignored=no" })
-        .silent()
-        .run_ok()
-        .await?;
+        .silent();
+    // 要写索引的那次放到单独的任务里做完：调用方中途不要结果了，也不能把 git 杀在半路，那会留下 index.lock。
+    let out = if save { tokio::spawn(async move { cmd.run_ok().await }).await.map_err(|e| crate::error::RpcError::internal(e.to_string()))?? } else { cmd.run_ok().await? };
     Ok(parse(&out.stdout))
 }
 

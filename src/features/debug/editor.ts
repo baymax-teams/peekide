@@ -76,10 +76,13 @@ export function useBreakpointGutter({ file, rev, handle, text }: FileContext): G
     // 用键盘加的断点没有鼠标移动来触发重画。
     handle.view.dispatch({ effects: [setMarks.of(next), redrawGutters.of(null)] });
   }, [on, handle, lines]);
-  // 停止输入后把新行号记下来。
+  // 停止输入后把新行号记下来；还没到时候标签就关了的，关的时候补上。
+  const pending = useRef<(() => void) | null>(null);
   useEffect(() => {
     if (!on || !handle || !mine.length) return;
-    const t = setTimeout(() => {
+    const project = currentProject().id;
+    const report = () => {
+      pending.current = null;
       const { state } = handle.view;
       const moved: Record<string, number | null> = {};
       const seen = new Set<number>();
@@ -96,10 +99,13 @@ export function useBreakpointGutter({ file, rev, handle, text }: FileContext): G
         }
         seen.add(line);
       }
-      if (Object.keys(moved).length) void rpc('debug.moveBreakpoints', { project: currentProject().id, lines: moved }).catch(() => {});
-    }, 500);
+      if (Object.keys(moved).length) void rpc('debug.moveBreakpoints', { project, lines: moved }).catch(() => {});
+    };
+    pending.current = report;
+    const t = setTimeout(report, 500);
     return () => clearTimeout(t);
   }, [text, lines]);
+  useEffect(() => () => pending.current?.(), []);
 
   return useMemo(() => {
     if (!on) return null;

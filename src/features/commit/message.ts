@@ -27,7 +27,7 @@ interface State {
   listId: string | null;
   pending: string | null;
   template: string | null;
-  /** 首次载入完成；之前编辑器只读，避免覆盖用户输入。 */
+  /** 首次载入完成。之前也能输入，载入时以用户正在写的为准。 */
   ready: boolean;
   /** 修正提交期间不随 changelist 切换。 */
   frozen: boolean;
@@ -141,7 +141,12 @@ export function syncMessage() {
   const base = { pending: src.pending, template: src.template };
   if (!s.ready) {
     const m = pickMessage(src);
-    useMessage.setState({ ...base, listId, ready: true, text: m.text, loaded: m });
+    const typed = !!s.text.trim();
+    // 已经开始写了：原来存着的草稿放进历史，两边都不丢。
+    const draft = src.pending || src.template ? '' : (src.list?.comment ?? src.stored ?? '');
+    if (typed && draft.trim() !== s.text.trim()) void saveToHistory(draft).catch(() => {});
+    useMessage.setState({ ...base, listId, ready: true, text: typed ? s.text : m.text, loaded: m });
+    if (typed) typeMessage(s.text);
     return;
   }
   if (s.frozen) return;

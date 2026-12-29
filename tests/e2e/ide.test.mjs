@@ -153,6 +153,39 @@ test('在同一个窗口里换项目：标签、光标、终端都还在；项�
   });
 });
 
+test('关项目标签时旁边那个打不开：留在原处，开着的文件都在；关窗时后台项目不肯走也一样', () => {
+  const a = put(temp('甲 three'), { 'a.js': '// a\n', 'b.js': '// b\n' });
+  const b = put(temp('乙 four'), { 'z.js': '// z\n' });
+  return open(async (page) => {
+    await env().rpc('app.patchSettings', { patch: { ui: { 'doNotAsk.openProject': 'tabs' } } });
+    const show = (root, f) => page.evaluate(async ([root, p]) => (await import('/src/services.ts')).services.openFile({ ref: { kind: 'worktree', root, path: p } }), [root, f]);
+    await openPath(page, b);
+    await show(b, 'z.js');
+    await until(async () => (await tabs(page)).join() === 'z.js', 'first project');
+    // 后台的那个说“留下”。
+    await page.evaluate(async () => {
+      const { useLayout } = await import('/src/state/layout.ts');
+      useLayout.setState((s) => ({ editors: s.editors.map((e) => ({ ...e, mayClose: async () => !window.stay })) }));
+      window.stay = true;
+    });
+    await openPath(page, a);
+    await show(a, 'a.js');
+    await show(a, 'b.js');
+    await until(async () => (await tabs(page)).join() === 'a.js,b.js', 'second project');
+    assert.equal(await page.evaluate(async () => (await import('/src/app/projects.ts')).replaceProject('/no/such/project')), false);
+    await page.getByText('Cannot Open Project').first().waitFor();
+    assert.deepEqual([await project(page), await tabs(page)], [path.basename(a), ['a.js', 'b.js']]);
+    const close = () => page.evaluate(async () => {
+      const { mayCloseParked, confirmLeave } = await import('/src/app/projects.ts');
+      return (await mayCloseParked()) && (await confirmLeave('window'));
+    });
+    assert.equal(await close(), false);
+    assert.deepEqual(await tabs(page), ['a.js', 'b.js']);
+    await page.evaluate(() => (window.stay = false));
+    assert.equal(await close(), true);
+  });
+});
+
 const nav = (page) => dialog(page).getByRole('treeitem').allInnerTexts().then((l) => l.map((t) => t.trim()));
 const pick = async (page, label, value) => {
   await dialog(page).getByLabel(label).click();

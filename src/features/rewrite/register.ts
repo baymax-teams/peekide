@@ -44,7 +44,7 @@ async function skipOperation(root: Root): Promise<void> {
     const op = await currentOp(root);
     if (op === 'rebase') await resumeRebase(root, 'skip');
     else if (op === 'cherry-pick' || op === 'revert') await resumePick(root, 'skip');
-    else nothing('continue', '继续');
+    else nothing('skip', '跳过');
   } catch (e) {
     notifyError(tr('Operation Failed', '操作失败'), e);
   }

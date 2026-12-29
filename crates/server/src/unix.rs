@@ -93,8 +93,7 @@ pub async fn main() {
         .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024))
         .with_state(app);
     let _ = std::fs::remove_file(&socket);
-    let l = tokio::net::UnixListener::bind(&socket).expect("bind");
-    std::fs::set_permissions(&socket, std::fs::Permissions::from_mode(0o600)).expect("permissions");
+    let l = listen(&socket).expect("bind");
     println!("ready");
     tokio::select! {
         r = async { axum::serve(l, router).await } => r.expect("serve"),
@@ -104,4 +103,20 @@ pub async fn main() {
     let _ = tokio::time::timeout(Duration::from_secs(15), eng.shutdown()).await;
     // 读标准输入的线程收不回来，直接退出。
     std::process::exit(0);
+}
+
+/// 套接字刚建好时是默认权限，再收紧就晚了一步：先建在只有自己进得去的目录里，收紧之后再挪到位。
+fn listen(socket: &std::path::Path) -> std::io::Result<tokio::net::UnixListener> {
+    use std::os::unix::fs::DirBuilderExt;
+    let private = socket.with_file_name(format!(".{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&private);
+    std::fs::DirBuilder::new().mode(0o700).create(&private)?;
+    let made = private.join("s");
+    let l = tokio::net::UnixListener::bind(&made).and_then(|l| {
+        std::fs::set_permissions(&made, std::fs::Permissions::from_mode(0o600))?;
+        std::fs::rename(&made, socket)?;
+        Ok(l)
+    });
+    let _ = std::fs::remove_dir_all(&private);
+    l
 }
