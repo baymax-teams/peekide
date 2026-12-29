@@ -500,46 +500,49 @@ mod tests {
 
     #[test]
     fn settings_of_a_project() {
-        let d = tempfile::tempdir().unwrap();
-        let p = d.path().join("shop");
+        let tmp = tempfile::tempdir().unwrap();
+        // macOS 的临时目录本身是个链接，程序给出的是真实位置。
+        let real = crate::modules::project::roots::real_path(tmp.path());
+        let d = real.as_path();
+        let p = d.join("shop");
         let slash = |p: &Path| p.to_string_lossy().replace('\\', "/");
-        put(d.path(), &format!("jdk17/bin/{}", exe("java")), "");
-        put(d.path(), &format!("jdk17/bin/{}", exe("javac")), "");
-        let (py, other) = (python(d.path(), "env-a"), python(d.path(), "env-b"));
-        put(d.path(), "ide/IntelliJIdea2026.1/options/jdk.table.xml", &format!(
+        put(d, &format!("jdk17/bin/{}", exe("java")), "");
+        put(d, &format!("jdk17/bin/{}", exe("javac")), "");
+        let (py, other) = (python(d, "env-a"), python(d, "env-b"));
+        put(d, "ide/IntelliJIdea2026.1/options/jdk.table.xml", &format!(
             r#"<application><component name="ProjectJdkTable">
               <jdk version="2"><name value="17" /><type value="JavaSDK" /><homePath value="{}" /></jdk>
               <jdk version="2"><name value="21" /><type value="JavaSDK" /><homePath value="/nowhere/jdk21" /></jdk>
               <jdk version="2"><name value="Python A" /><type value="Python SDK" /><homePath value="{}" /></jdk>
               <jdk version="2"><name value="Python B" /><type value="Python SDK" /><homePath value="{}" /></jdk>
               <jdk version="2"><name value="k" /><type value="KotlinSDK" /><homePath value="" /></jdk></component></application>"#,
-            slash(&d.path().join("jdk17")), slash(&py), slash(&other)));
+            slash(&d.join("jdk17")), slash(&py), slash(&other)));
         put(&p, ".idea/misc.xml", r#"<project><component name="ProjectRootManager" version="2" languageLevel="JDK_17" project-jdk-name="17" project-jdk-type="JavaSDK" /></project>"#);
         put(&p, ".idea/modules.xml", r#"<project><component name="ProjectModuleManager"><modules><module fileurl="x" filepath="$PROJECT_DIR$/a/a.iml" /><module filepath="$PROJECT_DIR$/b/b.iml" /></modules></component></project>"#);
         put(&p, "a/a.iml", r#"<module><component name="NewModuleRootManager"><orderEntry type="jdk" jdkName="Python A" jdkType="Python SDK" /></component></module>"#);
         put(&p, "b/b.iml", r#"<module><component name="FacetManager"><facet type="Python" name="Python"><configuration sdkName="Python B" /></facet></component><component name="NewModuleRootManager"><orderEntry type="inheritedJdk" /></component></module>"#);
-        put(d.path(), "conf/settings.xml", "<settings/>");
-        std::fs::create_dir_all(d.path().join("repo")).unwrap();
+        put(d, "conf/settings.xml", "<settings/>");
+        std::fs::create_dir_all(d.join("repo")).unwrap();
         put(&p, ".idea/workspace.xml", &format!(
             r#"<project version="4"><component name="MavenImportPreferences"><option name="generalSettings"><MavenGeneralSettings>
               <option name="customMavenHome" value="{0}/nowhere/maven" /><option name="mavenHomeTypeForPersistence" value="CUSTOM" />
               <option name="localRepository" value="{0}/repo" /><option name="userSettingsFile" value="{0}/conf/settings.xml" /></MavenGeneralSettings></option></component>
               <component name="PropertiesComponent"><![CDATA[{{"keyToString": {{"nodejs_interpreter_path": "node"}}}}]]></component>
               <component name="RunManager" selected="Spring Boot.后端.v2"></component></project>"#,
-            slash(d.path())));
-        let s = Setup::read(&p, table(&all(&d.path().join("ide"))));
-        let clean = |x: &str| Some(sdk::detect::clean(&d.path().join(x)));
+            slash(d)));
+        let s = Setup::read(&p, table(&all(&d.join("ide"))));
+        let clean = |x: &str| Some(sdk::detect::clean(&d.join(x)));
         assert_eq!(s.sdks.iter().map(|c| (c.kind, c.name.as_str(), c.home.clone())).collect::<Vec<_>>()[..2], [(Kind::Java, "17", clean("jdk17")), (Kind::Python, "Python A", clean("env-a"))]);
         // 指定了位置却不在的，如实说找不到；写着 “node” 这类代号的不算指定。
         assert_eq!(s.sdks[2..].iter().map(|c| (c.kind, c.home.is_none())).collect::<Vec<_>>(), [(Kind::Maven, true)]);
         assert_eq!(s.of_module("b", Kind::Python), clean("env-b"));
         assert_eq!(s.by_name(Kind::Java, "21"), None);
         assert_eq!(s.locate(Kind::Python, &slash(&other)), clean("env-b"));
-        assert!(s.is_project(Kind::Java, &d.path().join("jdk17")) && !s.is_project(Kind::Python, &d.path().join("env-b")));
+        assert!(s.is_project(Kind::Java, &d.join("jdk17")) && !s.is_project(Kind::Python, &d.join("env-b")));
         assert_eq!((s.maven.settings.is_some(), s.maven.local_repository.is_some()), (true, true));
         assert_eq!(s.selected.as_deref(), Some("Spring Boot.后端.v2"));
         // 什么都没有的目录。
-        let none = Setup::read(&d.path().join("repo"), vec![]);
+        let none = Setup::read(&d.join("repo"), vec![]);
         assert!(none.sdks.is_empty() && none.maven == Default::default() && none.selected.is_none());
     }
 }

@@ -37,6 +37,17 @@ impl L {
         }
         v
     }
+    /// 历史在后台记，机器忙时会晚一点。等到最新一条是它为止；一直等不到就是真的漏了。
+    async fn newest(&self, path: &str, kind: &str, text: &str) {
+        let want = (kind.to_string(), text.to_string());
+        for _ in 0..100 {
+            if self.story(path).await.first() == Some(&want) {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(self.story(path).await.first(), Some(&want), "{path}");
+    }
     async fn refresh(&self) {
         self.env.ok("changes.refresh", json!({"project": self.id})).await;
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -54,11 +65,12 @@ async fn edits_rollbacks_renames_and_deletions_are_kept() {
     // 别的程序改的，在读取状态时记下。
     std::fs::write(l.r.path.join("src/a.txt"), "v3\n").unwrap();
     l.refresh().await;
+    l.newest("src/a.txt", "change", "v3\n").await;
     assert_eq!(l.story("src/a.txt").await, s(&[("change", "v3\n"), ("edit", "v2\n"), ("change", "v1\n")]));
 
     l.env.ok("changes.rollback", json!({"project": l.id, "items": [{"root": l.r.path, "path": "src/a.txt"}], "deleteAdded": false})).await;
     l.refresh().await;
-    assert_eq!(l.story("src/a.txt").await[0], s(&[("change", "v1\n")])[0]);
+    l.newest("src/a.txt", "change", "v1\n").await;
 
     // 恢复到 v3。
     let v3 = l.list("src/a.txt", false).await[1].clone();

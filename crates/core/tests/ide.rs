@@ -72,3 +72,27 @@ async fn a_project_comes_with_its_settings() {
     // 对方的文件一个字也没有动。
     assert!(r.read(".idea/misc.xml").contains("project-jdk-name=\"17\""));
 }
+
+/// 2019 年及更早的版本：目录名前面有点号，配置在下一层的 `config` 里，最近项目只有一份路径清单。
+#[tokio::test(flavor = "multi_thread")]
+async fn old_versions_keep_their_settings_elsewhere() {
+    let env = TestEnv::new().await;
+    let d = env.root_dir();
+    let r = env.repo("legacy");
+    r.commit("a.txt", "a", "a");
+    let slash = |p: &Path| p.to_string_lossy().replace('\\', "/");
+    let exe = |n: &str| format!("{n}{}", std::env::consts::EXE_SUFFIX);
+    for f in ["bin/java", "bin/javac"] {
+        put(&d, &format!("jdk8/{}", exe(f)), "");
+    }
+    let options = "home/.IntelliJIdea2018.2/config/options";
+    put(&d, &format!("{options}/recentProjects.xml"), &format!(r#"<application><component name="RecentProjectsManager"><option name="recentPaths"><list><option value="{}" /></list></option><option name="pid" value="1" /></component></application>"#, slash(&r.path)));
+    put(&d, &format!("{options}/jdk.table.xml"), &format!(r#"<application><component name="ProjectJdkTable"><jdk version="2"><name value="1.8" /><type value="JavaSDK" /><homePath value="{}" /></jdk></component></application>"#, slash(&d.join("jdk8"))));
+    put(&r.path, ".idea/misc.xml", r#"<project><component name="ProjectRootManager" project-jdk-name="1.8" project-jdk-type="JavaSDK" /></project>"#);
+    *env.eng.state.get::<Override>().0.write() = Some(d.join("home"));
+    let list = env.ok("ide.projects", json!({})).await;
+    assert_eq!((list.as_array().unwrap().len(), &list[0]["ide"], &list[0]["name"], &list[0]["opened"]), (1, &json!("IDEA 2018.2"), &json!("legacy"), &json!(0)));
+    let id = env.ok("project.open", json!({"path": r.path})).await["id"].clone();
+    let sdks = env.ok("ide.setup", json!({"project": id})).await["sdks"].clone();
+    assert!(sdks[0]["name"] == "1.8" && sdks[0]["home"].as_str().unwrap().ends_with("jdk8"), "{sdks}");
+}
