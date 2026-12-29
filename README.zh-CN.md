@@ -52,6 +52,7 @@
 - **终端与 HTTP 请求**：内置终端；直接发送 `.http` 文件里的请求，支持多套环境
 - **窗口随你摆**：工具窗口可以停靠、自动收起、浮动；查找、运行、终端、Git、Maven 还能放进独立窗口，摆到另一块屏幕上
 - **AI 审查**：让 AI 动手前开始一轮，之后它改过什么一目了然，提交过的也算；在某一行写下意见，一次交还给它
+- **项目直接带过来**：在 IDEA、PyCharm、GoLand、WebStorm 等里打开过的项目，挑一个就能打开，SDK、Maven 设置和运行配置一起带过来
 - **从哪里都能打开**：系统的“打开方式”、`slimstudio 文件:行号` 命令、`slimstudio://` 链接。单个文件用小窗口打开，点一下就能换成打开整个工程
 - **给 AI 用**：可选的本机 MCP 服务，让 Claude Code 等客户端启动你保存的配置、读取输出、查看改动、领取你的审查意见、搜索代码。默认关闭
 
@@ -61,11 +62,11 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows 10 及以上，Intel 或 AMD | `SlimStudio_0.6.2_windows-x86_64-setup.exe` | 没有代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。 |
-| Windows 11，ARM | `SlimStudio_0.6.2_windows-aarch64-setup.exe` | 同上。 |
-| macOS 12 及以上，Intel | `SlimStudio_0.6.2_macos-x86_64.dmg` | 已签名并经 Apple 公证。把 SlimStudio 拖进“应用程序”，直接打开即可。 |
-| macOS 12 及以上，Apple 芯片 | `SlimStudio_0.6.2_macos-aarch64.dmg` | 同上。 |
-| Linux，Intel 或 AMD | `SlimStudio_0.6.2_linux-x86_64.AppImage` | 较新的发行版都能用，加上可执行权限后直接运行。另有 `.deb` 和 `.rpm`。 |
+| Windows 10 及以上，Intel 或 AMD | `SlimStudio_0.6.3_windows-x86_64-setup.exe` | 没有代码签名，SmartScreen 可能会提示风险：点 **更多信息 → 仍要运行**。 |
+| Windows 11，ARM | `SlimStudio_0.6.3_windows-aarch64-setup.exe` | 同上。 |
+| macOS 12 及以上，Intel | `SlimStudio_0.6.3_macos-x86_64.dmg` | 已签名并经 Apple 公证。把 SlimStudio 拖进“应用程序”，直接打开即可。 |
+| macOS 12 及以上，Apple 芯片 | `SlimStudio_0.6.3_macos-aarch64.dmg` | 同上。 |
+| Linux，Intel 或 AMD | `SlimStudio_0.6.3_linux-x86_64.AppImage` | 较新的发行版都能用，加上可执行权限后直接运行。另有 `.deb` 和 `.rpm`。 |
 
 SlimStudio 会检查新版本并帮你装好：**帮助 → 检查更新**。自动检查可以在设置里关掉。
 
@@ -93,7 +94,7 @@ cargo test -p slimstudio-core
 
 ## 当前状态
 
-这是早期版本（0.6.2）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
+这是早期版本（0.6.3）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/slimstudio/issues)。
 
 ## 许可证
 

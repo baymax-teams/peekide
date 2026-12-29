@@ -2,6 +2,30 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
+## 0.6.3
+
+- Import from another IDE: pick a project you have opened in IDEA, PyCharm, GoLand, WebStorm, Rider, Android Studio and others, and it opens with its JDK, Python, Go, Node.js and Maven settings and its run configurations. What cannot be brought along is listed. Find it on the welcome page, in the File menu and in the project list at the top left
+- More kinds of run configurations are understood: JUnit, pytest and unittest, Go, Cargo, Django, Flask, FastAPI and Kotlin, together with their interpreters and the tasks before launch
+- A project can have its own Maven settings file and local repository, under Settings → SDK
+- Switching projects in the same window keeps your files, cursor positions and terminals for when you come back. Files are also reopened after a restart. Settings → System decides whether another project opens in this window or a new one, and can show project tabs
+- The main menu can be shown in the toolbar or above it on Windows and Linux: Settings → Appearance
+- Settings are arranged anew: opening files, the command line and AI access are together under Tools
+- Git: update submodules, clean up worktrees whose folder is gone, delete shelves that have already been applied
+- Fixed: the window buttons covered the project name after leaving full screen on macOS
+- Fixed: a loading error appeared when changing the log filter after scrolling far down
+
+---
+
+- 从其他 IDE 导入：在 IDEA、PyCharm、GoLand、WebStorm、Rider、Android Studio 等里打开过的项目，挑一个就能打开，JDK、Python、Go、Node.js、Maven 设置和运行配置一起带过来，带不过来的会列明。入口在欢迎页、文件菜单和左上角的项目列表
+- 能认出更多种运行配置：JUnit、pytest 与 unittest、Go、Cargo、Django、Flask、FastAPI、Kotlin，连同各自的解释器和启动前任务
+- 项目可以有自己的 Maven settings 文件和本地仓库，在 设置 → SDK
+- 在同一个窗口里换项目，再换回来时，打开的文件、光标位置和终端都还在；重开应用也会恢复打开的文件。设置 → 系统 里可以定打开另一个项目时用当前窗口还是新窗口，也可以显示项目标签
+- Windows 与 Linux 的主菜单可以并进工具栏，或显示在工具栏上方：设置 → 外观
+- 设置重新分组：打开方式、命令行、AI 接入都归到“工具”下
+- Git：更新子模块、清理目录已不在的工作树、删除已应用的搁置
+- 修复：macOS 退出全屏后，窗口按钮盖住项目名
+- 修复：日志滚到后面再换过滤条件，会弹加载出错
+
 ## 0.6.2
 
 - Open files in SlimStudio from the file manager and from other tools. A file opens in a small window of its own; if it belongs to a project that is already open, it opens there. The window names the project the file belongs to, and one click opens that project instead. Your default programs are not changed

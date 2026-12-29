@@ -4324,7 +4324,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slimstudio"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "objc2-app-kit",
  "reqwest",
@@ -4351,7 +4351,7 @@ dependencies = [
 
 [[package]]
 name = "slimstudio-core"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4386,7 +4386,7 @@ dependencies = [
 
 [[package]]
 name = "slimstudio-devserver"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "axum",
  "serde",
@@ -4398,7 +4398,7 @@ dependencies = [
 
 [[package]]
 name = "slimstudio-server"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "axum",
  "serde",
