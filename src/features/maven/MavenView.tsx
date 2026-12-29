@@ -9,7 +9,7 @@ import { editConfig } from '@/features/run/editor';
 import { start } from '@/features/run/store';
 import { tr } from '@/i18n';
 import { services } from '@/services';
-import { useProject } from '@/state/project';
+import { keepPerProject, useProject } from '@/state/project';
 import { useUiState } from '@/state/settings';
 import { runTask } from '@/state/tasks';
 import { registerToolWindow } from '@/state/toolWindows';
@@ -52,6 +52,11 @@ async function load() {
 
 export function initMaven() {
   register();
+  keepPerProject<State>({
+    take: () => useMaven.getState(),
+    // 有没有这个窗口由内容决定，要重新登记一次。
+    put: (kept) => (useMaven.setState(kept), register()),
+  });
   let last: string | undefined;
   const follow = () => {
     const id = useProject.getState().project?.id;

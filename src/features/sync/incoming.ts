@@ -6,7 +6,7 @@ import { panelId } from '@/state/viewMode';
 import { create } from 'zustand';
 import { rpc } from '@/api/client';
 import type { LocalBranch, RepoInfo, Root, Settings } from '@/api/contract';
-import { useProject } from '@/state/project';
+import { keepStore, useProject } from '@/state/project';
 import { getSettings, useSettingsStore } from '@/state/settings';
 
 const INTERVAL = 20 * 60_000;
@@ -19,6 +19,7 @@ interface State {
 }
 
 export const useIncoming = create<State>(() => ({ unfetched: {}, lastCheck: null }));
+keepStore(useIncoming);
 
 const key = (root: Root, upstream: string) => `${root}\u0000${upstream}`;
 const upstreamHash = (repo: RepoInfo, b: LocalBranch) => repo.remoteBranches.find((r) => r.name === b.tracking?.upstream)?.hash;

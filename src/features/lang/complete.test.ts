@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/api/client', () => ({ rpc, on: () => () => {}, toRpcError: (e: unknown) => e }));
-vi.mock('@/state/project', () => ({ currentProject: () => ({ id: 'p' }), useProject: Object.assign(() => null, { getState: () => ({ project: { id: 'p' } }), subscribe: () => () => {} }) }));
+vi.mock('@/state/project', () => ({ keepStore: () => {}, currentProject: () => ({ id: 'p' }), useProject: Object.assign(() => null, { getState: () => ({ project: { id: 'p' } }), subscribe: () => () => {} }) }));
 vi.mock('./markup', () => ({ markupDom: () => ({ dom: null, destroy: () => {} }) }));
 const { extraChanges, semanticSource } = await import('./complete');
 const { useLang } = await import('./store');

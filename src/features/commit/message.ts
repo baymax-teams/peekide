@@ -9,7 +9,7 @@ import { tr } from '@/i18n';
 import { useChanges } from '@/state/changes';
 import { beforeLeave } from '@/state/leave';
 import { notifyError } from '@/state/notifications';
-import { coalesced, useProject } from '@/state/project';
+import { coalesced, keepPerProject, keepStore, useProject } from '@/state/project';
 import { getSettings, setUiState, useSettingsStore } from '@/state/settings';
 import { changelistsOn, isCurrentProject, isDefaultName } from './common';
 import { changeKey, isIncluded, useInclusion } from './inclusion';
@@ -37,6 +37,15 @@ const EMPTY: LoadedMessage = { text: '', disposable: false };
 const initial: State = { text: '', loaded: EMPTY, listId: null, pending: null, template: null, ready: false, frozen: false };
 export const useMessage = create<State>(() => initial);
 export const useCommitInfo = create<{ info: CommitPreparation | null }>(() => ({ info: null }));
+// 先放回消息与草稿，再放回仓库信息：放回后者时会按来源核对一遍消息，那时更改、列表、草稿都要已经是这个项目的。
+keepPerProject<{ message: State; drafts: Map<string, string> }>({
+  take: () => ({ message: useMessage.getState(), drafts: new Map(drafts) }),
+  put: (kept) => {
+    useMessage.setState(kept.message);
+    kept.drafts.forEach((text, id) => drafts.set(id, text));
+  },
+});
+keepStore(useCommitInfo);
 
 export function pickMessage(o: { pending: string | null; template: string | null; list: Pick<Changelist, 'name' | 'comment'> | null; stored?: string }): LoadedMessage {
   if (o.pending) return { text: o.pending, disposable: true };
@@ -103,6 +112,7 @@ export function saveToHistory(text: string): Promise<unknown> {
 
 /** 历史消息，最新的在前；为空时历史按钮置灰。 */
 export const useHistory = create<{ messages: string[] }>(() => ({ messages: [] }));
+keepStore(useHistory);
 export async function reloadHistory(): Promise<void> {
   const project = useProject.getState().project;
   if (!project) return;

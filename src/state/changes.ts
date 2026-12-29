@@ -5,7 +5,7 @@ import type { ChangesSnapshot, FileId } from '@/api/contract';
 import { tr } from '@/i18n';
 import { errorMessage } from '@/api/errorMessage';
 import { notify, removeNotification } from './notifications';
-import { useProject } from './project';
+import { keepStore, useProject } from './project';
 
 interface State {
   snapshot: ChangesSnapshot | null;
@@ -13,6 +13,7 @@ interface State {
 }
 
 export const useChanges = create<State>(() => ({ snapshot: null, loading: false }));
+keepStore(useChanges, 'snapshot');
 
 /** 文件在各处（选择集、展开状态等）的稳定键。 */
 export const fileKey = (f: FileId) => `${f.root}\u0000${f.path}`;

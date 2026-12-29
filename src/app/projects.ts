@@ -4,11 +4,12 @@ import { rpc, toRpcError } from '@/api/client';
 import type { ProjectInfo, RecentProject } from '@/api/contract';
 import { without } from '@/host';
 import { tr } from '@/i18n';
-import { activateToolWindow, closeEditors, useLayout } from '@/state/layout';
+import { activateToolWindow, closeEditors, hasOwnLayout, useLayout } from '@/state/layout';
 import { type LeaveKind, canLeave } from '@/state/leave';
 import { notify, notifyError } from '@/state/notifications';
-import { holdTabs, restoreTabs } from './tabs';
-import { closeProject, openProject, reloadRepos, useProject } from '@/state/project';
+import { holdTabs, mayDropTabs, releaseTabs, restoreTabs } from './tabs';
+import { closeParked, closeProject, finishProject, parkedProject, parkedProjects, prepareProject, reloadRepos, swapProject, useProject } from '@/state/project';
+import type { NextProject } from '@/state/project';
 import { getSettings, setUiState } from '@/state/settings';
 import { useTasks } from '@/state/tasks';
 import { confirm, messageBox } from '@/ui';
@@ -47,20 +48,14 @@ export async function closeAllEditors(keep?: string): Promise<boolean> {
   return closeEditors(useLayout.getState().editors.filter((e) => e.id !== keep).map((e) => e.id));
 }
 
-function resetTabs() {
-  useLayout.setState((s) => {
-    const gitTabs = s.gitTabs.filter((t) => !t.closable);
-    return { gitTabs, activeGitTab: gitTabs[0]?.id ?? null, editors: [], activeEditor: null, maximized: null };
-  });
-}
-
-/** 项目已在后端打开后的共同收尾。 */
-async function entered(p: ProjectInfo) {
+/** 已经换到这个项目之后的共同收尾。back：从后台换回来的，内容都还在。 */
+async function entered(p: ProjectInfo, back = false) {
   assignColors([p.path]);
   setUiState(LAST_PROJECT, p.path);
   // 外壳得知换了项目时会关掉旧项目的独立窗口，因此要排在它后面。
   void setWindowProject(p).then(restorePanels, () => {});
   void reloadRecent();
+  if (back) return releaseTabs();
   if (p.invalidRoots?.length) {
     notify({
       type: 'error',
@@ -73,14 +68,14 @@ async function entered(p: ProjectInfo) {
     });
   }
   // 与 Git 有关的窗口此时都不可用，至少把文件列出来。
-  if (!p.roots.length && !p.dubiousRoots.length) activateToolWindow('files');
+  if (!p.roots.length && !p.dubiousRoots.length && !hasOwnLayout(p.path)) activateToolWindow('files');
   await restoreTabs(p);
   await askTrust(p);
 }
 
 /** 独立窗口：主窗口已经打开并确认过这个项目，这里只是再连上它。 */
 export async function openForPanel(path: string) {
-  await openProject(path);
+  swapProject(await prepareProject(path), false);
 }
 
 /** git 因目录属主不同而拒绝访问时，经用户同意再加入 safe.directory。 */
@@ -117,7 +112,7 @@ export async function confirmLeave(kind: LeaveKind): Promise<boolean> {
 }
 async function askLeave(kind: LeaveKind): Promise<boolean> {
   const running = useTasks.getState().tasks.filter((t) => !t.canceling);
-  if (running.length) {
+  if (running.length && kind !== 'switch') {
     const ok = await confirm({
       title: tr('Background Tasks Are Running', '后台任务正在运行'),
       message: `${running.map((t) => t.title).join('\n')}\n\n${
@@ -130,45 +125,51 @@ async function askLeave(kind: LeaveKind): Promise<boolean> {
     });
     if (!ok) return false;
   }
-  return (await canLeave(kind)) && closeAllEditors();
+  return (await canLeave(kind)) && (kind === 'switch' || closeAllEditors());
 }
 
-/** 离开当前项目；用户可拒绝。switching：换去别的项目，终端留着，换回来接着用。 */
-async function leave(switching = false): Promise<boolean> {
+/** 设成了用项目标签：换走的留在后台。 */
+const keepsOthers = () => getSettings().ui[OPEN_WHERE] === 'tabs';
+
+/** 离开当前项目，窗口里不再有项目；用户可拒绝。 */
+async function leave(): Promise<boolean> {
   if (!useProject.getState().project) return true;
   if (!(await confirmLeave('project'))) return false;
-  resetTabs();
-  await closeProject(switching);
+  await closeProject();
   return true;
 }
 
-async function openHere(path: string): Promise<boolean> {
+/** 在当前窗口打开。新项目准备好之前界面不动。closing：原来的那个不要了，连同它的程序、终端一起关掉。 */
+async function openHere(path: string, closing = false): Promise<boolean> {
   if (useOpening.getState().path) return false;
+  const from = useProject.getState().project;
+  const keep = !!from && !closing && keepsOthers();
   useOpening.setState({ path });
-  const previous = useProject.getState().project?.path;
+  let resume = () => {};
   try {
-    if (!(await leave(true))) return false;
+    if (from) {
+      resume = await holdTabs();
+      if (!(await askLeave(closing ? 'project' : 'switch'))) return resume(), false;
+    }
+    const away = parkedProjects().find((p) => samePath(p.path, path));
+    let next: NextProject;
     try {
-      await entered(await withTrust(() => openProject(path)));
-      return true;
+      next = (away && parkedProject(away.id)) ?? (await withTrust(() => prepareProject(path)));
     } catch (e) {
-      // 可能是打开之后的步骤失败，后端已打开的项目不能遗留。
-      await closeProject().catch(() => {});
-      const err = toRpcError(e);
-      if (err.code === 'bareRepository') {
-        await messageBox({
-          title: tr('Bare Repository', '裸仓库'),
-          message: tr(`"${displayPath(path)}" is a bare repository without a working tree, which is not supported.\nClone it and open the clone instead.`, `“${displayPath(path)}”是没有工作区的裸仓库，无法打开。\n请克隆它，然后打开克隆出的仓库。`),
-          type: 'error',
-        });
-      } else notifyError(tr('Cannot Open Project', '无法打开项目'), e);
-      // 不信任的项目不必在下次启动时再问一遍。
-      if (err.canceled && getSettings().ui[LAST_PROJECT] === path) setUiState(LAST_PROJECT, undefined);
-      // 打开失败时回到原来的项目，避免用户莫名停在欢迎页。
-      if (previous) await openProject(previous).then(entered);
-      else await setWindowProject(null);
+      resume();
+      await cannotOpen(path, e);
+      if (!from) await setWindowProject(null);
       return false;
     }
+    if (from && !keep && !(await closeAllEditors())) {
+      if (!away) void rpc('project.close', { project: next.project.id, keepTerminals: true }).catch(() => {});
+      return resume(), false;
+    }
+    const back = swapProject(next, keep);
+    if (from && closing) void finishProject(from.id).catch(() => {});
+    else if (from && !keep) void rpc('project.close', { project: from.id, keepTerminals: true }).catch(() => {});
+    await entered(next.project, back);
+    return true;
   } catch (e) {
     notifyError(tr('Cannot Open Project', '无法打开项目'), e);
     return false;
@@ -177,12 +178,35 @@ async function openHere(path: string): Promise<boolean> {
   }
 }
 
+async function cannotOpen(path: string, e: unknown) {
+  const err = toRpcError(e);
+  if (err.code === 'bareRepository') {
+    await messageBox({
+      title: tr('Bare Repository', '裸仓库'),
+      message: tr(`"${displayPath(path)}" is a bare repository without a working tree, which is not supported.\nClone it and open the clone instead.`, `“${displayPath(path)}”是没有工作区的裸仓库，无法打开。\n请克隆它，然后打开克隆出的仓库。`),
+      type: 'error',
+    });
+  } else notifyError(tr('Cannot Open Project', '无法打开项目'), e);
+  // 不信任的项目不必在下次启动时再问一遍。
+  if (err.canceled && getSettings().ui[LAST_PROJECT] === path) setUiState(LAST_PROJECT, undefined);
+}
+
+/** 关掉当前项目，直接换到旁边那个，不经过欢迎页。 */
+export const replaceProject = (path: string) => openHere(path, true);
+
+/** 窗口要关了：留在后台的项目一起关掉。有没存下来的编辑、用户要留下时返回 false。 */
+export async function closeAllParked(): Promise<boolean> {
+  const all = parkedProjects();
+  for (const p of all) if (!(await mayDropTabs(p.id))) return false;
+  await Promise.all(all.map((p) => closeParked(p.id).catch(() => {})));
+  return true;
+}
+
 /** 初始化并直接采用返回的项目：project.init 已经替我们打开过一次。 */
 async function initAt(path: string): Promise<boolean> {
   try {
     const project = await withTrust(() => rpc('project.init', { path }));
-    useProject.setState({ project, repos: [], activeRoot: project.roots[0] ?? null, ready: false });
-    await reloadRepos();
+    swapProject({ project, repos: await rpc('repo.list', { project: project.id }) }, false);
     await entered(project);
     return true;
   } catch (e) {

@@ -4,7 +4,7 @@ import type { FileId, OpenTabs, ProjectInfo } from '@/api/contract';
 import { services } from '@/services';
 import { useLayout } from '@/state/layout';
 import type { EditorTab } from '@/state/layout';
-import { plainRoot, useProject } from '@/state/project';
+import { keepPerProject, plainRoot, useProject } from '@/state/project';
 import { getSettings } from '@/state/settings';
 import { panelId } from '@/state/viewMode';
 import { useEditorStatusStore } from './toolWindowContext';
@@ -47,6 +47,41 @@ export async function holdTabs(): Promise<() => void> {
   await save();
   held = true;
   return () => void (held = false);
+}
+
+/** 从后台换回来，标签都还在：接着记录就行。 */
+export const releaseTabs = () => void (held = false);
+
+/** 留在后台的编辑区。重新显示时编辑器是新建的，光标要自己带回去。 */
+type Area = Pick<ReturnType<typeof useLayout.getState>, 'visible' | 'maximized' | 'editors' | 'activeEditor' | 'gitTabs' | 'activeGitTab' | 'commitTab'>;
+const areas = new Map<string, Area>();
+let turn = 0;
+keepPerProject<{ project: string; area: Area }>({
+  take: (project) => {
+    const { visible, maximized, editors, activeEditor, gitTabs, activeGitTab, commitTab } = useLayout.getState();
+    const { status } = useEditorStatusStore.getState();
+    const here = (e: EditorTab): EditorTab => {
+      const at = status[e.id];
+      return at?.line && 'go' in e.props ? { ...e, props: { ...e.props, go: { line: at.line - 1, column: (at.column ?? 1) - 1, request: `back:${++turn}` } } } : e;
+    };
+    const area = { visible, maximized, editors: editors.map(here), activeEditor, gitTabs, activeGitTab, commitTab };
+    areas.set(project, area);
+    return { project, area };
+  },
+  put: ({ project, area }) => {
+    areas.delete(project);
+    useLayout.setState(area);
+  },
+  drop: ({ project, area }) => {
+    areas.delete(project);
+    // 该问的之前都问过了，这里只是释放。
+    for (const e of area.editors) void e.beforeClose?.();
+  },
+});
+/** 关掉留在后台的项目之前：有没存下来的编辑就问。 */
+export async function mayDropTabs(project: string): Promise<boolean> {
+  for (const e of areas.get(project)?.editors ?? []) if (e.mayClose && !(await e.mayClose())) return false;
+  return true;
 }
 
 /** 进入项目后调用。打不开的跳过，不为此打扰用户。 */

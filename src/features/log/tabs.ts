@@ -4,7 +4,7 @@ import { on } from '@/api/client';
 import type { LogFilter, LogOptions, LogSort } from '@/api/contract';
 import { tr } from '@/i18n';
 import { useLayout, type GitTab } from '@/state/layout';
-import { useProject } from '@/state/project';
+import { keepPerProject, useProject } from '@/state/project';
 import { getSettings, patchSettings, setUiState, useSettingsStore } from '@/state/settings';
 import { isEmptyFilter, normalizeFilter, pushRecent, tabTitle, type PathValue } from './filters';
 import { LogModel } from './model';
@@ -237,6 +237,39 @@ function syncProject() {
 
 const HISTORY_KINDS = ['head', 'refs', 'config', 'state'];
 
+/** 留在后台的项目的日志。期间仓库有过变化的，换回来时在原来的内容上刷新。 */
+interface Resting {
+  project: string;
+  models: Map<string, LogModel>;
+  tabs: State;
+  stale: boolean;
+}
+const resting = new Map<string, Resting>();
+keepPerProject<Resting>({
+  take: (project) => {
+    models.forEach((m) => m.rest());
+    const r: Resting = { project, models: new Map(models), tabs: useLogTabs.getState(), stale: false };
+    // 交出去之后，这边的清空与它无关。
+    models.clear();
+    useLogTabs.setState({ project: null, records: {}, recent: NO_RECENT });
+    resting.set(project, r);
+    return r;
+  },
+  put: (r) => {
+    resting.delete(r.project);
+    models.forEach((m) => m.dispose());
+    models.clear();
+    r.models.forEach((m, id) => models.set(id, m));
+    useLogTabs.setState(r.tabs);
+    updateTitles();
+    if (r.stale) openModels()[0]?.refresh(true);
+  },
+  drop: (r) => {
+    resting.delete(r.project);
+    r.models.forEach((m) => m.dispose());
+  },
+});
+
 /** 登记一次：跟踪项目、仓库与标签的变化。 */
 export function initLogTabs() {
   useProject.subscribe((s, p) => {
@@ -267,9 +300,15 @@ export function initLogTabs() {
   });
   let timer: ReturnType<typeof setTimeout> | undefined;
   // 订阅会立即建立连接；登记阶段设置已载入，此时连接是安全的。
-  on('log.updated', ({ view, error }) => models.forEach((m) => m.onUpdated(view, error)));
+  on('log.updated', ({ view, error }) => {
+    models.forEach((m) => m.onUpdated(view, error));
+    resting.forEach((r) => r.models.forEach((m) => m.onUpdated(view, error)));
+  });
   on('repo.changed', (e) => {
-    if (e.project !== useProject.getState().project?.id || !e.kinds.some((k) => HISTORY_KINDS.includes(k))) return;
+    if (!e.kinds.some((k) => HISTORY_KINDS.includes(k))) return;
+    const away = resting.get(e.project);
+    if (away) away.stale = true;
+    if (e.project !== useProject.getState().project?.id) return;
     clearTimeout(timer);
     timer = setTimeout(() => {
       // 同一项目的视图共用后端数据，刷新一个即可，其余经 log.updated 更新。

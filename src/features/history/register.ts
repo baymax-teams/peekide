@@ -6,6 +6,7 @@ import { currentFile } from '@/app/actions/git';
 import { provide, services } from '@/services';
 import type { Services } from '@/services';
 import { activateToolWindow, openGitTab } from '@/state/layout';
+import { beforeLeave } from '@/state/leave';
 import { getRepo, useProject } from '@/state/project';
 import { useLayout } from '@/state/layout';
 import { registerToolWindow } from '@/state/toolWindows';
@@ -63,6 +64,11 @@ onBeforeWorktree(saveAllDocuments);
 // 平时停下来 15 秒才存。刷新、关掉网页，或那个程序撤掉这个页面时，现在就存；请求由那个程序去送，见 api/client.ts。
 if (hostLink().keep) {
   window.addEventListener('pagehide', saveLeaving);
+  // 换去别的项目时标签还开着，没存的先写下去；写不下去的留在后台，关标签时会问。
+  beforeLeave((kind) => {
+    if (kind === 'switch') void saveAllDocuments();
+    return true;
+  });
   // 浏览器只让小的请求在网页关掉之后继续。大的先存着，并请浏览器问一声，争取时间。
   window.addEventListener('beforeunload', (e) => {
     if (unsavedBytes() < 50_000) return;

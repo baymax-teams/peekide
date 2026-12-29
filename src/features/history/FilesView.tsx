@@ -16,7 +16,7 @@ import { services } from '@/services';
 import { fileKey, useChanges } from '@/state/changes';
 import { activateToolWindow, useLayout } from '@/state/layout';
 import { notifyError } from '@/state/notifications';
-import { getRepo, plainRoot, useProject } from '@/state/project';
+import { getRepo, keepStore, plainRoot, useProject } from '@/state/project';
 import { useUiState } from '@/state/settings';
 import { Icon, IconButton, Spinner, Tabs, fileIcon, openMenuAt } from '@/ui';
 import type { MenuEntry } from '@/ui';
@@ -46,6 +46,8 @@ interface RevisionTree {
 }
 
 const useTrees = create<{ trees: RevisionTree[]; active: string }>(() => ({ trees: [], active: 'project' }));
+useProject.subscribe((s, prev) => s.project?.id !== prev.project?.id && useTrees.setState({ trees: [], active: 'project' }));
+keepStore(useTrees);
 
 export async function browseRevision(root: Root, rev: string) {
   let hash: Hash | null = null;

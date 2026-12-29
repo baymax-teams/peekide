@@ -2,13 +2,15 @@
 import { create } from 'zustand';
 import { on, rpc, toRpcError } from '@/api/client';
 import type { RunConfig, RunItem, RunSession, RunSuggestion } from '@/api/contract';
+import { refreshWindows, useAppWindows } from '@/app/window';
 import { saveAllDocuments } from '@/features/history/fileDocument';
 import { without } from '@/host';
 import { tr } from '@/i18n';
 import { activateToolWindow, useLayout } from '@/state/layout';
 import { beforeLeave } from '@/state/leave';
+import type { LeaveKind } from '@/state/leave';
 import { notify, notifyError } from '@/state/notifications';
-import { useProject } from '@/state/project';
+import { keepStore, useProject } from '@/state/project';
 import { panelId } from '@/state/viewMode';
 import { getSettings, setUiState } from '@/state/settings';
 import { confirm, openExternal } from '@/ui';
@@ -33,6 +35,7 @@ interface State {
 
 const EMPTY: State = { project: null, configs: [], problems: [], sessions: [], suggestions: null, selected: null };
 export const useRuns = create<State>(() => EMPTY);
+keepStore(useRuns);
 
 export const isLive = (s: RunSession) => s.phase !== 'exited';
 /** 调试的归“调试”窗口，与“运行”互不相干。 */
@@ -211,10 +214,21 @@ export async function remove(items: readonly RunItem[]) {
   await reloadRuns();
 }
 
-async function askLeave(kind: 'project' | 'window'): Promise<boolean> {
+/** 不在眼前的项目里还在跑的程序。只有退出应用才会结束它们，还有别的窗口时不必提。 */
+async function runningElsewhere(): Promise<string[]> {
+  await refreshWindows().catch(() => {});
+  if (useAppWindows.getState().windows.length > 1) return [];
+  const here = useProject.getState().project?.path;
+  const all = await rpc('app.recent', {}).catch(() => []);
+  return all.filter((r) => r.runs && r.path !== here).map((r) => tr(`${r.name}: ${r.runs} program(s)`, `${r.name}：${r.runs} 个程序`));
+}
+
+async function askLeave(kind: LeaveKind): Promise<boolean> {
+  // 换去别的项目：程序接着跑，标签和项目列表上有小圆点。
+  if (kind === 'switch') return true;
   const live = useRuns.getState().sessions.filter(isLive);
-  if (!live.length) return true;
-  const names = live.map((s) => s.name).join('\n');
+  const names = [...live.map((s) => s.name), ...(kind === 'window' ? await runningElsewhere() : [])].join('\n');
+  if (!names) return true;
   const r = await confirm({
     title: tr('Programs Are Still Running', '还有程序在运行'),
     message: names,

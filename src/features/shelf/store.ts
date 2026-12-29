@@ -5,13 +5,15 @@ import type { FileId, Root, ShelvedList, StashEntry } from '@/api/contract';
 import { setCommitTabVisible } from '@/app/slots';
 import { tr } from '@/i18n';
 import { notifyError } from '@/state/notifications';
-import { coalesced, currentProject, useProject } from '@/state/project';
+import { coalesced, currentProject, keepStore, useProject } from '@/state/project';
 import { useSettingsStore } from '@/state/settings';
 import { byDate } from './logic';
 
 /** 含已取消搁置与最近删除的，按时间降序。null 表示尚未载入。 */
 export const useShelves = create<{ lists: ShelvedList[] | null }>(() => ({ lists: null }));
 export const useStashes = create<{ entries: StashEntry[] | null }>(() => ({ entries: null }));
+keepStore(useShelves);
+keepStore(useStashes);
 
 export const shelfById = (id: string) => useShelves.getState().lists?.find((l) => l.id === id);
 export const projectId = () => currentProject().id;

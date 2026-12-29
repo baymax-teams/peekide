@@ -6,12 +6,14 @@ import { notifyError } from '@/state/notifications';
 import { IconButton, Tabs, openMenuAt } from '@/ui';
 import type { MenuEntry } from '@/ui';
 import { TerminalHost } from './TerminalHost';
-import { closeTerminal, defaultShell, ensureTerminal, loadShells, newTerminal, setDefaultShell, useTerminals } from './store';
+import { closeTerminal, defaultShell, ensureTerminal, loadShells, newTerminal, setDefaultShell, showTerminal, terminalsOf, useTerminals } from './store';
 
 const guard = (p: Promise<unknown>) => void p.catch((e) => notifyError(tr('Cannot Open the Terminal', '无法打开终端'), e));
 
 export function TerminalView() {
-  const { tabs, active, focus } = useTerminals();
+  const s = useTerminals();
+  const { focus } = s;
+  const { tabs, active } = terminalsOf(s);
   const shown = useTabActive();
   // 打开窗口时没有终端就新建一个。
   useEffect(() => {
@@ -34,7 +36,7 @@ export function TerminalView() {
             variant="tool"
             tabs={tabs.map((t) => ({ id: t.key, title: t.title, closable: true, italic: t.ended }))}
             active={active ?? ''}
-            onSelect={(key) => useTerminals.setState((s) => ({ active: key, focus: s.focus + 1 }))}
+            onSelect={(key) => showTerminal(key)}
             onClose={closeTerminal}
             label={tr('Terminals', '终端')}
           />

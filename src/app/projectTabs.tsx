@@ -1,6 +1,6 @@
 /**
  * 可选的项目标签：在同一个窗口里换项目时，顶上列出这个窗口开过的几个，点一下就换过去。
- * 只是切换的快捷入口，同一时刻仍然只载入一个项目；文件标签、终端、运行中的程序由各自的功能留住。
+ * 换走的项目留在后台（见 state/project 的 swapProject），换回来时面板、文件、日志都还是原来的样子。
  * 默认不显示，在 设置 → 系统 → 打开另一个项目时 里选。
  */
 import { create } from 'zustand';
@@ -8,14 +8,15 @@ import { on, rpc } from '@/api/client';
 import { without } from '@/host';
 import { tr } from '@/i18n';
 import { notifyError } from '@/state/notifications';
-import { useProject } from '@/state/project';
+import { closeParked, isParked, useProject } from '@/state/project';
 import { setUiState, useSettings, getSettings } from '@/state/settings';
 import { panelId } from '@/state/viewMode';
 import { IconButton, confirm, cx, openMenuAt, tip } from '@/ui';
 import { runActionLater } from './actions/util';
 import { Avatar } from './Avatar';
 import { displayPath, samePath } from './paths';
-import { OPEN_WHERE, closeCurrentProject, openProjectPath, reloadRecent, useRecent } from './projects';
+import { OPEN_WHERE, closeCurrentProject, openProjectPath, reloadRecent, replaceProject, useOpening, useRecent } from './projects';
+import { mayDropTabs } from './tabs';
 import { openWindow } from './window';
 import './projectTabs.css';
 
@@ -62,13 +63,14 @@ async function close(i: Item): Promise<boolean> {
   const at = items.findIndex((x) => x.id === i.id);
   const rest = items.filter((x) => x.id !== i.id);
   if (current()?.id === i.id) {
-    await closeCurrentProject();
-    if (current()) return false;
-    set(rest);
     const next = rest[Math.min(at, rest.length - 1)];
-    if (next) await openProjectPath(next.path, 'this');
+    if (next) await replaceProject(next.path);
+    else await closeCurrentProject();
+    if (current()?.id === i.id) return false;
+    set(rest);
     return true;
   }
+  if (!(await mayDropTabs(i.id))) return false;
   const { terminals = 0 } = useRecent.getState().items.find((r) => samePath(r.path, i.path)) ?? {};
   if (terminals) {
     const ok = await confirm({
@@ -78,8 +80,10 @@ async function close(i: Item): Promise<boolean> {
       type: 'warning',
     });
     if (!ok) return false;
-    await rpc('terminal.closeAll', { project: i.id });
   }
+  if (isParked(i.id)) await closeParked(i.id);
+  // 上次打开应用时留下的标签，这次还没点开过。
+  else if (terminals) await rpc('terminal.closeAll', { project: i.id });
   set(rest);
   return true;
 }
@@ -95,6 +99,7 @@ export function ProjectTabs() {
   const on = useSettings((s) => s.ui[OPEN_WHERE] === 'tabs');
   const project = useProject((s) => s.project);
   const recent = useRecent((s) => s.items);
+  const opening = useOpening((s) => s.path);
   if (!on || !project || items.length < 2) return null;
   return (
     <div className="ptabs" role="tablist" aria-label={tr('Projects', '项目')} onKeyDown={(e) => {
@@ -105,7 +110,8 @@ export function ProjectTabs() {
       all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length]?.focus();
     }}>
       {items.map((i) => {
-        const active = i.id === project.id;
+        // 点下去马上就有反应，内容随后换过来。
+        const active = opening && items.some((x) => samePath(x.path, opening)) ? samePath(i.path, opening) : i.id === project.id;
         const r = recent.find((x) => samePath(x.path, i.path));
         const live = !active && !!(r?.runs || r?.terminals);
         return (

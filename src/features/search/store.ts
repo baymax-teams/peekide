@@ -7,7 +7,7 @@ import { tr } from '@/i18n';
 import { fileKey } from '@/state/changes';
 import { activateToolWindow } from '@/state/layout';
 import { notify, notifyError } from '@/state/notifications';
-import { useProject } from '@/state/project';
+import { keepStore, useProject } from '@/state/project';
 import { confirm } from '@/ui';
 
 interface State {
@@ -29,6 +29,7 @@ interface State {
 
 const initial: State = { query: { text: '' }, replacing: false, replacement: '', result: null, shown: null, busy: false, error: null, excluded: new Set(), focus: 0, usages: null };
 export const useSearch = create<State>(() => initial);
+keepStore(useSearch);
 
 export const matchKey = (f: FileId, m: Pick<SearchMatch, 'line' | 'column'>) => `${fileKey(f)}\u0000${m.line}:${m.column}`;
 export const setQuery = (q: Partial<SearchQuery>) => useSearch.setState((s) => ({ query: { ...s.query, ...q } }));

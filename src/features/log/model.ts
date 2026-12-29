@@ -135,6 +135,11 @@ export class LogModel {
     }
   }
 
+  /** 界面要拆掉了，数据留着：记下滚动到哪里，重新显示时回到原处。 */
+  rest() {
+    if (this.table && this.source.count) this.state.setState({ scroll: this.table.scrollAnchor() });
+  }
+
   dispose() {
     this.disposed = true;
     clearTimeout(this.stalled);

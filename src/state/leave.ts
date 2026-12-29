@@ -1,5 +1,5 @@
-/** 离开当前项目或关闭窗口之前：各功能在这里登记自己的询问与收尾。 */
-export type LeaveKind = 'project' | 'window';
+/** 离开当前项目或关闭窗口之前：各功能在这里登记自己的询问与收尾。switch 是换去别的项目，程序和任务都接着跑，不为它们打扰用户。 */
+export type LeaveKind = 'switch' | 'project' | 'window';
 /** 返回 false 阻止离开。失败由登记方自行处理。 */
 type Guard = (kind: LeaveKind) => boolean | Promise<boolean>;
 

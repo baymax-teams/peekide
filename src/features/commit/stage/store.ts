@@ -4,7 +4,7 @@ import { on, rpc } from '@/api/client';
 import type { CommitItem, FileChange, Root, StageStatus } from '@/api/contract';
 import { tr } from '@/i18n';
 import { notifyError } from '@/state/notifications';
-import { coalesced, useProject } from '@/state/project';
+import { coalesced, keepStore, useProject } from '@/state/project';
 import { getSettings, useSettingsStore } from '@/state/settings';
 import { isCurrentProject, stagingOn } from '../common';
 
@@ -14,6 +14,7 @@ interface State {
   excluded: ReadonlySet<Root>;
 }
 export const useStage = create<State>(() => ({ statuses: null, excluded: new Set() }));
+keepStore(useStage);
 
 export const reloadStage = coalesced(async (project) => {
   if (!stagingOn()) return;

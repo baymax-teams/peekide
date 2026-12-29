@@ -4,6 +4,7 @@
  */
 import type { ComponentType } from 'react';
 import { create } from 'zustand';
+import { useProject } from './project';
 import { setUiState, getSettings } from './settings';
 import { eachToolWindow, getToolWindow } from './toolWindows';
 import { panelId, sameSlot, viewModeOf, windowHost } from './viewMode';
@@ -60,17 +61,41 @@ export const useLayout = create<State>(() => ({
   commitTab: 'changes',
 }));
 
+const VISIBLE = 'layout.visible';
+type Shown = Record<ToolWindowId, boolean>;
+
+/** 工具窗口的开合每个项目各记各的。没有记录的项目：默认就开着的窗口照用户平时的习惯，临时打开的（终端、运行、查找）不跟过来。 */
+function visibleFor(path: string | null): Shown {
+  const usual: Shown = getSettings().ui[VISIBLE] ?? {};
+  const own: Shown | undefined = path === null ? undefined : getSettings().ui[`${VISIBLE}:${path}`];
+  const visible: Shown = {};
+  eachToolWindow((d) => {
+    const show = own?.[d.id] ?? (!!d.visible && (usual[d.id] ?? true));
+    // 同一侧只能有一个；没有记录过的窗口不能挤掉用户上次留下的。
+    const taken = show && Object.keys(visible).some((id) => visible[id] && getToolWindow(id)?.edge === d.edge && sameSlot(viewModeOf(id), viewModeOf(d.id)));
+    visible[d.id] = show && !taken;
+  });
+  return visible;
+}
+export const hasOwnLayout = (path: string) => !!getSettings().ui[`${VISIBLE}:${path}`];
+
+function saveVisible() {
+  const { visible } = useLayout.getState();
+  const path = useProject.getState().project?.path;
+  if (path !== undefined) setUiState(`${VISIBLE}:${path}`, visible);
+  setUiState(VISIBLE, visible);
+}
+
 export function initLayout() {
   if (panelId) return useLayout.setState({ visible: { [panelId]: true } });
-  const saved: Record<string, boolean> = getSettings().ui['layout.visible'] ?? {};
-  eachToolWindow((d) =>
-    useLayout.setState((s) => {
-      const show = saved[d.id] ?? !!d.visible;
-      // 同一侧只能有一个；没有记录过的窗口不能挤掉用户上次留下的。
-      const taken = show && Object.keys(s.visible).some((id) => id !== d.id && s.visible[id] && getToolWindow(id)?.edge === d.edge && sameSlot(viewModeOf(id), viewModeOf(d.id)));
-      return { visible: { ...s.visible, [d.id]: show && !taken } };
-    }),
-  );
+  useLayout.setState({ visible: visibleFor(null) });
+  useProject.subscribe((s, prev) => {
+    if (s.project?.id === prev.project?.id) return;
+    if (s.project) return useLayout.setState({ visible: visibleFor(s.project.path) });
+    // 离开项目时就清空：等到下一个项目来了再清，会把它刚恢复的日志标签一起收掉。
+    const gitTabs = useLayout.getState().gitTabs.filter((t) => !t.closable);
+    useLayout.setState({ gitTabs, activeGitTab: gitTabs[0]?.id ?? null, editors: [], activeEditor: null, maximized: null, commitTab: 'changes' });
+  });
 }
 
 export function setToolWindowVisible(id: ToolWindowId, visible: boolean) {
@@ -78,7 +103,7 @@ export function setToolWindowVisible(id: ToolWindowId, visible: boolean) {
   if (panelId) return id === panelId ? void (visible || windowHost.close(id)) : visible ? windowHost.activate(id) : undefined;
   const before = !!useLayout.getState().visible[id];
   useLayout.setState((s) => ({ visible: { ...s.visible, [id]: visible }, maximized: !visible && s.maximized === id ? null : s.maximized }));
-  setUiState('layout.visible', useLayout.getState().visible);
+  saveVisible();
   if (before !== visible && viewModeOf(id) === 'window') windowHost[visible ? 'open' : 'close'](id);
 }
 

@@ -7,7 +7,7 @@ import { services } from '@/services';
 import { fileKey } from '@/state/changes';
 import { activateToolWindow, setToolWindowVisible, useLayout } from '@/state/layout';
 import { notify, notifyError } from '@/state/notifications';
-import { currentProject, useProject } from '@/state/project';
+import { currentProject, keepStore, useProject } from '@/state/project';
 import { confirm } from '@/ui';
 
 interface State {
@@ -27,6 +27,7 @@ interface State {
 }
 const EMPTY: State = { breakpoints: [], exceptions: [], muted: false, watches: [], sessions: [], current: null, thread: null, frames: [], total: 0, frame: 0, version: 0 };
 export const useDebug = create<State>(() => EMPTY);
+keepStore(useDebug);
 
 const isLive = (s: DebugSession) => s.phase !== 'ended';
 export const currentSession = (s: State = useDebug.getState()) => s.sessions.find((x) => x.id === s.current) ?? null;

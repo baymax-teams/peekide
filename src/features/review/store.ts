@@ -9,7 +9,7 @@ import type { DiffFile } from '@/services';
 import { services } from '@/services';
 import { activateToolWindow, useLayout } from '@/state/layout';
 import { notify, notifyError } from '@/state/notifications';
-import { currentProject, useProject } from '@/state/project';
+import { currentProject, keepStore, useProject } from '@/state/project';
 import type { ChangeItem } from '@/ui/changes';
 import { prompt } from '@/ui';
 import { formatDateTime } from './time';
@@ -26,6 +26,7 @@ interface State {
 }
 const EMPTY: State = { rounds: [], comments: [], picked: null, files: null, error: null, busy: false };
 export const useReview = create<State>(() => EMPTY);
+keepStore(useReview);
 export const currentRound = (s: State) => s.rounds.find((r) => r.id === s.picked) ?? s.rounds[0];
 export const roundTitle = (r: ReviewRound) => (r.title ? `${r.title} · ${formatDateTime(r.time)}` : formatDateTime(r.time));
 

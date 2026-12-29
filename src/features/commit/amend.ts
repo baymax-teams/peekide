@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { rpc, toRpcError } from '@/api/client';
 import type { FileChange, Hash, Root } from '@/api/contract';
 import { tr } from '@/i18n';
+import { beforeLeave } from '@/state/leave';
 import { useProject } from '@/state/project';
 import { messageBox } from '@/ui';
 import { includedItems, useInclusion } from './inclusion';
@@ -133,6 +134,11 @@ export async function amendTargets(): Promise<AmendTarget[]> {
 }
 
 export function initAmend() {
+  // 修正到一半换去别的项目：先退回自己原来写的消息。
+  beforeLeave(async (kind) => {
+    if (kind === 'switch') await setAmend(false);
+    return true;
+  });
   useProject.subscribe((s, prev) => {
     if (s.project?.id !== prev.project?.id) {
       seq++;

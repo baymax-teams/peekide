@@ -18,7 +18,7 @@ import { create } from 'zustand';
 import { on, rpc } from '@/api/client';
 import type { ChangeHunk, ChangesSnapshot, CommitItem, FileId, LineSelection, LocalChange } from '@/api/contract';
 import { fileKey, useChanges } from '@/state/changes';
-import { coalesced, useProject } from '@/state/project';
+import { coalesced, keepStore, useProject } from '@/state/project';
 import { collapse, expand, includedBlocks, linesOf, remapLines, toSelection, union, type Lines } from './lines';
 
 export interface PartialSelection extends LineSelection {
@@ -47,6 +47,7 @@ interface State {
 }
 
 export const useInclusion = create<State>(() => ({ included: new Set(), partial: new Map(), known: new Set() }));
+keepStore(useInclusion);
 
 /** 勾选键。未版本文件的 listId 为空串。 */
 export const changeKey = (listId: string, f: FileId) => `${listId}\u0000${fileKey(f)}`;

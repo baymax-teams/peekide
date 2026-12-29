@@ -5,11 +5,12 @@ import { on, rpc } from '@/api/client';
 import type { FileId, LangPlace, LangServer, LangStatus } from '@/api/contract';
 import { tr } from '@/i18n';
 import { notify, notifyError } from '@/state/notifications';
-import { currentProject, useProject } from '@/state/project';
+import { currentProject, keepStore, useProject } from '@/state/project';
 import { runTask } from '@/state/tasks';
 
 /** all：每一种都查过装没装；否则没打开的那些 found 为空只表示没查。 */
 export const useLang = create<{ servers: LangStatus[]; loaded: boolean; all: boolean }>(() => ({ servers: [], loaded: false, all: false }));
+keepStore(useLang);
 
 const FILES: [RegExp, LangServer][] = [
   [/\.java$/i, 'java'],

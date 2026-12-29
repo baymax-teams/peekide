@@ -7,7 +7,7 @@ const rpc = vi.hoisted(() => vi.fn());
 vi.mock('@/api/client', () => ({ rpc, on: () => () => {}, toRpcError: (e: unknown) => e }));
 vi.mock('@/state/project', () => {
   const s = { project: { id: 'p', name: 'shop' } };
-  return { currentProject: () => s.project, useProject: Object.assign((f: (x: typeof s) => unknown) => f(s), { getState: () => s, subscribe: () => () => {} }) };
+  return { keepStore: () => {}, currentProject: () => s.project, useProject: Object.assign((f: (x: typeof s) => unknown) => f(s), { getState: () => s, subscribe: () => () => {} }) };
 });
 const { LangPage } = await import('./LangPage');
 const { useLang } = await import('./store');
