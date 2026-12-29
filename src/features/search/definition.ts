@@ -44,6 +44,25 @@ const wordOf = (view: EditorView, pos: number): Word | null => {
 };
 export const wordAtCursor = (view: EditorView) => wordOf(view, view.state.selection.main.head);
 
+/**
+ * 等结果的时候用户又按了键、点了别处，就当他不要了。语言服务器可能要等上十来秒，迟到的跳转会抢走焦点，
+ * 正在别处打的字就落进代码里。返回的函数只能调用一次。
+ */
+export function watchLeaving(): () => boolean {
+  let left = false;
+  const note = (e: Event) => {
+    if (e instanceof KeyboardEvent && (e.repeat || ['Control', 'Meta', 'Alt', 'Shift'].includes(e.key))) return;
+    left = true;
+  };
+  const kinds = ['keydown', 'pointerdown'] as const;
+  // 触发这次跳转的那次按键已经过了捕获阶段，不会算进来。
+  for (const k of kinds) window.addEventListener(k, note, true);
+  return () => {
+    for (const k of kinds) window.removeEventListener(k, note, true);
+    return left;
+  };
+}
+
 export async function goToDefinition(file: FileId, view: EditorView, pos = view.state.selection.main.head): Promise<void> {
   const w = wordOf(view, pos);
   if (!w) return;
@@ -51,7 +70,9 @@ export async function goToDefinition(file: FileId, view: EditorView, pos = view.
   const place = placeAt(file, view.state, w.from);
   const { line } = place;
   if (served(file.path)) {
+    const left = watchLeaving();
     const exact = await rpc('lang.definition', place).catch(() => null);
+    if (left()) return;
     const away = exact?.filter((t) => t.line !== line || t.file.path !== file.path || t.file.root !== file.root);
     // 光标就在定义上：找用法。
     if (exact?.length && !away!.length) return usagesAt(file, view, pos);
@@ -96,7 +117,9 @@ export async function usagesAt(file: FileId, view: EditorView, pos = view.state.
   const w = wordOf(view, pos);
   if (!w) return;
   if (served(file.path)) {
+    const left = watchLeaving();
     const list = await rpc('lang.references', placeAt(file, view.state, w.from)).catch(() => null);
+    if (left()) return;
     if (list?.length) return showUsages(w.text, list);
   }
   findUsages(w.text);
