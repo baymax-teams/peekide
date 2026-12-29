@@ -1,6 +1,8 @@
 //! Windows 上的“打开方式”与文件夹右键菜单。
 //!
-//! 只往列表里加一项，从不改动某类文件现在的默认程序；要不要设成默认由用户在系统设置里决定。
+//! 只往列表里加一项，从不改动某类文件双击时用什么打开；要不要设成默认由用户在系统设置里决定。
+//! 因此只写 `OpenWithList`，不能写 `OpenWithProgids`：后者会让系统以为“有新的程序可以选”，原来有默认程序的
+//! 双击时改为弹窗询问（连 .bat 都不再直接运行），没有默认程序的直接归我们。
 //! 都写在当前用户名下，不需要管理员。每次启动核对一遍，装到别处或加了新类型时自动更新；卸载时全部清掉。
 //! <https://learn.microsoft.com/windows/win32/shell/how-to-include-an-application-on-the-open-with-dialog-box>
 use std::io::{ErrorKind, Result};
@@ -12,9 +14,9 @@ const PROG_ID: &str = "PeekIDE.File";
 const NAME: &str = "PeekIDE";
 const CAPABILITIES: &str = r"Software\PeekIDE\Capabilities";
 
-/// 编辑器认识的文本类文件。图片、压缩包等不加：我们不是合适的打开方式。
-const EXTENSIONS: &str = "java kt kts groovy gradle scala js mjs cjs jsx ts mts cts tsx vue svelte astro py pyi go rs c h cc cpp cxx hpp cs swift rb php lua dart r sql sh bash zsh bat cmd ps1 \
- html htm css scss sass less json jsonc json5 yaml yml toml ini cfg conf properties env xml xsd xsl svg md markdown txt log csv tsv http rest proto graphql gql tf dockerfile makefile cmake diff patch gitignore gitattributes editorconfig";
+/// 右键“打开方式”里提供我们的类型：只列常用的代码、配置和文本。双击就会运行的脚本（bat、cmd、ps1）不列。
+const EXTENSIONS: &str = "java kt kts gradle groovy js mjs cjs jsx ts mts cts tsx vue py pyi go rs c h cpp hpp cs php sql sh \
+ html css scss less json jsonc yaml yml toml xml properties ini conf env md txt log http diff patch";
 
 fn extensions() -> impl Iterator<Item = &'static str> {
     EXTENSIONS.split_whitespace()
@@ -104,13 +106,13 @@ fn sync_in(root: HKEY, prefix: &str, exe: &Path, open_with: bool, folder_menu: b
         w.set(r"Software\RegisteredApplications", NAME, CAPABILITIES)?;
     }
     for e in extensions() {
-        let key = format!(r"Software\Classes\.{e}\OpenWithProgids");
+        let key = format!(r"Software\Classes\.{e}\OpenWithList\{file}");
         if open_with {
-            w.set(&key, PROG_ID, "")?;
+            w.set(&key, "", "")?;
             w.set(&format!(r"{application}\SupportedTypes"), &format!(".{e}"), "")?;
             w.set(&format!(r"{CAPABILITIES}\FileAssociations"), &format!(".{e}"), PROG_ID)?;
         } else {
-            w.remove_value(&key, PROG_ID)?;
+            w.remove_tree(&key)?;
         }
     }
     if !open_with {
@@ -158,7 +160,8 @@ mod tests {
         assert!(sync(true, true));
         assert!(!sync(true, true), "没有变化时不再写");
         assert_eq!(get(r"Software\Classes\.java", "").as_deref(), Some("Other.java"), "不抢默认程序");
-        assert_eq!(get(r"Software\Classes\.java\OpenWithProgids", PROG_ID).as_deref(), Some(""));
+        assert_eq!(get(r"Software\Classes\.java\OpenWithList\peekide.exe", "").as_deref(), Some(""));
+        assert_eq!(get(r"Software\Classes\.java\OpenWithProgids", PROG_ID), None, "写了这个，双击就会变");
         assert_eq!(get(r"Software\Classes\PeekIDE.File\shell\open\command", "").as_deref(), Some(r#""C:\软件\Peek IDE\peekide.exe" "%1""#));
         assert_eq!(get(r"Software\PeekIDE\Capabilities\FileAssociations", ".rs").as_deref(), Some(PROG_ID));
         assert_eq!(get(r"Software\Classes\Applications\peekide.exe\SupportedTypes", ".py").as_deref(), Some(""));
@@ -177,7 +180,7 @@ mod tests {
         for k in [r"Software\Classes\PeekIDE.File", r"Software\Classes\peekide", r"Software\Classes\Applications\peekide.exe", CAPABILITIES] {
             assert!(root.open_subkey(format!("{prefix}{k}")).is_err(), "{k}");
         }
-        assert_eq!(get(r"Software\Classes\.java\OpenWithProgids", PROG_ID), None);
+        assert_eq!(get(r"Software\Classes\.java\OpenWithList\peekide.exe", ""), None);
         assert_eq!(get(r"Software\Classes\.java\OpenWithProgids", "Other.java").as_deref(), Some(""));
         assert_eq!(get(r"Software\RegisteredApplications", "Other").as_deref(), Some("x"));
         assert_eq!(get(r"Software\RegisteredApplications", NAME), None);

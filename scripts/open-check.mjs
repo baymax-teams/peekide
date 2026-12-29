@@ -46,6 +46,13 @@ public static class Handlers {
 [Handlers]::List($ext)
 `;
 
+/** 双击某种文件时系统会用哪个程序，一行一种。 */
+const DEFAULTS = `param([string]$exts)
+Add-Type -Namespace W -Name A -MemberDefinition '[DllImport("shlwapi.dll", CharSet=CharSet.Unicode)] static extern int AssocQueryStringW(int f, int s, string a, string e, System.Text.StringBuilder o, ref uint n); public static string Get(string ext) { uint n = 2048; var b = new System.Text.StringBuilder(2048); return AssocQueryStringW(0, 1, ext, null, b, ref n) == 0 ? b.ToString() : "-"; }'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+foreach ($e in $exts.Split(',')) { "$e $([W.A]::Get($e))" }
+`;
+
 /** 与 AI 工具的用法一样：启动 peekide mcp，一行一条消息。设置里没打开，应当说明去哪里打开。 */
 const talk = (exe, env = {}) => execFileSync(exe, ['mcp'], { encoding: 'utf8', timeout: 20000, env: { ...process.env, ...env }, input: [{ id: 1, method: 'initialize', params: {} }, { id: 2, method: 'tools/call', params: { name: 'list_projects' } }].map((m) => `${JSON.stringify({ jsonrpc: '2.0', ...m })}\n`).join('') });
 
@@ -57,8 +64,12 @@ async function windows() {
   const get = (k, n = '') => ps(`$k = Get-Item -LiteralPath 'Registry::HKEY_CURRENT_USER\\${k}' -ErrorAction SilentlyContinue; if ($k) { $k.GetValue('${n}') }`);
   const has = (k, n) => ps(`$k = Get-Item -LiteralPath 'Registry::HKEY_CURRENT_USER\\${k}' -ErrorAction SilentlyContinue; [bool]($k -and $k.GetValueNames() -contains '${n}')`) === 'True';
   const titles = () => ps("(Get-Process peekide -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0).MainWindowTitle -join '|'");
-  const usual = () => ps("$k = Get-Item 'Registry::HKEY_CLASSES_ROOT\\.md' -ErrorAction SilentlyContinue; if ($k) { $k.GetValue('') }");
+  // 双击时系统实际会用的程序。只看注册表里的默认值不够：那个值没变，双击也可能变成弹窗询问。
+  const query = path.join(dir, 'default.ps1');
+  fs.writeFileSync(query, DEFAULTS);
+  const usual = () => out('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', query, '.md,.bat,.cmd,.py,.js,.java,.kt,.json,.conf,.txt']);
   const before = usual();
+  console.log(before);
   const userPath = () => get('Environment', 'Path').split(';');
   const pathBefore = userPath();
   out(pkg, ['/S']);
@@ -68,9 +79,12 @@ async function windows() {
   spawn(exe, ['--goto', `${a}:12:3`], { env: { ...process.env, PEEKIDE_READY_FILE: ready }, stdio: 'ignore', detached: true }).unref();
   await looseWindow();
   await until('标题是文件名', () => titles() === path.basename(a));
-  await until('登记了打开方式', () => has('Software\\Classes\\.md\\OpenWithProgids', 'PeekIDE.File'));
+  await until('登记了打开方式', () => has('Software\\Classes\\.md\\OpenWithList\\peekide.exe', ''));
   check('登记的命令', get('Software\\Classes\\PeekIDE.File\\shell\\open\\command') === `"${exe}" "%1"`);
-  check('没有动默认程序', usual() === before);
+  await sleep(1500);
+  const after = usual();
+  if (after !== before) console.log(after);
+  check('双击各类文件时用的程序都没变', after === before);
   await until('安装目录进了 PATH', () => userPath().includes(home));
   console.log('PATH', pathBefore, '->', userPath());
   check('PATH 里原来的都还在', pathBefore.every((p) => userPath().includes(p)));
@@ -97,7 +111,7 @@ async function windows() {
   await until('卸载完', () => !fs.existsSync(exe));
   const left = ps(`@('Software\\Classes\\PeekIDE.File','Software\\Classes\\peekide','Software\\PeekIDE\\Capabilities','Software\\Classes\\Applications\\peekide.exe') | Where-Object { Test-Path "Registry::HKEY_CURRENT_USER\\$_" }`);
   check('卸载后 PATH 复原', userPath().join(';') === pathBefore.join(';'));
-  check('卸载后没有留下登记', left === '' && !has('Software\\Classes\\.md\\OpenWithProgids', 'PeekIDE.File'));
+  check('卸载后没有留下登记', left === '' && !has('Software\\Classes\\.md\\OpenWithList\\peekide.exe', ''));
 }
 
 async function macos() {

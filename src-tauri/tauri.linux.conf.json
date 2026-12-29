@@ -197,13 +197,6 @@
           "log"
         ],
         "mimeType": "text/x-log"
-      },
-      {
-        "name": "Folder",
-        "ext": [
-          "folder"
-        ],
-        "mimeType": "inode/directory"
       }
     ]
   },

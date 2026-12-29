@@ -7,6 +7,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - SlimStudio is now PeekIDE, with a new icon. Updating replaces the old app and carries over your settings, projects and downloaded tools
 - After this update, a few things need your hand: pin the app to the taskbar again (Windows); add the command to your AI tools again, from Settings → AI Access; install the command line tool again in Settings (macOS); open the app yourself once (Linux, .deb and .rpm); and if you stored run configurations in a project, rename its `.slimstudio` folder to `.peekide`
 - Links now start with `peekide://`, and the command is `peekide`
+- Fixed: installing the app changed what double-clicking files does on Windows. .bat, .py, .js and others asked which program to use, and types without a program opened in this app. It is now only offered under “Open with”, for common code, configuration and text files
 - Fixed: a slow answer to Go to Definition no longer takes the focus away while you are already typing elsewhere
 - Fixed: cancelling the installation of a language server no longer leaves an unfinished download behind
 
@@ -15,6 +16,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - SlimStudio 改名为 PeekIDE，换了新图标。更新后旧程序会被换掉，设置、项目和下载过的工具都会带过来
 - 这次更新后有几件事要你动一下手：把应用重新固定到任务栏（Windows）；在“设置 → AI 接入”里复制新命令，重新添加到 AI 工具；在设置里重新安装命令行工具（macOS）；自己打开一次应用（Linux 的 .deb 和 .rpm）；如果把运行配置存进了项目，把项目里的 `.slimstudio` 文件夹改名为 `.peekide`
 - 链接改为 `peekide://` 开头，命令改为 `peekide`
+- 修复：在 Windows 上装了本应用后，双击文件的行为被改变：.bat、.py、.js 等会弹窗问用什么打开，没有默认程序的类型直接用本应用打开。现在只出现在右键的“打开方式”里，而且只限常用的代码、配置和文本文件
 - 修复：“跳到定义”的结果来晚了，不再抢走焦点打断正在别处的输入
 - 修复：取消安装语言服务器后，不再留下没下完的文件
 
