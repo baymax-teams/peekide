@@ -350,7 +350,7 @@ async fn java(eng: &Arc<Engine>, p: &Project, jdk: &Sdk, jar: &Path, l: &mut Lau
         }
     }
     let settings = json!({"java": {
-        "autobuild": {"enabled": false}, "configuration": {"runtimes": runtimes, "updateBuildConfiguration": "automatic"},
+        "autobuild": {"enabled": false}, "configuration": {"runtimes": runtimes, "updateBuildConfiguration": "automatic", "maven": {"userSettings": crate::modules::run::maven::files(p)?.settings}},
         "import": {"maven": {"enabled": true}, "gradle": {"enabled": true}}, "maven": {"downloadSources": false}, "eclipse": {"downloadSources": false},
         "completion": {"guessMethodArguments": "off", "favoriteStaticMembers": []}, "signatureHelp": {"enabled": false}, "references": {"includeDecompiledSources": false},
         "contentProvider": {"preferred": "fernflower"},

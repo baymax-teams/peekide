@@ -204,13 +204,16 @@ pub async fn known(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
     if t.scanned == 0 { scan(eng).await } else { Ok(t.known) }
 }
 
-fn identify(kind: Option<Kind>, path: &Path) -> Result<(Kind, PathBuf)> {
+pub(crate) fn identify(kind: Option<Kind>, path: &Path) -> Result<(Kind, PathBuf)> {
     // 用户可能选中可执行文件、bin 目录或 macOS 的包。
     let mut dirs = vec![path.to_path_buf()];
     let bin = path.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin") || n.eq_ignore_ascii_case("Scripts"));
     // 随便一个目录不能往上找：Linux 的 / 与 /usr 下也有 bin/java。
     dirs.extend(path.ancestors().skip(1).take(if path.is_file() { 2 } else { bin.into() }).map(Path::to_path_buf));
     dirs.push(path.join("Contents/Home"));
+    // Windows 上 Python 就放在安装目录下，虚拟环境的 Scripts 看起来也像一个：先看它的上一级。
+    let up = |d: &PathBuf| d.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Scripts") || n == "bin").then(|| d.parent().map(Path::to_path_buf)).flatten();
+    let dirs: Vec<PathBuf> = dirs.into_iter().flat_map(|d| [up(&d), Some(d)]).flatten().collect();
     for d in dirs {
         for k in KINDS.iter().filter(|k| kind.is_none_or(|x| x == **k)) {
             if let Some(p) = detect::main_program(*k, &d) {
@@ -236,6 +239,29 @@ fn add(eng: &Engine, kind: Option<Kind>, path: &Path) -> Result<Sdk> {
         t.known = sorted(std::mem::take(&mut t.known));
     })?;
     Ok(sdk)
+}
+
+/// 从别处带来的选择。项目已经选过这一种就不动，返回 None；认识的直接用，不重复登记成手动添加的。
+pub async fn adopt_for_project(eng: &Arc<Engine>, p: &Project, kind: Kind, home: &Path) -> Result<Option<Sdk>> {
+    let mut choices = project_choices(p)?;
+    if choices.contains_key(&kind) {
+        return Ok(None);
+    }
+    let found = known(eng).await?.into_iter().find(|s| s.kind == kind && crate::modules::project::roots::same_path(&s.home, home));
+    let sdk = match found {
+        Some(s) => s,
+        None => {
+            // 问版本要启动程序。
+            let (eng, home) = (eng.clone(), home.to_path_buf());
+            match tokio::task::spawn_blocking(move || add(&eng, Some(kind), &home)).await.map_err(|e| RpcError::internal(e.to_string()))? {
+                Ok(s) => s,
+                Err(_) => return Ok(None),
+            }
+        }
+    };
+    choices.insert(kind, sdk.home.to_string_lossy().into_owned());
+    util::write_atomic(&project_file(p), &serde_json::to_vec_pretty(&choices)?)?;
+    Ok(Some(sdk))
 }
 
 fn project_file(p: &Project) -> PathBuf {

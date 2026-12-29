@@ -363,9 +363,10 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
 }
 
 /// 项目自带的 `mvnw` 优先，除非明确指定了 Maven。
-pub async fn maven_command(ctx: &mut Context<'_>, java: &Option<String>, maven: &Option<String>, vm_args: &[String], args: Vec<OsString>) -> Result<Command> {
+pub async fn maven_command(ctx: &mut Context<'_>, java: &Option<String>, maven: &Option<String>, vm_args: &[String], mut args: Vec<OsString>) -> Result<Command> {
     let cwd = ctx.cwd.clone();
     ctx.sdk(Kind::Java, java, &cwd).await?;
+    super::maven::with_files(ctx.project, &mut args)?;
     if !vm_args.is_empty() {
         let v = vm_args.iter().map(|a| ctx.vars().expand(a)).collect::<Vec<_>>().join(" ");
         set_env(&mut ctx.env, OsStr::new("MAVEN_OPTS"), v.into());

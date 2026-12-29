@@ -70,8 +70,69 @@ struct TreeArgs {
     offline: bool,
 }
 
+/// 这个项目专用的 settings 文件与本地仓库；没写就按 Maven 自己的规矩。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Files {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settings: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_repository: Option<String>,
+}
+fn files_at(p: &Project) -> std::path::PathBuf {
+    p.data_dir.join("maven.json")
+}
+pub fn files(p: &Project) -> Result<Files> {
+    Ok(crate::util::read_json(&files_at(p))?.unwrap_or_default())
+}
+/// 从别处带来的；已经设过的那一项不动。返回这次真正带来的。
+pub fn adopt(p: &Project, new: &Files) -> Result<Files> {
+    let mut f = files(p)?;
+    let mut took = Files::default();
+    for (own, new, took) in [(&mut f.settings, &new.settings, &mut took.settings), (&mut f.local_repository, &new.local_repository, &mut took.local_repository)] {
+        if own.is_none() && new.is_some() {
+            *own = new.clone();
+            *took = new.clone();
+        }
+    }
+    if took != Files::default() {
+        crate::util::write_atomic(&files_at(p), &serde_json::to_vec_pretty(&f)?)?;
+    }
+    Ok(took)
+}
+/// 命令里没有另外指定时补上。
+pub fn with_files(p: &Project, args: &mut Vec<OsString>) -> Result<()> {
+    let own = more(&files(p)?, args);
+    args.splice(0..0, own);
+    Ok(())
+}
+fn more(f: &Files, args: &[OsString]) -> Vec<OsString> {
+    let given = |f: fn(&str) -> bool| args.iter().any(|a| f(&a.to_string_lossy()));
+    let mut out: Vec<OsString> = vec![];
+    if let Some(s) = f.settings.as_ref().filter(|_| !given(|a| a == "-s" || a.starts_with("--settings"))) {
+        out.extend(["-s".into(), s.into()]);
+    }
+    if let Some(r) = f.local_repository.as_ref().filter(|_| !given(|a| a.starts_with("-Dmaven.repo.local="))) {
+        out.push(format!("-Dmaven.repo.local={r}").into());
+    }
+    out
+}
+
 pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
     match cmd {
+        "maven.files" => rpc::ok(files(&*eng.project(&rpc::args::<ProjectArgs>(a)?.project)?)?),
+        "maven.setFiles" => {
+            #[derive(Deserialize)]
+            struct A {
+                project: String,
+                files: Files,
+            }
+            let a: A = rpc::args(a)?;
+            let p = eng.project(&a.project)?;
+            let keep = |v: Option<String>| v.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+            util::write_atomic(&files_at(&p), &serde_json::to_vec_pretty(&Files { settings: keep(a.files.settings), local_repository: keep(a.files.local_repository) })?)?;
+            Ok(Value::Null)
+        }
         "maven.projects" => {
             let p = eng.project(&rpc::args::<ProjectArgs>(a)?.project)?;
             rpc::ok(tokio::task::spawn_blocking(move || overview(&p)).await.map_err(|e| RpcError::internal(e.to_string()))?)
@@ -162,7 +223,8 @@ fn overview(p: &Project) -> Overview {
         }
     }
     let modules = found.into_iter().map(|(dir, pom)| Module { parent: parents.get(&dir).cloned(), dir, ..pom.module }).collect();
-    let settings = dirs::home_dir().map(|h| h.join(".m2").join("settings.xml")).and_then(|f| std::fs::read_to_string(f).ok());
+    let own = files(p).ok().and_then(|f| f.settings).map(std::path::PathBuf::from);
+    let settings = own.or_else(|| Some(dirs::home_dir()?.join(".m2").join("settings.xml"))).and_then(|f| std::fs::read_to_string(f).ok());
     let profiles = settings.as_deref().and_then(|t| roxmltree::Document::parse(t).ok()).map(|d| {
         d.root_element().children().filter(|c| c.tag_name().name() == "profiles").flat_map(|c| c.children()).filter_map(|c| c.children().find(|x| x.tag_name().name() == "id")?.text().map(|t| t.trim().to_string())).collect()
     });
@@ -321,6 +383,15 @@ mod tests {
         assert_eq!(api[0].children.iter().map(|d| (&*d.artifact, &*d.version, &*d.scope, d.optional)).collect::<Vec<_>>(), [("y", "2.0", "runtime", true), ("z", "3.0", "compile", false)]);
         assert_eq!((api[0].children[1].omitted.as_deref(), api[0].children[1].other.as_deref()), (Some("conflict"), Some("3.1")));
         assert_eq!((api[1].other.as_deref(), &*api[1].children[0].scope), (Some("3.0"), "test"));
+    }
+
+    #[test]
+    fn project_files_give_way_to_explicit_ones() {
+        let f = Files { settings: Some("/s.xml".into()), local_repository: Some("/repo".into()) };
+        let run = |a: &[&str]| more(&f, &a.iter().map(OsString::from).collect::<Vec<_>>()).into_iter().map(|x| x.into_string().unwrap()).collect::<Vec<_>>();
+        assert_eq!(run(&["-DskipTests", "package"]), ["-s", "/s.xml", "-Dmaven.repo.local=/repo"]);
+        assert_eq!(run(&["-s", "x.xml", "-Dmaven.repo.local=y"]), Vec::<String>::new());
+        assert!(more(&Files::default(), &[]).is_empty());
     }
 
     #[test]

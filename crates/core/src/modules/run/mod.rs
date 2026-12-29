@@ -5,7 +5,7 @@ pub mod config;
 mod debugger;
 pub mod discover;
 mod golang;
-mod import;
+pub mod import;
 pub mod java;
 pub mod maven;
 pub mod session;
@@ -218,7 +218,8 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
         "run.import" => {
             let a: ImportArgs = rpc::args(a)?;
             let p = eng.project(&a.project)?;
-            let found = import::scan(&p.path);
+            let (e, dir) = (eng.clone(), p.path.clone());
+            let found = tokio::task::spawn_blocking(move || import::scan(&dir, &crate::modules::ide::setup(&e, &dir))).await.map_err(|e| RpcError::internal(e.to_string()))?;
             let Some(names) = a.names else { return rpc::ok(found) };
             let mut added = 0;
             for f in found.items.into_iter().filter(|f| names.contains(&f.config.name)) {

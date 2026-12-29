@@ -96,27 +96,34 @@ fn jvm(path: &Path, project: &Path, text: &str) -> Vec<(usize, Config)> {
         }
     }
     let Some(m) = module_of(path.parent().unwrap_or(project), project) else { return vec![] };
-    let module = rel(&m.dir, &m.root);
     found
         .into_iter()
         .map(|(n, class, method)| {
             let full = package.as_ref().map(|p| format!("{p}.{class}")).unwrap_or_else(|| class.clone());
-            let short = class.rsplit('$').next().unwrap_or(&class).to_string();
-            let label = method.as_ref().map(|m| format!("{short}.{m}")).unwrap_or(short);
-            let cfg = if m.gradle {
-                let one = method.as_ref().map(|x| format!("{full}.{x}")).unwrap_or(full);
-                let task = if module.is_empty() { "test".to_string() } else { format!(":{}:test", module.replace('/', ":")) };
-                make(label, "gradle", json!({"tasks": [task, "--tests", one], "cwd": dir_of(&m.root, project)}))
-            } else {
-                let one = method.as_ref().map(|x| format!("{full}#{x}")).unwrap_or(full);
-                // 连同依赖的模块一起跑时，别的模块里没有这个测试，不能算失败。新旧两种写法都给。
-                let mut goals = vec![format!("-Dtest={one}"), "-DfailIfNoTests=false".into(), "-Dsurefire.failIfNoSpecifiedTests=false".into()];
-                goals.push("test".into());
-                make(label, "maven", json!({"goals": goals, "cwd": dir_of(&m.root, project), "modules": if module.is_empty() { json!([]) } else { json!([module]) }, "alsoMake": !module.is_empty()}))
-            };
-            (n, cfg)
+            (n, jvm_run(&m, project, &full, method.as_deref()))
         })
         .collect()
+}
+
+/// 只跑一个测试类或方法。`dir` 是所在模块的目录，`class` 是完整类名，内部类用 `$` 连接。
+pub fn jvm_test(dir: &Path, project: &Path, class: &str, method: Option<&str>) -> Option<Config> {
+    Some(jvm_run(&module_of(dir, project)?, project, class, method))
+}
+fn jvm_run(m: &super::java::Module, project: &Path, full: &str, method: Option<&str>) -> Config {
+    let module = rel(&m.dir, &m.root);
+    let short = full.rsplit(['.', '$']).next().unwrap_or(full).to_string();
+    let label = method.map(|m| format!("{short}.{m}")).unwrap_or(short);
+    if m.gradle {
+        let one = method.map(|x| format!("{full}.{x}")).unwrap_or(full.into());
+        let task = if module.is_empty() { "test".to_string() } else { format!(":{}:test", module.replace('/', ":")) };
+        make(label, "gradle", json!({"tasks": [task, "--tests", one], "cwd": dir_of(&m.root, project)}))
+    } else {
+        let one = method.map(|x| format!("{full}#{x}")).unwrap_or(full.into());
+        // 连同依赖的模块一起跑时，别的模块里没有这个测试，不能算失败。新旧两种写法都给。
+        let mut goals = vec![format!("-Dtest={one}"), "-DfailIfNoTests=false".into(), "-Dsurefire.failIfNoSpecifiedTests=false".into()];
+        goals.push("test".into());
+        make(label, "maven", json!({"goals": goals, "cwd": dir_of(&m.root, project), "modules": if module.is_empty() { json!([]) } else { json!([module]) }, "alsoMake": !module.is_empty()}))
+    }
 }
 
 re!(PY_CLASS, r"^class\s+(Test\w*|\w+)\s*(\(([^)]*)\))?\s*:");
