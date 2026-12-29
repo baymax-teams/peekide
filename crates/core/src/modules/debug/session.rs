@@ -283,6 +283,9 @@ pub struct Var {
     /// value 只是开头一段的字符串。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub long: Option<String>,
+    /// 可以用 `debug.table` 看成表格。
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub table: bool,
     /// 取到它的表达式，供加入监视；为空时由界面按 Java 的写法拼。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -309,7 +312,7 @@ pub struct FrameInfo {
 
 pub type Fut<'a, T> = Pin<Box<dyn Future<Output = Result<T>> + Send + 'a>>;
 
-fn unsupported<'a, T>() -> Fut<'a, T> {
+pub fn unsupported<'a, T>() -> Fut<'a, T> {
     Box::pin(async { Err(RpcError::new("unsupported", "Not supported for this language")) })
 }
 
@@ -351,9 +354,26 @@ pub trait Debugger: Send + Sync {
     fn set_value<'a>(&'a self, at: At, target: &'a str, expression: &'a str) -> Fut<'a, Var>;
     /// 对象的文字说明，或长字符串的完整内容。
     fn text<'a>(&'a self, at: At, reference: &'a str) -> Fut<'a, String>;
+    /// 表格类的值从 `from` 起的 `count` 行，JSON 文字，交给 [`table`] 解读。
+    fn table<'a>(&'a self, _at: At, _expression: &'a str, _from: usize, _count: usize) -> Fut<'a, String> {
+        unsupported()
+    }
     /// 重新编译并替换；返回换了哪些类。
     fn hot_swap(&self, _build: bool) -> Fut<'_, Json> {
         unsupported()
+    }
+}
+
+/// 一次最多给多少行、多少列。
+const TABLE_ROWS: usize = 500;
+pub const TABLE_COLUMNS: usize = 200;
+
+pub async fn table(s: &dyn Debugger, at: At, expression: &str, from: usize, count: usize) -> Result<Json> {
+    let text = s.table(at, expression.trim(), from, count.min(TABLE_ROWS)).await?;
+    let v: Json = serde_json::from_str(&text).map_err(|e| RpcError::new("notTable", e.to_string()))?;
+    match v["error"].as_str() {
+        Some(_) => Err(RpcError::new("notTable", v["type"].as_str().unwrap_or_default())),
+        None => Ok(v),
     }
 }
 

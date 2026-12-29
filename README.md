@@ -40,7 +40,7 @@
 ### 运行与调试
 
 - **运行配置**：Java 主类、JAR、Maven、Gradle、npm、Node.js、Python、Go、Cargo、Shell 命令，以及一次启动多个的复合配置。可自动发现，可从 `.idea`、`.vscode`、`.claude` 导入，也可点 `main` 旁的图标直接运行
-- **断点调试**：支持 Java、Node.js（JavaScript 与 TypeScript）、Python、Go 和 Rust；条件断点、日志断点、异常断点；单步、调用栈、变量、监视和求值；npm 脚本与子进程；附加到正在运行的程序；Java 可热替换
+- **断点调试**：支持 Java、Node.js（JavaScript 与 TypeScript）、Python、Go 和 Rust；条件断点、日志断点、异常断点；单步、调用栈、变量、监视和求值；DataFrame、数组、字典列表可以看成表格；npm 脚本与子进程；附加到正在运行的程序；Java 可热替换
 - **控制台**：点堆栈跳到源码，折叠框架堆栈，端口就绪提示，测试结果，线程转储，查看端口被谁占用
 - **Maven**：生命周期、Profile、跳过测试、离线模式、依赖树
 - **SDK**：自动找到已安装的 JDK、Maven、Gradle、Node.js、Python、Go 和 Rust，每个项目可以各选各的版本

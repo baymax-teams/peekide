@@ -61,6 +61,52 @@ test('TypeScript：断点打在源文件里，停下看值、悬停、改值、�
   await env().rpc('project.close', { project: id });
 });
 
+test('数组、Map 看成表格：滚动加载、改表达式筛选、复制、看不成的说明', async () => {
+  const dir = temp('表格');
+  fs.writeFileSync(path.join(dir, 'app.js'), "const rows = Array.from({ length: 1000 }, (_, i) => ({ name: 'n' + i, qty: i }));\nconst map = new Map([['k', { a: 1 }]]);\nconsole.log(rows.length, map.size);\n");
+  const { id } = await env().rpc('project.open', { path: dir });
+  await env().rpc('run.save', { project: id, shared: false, config: { id: '', name: 'app', type: 'node', program: 'app.js' } });
+  await open(async (page) => {
+    const d = await start(page, dir, 'app.js');
+    await d.gutter(3);
+    await until(async () => (await env().rpc('debug.points', { project: id })).breakpoints.length === 1, 'set');
+    await d.line(1).click();
+    await debug(page);
+    await d.stop(3);
+    await page.locator('.dbg-tree').getByRole('treeitem').filter({ hasText: /^rows/ }).click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'View as Table…' }).click();
+    const box = dialog(page);
+    const row = (n) => box.locator('.vt-row').filter({ hasText: n });
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    await row('n0').first().waitFor();
+    await box.getByText('Array: 1000 × 2').waitFor();
+    assert.deepEqual(await box.getByRole('columnheader').allInnerTexts(), ['', 'name', 'qty']);
+    await box.locator('.vl-scroll').evaluate((e) => (e.scrollTop = e.scrollHeight));
+    await row('n999').waitFor();
+    // 右键复制的是指着的那一格。
+    await row('n999').getByText('n999').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Copy Column Name' }).click();
+    await until(async () => (await page.evaluate(() => navigator.clipboard.readText())) === 'name', 'copied');
+    const show = async (expression) => {
+      await box.getByLabel('Expression').fill(expression);
+      await page.keyboard.press('Enter');
+    };
+    await show('rows.filter((r) => r.qty > 997)');
+    await box.getByText('Array: 2 × 2').waitFor();
+    assert.deepEqual((await box.locator('.vl-scroll .vt-row').allInnerTexts()).map((t) => t.split(/\s+/).filter(Boolean).join(' ')), ['0 n998 998', '1 n999 999']);
+    await show('map');
+    await box.getByText('Map: 1 × 1').waitFor();
+    await show('rows.length');
+    await box.getByText('This value cannot be shown as a table: Number').waitFor();
+    await show('rows.map((r) => [r.qty])');
+    await box.getByText('Array: 1000 × 1').waitFor();
+    await shot(page, 'debug-table');
+    await page.keyboard.press('Escape');
+    await page.locator('.dbg-table').waitFor({ state: 'detached' });
+  });
+  await env().rpc('project.close', { project: id });
+});
+
 test('选中代码右键求值；显示执行点；调试的程序不出现在“运行”窗口', async () => {
   const dir = temp('求值');
   fs.writeFileSync(path.join(dir, 'app.js'), 'function add(order) {\n  const total = order.qty * order.price;\n  return total;\n}\nconsole.log(\'sum\', add({ qty: 2, price: 5, tags: [\'a\', \'b\'] }));\n');

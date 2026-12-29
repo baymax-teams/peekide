@@ -117,6 +117,7 @@ pub fn show(name: impl Into<String>, v: &Json, kind: &'static str, path: Option<
                 _ => first_line(desc).to_string(),
             };
             let n = desc.rsplit_once('(').and_then(|x| x.1.strip_suffix(')')).and_then(|n| n.parse::<usize>().ok());
+            out.table = !p.is_empty() && matches!(sub, Some("array" | "typedarray" | "map" | "set")) && n.is_some_and(|n| n > 0);
             out.reference = Some(match n {
                 Some(n) if matches!(sub, Some("array" | "typedarray")) && n > PAGE => format!("arr\t{id}\t0\t{n}\t{p}"),
                 _ => format!("obj\t{id}\t{p}"),

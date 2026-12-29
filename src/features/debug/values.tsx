@@ -9,6 +9,7 @@ import { messageBox, prompt } from '@/ui';
 import type { MenuEntry } from '@/ui';
 import type { NodeView, TextFragment, TreeState } from '@/ui/tree';
 import { at, quiet, setWatches, useDebug } from './store';
+import { showTable } from './TableDialog';
 import type { Loaded, VarNode } from './variables';
 
 export const evalError = (e: unknown) => {
@@ -99,6 +100,8 @@ export function varView(n: VarNode): NodeView {
   else parts.push({ text: ' = ' }, { text: v.value, className: n.changed ? 'dbg-value dbg-changed' : 'dbg-value' }, { text: v.type ? `  ${v.type}` : '', gray: true });
   const actions = [
     ...(v.lazy ? [{ id: 'text', title: v.path === undefined ? tr('Call toString()', '调用 toString()') : tr('Run the getter', '运行取值方法'), text: v.path === undefined ? 'toString()' : tr('get value', '取值'), onClick: () => void showText(n, v.lazy!) }] : []),
+    // 表格类的一直看得见；普通列表很多，指到才出现。
+    ...(v.table ? [{ id: 'table', title: tr('View as Table', '看成表格'), text: tr('table', '表格'), onClick: () => void showTable(v.path), always: /^(DataFrame|Series|ndarray)$/.test(v.type) }] : []),
     ...(v.long ? [{ id: 'long', title: tr('Show the full text', '查看完整内容'), text: tr('full text', '完整内容'), onClick: () => void showText(n, v.long!), always: true }] : []),
     ...(n.watch !== undefined ? [{ id: 'remove', title: tr('Remove Watch', '移除监视'), icon: 'closeSmall', onClick: () => removeWatch(n.watch!) }] : []),
   ];
@@ -110,6 +113,7 @@ export function varMenu(n: VarNode, evaluate: (expression: string) => void): Men
   if (n.loading || ['note', 'more', 'scope'].includes(n.v.kind)) return null;
   return [
     { text: tr('Evaluate Expression…', '求值表达式…'), icon: 'evaluate', disabled: !n.path, run: () => evaluate(n.path!) },
+    ...(n.v.table ? [{ text: tr('View as Table…', '看成表格…'), run: () => void showTable(n.v.path) }] : []),
     { text: tr('Set Value…', '修改值…'), icon: 'edit', shortcut: 'F2', disabled: !n.v.set, run: () => editValue(n) },
     { text: tr('Copy Value', '复制值'), icon: 'copy', run: () => services.copyToClipboard(n.v.value) },
     { text: tr('Copy Name', '复制名称'), run: () => services.copyToClipboard(n.v.name) },

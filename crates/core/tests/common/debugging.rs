@@ -98,6 +98,13 @@ impl At<'_> {
             Err(e) => format!("{}: {}", e.code, e.message),
         }
     }
+    /// 看成表格的一页；出错时为“代码: 说明”。
+    pub async fn table(&self, e: &str, from: usize, count: usize) -> Value {
+        match self.d.env.rpc("debug.table", self.with(json!({"expression": e, "from": from, "count": count}))).await {
+            Ok(v) => v,
+            Err(e) => json!(format!("{}: {}", e.code, e.message)),
+        }
+    }
     pub async fn frames(&self) -> Vec<Value> {
         self.d.env.ok("debug.frames", self.args()).await["frames"].as_array().unwrap().clone()
     }

@@ -42,7 +42,45 @@ main()
 "#;
 const LIB: &str = "def price(n):\n    each = 7\n    return n * each  # @price\n";
 const CHILD: &str = "n = 40 + 2\nprint(\"child\", n)  # @child\n";
-const FILES: [(&str, &str); 4] = [("main.py", MAIN), ("lib/__init__.py", ""), ("lib/price.py", LIB), ("child.py", CHILD)];
+const TABLE: &str = r#"from collections import deque, namedtuple
+from dataclasses import dataclass
+
+P = namedtuple("P", "x y")
+
+
+@dataclass
+class Row:
+    name: str
+    qty: int
+
+
+class Shy:
+    def __str__(self):
+        raise ValueError("no")
+
+
+def main():
+    rows = [{"name": f"n{i}", "qty": i, "price": i * 1.5} for i in range(300)]
+    rows[1] = {"name": "二\ud800", "qty": None, "tags": ["a", {"b": 1}]}
+    nested = [[1, 2], [3, 4, 5]]
+    points = (P(1, 2), P(3, 4))
+    data = [Row("a", 1), Row("b", 2)]
+    mixed = [1, "x", None, Shy(), "字" * 900]
+    empty = []
+    try:
+        import numpy as np
+        import pandas as pd
+        df = pd.DataFrame({"name": ["a", "b", "c"], "qty": [1, 2, 3], "price": [1.5, None, 2.5]}, index=["r1", "r2", "r3"])
+        big = pd.DataFrame(np.arange(3_000_000).reshape(1_000_000, 3), columns=list("abc"))
+        wide = np.zeros((2, 500))
+    except ImportError:
+        pd = None
+    print("done")  # @table
+
+
+main()
+"#;
+const FILES: [(&str, &str); 5] = [("table.py", TABLE), ("main.py", MAIN), ("lib/__init__.py", ""), ("lib/price.py", LIB), ("child.py", CHILD)];
 
 fn link(from: &Path, to: &Path) {
     std::fs::create_dir_all(to.parent().unwrap()).unwrap();
@@ -216,4 +254,62 @@ async fn detach_and_stop() {
     let run = d.env.ok("run.list", json!({"project": d.id})).await["sessions"].as_array().unwrap().last().unwrap()["id"].clone();
     d.env.ok("run.stop", json!({"session": run})).await;
     d.ended().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn values_as_tables() {
+    let d = project().await;
+    d.point("table.py", "table", json!({})).await;
+    d.start(json!({"name": "app", "type": "python", "program": "table.py"})).await;
+    let a = d.stopped(0).await;
+    let v = a.vars().await;
+    assert_eq!(["rows", "nested", "points", "data", "mixed"].map(|n| var(&v, n)["table"] == true), [true; 5]);
+    assert!(var(&v, "empty")["table"].is_null() && var(&v, "pd")["table"].is_null());
+
+    // 字典列表：各项的键合起来是列，缺的空着。
+    let t = a.table("rows", 0, 2).await;
+    assert!(t.is_object(), "{t}");
+    assert_eq!((&t["type"], &t["total"], &t["width"]), (&json!("list"), &json!(300), &json!(4)));
+    assert_eq!((&t["columns"], &t["numeric"], &t["index"]), (&json!(["name", "qty", "price", "tags"]), &json!([false, true, true, false]), &json!(["0", "1"])));
+    assert_eq!(t["rows"], json!([["n0", "0", "0.0", ""], ["二?", "None", "", "['a', {'b': 1}]"]]));
+    let t = a.table("rows  # 注释", 299, 100).await;
+    assert_eq!((&t["index"], &t["rows"]), (&json!(["299"]), &json!([["n299", "299", "448.5", ""]])));
+    assert_eq!(a.table("[r for r in rows if r['qty'] and r['qty'] > 297]", 0, 9).await["total"], 2);
+
+    assert_eq!(a.table("nested", 0, 9).await["rows"], json!([["1", "2", ""], ["3", "4", "5"]]));
+    let t = a.table("points", 0, 9).await;
+    assert_eq!((&t["columns"], &t["rows"]), (&json!(["x", "y"]), &json!([["1", "2"], ["3", "4"]])));
+    assert_eq!(a.table("data", 1, 9).await["rows"], json!([["b", "2"]]));
+    let t = a.table("mixed", 0, 9).await;
+    assert_eq!((&t["columns"], &t["rows"][2], &t["rows"][3]), (&json!(["value"]), &json!(["None"]), &json!(["<ValueError>"])));
+    assert_eq!(t["rows"][4][0].as_str().unwrap().chars().count(), 301);
+    let t = a.table("{'a': 1, 'b': 2}", 1, 9).await;
+    assert_eq!((&t["index"], &t["rows"], &t["total"]), (&json!(["b"]), &json!([["2"]]), &json!(2)));
+    assert_eq!(a.table("deque([7, 8, 9])", 1, 1).await["rows"], json!([["8"]]));
+    assert_eq!(a.table("empty", 0, 9).await["total"], 0);
+    assert_eq!(a.table("'text'", 0, 9).await, "notTable: str");
+    assert_eq!(a.table("nope", 0, 9).await, "eval: NameError: name 'nope' is not defined");
+    // 用户的程序里没有多出东西。
+    assert_eq!((a.eval("'table' in dir()").await, a.eval("'reprlib' in globals()").await), ("False".into(), "False".into()));
+
+    // 流水线的 Python 没有 pandas；装了的机器上一并核对。
+    if a.eval("pd is None").await == "True" {
+        return a.resume().await;
+    }
+    assert_eq!(["df", "wide"].map(|n| var(&v, n)["table"] == true), [true; 2]);
+    let t = a.table("df", 0, 9).await;
+    assert_eq!((&t["columns"], &t["numeric"], &t["index"]), (&json!(["name", "qty", "price"]), &json!([false, true, true]), &json!(["r1", "r2", "r3"])));
+    assert_eq!((&t["type"], &t["rows"][1]), (&json!("DataFrame"), &json!(["b", "2", "nan"])));
+    assert_eq!(a.table("df[df.qty > 2]", 0, 9).await["index"], json!(["r3"]));
+    let t = a.table("df.qty", 1, 1).await;
+    assert_eq!((&t["columns"], &t["index"], &t["rows"]), (&json!(["qty"]), &json!(["r2"]), &json!([["2"]])));
+    assert_eq!(a.table("df.index", 0, 1).await["rows"], json!([["r1"]]));
+    let began = std::time::Instant::now();
+    let t = a.table("big", 999_998, 100).await;
+    assert_eq!((&t["total"], &t["index"], &t["rows"][1]), (&json!(1_000_000), &json!(["999998", "999999"]), &json!(["2999997", "2999998", "2999999"])));
+    assert!(began.elapsed() < Duration::from_secs(2), "{:?}", began.elapsed());
+    let t = a.table("wide", 0, 1).await;
+    assert_eq!((&t["width"], t["columns"].as_array().unwrap().len(), t["rows"][0].as_array().unwrap().len()), (&json!(500), 200, 200));
+    assert_eq!(a.table("np.zeros((2, 2, 2))", 0, 1).await, "notTable: (2, 2, 2)");
+    a.resume().await;
 }

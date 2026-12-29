@@ -286,3 +286,43 @@ async fn vitest_in_this_repository() {
     d.ended().await;
     assert!(d.output().await.contains("1 passed"), "{}", d.output().await);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn values_as_tables() {
+    let main = r#"class Row { constructor(n) { this.n = n; } get twice() { throw new Error('ran'); } }
+const rows = Array.from({ length: 300 }, (_, i) => ({ name: 'n' + i, qty: i }));
+rows[1] = { name: '二\ud800', get price() { throw new Error('ran'); }, tags: ['a', { b: 1 }] };
+const map = new Map([['x', { a: 1 }], [{ k: 1 }, { a: 2 }]]);
+const typed = new Float64Array([1.5, 2]);
+const items = [new Row(1), new Row(2)];
+const mixed = [1, , 'x', null, new Date(0), () => 1, 9n];
+const empty = [];
+console.log('done', rows.length); // @table
+"#;
+    let d = D::new(&[("main.js", main)]).await;
+    d.point("main.js", "table", json!({})).await;
+    run(&d, "main.js").await;
+    let a = d.stopped(0).await;
+    let v = a.vars().await;
+    assert_eq!(["rows", "map", "typed", "items", "mixed"].map(|n| var(&v, n)["table"] == true), [true; 5]);
+    assert!(var(&v, "empty")["table"].is_null());
+
+    let t = a.table("rows", 0, 2).await;
+    assert_eq!((&t["type"], &t["total"], &t["width"]), (&json!("Array"), &json!(300), &json!(4)));
+    assert_eq!((&t["columns"], &t["numeric"], &t["index"]), (&json!(["name", "qty", "price", "tags"]), &json!([false, true, false, false]), &json!(["0", "1"])));
+    assert_eq!(t["rows"], json!([["n0", "0", "", ""], ["二\u{fffd}", "", "(…)", "[a, {…}]"]]));
+    let t = a.table("rows // 注释", 299, 100).await;
+    assert_eq!((&t["index"], &t["rows"]), (&json!(["299"]), &json!([["n299", "299", "", ""]])));
+    assert_eq!(a.table("rows.filter((r) => r.qty > 297)", 0, 9).await["total"], 2);
+    let t = a.table("map", 0, 9).await;
+    assert_eq!((&t["index"], &t["columns"], &t["rows"]), (&json!(["x", "{k: 1}"]), &json!(["a"]), &json!([["1"], ["2"]])));
+    assert_eq!(a.table("typed", 1, 9).await["rows"], json!([["2"]]));
+    assert_eq!(a.table("items", 0, 1).await["columns"], json!(["n"]));
+    assert_eq!(a.table("new Set([5, 6, 7])", 1, 1).await["rows"], json!([["6"]]));
+    let t = a.table("mixed", 0, 9).await;
+    assert_eq!((&t["columns"], &t["rows"]), (&json!(["value"]), &json!([["1"], [""], ["x"], ["null"], ["1970-01-01T00:00:00.000Z"], ["ƒ "], ["9"]])));
+    assert_eq!(a.table("({ a: 1, b: 2 })", 1, 9).await["index"], json!(["b"]));
+    assert_eq!(a.table("'text'", 0, 9).await, "notTable: String");
+    assert_eq!(a.table("nope", 0, 9).await, "eval: ReferenceError: nope is not defined");
+    a.resume().await;
+}

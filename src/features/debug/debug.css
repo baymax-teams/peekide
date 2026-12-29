@@ -39,6 +39,28 @@
   height: 100%;
 }
 
+.dbg-table {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-editor);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+}
+
+/* 自动列宽按 .vl 的字体量，所以字体设在这一层。 */
+.dbg-table .vl {
+  font-family: var(--font-mono);
+}
+
+.dbg-table .dbg-text {
+  padding: 8px 10px;
+}
+
+.dbg-table .dbg-index {
+  color: var(--fg-secondary);
+}
+
 .dbg-hover {
   max-width: 560px;
   padding: 6px 10px;

@@ -173,7 +173,7 @@ export function VirtualTable<T>(p: VirtualTableProps<T>) {
         key={c.id}
         data-col={c.id}
         role={full ? 'columnheader' : undefined}
-        className={`${full ? 'vt-head' : 'vt-strip'}${c.reorderable === false ? '' : ' vt-movable'}${drop?.before === c.id ? ' vt-drop-before' : ''}${drop && drop.before === null && i === visible.length - 1 ? ' vt-drop-after' : ''}`}
+        className={`${full ? 'vt-head' : 'vt-strip'}${c.align === 'right' ? ' vt-right' : ''}${c.reorderable === false ? '' : ' vt-movable'}${drop?.before === c.id ? ' vt-drop-before' : ''}${drop && drop.before === null && i === visible.length - 1 ? ' vt-drop-after' : ''}`}
         style={cellStyle(c)}
         onMouseDown={(e) => startMove(e, c)}
         onContextMenu={(e) => headerMenu(e, c.id)}

@@ -5,7 +5,7 @@ pub mod setup;
 
 use super::dap::{self, assignment, filled, log_message, outer, short, Conn, Dialect, Opening, Scope, Session};
 use super::points::Breakpoint;
-use super::session::{Fut, Lang, Origin, Reason, Var};
+use super::session::{Fut, Lang, Origin, Reason, Var, TABLE_COLUMNS};
 use crate::engine::Engine;
 use crate::error::RpcError;
 use serde_json::{json, Value as Json};
@@ -21,6 +21,11 @@ pub fn start(eng: &Arc<Engine>, project: &str, origin: Option<Origin>, title: St
 fn guarded(expression: &str, result: &str, failed: &str) -> String {
     let hex: String = expression.trim().bytes().map(|b| format!("{b:02x}")).collect();
     format!("(lambda d: (exec(\"try:\\n r = {result}(eval(bytes.fromhex('{hex}').decode(), g, l))\\nexcept Exception as e:\\n r = {failed}\", d), d['r'])[1])(dict(g=globals(), l=locals()))")
+}
+/// 取一页表格：小函数在它自己的命名空间里定义，不进用户的程序。表达式单独占一行，结尾有注释也不碍事。
+fn table(expression: &str, from: usize, count: usize) -> String {
+    let hex: String = include_str!("table.py").bytes().map(|b| format!("{b:02x}")).collect();
+    format!("(lambda x, g: (exec(bytes.fromhex('{hex}').decode(), g), g['Raw'](g['table'](x, {from}, {count}, {TABLE_COLUMNS})))[1])((\n{expression}\n), {{}})")
 }
 /// 报错只留最后一行，前面是调试器自己的调用栈。
 fn last_line(e: RpcError, code: &str) -> RpcError {
@@ -61,6 +66,7 @@ fn var(v: &Json, kind: &'static str) -> Option<Var> {
         reference,
         set: path.clone().filter(|_| !read_only),
         long: path.clone().filter(|_| cut),
+        table: path.is_some() && matches!(type_, "DataFrame" | "Series" | "ndarray" | "list" | "tuple" | "deque") && !matches!(get("value"), "[]" | "()"),
         path,
         ..Default::default()
     })
@@ -154,6 +160,18 @@ impl Dialect for Python {
 
     fn evaluate<'a>(&'a self, c: &'a Conn, frame: i64, e: &'a str) -> Fut<'a, Json> {
         Box::pin(async move { c.evaluate(frame, e, if assignment(e).is_some() { "repl" } else { "watch" }).await.map_err(|e| last_line(e, "threw")) })
+    }
+    fn table<'a>(&'a self, c: &'a Conn, frame: i64, expression: &'a str, from: usize, count: usize) -> Fut<'a, String> {
+        Box::pin(async move {
+            let r = c.evaluate(frame, &table(expression, from, count), "clipboard").await.map_err(|e| last_line(e, "threw"))?;
+            let text = r["result"].as_str().unwrap_or_default();
+            if text.starts_with('{') {
+                return Ok(text.to_string());
+            }
+            // 取完整文字时，调试器把报错也当成结果给回来，写法也不同：按平常的办法再求一遍，得到平常的说明。
+            self.evaluate(c, frame, expression).await?;
+            Err(RpcError::new("threw", text))
+        })
     }
     fn assign<'a>(&'a self, c: &'a Conn, frame: i64, target: &'a str, expression: &'a str) -> Fut<'a, Json> {
         Box::pin(async move { c.dap.call("setExpression", json!({"expression": target, "value": expression, "frameId": frame})).await.map_err(|e| last_line(e, "threw")) })

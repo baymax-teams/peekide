@@ -79,6 +79,9 @@ pub trait Dialect: Send + Sync {
     fn enclosing(&self, lines: &[String], line: usize) -> Option<usize>;
 
     fn evaluate<'a>(&'a self, c: &'a Conn, frame: i64, expression: &'a str) -> Fut<'a, Json>;
+    fn table<'a>(&'a self, _c: &'a Conn, _frame: i64, _expression: &'a str, _from: usize, _count: usize) -> Fut<'a, String> {
+        super::session::unsupported()
+    }
     /// 修改 [`Var::set`] 指的那一处。
     fn assign<'a>(&'a self, c: &'a Conn, frame: i64, target: &'a str, expression: &'a str) -> Fut<'a, Json>;
 }
@@ -778,6 +781,12 @@ impl Debugger for Session {
         Box::pin(async move {
             let (c, f) = self.at(at).await?;
             Ok(c.evaluate(f, reference, "clipboard").await?["result"].as_str().unwrap_or_default().to_string())
+        })
+    }
+    fn table<'a>(&'a self, at: At, expression: &'a str, from: usize, count: usize) -> Fut<'a, String> {
+        Box::pin(async move {
+            let (c, f) = self.at(at).await?;
+            self.how.table(&c, f, expression, from, count).await
         })
     }
 }

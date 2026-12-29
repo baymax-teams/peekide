@@ -82,6 +82,21 @@ export interface DebugVar {
   long?: string;
   /** 取到它的完整表达式。Java 不给，由界面拼。 */
   path?: string;
+  /** 可以用 debug.table 看成表格。 */
+  table?: boolean;
+}
+/** 表格类的值的一页。单元格都是给人看的文字，过长的截断。 */
+export interface DebugTable {
+  type: string;
+  /** 全部行数。 */
+  total: number;
+  /** 全部列数；很宽时 columns 只有前面一部分。 */
+  width: number;
+  columns: string[];
+  numeric: boolean[];
+  /** 各行的序号、键或索引。 */
+  index: string[];
+  rows: string[][];
 }
 /** 停下时的某一帧。 */
 export interface DebugAt {
@@ -127,6 +142,8 @@ export interface DebugCommands {
   'debug.evaluate': { args: DebugAt & { expression: string; pure?: boolean }; result: DebugVar };
   'debug.setValue': { args: DebugAt & { target: string; expression: string }; result: DebugVar };
   'debug.text': { args: DebugAt & { ref: string }; result: string };
+  /** 取 [from, from + count) 行。Python、JavaScript 才有。错误码同 debug.evaluate，另有 notTable（message 为类型）。 */
+  'debug.table': { args: DebugAt & { expression: string; from: number; count: number }; result: DebugTable };
   /** 把重新编译过的类换进程序。build 为先编译；失败时 code=buildFailed。改动超出 JVM 允许的范围时说明原因。 */
   'debug.hotSwap': { args: { session: string; build?: boolean }; result: { classes: string[] } };
 }

@@ -330,6 +330,19 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let a: A = rpc::args(a)?;
             rpc::ok(session::get(eng, &a.at.session)?.text(a.at.at()?, &a.reference).await?)
         }
+        // 表格类的值的一页行。
+        "debug.table" => {
+            #[derive(Deserialize)]
+            struct A {
+                #[serde(flatten)]
+                at: FrameArgs,
+                expression: String,
+                from: usize,
+                count: usize,
+            }
+            let a: A = rpc::args(a)?;
+            session::table(&*session::get(eng, &a.at.session)?, a.at.at()?, &a.expression, a.from, a.count).await
+        }
         "debug.hotSwap" => {
             #[derive(Deserialize)]
             struct A {

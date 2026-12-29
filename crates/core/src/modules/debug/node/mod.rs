@@ -7,7 +7,7 @@ mod maps;
 mod value;
 
 use super::points::{self, Breakpoint};
-use super::session::{self, At, Base, Debugger, FrameInfo, Fut, Lang, Origin, Reason, Step, Var};
+use super::session::{self, At, Base, Debugger, FrameInfo, Fut, Lang, Origin, Reason, Step, Var, TABLE_COLUMNS};
 use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use crate::modules::files::index::Owner;
@@ -973,6 +973,14 @@ impl Debugger for Session {
             let (t, f) = self.at(at)?;
             let v = self.eval(&t, &f, reference, false).await?;
             Ok(v["value"].as_str().map(String::from).unwrap_or_else(|| value::show("", &v, "local", None).value))
+        })
+    }
+    fn table<'a>(&'a self, at: At, expression: &'a str, from: usize, count: usize) -> Fut<'a, String> {
+        Box::pin(async move {
+            let (t, f) = self.at(at)?;
+            let source = include_str!("table.js").trim_end();
+            let v = self.eval(&t, &f, &format!("({source})((\n{expression}\n), {from}, {count}, {TABLE_COLUMNS})"), false).await?;
+            Ok(v["value"].as_str().unwrap_or_default().to_string())
         })
     }
 }

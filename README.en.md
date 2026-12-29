@@ -40,7 +40,7 @@ You don't need to launch a whole memory-hungry IDE for that. You need its Git wi
 ### Run and debug
 
 - **Run configurations**: Java main classes, JARs, Maven, Gradle, npm, Node.js, Python, Go, Cargo, shell commands, and compounds that start several at once. Found automatically, imported from `.idea`, `.vscode` or `.claude`, or started from the icon beside `main`
-- **Debugger** for Java, Node.js (JavaScript and TypeScript), Python, Go and Rust: conditional, logging and exception breakpoints; stepping, call stacks, variables, watches and evaluate; npm scripts and child processes; attach to a running program; hot swap for Java
+- **Debugger** for Java, Node.js (JavaScript and TypeScript), Python, Go and Rust: conditional, logging and exception breakpoints; stepping, call stacks, variables, watches and evaluate; data frames, arrays and lists of records open as tables; npm scripts and child processes; attach to a running program; hot swap for Java
 - **Console**: links from stack traces to source, folded framework frames, port readiness, test results, thread dumps, and finding out what is using a port
 - **Maven**: lifecycle phases, profiles, skip tests, offline mode and the dependency tree
 - **SDKs**: finds the JDKs, Maven, Gradle, Node.js, Python, Go and Rust you have installed, and lets each project choose its versions
