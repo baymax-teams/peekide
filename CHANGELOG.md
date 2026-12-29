@@ -11,6 +11,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Linux: when the system runs out of file watches, a notification now says so and gives the command that raises the limit. Until now the app silently checked for changes only once a minute
 - Fixed: installing the app changed what double-clicking files does on Windows. .bat, .py, .js and others asked which program to use, and types without a program opened in this app. It is now only offered under “Open with”, for common code, configuration and text files
 - New setting under Appearance & Behavior | System: when a window is closed, ask if programs are running, stop them and close, or always ask
+- Fixed: Ctrl+F4 and Alt+F4 pressed in the file tree or in search results opened the selected files instead of closing the tab or the window
 - Fixed: editors and diffs no longer show two vertical scrollbars side by side, and short files no longer get a horizontal one they do not need
 
 ---
@@ -22,6 +23,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Linux：系统的文件监视名额用完时，会提示并给出调高的命令。以前是悄悄改成每分钟检查一次
 - 修复：在 Windows 上装了本应用后，双击文件的行为被改变：.bat、.py、.js 等会弹窗问用什么打开，没有默认程序的类型直接用本应用打开。现在只出现在右键的“打开方式”里，而且只限常用的代码、配置和文本文件
 - 新设置，在“外观与行为 › 系统”：关闭窗口时，可选有程序在运行时询问、停止程序直接关闭、每次都询问
+- 修复：焦点在文件树或查找结果上时，按 Ctrl+F4、Alt+F4 会打开选中的文件，而不是关闭标签或窗口
 - 修复：编辑器和差异窗口右边不再并排出现两条滚动条；短文件底部不再多出一条用不着的横向滚动条
 
 ## 0.7.0

@@ -109,6 +109,8 @@ describe('文件标签与文件命令', { concurrency: false }, () => {
       await tree.getByText('README.md', { exact: true }).click({ button: 'right' });
       await item(page, 'Compare Files').click();
       await until(async () => /package\.json vs README\.md|README\.md vs package\.json/.test(await tabTitle(page)), '比较标签');
+      // 焦点在树上时也是关标签，不是打开选中的文件（F4）。
+      await tree.getByRole('tree').focus();
       await page.keyboard.press(mac ? 'Meta+w' : 'Control+F4');
       await until(async () => (await page.locator('[data-editor-area] [role=tab]').count()) === 0, '标签已关闭');
       await pick();

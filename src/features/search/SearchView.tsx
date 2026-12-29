@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { EditorView } from '@codemirror/view';
+import { eventShortcut } from '@/actions/registry';
 import { rpc } from '@/api/client';
 import type { FileId, SearchMatch, SearchResult } from '@/api/contract';
 import { useTabActive } from '@/app/toolWindowContext';
@@ -186,7 +187,7 @@ export function SearchView() {
             onSelectionChange={(l) => setCurrent(l[l.length - 1] ?? null)}
             onActivate={(n) => (n.match ? (open(n), true) : false)}
             onKeyDown={(e, nodes) => {
-              if (e.key === 'F4') nodes.forEach((n) => open(n));
+              if (eventShortcut(e.nativeEvent) === 'F4') nodes.forEach((n) => open(n));
               else if (e.key === 'Delete' || e.key === 'Backspace') drop(nodes);
               else return;
               e.preventDefault();

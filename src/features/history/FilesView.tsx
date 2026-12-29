@@ -1,7 +1,7 @@
 /** 文件工具窗口：项目文件树，以及 “Show Repository at Revision” 打开的只读树。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { shortcutText } from '@/actions/registry';
+import { eventShortcut, shortcutText } from '@/actions/registry';
 import { on, rpc } from '@/api/client';
 import type { FileId, FileStatus, Hash, Root } from '@/api/contract';
 import { currentFile } from '@/app/actions/git';
@@ -378,7 +378,8 @@ function ProjectTree({ active }: { active: boolean }) {
           const mod = (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey;
           const first = nodes.find(real) ?? roots[0];
           const run = ((): (() => unknown) | null => {
-            if (e.key === 'F4') return () => nodes.filter(canOpen).forEach(open);
+            // Ctrl+F4 关标签、Alt+F4 关窗口，不能当成打开。
+            if (eventShortcut(e.nativeEvent) === 'F4') return () => nodes.filter(canOpen).forEach(open);
             if ((e.key === 'F2' && !mod) || (e.key === 'F6' && e.shiftKey)) return items.length === 1 ? () => renameItem(items[0]) : null;
             if (e.key === 'Delete' || (isMac && e.key === 'Backspace')) return items.length ? () => deleteItems(items) : null;
             if ((isMac ? mod && e.key === 'n' : e.altKey && e.key === 'Insert') && first) return () => newFile(directoryOf(first), false);
@@ -438,7 +439,7 @@ function RevisionTreeView({ tree: { root, hash, title, source, state }, active }
         return true;
       }}
       onKeyDown={(e, [n]) => {
-        if (e.key !== 'F4' || !n || !canOpen(n)) return;
+        if (eventShortcut(e.nativeEvent) !== 'F4' || !n || !canOpen(n)) return;
         e.preventDefault();
         editSource(n);
       }}
