@@ -32,8 +32,9 @@ const update = (p: Partial<WindowState>) => {
 
 async function measure() {
   const w = await win();
-  const [maximized, fullscreen] = await Promise.all([w.isMaximized(), w.isFullscreen()]);
-  update({ maximized, fullscreen });
+  const [maximized, fullscreen, focused] = await Promise.all([w.isMaximized(), w.isFullscreen(), w.isFocused()]);
+  // macOS 切换全屏时页面会收到失去焦点，之后却等不到重新获得，标题栏就一直是未激活的灰色。
+  update({ maximized, fullscreen, ...(isMac && { focused }) });
 }
 
 /**
