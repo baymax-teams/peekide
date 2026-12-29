@@ -109,7 +109,8 @@ async function windows() {
 
 async function macos() {
   const [was, now] = ['/Applications/SlimStudio.app', '/Applications/PeekIDE.app'];
-  for (const a of [was, now]) fs.rmSync(a, { recursive: true, force: true });
+  // 前一步检查用新版打开过一次；它的数据目录在，就不会再从旧的搬。
+  for (const a of [was, now, newData]) fs.rmSync(a, { recursive: true, force: true });
   const dmg = await download(`SlimStudio_${OLD}_macos-${process.arch === 'arm64' ? 'aarch64' : 'x86_64'}.dmg`);
   const mount = path.join(dir, 'mount');
   out('hdiutil', ['attach', dmg, '-nobrowse', '-readonly', '-mountpoint', mount]);
