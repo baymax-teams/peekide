@@ -24,7 +24,7 @@ function AboutDialog({ close }: DialogProps<void>) {
         <Logo size={56} />
         <div className="about-body selectable">
           <div className="about-name">SlimStudio {info?.version}</div>
-          <div>{tr('Read, review, run and ship the code AI writes', '看、审、跑、合 AI 写的代码')}</div>
+          <div>{tr('AI writes the code. You take a peek.', 'AI 负责写，你负责看一眼。')}</div>
           {info && (
             <div className="secondary">
               {PLATFORM[info.platform]}

@@ -1,15 +1,16 @@
 <div align="center">
   <img src="docs/images/logo.png" width="112" alt="SlimStudio">
   <h1>SlimStudio</h1>
+  <p><b>AI 負責寫，你負責看一眼。</b></p>
   <p>看變更、跑服務、中斷點偵錯、順手改兩行，一個小應用程式就夠，不必打開整個 IDE。</p>
-  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
+  <p><a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <b>繁體中文</b> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
 
-**喜歡大型 IDE 裡的 Git 和執行設定，卻不想只為了它們，就請出那個吃記憶體的大傢伙？**
+**「程式碼都是 AI 寫的，我也就看了一眼。」**
 
-如今程式碼可以交給 AI 寫，但有些事還是得由你把關：改了什麼、服務能不能跑起來、哪些該進儲存庫，以及哪一行是誰、在什麼時候、為什麼改的。
+就這一眼，也得看明白：改了什麼、服務能不能跑起來、哪些該進儲存庫，以及哪一行是誰、在什麼時候、為什麼改的。
 
-做這些不需要一整個 IDE，只需要它的 Git 視窗、執行視窗，再加一個輕量的編輯器。
+看這一眼，不必請出大型 IDE 那個吃記憶體的大傢伙，只需要它的 Git 視窗、執行視窗，再加一個輕量的編輯器。
 
 **那就來用 SlimStudio 吧。** 提交圖、逐行追溯、並排比對、三方合併、變更清單、互動式 rebase，都是你熟悉的樣子；再加上執行設定、Java / Node.js / Python / Go / Rust 中斷點偵錯、終端機和搜尋。程式碼讓 AI 去寫，歷史由你說了算。
 

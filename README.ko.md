@@ -1,15 +1,16 @@
 <div align="center">
   <img src="docs/images/logo.png" width="112" alt="SlimStudio">
   <h1>SlimStudio</h1>
+  <p><b>코드는 AI가 쓰고, 당신은 한번 들여다보면 됩니다.</b></p>
   <p>Git, 실행, 디버깅, 간단한 편집을 작은 앱 하나로. IDE 전체를 열 필요가 없습니다.</p>
-  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b></p>
+  <p><a href="README.md">简体中文</a> · <a href="README.en.md">English</a> · <a href="README.zh-TW.md">繁體中文</a> · <a href="README.ja.md">日本語</a> · <b>한국어</b></p>
 </div>
 
-**대형 IDE의 Git과 실행 구성은 좋은데, 그것만 쓰자고 메모리를 잔뜩 먹는 프로그램을 켜기는 싫으신가요?**
+**“코드는 전부 AI가 썼어요. 저는 한번 쓱 봤을 뿐이에요.”**
 
-이제 코드는 AI가 많이 써 줍니다. 그래도 사람이 챙겨야 할 일은 남아 있습니다. 무엇이 바뀌었는지, 서비스가 제대로 뜨는지, 무엇을 반영할지, 그리고 어느 줄을 누가, 언제, 왜 바꿨는지 확인하는 일입니다.
+한번 보더라도 제대로 봐야 합니다. 무엇이 바뀌었는지, 서비스가 제대로 뜨는지, 무엇을 반영할지, 그리고 어느 줄을 누가, 언제, 왜 바꿨는지 말입니다.
 
-그 일에 IDE 전체는 필요 없습니다. 그 Git 창과 실행 창, 그리고 가벼운 편집기면 됩니다.
+그러자고 메모리를 잔뜩 먹는 IDE를 통째로 켤 필요는 없습니다. 그 Git 창과 실행 창, 그리고 가벼운 편집기면 됩니다.
 
 **그래서 SlimStudio입니다.** 커밋 그래프, 줄 단위 blame, 나란히 보는 diff, 3-way 병합, 변경 목록, 대화형 리베이스까지 익숙한 기능에 실행 구성, Java·Node.js·Python·Go·Rust 디버거, 터미널, 검색을 더했습니다. 코드는 AI에게 맡기고, 히스토리는 직접 챙기세요.
 
