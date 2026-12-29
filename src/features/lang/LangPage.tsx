@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { rpc } from '@/api/client';
 import type { LangStatus } from '@/api/contract';
+import { host } from '@/host';
 import { tr } from '@/i18n';
 import { notifyError } from '@/state/notifications';
 import { currentProject, useProject } from '@/state/project';
@@ -21,9 +22,9 @@ const ABOUT = (): Record<LangStatus['server'], string> => ({
   typescript: tr('Part of TypeScript 7. Uses the one in the project when there is one', '随 TypeScript 7 提供，项目里有就用项目的'),
   python: tr('By Astral. Finds packages in the environment chosen for the project', 'Astral 出品，能找到项目所选环境里的包'),
   go: tr('The official Go language server', 'Go 官方的语言服务器'),
-  rust: tr('Added to your toolchain with rustup', '通过 rustup 装进你的工具链'),
+  rust: tr('Added to your toolchain with rustup. 0.7 to 2 GB of memory, more with many dependencies', '通过 rustup 装进你的工具链。约占 0.7～2 GB 内存，依赖越多占得越多'),
 });
-const SOURCE = () => ({ project: tr('from the project', '项目自带'), system: tr('installed on this computer', '本机已安装'), app: tr('installed by SlimStudio', '由 SlimStudio 安装') });
+const SOURCE = () => ({ project: tr('from the project', '项目自带'), system: host ? tr('installed on the server', '服务器上已安装') : tr('installed on this computer', '本机已安装'), app: tr('installed by SlimStudio', '由 SlimStudio 安装') });
 const size = (n: number) => (n > 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${Math.round(n / (1 << 20))} MB`);
 
 function stateText(s: LangStatus): string {
@@ -82,7 +83,7 @@ function Row({ s }: { s: LangStatus }) {
     setBusy(false);
   };
   const install = async () => {
-    const where = s.server === 'rust' ? tr('This changes your Rust toolchain:', '会改动你的 Rust 工具链：') : tr("It goes into the application's folder and nothing else on this computer is changed:", '装进本应用的目录，不改动电脑上的其他东西：');
+    const where = s.server === 'rust' ? tr('This changes your Rust toolchain:', '会改动你的 Rust 工具链：') : host ? tr("It goes into SlimStudio's folder on the server and nothing else there is changed:", '装进服务器上 SlimStudio 自己的目录，不改动其他东西：') : tr("It goes into the application's folder and nothing else on this computer is changed:", '装进本应用的目录，不改动电脑上的其他东西：');
     if (!(await confirm({ title: tr(`Install ${s.program}?`, `安装 ${s.program}？`), message: `${where}\n\n${s.plan}`, okText: tr('Install', '安装') }))) return false;
     return installServer(s);
   };
