@@ -105,12 +105,41 @@ test('在同一个窗口里换项目：标签、光标、终端都还在；项�
     await strip.locator('.project-live').waitFor();
     await shot(page, 'project-tabs');
 
+    // 换回来：中间不出现空白，开着的文件原样都在，删掉的那个也还开着（内容里会说明）。
+    const blank = page.evaluate(() => new Promise((done) => {
+      let seen = false;
+      const m = new MutationObserver(() => (seen ||= !document.querySelector('.shell')));
+      m.observe(document.body, { childList: true, subtree: true });
+      setTimeout(() => (m.disconnect(), done(seen)), 1500);
+    }));
     await strip.getByRole('tab').first().click();
-    await until(async () => (await tabs(page)).join() === 'a.js,b.js', 'files are back, the deleted one is skipped', 15000);
+    await until(async () => (await tabs(page)).join() === 'a.js,gone.js,b.js', 'files are back', 15000);
+    assert.equal(await blank, false, '界面空过一下');
     await page.locator('[data-editor-area] [role=tab][aria-selected=true]').getByText('a.js').waitFor();
     await page.locator('.statusbar').getByText('3:1').waitFor();
     await until(async () => (await text()).includes('still-here'), 'the same terminal', 15000);
     assert.equal(await page.locator('.terms-bar [role=tab]').count(), 1);
+
+    // 面板各开各的：第一个项目开着终端，第二个没有。
+    const shown = () => page.locator('[data-tool-window]:visible').evaluateAll((l) => l.map((e) => e.dataset.toolWindow).sort().join());
+    const first = await shown();
+    assert.ok(first.includes('terminal'), first);
+    await strip.getByRole('tab').nth(1).click();
+    await until(async () => (await project(page)) === path.basename(b), 'second again');
+    assert.ok(!(await shown()).includes('terminal'), await shown());
+    await page.keyboard.press('Alt+F12');
+    await until(async () => (await shown()).includes('terminal'), 'its own terminal');
+    // 有程序在运行也直接换，不打扰。
+    const id = await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project.id);
+    fs.writeFileSync(path.join(b, 'wait.js'), 'setInterval(() => {}, 1000);\n');
+    const item = await env().rpc('run.save', { project: id, shared: false, config: { id: '', name: 'wait', type: 'node', program: 'wait.js' } });
+    await env().rpc('run.start', { project: id, id: item.id, options: {} });
+    await strip.getByRole('tab').first().click();
+    await until(async () => (await project(page)) === path.basename(a), 'first again');
+    assert.equal(await dialog(page).count(), 0);
+    assert.equal(await shown(), first);
+    await until(async () => (await env().rpc('run.list', { project: id })).sessions.some((x) => x.phase !== 'exited'), 'still running');
+    for (const x of (await env().rpc('run.list', { project: id })).sessions) await env().rpc('run.stop', { session: x.id, force: true });
 
     // 关掉不在眼前的那个；只剩一个就收起来。
     await strip.getByRole('tab').nth(1).hover();
