@@ -6,6 +6,8 @@ pub struct D {
     pub env: TestEnv,
     pub id: String,
     pub dir: PathBuf,
+    /// 最近一次启动的配置。
+    started: std::sync::Mutex<Value>,
 }
 pub struct At<'a> {
     pub d: &'a D,
@@ -26,7 +28,7 @@ impl D {
             std::fs::write(p, text).unwrap();
         }
         let p = env.eng.register_project(&dir, vec![]);
-        Self { env, id: p.id.clone(), dir }
+        Self { env, id: p.id.clone(), dir, started: Default::default() }
     }
     pub fn file(&self, path: &str) -> Value {
         json!({"root": self.dir, "path": path})
@@ -45,6 +47,7 @@ impl D {
     }
     pub async fn start(&self, mut config: Value) {
         config["env"] = json!({"NO_COLOR": "1"});
+        *self.started.lock().unwrap() = config.clone();
         self.env.ok("run.start", json!({"project": self.id, "config": config, "options": {"debug": true}})).await;
     }
     pub async fn session(&self) -> Value {
@@ -68,8 +71,24 @@ impl D {
             tokio::time::sleep(Duration::from_millis(15)).await;
         }
     }
+    /// debugpy 另起一个辅助进程，写死了只等 30 秒，流水线的 Intel Mac 偶尔起不来那么快。用户的程序还没开始就退出了，再启动一次。
+    async fn start_again_if_too_slow(&self) {
+        let fresh = async || {
+            let s = self.session().await;
+            let slow = s["phase"] == "ended" && self.output().await.contains("timed out waiting for adapter to connect");
+            (slow || s["stop"]["seq"].is_u64()).then_some(slow)
+        };
+        if self.wait("stop", fresh).await {
+            eprintln!("debugpy was too slow to start, once more");
+            let config = self.started.lock().unwrap().clone();
+            self.start(config).await;
+        }
+    }
     /// 等到第 `after` 次之后的停下。
     pub async fn stopped(&self, after: u64) -> At<'_> {
+        if after == 0 {
+            self.start_again_if_too_slow().await;
+        }
         let s = self.wait("stop", async || Some(self.session().await).filter(|s| s["stop"]["seq"].as_u64().is_some_and(|q| q > after))).await;
         At { d: self, s: s["id"].as_str().unwrap().into(), seq: s["stop"]["seq"].as_u64().unwrap(), thread: s["stop"]["thread"].clone(), reason: s["stop"]["reason"].clone(), frame: 0 }
     }
