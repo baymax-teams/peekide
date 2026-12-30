@@ -13,6 +13,7 @@ use crate::util;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::future::Future;
 use std::path::PathBuf;
@@ -60,6 +61,8 @@ pub struct Session {
     /// 停掉其中一个时全组停止。
     linked: bool,
     port: Option<u16>,
+    /// 端口本来就被占着也照样启动的：连得上说明不了它好了没有，跑起来就算。
+    any_port: bool,
     url: Option<String>,
     debug: bool,
     started: i64,
@@ -175,8 +178,13 @@ pub struct Options {
     pub install_debugger: bool,
 }
 
+/// 每项配置一把锁，从停旧的一直拿到新的登记好。
+#[derive(Default)]
+struct Starting(Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>);
+
 /// 启动一项配置，返回新会话的编号。同一配置正在运行时先停掉旧的，除非允许多开。
 pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) -> Result<Vec<String>> {
+    let asked = util::now_ms();
     let mut plan = vec![];
     collect(p, item, None, false, &mut vec![], &mut plan)?;
     super::trust::check(p, plan.iter().map(|x| &x.0))?;
@@ -190,13 +198,28 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
             debugger::check(eng, p, &item.config).await?;
         }
     }
+    // 旧的停得慢时用户会再点一次。排着队来，不然旧的被当成“第二次停止”强杀，新的跑出两份。按编号排序，几组有重叠时不会互相等。
+    let mut keys: Vec<String> = plan.iter().filter(|x| !x.0.config.allow_parallel).map(|x| format!("{}/{}", p.id, x.0.config.id)).collect();
+    keys.sort();
+    keys.dedup();
+    let mut held = vec![];
+    for k in keys {
+        let lock = eng.state.get::<Starting>().0.lock().entry(k).or_default().clone();
+        held.push(lock.lock_owned().await);
+    }
     // 端口要等旧的停了才知道空不空。
     let mut ready = vec![];
+    let mut ids = vec![];
     for (item, group, linked) in plan {
+        // 排队期间前一次已经把它启动好了，这就是用户要的。
+        let debug = o.debug && debugger::debuggable(&item.config.target);
+        if let Some(s) = of_project(eng, &p.id).into_iter().find(|s| !item.config.allow_parallel && s.config.id == item.config.id && s.started >= asked && s.debug == debug && !s.ended() && !s.stop.is_cancelled()) {
+            ids.push(s.id.clone());
+            continue;
+        }
         let port = stop_old_and_pick_port(eng, p, &item.config, &o).await?;
         ready.push((item, group, linked, port));
     }
-    let mut ids = vec![];
     for (item, group, linked, port) in ready {
         let debug = o.debug && debugger::debuggable(&item.config.target);
         let env = proc::environment(true, []);
@@ -209,6 +232,7 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
             group,
             linked,
             port,
+            any_port: o.ignore_port,
             url,
             debug,
             started: util::now_ms(),
@@ -247,7 +271,8 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
                 }
             });
             if s.linked {
-                for x in of_project(&eng, &s.project).iter().filter(|x| x.group == s.group && !x.ended()) {
+                // 已经在收尾的不能再催，再催一次就是强杀。
+                for x in of_project(&eng, &s.project).iter().filter(|x| x.group == s.group && !x.ended() && !x.stop.is_cancelled()) {
                     stop(&eng, x, false);
                 }
             }
@@ -285,7 +310,9 @@ fn collect(p: &Project, item: Item, group: Option<String>, linked: bool, path: &
 async fn stop_old_and_pick_port(eng: &Arc<Engine>, p: &Project, c: &Config, o: &Options) -> Result<Option<u16>> {
     if !c.allow_parallel {
         for old in of_project(eng, &p.id).into_iter().filter(|s| s.config.id == c.id && !s.ended()) {
-            stop(eng, &old, false);
+            if !old.stop.is_cancelled() {
+                stop(eng, &old, false);
+            }
             let limit = old.grace() + Duration::from_secs(5);
             let _ = tokio::time::timeout(limit, async {
                 while !old.ended() {
@@ -447,7 +474,7 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
     if let Some(l) = &how {
         debug::begin(eng, &p.id, l, debug::session::Origin { run: s.id.clone(), out: s.out.clone() }, s.config.name.clone());
     }
-    if let Some(port) = s.port.filter(|_| !o.ignore_port) {
+    if let Some(port) = s.port.filter(|_| !s.any_port) {
         let (eng, s, proc) = (eng.clone(), s.clone(), proc.clone());
         tokio::spawn(async move {
             while proc.exit().is_none() && s.phase() == Phase::Running {
@@ -551,15 +578,20 @@ async fn service(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, item: It
         None => Box::pin(start(eng, p, item, Options::default())).await?,
     };
     for id in ids {
-        loop {
+        let mut told = false;
+        for n in 0u32.. {
             canceled(s)?;
             let x = get(eng, &id)?;
-            match x.phase() {
-                Phase::Ready => break,
-                Phase::Running if x.port.is_none() => break,
-                Phase::Exited | Phase::Stopping => return Err(RpcError::new("stepFailed", format!("“{name}” did not start")).with(json!({"command": name}))),
-                _ => tokio::time::sleep(Duration::from_millis(100)).await,
+            match (x.phase(), x.port.filter(|_| !x.any_port)) {
+                (Phase::Ready, _) | (Phase::Running, None) => break,
+                (Phase::Exited | Phase::Stopping, _) => return Err(RpcError::new("stepFailed", format!("“{name}” did not start")).with(json!({"command": name}))),
+                (Phase::Running, Some(port)) if n > 20 && !told => {
+                    told = true;
+                    s.out.push(Stream::Info, &format!("Waiting for “{name}” to listen on port {port}…\n"));
+                }
+                _ => {}
             }
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
     }
     Ok(())
@@ -572,7 +604,12 @@ pub fn stop(eng: &Arc<Engine>, s: &Arc<Session>, force: bool) {
     }
     let again = s.stop.is_cancelled();
     s.stop.cancel();
-    s.update(eng, |st| st.phase = Phase::Stopping);
+    s.update(eng, |st| {
+        // 它可能恰好在这一刻自己退出了，不能再改回“正在停止”。
+        if st.phase != Phase::Exited {
+            st.phase = Phase::Stopping;
+        }
+    });
     let p = s.current.lock().clone();
     if let Some(p) = p {
         if force || again {
@@ -609,6 +646,11 @@ pub async fn rebuild(eng: &Arc<Engine>, p: &Arc<Project>, id: &str) -> Result<()
         return Err(RpcError::new("buildFailed", out.text().trim().to_string()));
     }
     prepare.finish(&m, &out.text()).map(drop)
+}
+
+/// 项目关掉了：已经结束的会话连同输出（每个最多 10 MB）不再留着。
+pub fn project_closed(eng: &Engine, project: &str) {
+    eng.state.get::<Sessions>().0.lock().retain(|s| s.project != project || !s.ended());
 }
 
 /// 从列表移除已结束的会话。

@@ -311,6 +311,7 @@ async fn close(eng: &Arc<Engine>, id: &str, keep: Option<bool>) -> Result<()> {
         if !keep {
             crate::modules::terminal::close(eng, Some(id));
             crate::modules::debug::project_closed(eng, id).await;
+            crate::modules::run::session::project_closed(eng, id);
         }
         crate::modules::lang::close_project(eng, id).await;
         watch::sync(eng).await;

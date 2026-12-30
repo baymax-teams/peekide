@@ -502,3 +502,80 @@ async fn running_from_a_file_keeps_a_configuration() {
     t.env.ok("run.stop", json!({"session": again, "force": true})).await;
     t.until(&again, "exited").await;
 }
+
+/// 收到停止信号后要过一会儿才写完、退出的程序（流水线上都有 Node）。
+const SLOW: &str = "const fs = require('fs');\nconst [name, ms] = process.argv.slice(2);\nprocess.on('SIGINT', () => setTimeout(() => { fs.writeFileSync(name + '.saved', ''); process.exit(0); }, Number(ms)));\nsetInterval(() => {}, 1000);\nconsole.log('up');\n";
+fn slow(name: &str, ms: u32) -> Value {
+    json!({"name": name, "type": "node", "program": "p.js", "args": [name, ms.to_string()]})
+}
+impl R {
+    async fn up(&self, s: &Value) {
+        let end = Instant::now() + Duration::from_secs(60);
+        while !self.text(s).await.contains("up") {
+            assert!(Instant::now() < end, "{}", self.info(s).await);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+}
+
+/// 一组里先退完的那个，不能把还在收尾的强行结束。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_linked_group_keeps_its_grace() {
+    let r = R::new().await;
+    r.write("p.js", SLOW);
+    r.save(slow("fast", 0)).await;
+    r.save(slow("slow", 2000)).await;
+    let all = r.save(json!({"name": "all", "type": "compound", "configurations": ["fast", "slow"], "stopAll": true})).await;
+    let s = r.start(&all).await;
+    for x in &s {
+        r.up(x).await;
+    }
+    r.env.ok("run.stop", json!({"session": s[0]})).await;
+    r.until(&s[1], "exited").await;
+    assert!(r.dir.join("slow.saved").exists());
+}
+
+/// 旧的停得慢，又点了一次“重新运行”：旧的照样好好收尾，新的只有一份。
+#[tokio::test(flavor = "multi_thread")]
+async fn two_restarts_at_once_run_one() {
+    let r = R::new().await;
+    r.write("p.js", SLOW);
+    let id = r.save(slow("x", 1500)).await;
+    let first = r.start(&id).await[0].clone();
+    r.up(&first).await;
+    let (a, b) = tokio::join!(r.start(&id), async {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        r.start(&id).await
+    });
+    assert_eq!(a, b);
+    assert_ne!(a[0], first);
+    assert!(r.dir.join("x.saved").exists());
+    // 启动好之后再点，才是真的又重启一次。
+    r.up(&a[0]).await;
+    assert_ne!(r.start(&id).await, a);
+    peekide_core::modules::run::session::shutdown(&r.env.eng).await;
+}
+
+/// 依赖的服务是“端口被占也照样启动”的：跑起来就算好了，不能一直等。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_service_on_a_busy_port_does_not_block_the_next_one() {
+    let r = R::new().await;
+    r.write("p.js", SLOW);
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut db = slow("db", 0);
+    db["port"] = json!(taken.local_addr().unwrap().port());
+    let db = r.save(db).await;
+    let d = r.env.ok("run.start", json!({"project": r.id, "id": db, "options": {"ignorePort": true}})).await["sessions"][0].clone();
+    r.up(&d).await;
+    let mut main = shell("main", "echo hi");
+    main["before"] = json!([{"config": "db"}]);
+    let (code, text) = r.run(main).await;
+    assert_eq!((code, text.as_str()), (json!(0), "hi"));
+
+    // 真的关掉项目后，结束了的会话不再留着；还在跑的还在。
+    r.env.ok("project.close", json!({"project": r.id})).await;
+    r.env.ok("project.open", json!({"path": r.dir})).await;
+    let left: Vec<Value> = r.env.ok("run.list", json!({"project": r.id})).await["sessions"].as_array().unwrap().iter().map(|s| s["name"].clone()).collect();
+    assert_eq!(left, ["db"]);
+    peekide_core::modules::run::session::shutdown(&r.env.eng).await;
+}
