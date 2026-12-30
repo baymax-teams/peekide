@@ -132,6 +132,13 @@ impl At<'_> {
             Err(e) => json!(format!("{}: {}", e.code, e.message)),
         }
     }
+    /// 同一个值的另一页。
+    pub async fn page(&self, t: &Value, from: usize, count: usize) -> Value {
+        self.d.env.rpc("debug.table", self.with(json!({"ref": t["ref"], "from": from, "count": count}))).await.unwrap_or_else(|e| json!(e.code))
+    }
+    pub async fn drop_table(&self, t: &Value) {
+        self.d.env.ok("debug.dropTable", self.with(json!({"ref": t["ref"]}))).await;
+    }
     pub async fn frames(&self) -> Vec<Value> {
         self.d.env.ok("debug.frames", self.args()).await["frames"].as_array().unwrap().clone()
     }

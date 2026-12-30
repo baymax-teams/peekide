@@ -1,4 +1,4 @@
-// 在被调试的程序里运行，不留下任何东西。返回一个表格类的值的一页，JSON 文字。不触发取值方法。
+// 在被调试的程序里运行，不留下任何东西；翻页用的值由调试器留着，程序继续运行就放掉。返回一个表格类的值的一页，JSON 文字。不触发取值方法。
 ((x, start, count, width) => {
   const own = (o, k) => {
     const d = Object.getOwnPropertyDescriptor(o, k);

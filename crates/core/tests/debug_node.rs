@@ -405,5 +405,11 @@ console.log('done', rows.length); // @table
     assert_eq!(a.table("({ a: 1, b: 2 })", 1, 9).await["index"], json!(["b"]));
     assert_eq!(a.table("'text'", 0, 9).await, "notTable: String");
     assert_eq!(a.table("nope", 0, 9).await, "eval: ReferenceError: nope is not defined");
+    // 表达式只执行一次，翻页取的是同一个值；关掉就放掉。
+    let t = a.table("Array(300).fill(rows.push({}))", 0, 1).await;
+    assert_eq!((&t["rows"], &a.page(&t, 299, 9).await["rows"]), (&json!([["301"]]), &json!([["301"]])));
+    assert_eq!(a.eval("rows.length").await, "301");
+    a.drop_table(&t).await;
+    assert!(a.page(&t, 0, 1).await.is_string());
     a.resume().await;
 }

@@ -35,6 +35,19 @@ fn first_line(s: &str) -> &str {
     s.lines().next().unwrap_or_default()
 }
 
+/// 不是对象的值属于哪一类，用 JavaScript 里的叫法。
+pub fn kind_of(v: &Json) -> &str {
+    match v["type"].as_str().unwrap_or_default() {
+        "string" => "String",
+        "number" => "Number",
+        "boolean" => "Boolean",
+        "bigint" => "BigInt",
+        "symbol" => "Symbol",
+        "object" => "null",
+        t => t,
+    }
+}
+
 /// 函数只显示名字与参数。
 fn function(description: &str) -> String {
     let d = first_line(description).trim();

@@ -1,5 +1,5 @@
 # Runs inside the debugged program, in a namespace of its own: nothing is imported into or left in the user's code.
-# Any Python 3, and only ASCII here. Returns one page of a table-like value as JSON.
+# Any Python 3, and only ASCII here. `table` returns one page of a table-like value as JSON.
 class Raw:
     # The debugger shows strings quoted and escaped; an object it shows as is.
     def __init__(self, text):
@@ -7,6 +7,20 @@ class Raw:
 
     def __repr__(self):
         return self.text
+
+
+def held():
+    # In the debugger's own package, which every program it debugs has loaded.
+    import sys
+    return sys.modules['_pydevd_bundle'].__dict__.setdefault('_peekide_held', {})
+
+
+def hold(x, stop, n):
+    # Keeps the value for the next pages: evaluating again could give another one, and repeat what it does.
+    values = held()
+    for k in [k for k in values if k[0] != stop]:
+        del values[k]
+    values[stop, n] = x
 
 
 def table(x, start, count, width):

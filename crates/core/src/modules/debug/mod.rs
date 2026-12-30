@@ -16,7 +16,7 @@ use crate::types::FileId;
 use points::{Breakpoint, ExceptionPoint};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use session::{At, Debugger, Lang, Origin, Phase, Step};
+use session::{At, Debugger, Lang, Origin, Phase, Rows, Step};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -322,18 +322,33 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             let a: A = rpc::args(a)?;
             rpc::ok(session::get(eng, &a.at.session)?.text(a.at.at()?, &a.reference).await?)
         }
-        // 表格类的值的一页行。
+        // 表格类的值的一页行：第一次给表达式，之后给上次返回的 ref。
         "debug.table" => {
             #[derive(Deserialize)]
             struct A {
                 #[serde(flatten)]
                 at: FrameArgs,
+                #[serde(default)]
                 expression: String,
+                #[serde(rename = "ref")]
+                kept: Option<String>,
                 from: usize,
                 count: usize,
             }
             let a: A = rpc::args(a)?;
-            session::table(&*session::get(eng, &a.at.session)?, a.at.at()?, &a.expression, a.from, a.count).await
+            let of = a.kept.as_deref().map_or(Rows::Of(a.expression.trim()), Rows::Kept);
+            session::table(&*session::get(eng, &a.at.session)?, a.at.at()?, of, a.from, a.count).await
+        }
+        "debug.dropTable" => {
+            #[derive(Deserialize)]
+            struct A {
+                #[serde(flatten)]
+                at: FrameArgs,
+                #[serde(rename = "ref")]
+                kept: String,
+            }
+            let a: A = rpc::args(a)?;
+            rpc::ok(session::get(eng, &a.at.session)?.drop_table(a.at.at()?, &a.kept).await?)
         }
         "debug.hotSwap" => {
             #[derive(Deserialize)]

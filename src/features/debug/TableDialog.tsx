@@ -12,7 +12,6 @@ import type { Column } from '@/ui/list';
 import { oneLine } from './EvaluateDialog';
 import { at } from './store';
 import { evalError } from './values';
-import { hasEffects } from './variables';
 import './debug.css';
 
 interface Row {
@@ -22,12 +21,10 @@ interface Row {
 interface Shown {
   table: DebugTable;
   source: AsyncRowSource<Row>;
-  /** 翻页会把表达式再执行一遍，而且每次结果可能不同。 */
-  again: boolean;
+  /** 不再看了：让调试器放掉留着的值。 */
+  drop(): void;
 }
 const PAGE = 100;
-/** 每次要新的一页都得重新算一遍表达式。带调用的（`df.sample(500)`）每次结果可能不同，第一次就取到上限，超出的才翻页。 */
-const FIRST = 500;
 const rowsOf = (t: DebugTable): Row[] => t.rows.map((cells, i) => ({ index: t.index[i], cells }));
 
 /** 表头也要放得下，但一个很长的列名不该把别的列挤出去。 */
@@ -41,21 +38,20 @@ function tableError(e: unknown): string {
 }
 
 async function read(here: DebugAt, expression: string, onError: (e: unknown) => void): Promise<Shown> {
-  const page = (from: number, count: number) => rpc('debug.table', { ...here, expression, from, count });
-  const size = hasEffects(expression) ? FIRST : PAGE;
-  const table = await page(0, size);
+  const table = await rpc('debug.table', { ...here, expression, from: 0, count: PAGE });
+  const { ref } = table;
   let first: Row[] | null = rowsOf(table);
   const source = new AsyncRowSource<Row>({
-    pageSize: size, maxPages: (50 * PAGE) / size, onError,
+    pageSize: PAGE, maxPages: 50, onError,
     load: async (from, count) => {
-      if (from || !first) return rowsOf(await page(from, count));
+      if (from || !first) return rowsOf(await rpc('debug.table', { ...here, ref, from, count }));
       const rows = first;
       first = null;
       return rows;
     },
   });
   source.setView(1, table.total);
-  return { table, source, again: hasEffects(expression) && table.total > size };
+  return { table, source, drop: () => void rpc('debug.dropTable', { ...here, ref }).catch(() => {}) };
 }
 
 function TableDialog({ initial, close }: DialogProps<void> & { initial: string }) {
@@ -64,6 +60,7 @@ function TableDialog({ initial, close }: DialogProps<void> & { initial: string }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const turn = useRef(0);
+  const last = useRef<Shown | null>(null);
   const expression = text.trim();
   const run = async () => {
     const here = at();
@@ -73,15 +70,22 @@ function TableDialog({ initial, close }: DialogProps<void> & { initial: string }
     const fail = (e: unknown) => mine === turn.current && setError(tableError(e));
     try {
       const next = await read(here, expression, fail);
-      if (mine !== turn.current) return;
-      setShown(next);
+      if (mine !== turn.current) return next.drop();
+      last.current?.drop();
+      setShown((last.current = next));
       setError(null);
     } catch (e) {
       fail(e);
     }
     if (mine === turn.current) setBusy(false);
   };
-  useEffect(() => void run(), []);
+  useEffect(() => {
+    void run();
+    return () => {
+      turn.current++;
+      last.current?.drop();
+    };
+  }, []);
   const table = shown?.table;
   const columns = useMemo<Column<Row>[]>(
     () => [
@@ -96,7 +100,6 @@ function TableDialog({ initial, close }: DialogProps<void> & { initial: string }
   const size = table && [
     tr(`${table.type}: ${table.total} × ${table.width}`, `${table.type}：${table.total} 行 × ${table.width} 列`),
     ...(table.width > table.columns.length ? [tr(`the first ${table.columns.length} columns are shown`, `只显示前 ${table.columns.length} 列`)] : []),
-    ...(shown.again ? [tr('scrolling evaluates the expression again', '往下滚动会重新执行这个表达式')] : []),
   ].join(tr(', ', '，'));
   return (
     <Dialog

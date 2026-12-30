@@ -87,6 +87,8 @@ export interface DebugVar {
 }
 /** 表格类的值的一页。单元格都是给人看的文字，过长的截断。 */
 export interface DebugTable {
+  /** 留着的值的编号，翻页凭它取。只在这一次停下期间有效。 */
+  ref: string;
   type: string;
   /** 全部行数。 */
   total: number;
@@ -140,8 +142,10 @@ export interface DebugCommands {
   'debug.evaluate': { args: DebugAt & { expression: string; pure?: boolean }; result: DebugVar };
   'debug.setValue': { args: DebugAt & { target: string; expression: string }; result: DebugVar };
   'debug.text': { args: DebugAt & { ref: string }; result: string };
-  /** 取 [from, from + count) 行。Python、JavaScript 才有。错误码同 debug.evaluate，另有 notTable（message 为类型）。 */
-  'debug.table': { args: DebugAt & { expression: string; from: number; count: number }; result: DebugTable };
+  /** 取 [from, from + count) 行。第一次给表达式，之后给上次返回的 ref，不会再执行一遍。Python、JavaScript 才有。错误码同 debug.evaluate，另有 notTable（message 为类型）。 */
+  'debug.table': { args: DebugAt & ({ expression: string } | { ref: string }) & { from: number; count: number }; result: DebugTable };
+  /** 不再翻页了，放掉留着的值。 */
+  'debug.dropTable': { args: DebugAt & { ref: string }; result: null };
   /** 把重新编译过的类换进程序。build 为先编译；失败时 code=buildFailed。改动超出 JVM 允许的范围时说明原因。 */
   'debug.hotSwap': { args: { session: string; build?: boolean }; result: { classes: string[] } };
 }

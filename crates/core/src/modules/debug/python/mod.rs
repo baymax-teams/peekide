@@ -5,11 +5,12 @@ pub mod setup;
 
 use super::dap::{self, assignment, filled, log_message, outer, short, Conn, Dialect, Opening, Scope, Session};
 use super::points::Breakpoint;
-use super::session::{Fut, Lang, Origin, Reason, Var, TABLE_COLUMNS};
+use super::session::{Fut, Lang, Origin, Reason, Rows, Var, TABLE_COLUMNS};
 use crate::engine::Engine;
-use crate::error::RpcError;
+use crate::error::{Result, RpcError};
 use serde_json::{json, Value as Json};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
 
 pub fn start(eng: &Arc<Engine>, project: &str, origin: Option<Origin>, title: String, host: String, port: u16) -> Arc<Session> {
@@ -22,10 +23,14 @@ fn guarded(expression: &str, result: &str, failed: &str) -> String {
     let hex: String = expression.trim().bytes().map(|b| format!("{b:02x}")).collect();
     format!("(lambda d: (exec(\"try:\\n r = {result}(eval(bytes.fromhex('{hex}').decode(), g, l))\\nexcept Exception as e:\\n r = {failed}\", d), d['r'])[1])(dict(g=globals(), l=locals()))")
 }
-/// 取一页表格：小函数在它自己的命名空间里定义，不进用户的程序。表达式单独占一行，结尾有注释也不碍事。
-fn table(expression: &str, from: usize, count: usize) -> String {
+/// 在 `table.py` 的函数中间执行一句：它们在自己的命名空间 `g` 里定义，不进用户的程序。`x` 是表达式的值，它单独占一行，结尾有注释也不碍事。
+fn with_table(run: &str, x: &str) -> String {
     let hex: String = include_str!("table.py").bytes().map(|b| format!("{b:02x}")).collect();
-    format!("(lambda x, g: (exec(bytes.fromhex('{hex}').decode(), g), g['Raw'](g['table'](x, {from}, {count}, {TABLE_COLUMNS})))[1])((\n{expression}\n), {{}})")
+    format!("(lambda x, g: (exec(bytes.fromhex('{hex}').decode(), g), {run})[1])((\n{x}\n), {{}})")
+}
+/// 留着的值的编号：第几次停下、第几个。
+fn kept(id: &str) -> Result<(u64, u64)> {
+    id.split_once('.').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).ok_or_else(|| RpcError::invalid("Bad reference"))
 }
 /// 报错只留最后一行，前面是调试器自己的调用栈。
 fn last_line(e: RpcError, code: &str) -> RpcError {
@@ -161,16 +166,32 @@ impl Dialect for Python {
     fn evaluate<'a>(&'a self, c: &'a Conn, frame: i64, e: &'a str) -> Fut<'a, Json> {
         Box::pin(async move { c.evaluate(frame, e, if assignment(e).is_some() { "repl" } else { "watch" }).await.map_err(|e| last_line(e, "threw")) })
     }
-    fn table<'a>(&'a self, c: &'a Conn, frame: i64, expression: &'a str, from: usize, count: usize) -> Fut<'a, String> {
+    fn table<'a>(&'a self, c: &'a Conn, frame: i64, stop: u64, of: Rows<'a>, from: usize, count: usize) -> Fut<'a, (String, String)> {
         Box::pin(async move {
-            let r = c.evaluate(frame, &table(expression, from, count), "clipboard").await.map_err(|e| last_line(e, "threw"))?;
+            static SEQ: AtomicU64 = AtomicU64::new(1);
+            let (stop, n) = match of {
+                // 先算好留着：这一步出错，说明的写法与平常求值一样，也不必为此再执行一遍。
+                Rows::Of(e) => {
+                    let n = SEQ.fetch_add(1, Relaxed);
+                    c.evaluate(frame, &with_table(&format!("g['hold'](x, {stop}, {n})"), e), "watch").await.map_err(|e| last_line(e, "threw"))?;
+                    (stop, n)
+                }
+                Rows::Kept(id) => kept(id)?,
+            };
+            // 只有这种方式给出完整的文字；出错时报错也当成结果给回来。
+            let r = c.evaluate(frame, &with_table(&format!("g['Raw'](g['table'](g['held']()[{stop}, {n}], {from}, {count}, {TABLE_COLUMNS}))"), "None"), "clipboard").await?;
             let text = r["result"].as_str().unwrap_or_default();
-            if text.starts_with('{') {
-                return Ok(text.to_string());
+            if !text.starts_with('{') {
+                return Err(RpcError::new("threw", text));
             }
-            // 取完整文字时，调试器把报错也当成结果给回来，写法也不同：按平常的办法再求一遍，得到平常的说明。
-            self.evaluate(c, frame, expression).await?;
-            Err(RpcError::new("threw", text))
+            Ok((text.to_string(), format!("{stop}.{n}")))
+        })
+    }
+    fn drop_table<'a>(&'a self, c: &'a Conn, frame: i64, id: &'a str) -> Fut<'a, ()> {
+        Box::pin(async move {
+            let (stop, n) = kept(id)?;
+            c.evaluate(frame, &with_table(&format!("g['held']().pop(({stop}, {n}), None)"), "None"), "watch").await?;
+            Ok(())
         })
     }
     fn assign<'a>(&'a self, c: &'a Conn, frame: i64, target: &'a str, expression: &'a str) -> Fut<'a, Json> {

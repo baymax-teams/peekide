@@ -289,6 +289,24 @@ async fn values_as_tables() {
     assert_eq!(a.table("empty", 0, 9).await["total"], 0);
     assert_eq!(a.table("'text'", 0, 9).await, "notTable: str");
     assert_eq!(a.table("nope", 0, 9).await, "eval: NameError: name 'nope' is not defined");
+    // 表达式只执行一次，翻页取的是同一个值；出错的也不再执行第二遍。
+    let t = a.table("[len(rows.append({}) or rows)] * 300", 0, 2).await;
+    assert_eq!((&t["rows"], &t["total"]), (&json!([["301"], ["301"]]), &json!(300)));
+    assert_eq!(a.page(&t, 298, 9).await["rows"], json!([["301"], ["301"]]));
+    assert_eq!(a.table("(rows.append({}), nope)", 0, 9).await, "eval: NameError: name 'nope' is not defined");
+    assert_eq!(a.eval("len(rows)").await, "302");
+    // 同时看两份，各翻各的；关掉就放掉。
+    let u = a.table("[1, 2, 3]", 0, 1).await;
+    assert_eq!((&a.page(&u, 1, 1).await["rows"], &a.page(&t, 0, 1).await["rows"]), (&json!([["2"]]), &json!([["301"]])));
+    let held = async || a.eval("len(__import__('sys').modules['_pydevd_bundle']._peekide_held)").await;
+    a.drop_table(&t).await;
+    assert_eq!((a.page(&t, 0, 1).await, a.page(&u, 2, 1).await["rows"].clone()), (json!("threw"), json!([["3"]])));
+    a.drop_table(&u).await;
+    a.table("'text'", 0, 9).await;
+    // 前面几张没有关，留到下一次停下。
+    let left = held().await;
+    a.drop_table(&a.table("[1]", 0, 1).await).await;
+    assert_eq!(held().await, left);
     // 用户的程序里没有多出东西。
     assert_eq!((a.eval("'table' in dir()").await, a.eval("'reprlib' in globals()").await), ("False".into(), "False".into()));
 

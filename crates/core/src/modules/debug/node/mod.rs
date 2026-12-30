@@ -7,7 +7,7 @@ mod maps;
 mod value;
 
 use super::points::{self, Breakpoint};
-use super::session::{self, At, Base, Debugger, FrameInfo, Fut, Lang, Origin, Reason, Step, Var, TABLE_COLUMNS};
+use super::session::{self, At, Base, Debugger, FrameInfo, Fut, Lang, Origin, Reason, Rows, Step, Var, TABLE_COLUMNS};
 use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use crate::modules::files::index::Owner;
@@ -156,6 +156,21 @@ fn create(eng: &Arc<Engine>, project: &str, origin: Option<Origin>, title: Strin
     *s.me.lock() = Arc::downgrade(&s);
     session::register(eng, s.clone());
     s
+}
+
+/// 求值的结果；程序抛了异常就是出错。
+fn outcome(mut r: Json, pure: bool) -> Result<Json> {
+    let x = &r["exceptionDetails"];
+    if x.is_object() {
+        let d = x["exception"]["description"].as_str().or(x["exception"]["value"].as_str()).or(x["text"].as_str()).unwrap_or_default();
+        let line = d.lines().next().unwrap_or_default().to_string();
+        return Err(match line {
+            l if pure && l.contains("side-effect") => RpcError::new("notPure", "The expression calls methods"),
+            l if ["SyntaxError", "ReferenceError"].iter().any(|k| l.starts_with(k)) => RpcError::new("eval", l),
+            l => RpcError::new("threw", l),
+        });
+    }
+    Ok(r["result"].take())
 }
 
 impl Session {
@@ -577,18 +592,7 @@ impl Session {
         // 以花括号开头的是对象，不是语句块。
         let text = if text.starts_with('{') { format!("({text})") } else { text.to_string() };
         let r = t.cdp.call("Debugger.evaluateOnCallFrame", json!({"callFrameId": frame["callFrameId"], "expression": text, "objectGroup": "backtrace", "silent": true, "generatePreview": true, "throwOnSideEffect": pure, "timeout": 5000})).await;
-        let mut r = r.map_err(|e| if e.message.contains("terminated") { RpcError::new("eval", "The expression did not finish in time") } else { e })?;
-        let x = &r["exceptionDetails"];
-        if x.is_object() {
-            let d = x["exception"]["description"].as_str().or(x["exception"]["value"].as_str()).or(x["text"].as_str()).unwrap_or_default();
-            let line = d.lines().next().unwrap_or_default().to_string();
-            return Err(match line {
-                l if pure && l.contains("side-effect") => RpcError::new("notPure", "The expression calls methods"),
-                l if ["SyntaxError", "ReferenceError"].iter().any(|k| l.starts_with(k)) => RpcError::new("eval", l),
-                l => RpcError::new("threw", l),
-            });
-        }
-        Ok(r["result"].take())
+        outcome(r.map_err(|e| if e.message.contains("terminated") { RpcError::new("eval", "The expression did not finish in time") } else { e })?, pure)
     }
 
     async fn properties(&self, t: &Target, id: &str) -> Result<Json> {
@@ -975,13 +979,24 @@ impl Debugger for Session {
             Ok(v["value"].as_str().map(String::from).unwrap_or_else(|| value::show("", &v, "local", None).value))
         })
     }
-    fn table<'a>(&'a self, at: At, expression: &'a str, from: usize, count: usize) -> Fut<'a, String> {
+    fn table<'a>(&'a self, at: At, of: Rows<'a>, from: usize, count: usize) -> Fut<'a, (String, String)> {
         Box::pin(async move {
             let (t, f) = self.at(at)?;
-            let source = include_str!("table.js").trim_end();
-            let v = self.eval(&t, &f, &format!("({source})((\n{expression}\n), {from}, {count}, {TABLE_COLUMNS})"), false).await?;
-            Ok(v["value"].as_str().unwrap_or_default().to_string())
+            let id = match of {
+                Rows::Kept(id) => id.to_string(),
+                Rows::Of(e) => {
+                    t.st.lock().touched = true;
+                    let v = self.eval(&t, &f, &format!("(\n{e}\n)"), false).await?;
+                    v["objectId"].as_str().ok_or_else(|| RpcError::new("notTable", value::kind_of(&v)))?.to_string()
+                }
+            };
+            let args = json!([{"objectId": id}, {"value": from}, {"value": count}, {"value": TABLE_COLUMNS}]);
+            let r = t.cdp.call("Runtime.callFunctionOn", json!({"objectId": id, "functionDeclaration": include_str!("table.js").trim_end(), "arguments": args, "silent": true})).await?;
+            Ok((outcome(r, false)?["value"].as_str().unwrap_or_default().to_string(), id))
         })
+    }
+    fn drop_table<'a>(&'a self, at: At, kept: &'a str) -> Fut<'a, ()> {
+        Box::pin(async move { self.at(at)?.0.cdp.call("Runtime.releaseObject", json!({"objectId": kept})).await.map(|_| ()) })
     }
 }
 

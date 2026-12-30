@@ -349,10 +349,7 @@ pub trait Debugger: Send + Sync {
     fn detach(&self) -> Fut<'_, ()>;
     /// 程序已经退出。
     fn gone(&self);
-    /// 调试器是程序的父进程：停止信号要直接发给程序，退出码也由它转告。
-    fn hosts(&self) -> bool {
-        false
-    }
+    /// 调试器是程序的父进程时，退出码由它转告。
     fn exit_code(&self) -> Option<i32> {
         None
     }
@@ -366,8 +363,12 @@ pub trait Debugger: Send + Sync {
     fn set_value<'a>(&'a self, at: At, target: &'a str, expression: &'a str) -> Fut<'a, Var>;
     /// 对象的文字说明，或长字符串的完整内容。
     fn text<'a>(&'a self, at: At, reference: &'a str) -> Fut<'a, String>;
-    /// 表格类的值从 `from` 起的 `count` 行，JSON 文字，交给 [`table`] 解读。
-    fn table<'a>(&'a self, _at: At, _expression: &'a str, _from: usize, _count: usize) -> Fut<'a, String> {
+    /// 表格类的值从 `from` 起的 `count` 行，JSON 文字，交给 [`table`] 解读；另给出这个值的编号。
+    fn table<'a>(&'a self, _at: At, _of: Rows<'a>, _from: usize, _count: usize) -> Fut<'a, (String, String)> {
+        unsupported()
+    }
+    /// 不再翻页了，放掉留着的值。
+    fn drop_table<'a>(&'a self, _at: At, _kept: &'a str) -> Fut<'a, ()> {
         unsupported()
     }
     /// 重新编译并替换；返回换了哪些类。
@@ -376,16 +377,29 @@ pub trait Debugger: Send + Sync {
     }
 }
 
+/// 表格的行从哪里来。表达式只求值一次，算出的值由调试器留着，翻页凭编号再取：重算一遍的话，结果可能不同，副作用也会重复。
+#[derive(Clone, Copy)]
+pub enum Rows<'a> {
+    Of(&'a str),
+    Kept(&'a str),
+}
+
 /// 一次最多给多少行、多少列。
 const TABLE_ROWS: usize = 500;
 pub const TABLE_COLUMNS: usize = 200;
 
-pub async fn table(s: &dyn Debugger, at: At, expression: &str, from: usize, count: usize) -> Result<Json> {
-    let text = s.table(at, expression.trim(), from, count.min(TABLE_ROWS)).await?;
-    let v: Json = serde_json::from_str(&text).map_err(|e| RpcError::new("notTable", e.to_string()))?;
+pub async fn table(s: &dyn Debugger, at: At, of: Rows<'_>, from: usize, count: usize) -> Result<Json> {
+    let (text, kept) = s.table(at, of, from, count.min(TABLE_ROWS)).await?;
+    let mut v: Json = serde_json::from_str(&text).map_err(|e| RpcError::new("notTable", e.to_string()))?;
     match v["error"].as_str() {
-        Some(_) => Err(RpcError::new("notTable", v["type"].as_str().unwrap_or_default())),
-        None => Ok(v),
+        Some(_) => {
+            let _ = s.drop_table(at, &kept).await;
+            Err(RpcError::new("notTable", v["type"].as_str().unwrap_or_default()))
+        }
+        None => {
+            v["ref"] = json!(kept);
+            Ok(v)
+        }
     }
 }
 

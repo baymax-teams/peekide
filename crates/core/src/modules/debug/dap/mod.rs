@@ -5,7 +5,7 @@
 pub mod wire;
 
 use super::points::{self, Breakpoint, ExceptionPoint};
-use super::session::{self, At, Base, Debugger, FrameInfo, Fut, Lang, Origin, Reason, Step, Var};
+use super::session::{self, At, Base, Debugger, FrameInfo, Fut, Lang, Origin, Reason, Rows, Step, Var};
 use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use crate::modules::files::index::Owner;
@@ -79,8 +79,12 @@ pub trait Dialect: Send + Sync {
     fn enclosing(&self, lines: &[String], line: usize) -> Option<usize>;
 
     fn evaluate<'a>(&'a self, c: &'a Conn, frame: i64, expression: &'a str) -> Fut<'a, Json>;
-    fn table<'a>(&'a self, _c: &'a Conn, _frame: i64, _expression: &'a str, _from: usize, _count: usize) -> Fut<'a, String> {
-        super::session::unsupported()
+    /// 见 [`Debugger::table`]。`stop`：这是第几次停下。
+    fn table<'a>(&'a self, _c: &'a Conn, _frame: i64, _stop: u64, _of: Rows<'a>, _from: usize, _count: usize) -> Fut<'a, (String, String)> {
+        session::unsupported()
+    }
+    fn drop_table<'a>(&'a self, _c: &'a Conn, _frame: i64, _kept: &'a str) -> Fut<'a, ()> {
+        session::unsupported()
     }
     /// 修改 [`Var::set`] 指的那一处。
     fn assign<'a>(&'a self, c: &'a Conn, frame: i64, target: &'a str, expression: &'a str) -> Fut<'a, Json>;
@@ -708,9 +712,6 @@ impl Debugger for Session {
             Ok(())
         })
     }
-    fn hosts(&self) -> bool {
-        self.how.hosts()
-    }
     fn exit_code(&self) -> Option<i32> {
         *self.exit.lock()
     }
@@ -784,10 +785,16 @@ impl Debugger for Session {
             Ok(c.evaluate(f, reference, "clipboard").await?["result"].as_str().unwrap_or_default().to_string())
         })
     }
-    fn table<'a>(&'a self, at: At, expression: &'a str, from: usize, count: usize) -> Fut<'a, String> {
+    fn table<'a>(&'a self, at: At, of: Rows<'a>, from: usize, count: usize) -> Fut<'a, (String, String)> {
         Box::pin(async move {
             let (c, f) = self.at(at).await?;
-            self.how.table(&c, f, expression, from, count).await
+            self.how.table(&c, f, at.stop, of, from, count).await
+        })
+    }
+    fn drop_table<'a>(&'a self, at: At, kept: &'a str) -> Fut<'a, ()> {
+        Box::pin(async move {
+            let (c, f) = self.at(at).await?;
+            self.how.drop_table(&c, f, kept).await
         })
     }
 }
