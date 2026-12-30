@@ -10,6 +10,8 @@ import { colorOf } from './colors';
 import { onGeometry } from './events';
 import { clamp, lineAt, lineStart } from './lines';
 import { type TrackedRange, mapTracked, trackRange, trackedY } from './marks';
+import { attachSmoothWheel } from './smoothWheel';
+import { lineHeightFacet } from './spacers';
 import type { StripeMark } from './types';
 
 type Tracked = TrackedRange & { mark: StripeMark };
@@ -42,6 +44,7 @@ class ScrollTrack {
   thumb = document.createElement('div');
   offTheme: () => void;
   offGeometry: () => void;
+  offWheel: () => void;
   ro: ResizeObserver;
   /** 已绘制的标记，用于命中测试。 */
   hits: { y1: number; y2: number; t: Tracked }[] = [];
@@ -57,7 +60,7 @@ class ScrollTrack {
     view.dom.append(this.dom);
     this.dom.addEventListener('mousedown', this.onDown);
     this.dom.addEventListener('mousemove', this.onMove);
-    this.dom.addEventListener('wheel', this.onWheel, { passive: false });
+    this.offWheel = attachSmoothWheel(this.dom, { scroller: view.scrollDOM, lineHeight: () => view.state.facet(lineHeightFacet) });
     this.offGeometry = onGeometry(view, (e) => (e === 'scroll' ? this.onScroll() : this.schedule()));
     this.offTheme = useThemeKind.subscribe(() => this.schedule());
     this.ro = new ResizeObserver(() => this.schedule());
@@ -71,11 +74,6 @@ class ScrollTrack {
     this.dom.classList.add('ged-track--scrolling');
     clearTimeout(this.fade);
     this.fade = setTimeout(() => this.dom.classList.remove('ged-track--scrolling'), 900);
-  };
-
-  onWheel = (e: WheelEvent) => {
-    e.preventDefault();
-    this.view.scrollDOM.scrollTop += e.deltaMode === 1 ? e.deltaY * 20 : e.deltaY;
   };
 
   metrics() {
@@ -201,6 +199,7 @@ class ScrollTrack {
     this.offTheme();
     this.ro.disconnect();
     this.offGeometry();
+    this.offWheel();
     this.dom.remove();
   }
 }

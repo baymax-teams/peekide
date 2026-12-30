@@ -80,12 +80,13 @@ export function settingsPages(): Page[] {
       ],
     },
     {
-      id: 'editor', title: tr('Font', '字体'), parent: editor,
+      id: 'editor', title: tr('Font and Scrolling', '字体与滚动'), parent: editor,
       groups: [
         {
           fields: [
             { kind: 'text', path: 'appearance.editorFont', label: tr('Font:', '字体：'), placeholder: 'Geist Mono', comment: tr('Leave empty to use the built-in font', '留空则用内置字体') },
             { kind: 'number', path: 'appearance.editorFontSize', label: tr('Size:', '字号：'), min: 8, max: 40 },
+            { kind: 'check', path: 'ui.editor.smoothScrolling', label: tr('Smooth scrolling', '平滑滚动') },
           ],
         },
       ],

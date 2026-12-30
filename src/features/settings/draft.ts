@@ -38,6 +38,7 @@ const UI_DEFAULTS = {
   'vcs.history.diffPreviewAtBottom': false,
   'shell.projectColors': false,
   'shell.mainMenu': 'hamburger',
+  'editor.smoothScrolling': true,
   'doNotAsk.openProject': '',
   'shell.closeWindow': '',
   'update.autoCheck': true,

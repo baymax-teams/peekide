@@ -2,6 +2,26 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
+## 0.7.2
+
+- Project tree: folders that contain only one folder are shown as one row, and packages read like `com.example.shop`. Can be turned off under View Options in the header of the Project window
+- Maven: the refresh button is now Update Dependencies. It checks the repositories for newer snapshots and missing packages, and the next run uses the result. Changes to pom.xml were always picked up on their own
+- Tool windows are in a new order: Project, Commit, Structure, AI Review and Find at the top; Run, Debug, Terminal and Git at the bottom. Find now opens on the left, with the preview below the results; make it wider or let it float to have them side by side
+- Editors and diffs scroll smoothly on Windows: one notch of the wheel moves three lines instead of about five, with a short transition, also over Remote Desktop, where Windows turns such transitions off. Can be turned off under Editor | Font and Scrolling
+- New icons for Maven and Notifications
+- Fixed: the settings button sat in the corner of the window when project tabs or a separate main menu are shown
+- Fixed: in the folder dialog of the web version, a path typed before the server's folder list arrived was ignored
+
+---
+
+- 文件树：只有一个子目录的各层并成一行，包名显示成 `com.example.shop`。不习惯可以关掉，在“项目”窗口标题栏的“视图选项”里
+- Maven：刷新按钮改成了“更新依赖”。它会联网检查有没有更新的快照版本和缺少的包，下次运行就用新的。改了 pom.xml 一直会自动读取，不用点
+- 工具窗口换了次序：上面是项目、提交、结构、AI 审查、查找，下面是运行、调试、终端、Git。“查找”改在左边打开，预览在结果下面；拉宽或改成浮动，就是左右两栏
+- Windows 上编辑器和差异窗口改为平滑滚动：滚轮一格走三行（以前大约五行），带很短的过渡；远程桌面里也一样，Windows 在那里会关掉这类过渡。可以在“编辑器 › 字体与滚动”里关掉
+- Maven 和通知换了新图标
+- 修复：显示项目标签或主菜单单独占一行时，设置按钮贴在窗口的角上
+- 修复：网页版选目录时，服务器的目录还没列出来就填好路径，按确定没有反应
+
 ## 0.7.1
 
 - Project tabs: switching is immediate, without the window going blank. Each project keeps its own panels, files, cursor positions, log and terminals, and programs keep running without a question. The tabs moved to the top row, next to the menu

@@ -17,3 +17,4 @@ export { type RangePair, alignmentSpacers, rangeFor, transferLine } from './sync
 export type * from './types';
 export type { ReadOnlyNotice } from './visuals';
 export { DIVIDER_WIDTH } from './waveStep';
+export { attachSmoothWheel } from './smoothWheel';

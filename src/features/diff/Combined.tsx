@@ -2,7 +2,9 @@
 import { type Ref, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { tr } from '@/i18n';
 import type { DiffFile } from '@/services';
+import { getSettings } from '@/state/settings';
 import { FileIcon, IconButton, cx } from '@/ui';
+import { attachSmoothWheel, lineHeightOf } from '@/ui/editor';
 import type { Dir } from './controller';
 import { docKey } from './doc';
 import { FileDiff, type FileDiffProps, type FileInfo } from './FileDiff';
@@ -131,6 +133,9 @@ export function CombinedDiff(p: Props) {
     [later],
   );
   useEffect(() => () => observer.disconnect(), [observer]);
+
+  // 各文件的编辑器都是全高的，滚的是外面这一层。
+  useEffect(() => attachSmoothWheel(box.current!, { lineHeight: () => lineHeightOf(getSettings().appearance.editorFontSize) }), []);
 
   // ── 选择与导航 ──
   const own = useRef(index);

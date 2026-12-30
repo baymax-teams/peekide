@@ -20,6 +20,7 @@ import { clamp, lineAt, lineEnd, lineStart, pasteAsLf } from './lines';
 import { type LineStatusCallbacks, adjacentStatus, currentWork, lineStatusExtension, lineStatusField, rollbackStatuses, setLineStatus, statusesInSelection } from './lineStatus';
 import { marksExtension, selectedLines, setInlineMarks, setLineMarks, showCaretRow } from './marks';
 import { scrollTrack, setStripes, stripeState } from './scrollbar';
+import { smoothWheel } from './smoothWheel';
 import { openFind, openReplace, searchExtension } from './search';
 import { lineHeightFacet, setSpacers, spacersExtension } from './spacers';
 import type { GutterSlot, InlineMark, LineMark, LineNumberColumn, LineRange, Spacer, StripeMark } from './types';
@@ -265,6 +266,7 @@ export function CodeEditor(props: CodeEditorProps) {
         keymap.of(editorKeymap),
         tooltips({ position: 'absolute' }),
         geometryEvents,
+        smoothWheel,
         c.language.of([]),
         c.extra.of(latest.current.extensions ?? []),
         EditorView.updateListener.of((u) => {

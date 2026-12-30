@@ -3,9 +3,9 @@
  * 主侧滚动时在同一事件中同步写入从侧并派发 scroll，保证各侧与分隔条在同一帧更新。
  */
 import type { EditorView } from '@codemirror/view';
-import { isMac } from '@/platform';
 import { flushScroll, onGeometry } from './events';
 import { lineAtY, lineBottom, lineTop } from './lines';
+import { Glide, wheelStep } from './smoothWheel';
 import { lineHeightFacet } from './spacers';
 import { type RangePair, type ScrollGeometry, anchorOffset, syncedScrollTop, targetOffsets } from './syncScrollMath';
 import type { LineRange } from './types';
@@ -27,7 +27,6 @@ const geometry = (view: EditorView): ScrollGeometry => ({
 });
 
 const JUMP_MS = 150;
-const WHEEL_MS = 120;
 const ease = (t: number) => 1 - (1 - t) ** 3;
 
 export class SyncScroller {
@@ -36,13 +35,14 @@ export class SyncScroller {
   private master = 0;
   private busy = 0;
   private frame = 0;
-  private wheelGoal: { index: number; to: number } | null = null;
+  private glides: readonly Glide[];
 
   constructor(
     readonly views: readonly EditorView[],
     readonly opts: SyncScrollOptions,
   ) {
     this.settled = views.map((v) => ({ top: v.scrollDOM.scrollTop, left: v.scrollDOM.scrollLeft }));
+    this.glides = views.map((v) => new Glide(v.scrollDOM, () => flushScroll(v)));
     views.forEach((v, i) => {
       this.offs.push(onGeometry(v, (e) => (e === 'scroll' ? this.onScroll(i) : this.onLayout())));
       this.offs.push(this.attachWheel(v.scrollDOM, i));
@@ -74,7 +74,7 @@ export class SyncScroller {
 
   /** 折叠、软换行、编辑改变高度后，让从侧重新对准最近的主侧。 */
   private onLayout() {
-    if (this.busy || this.frame || !this.enabled) return;
+    if (this.busy || this.frame || this.glides.some((g) => g.goal !== null) || !this.enabled) return;
     // 都停在顶部时不对齐，否则首行附近的差异会被移出视野。
     if (this.views.every((v) => v.scrollDOM.scrollTop < 1)) return;
     this.propagate(this.master, false, true);
@@ -157,7 +157,7 @@ export class SyncScroller {
   cancelAnimation() {
     cancelAnimationFrame(this.frame);
     this.frame = 0;
-    this.wheelGoal = null;
+    this.glides.forEach((g) => g.stop());
   }
 
   /**
@@ -169,48 +169,31 @@ export class SyncScroller {
       if (e.ctrlKey || e.defaultPrevented) return;
       const target = this.views[index].scrollDOM;
       if (!this.enabled && el === target) return;
-      const unit = e.deltaMode === 1 ? this.views[index].state.facet(lineHeightFacet) : e.deltaMode === 2 ? target.clientHeight : 1;
-      let dx = e.deltaX * unit;
-      let dy = e.deltaY * unit;
-      if (e.shiftKey && !dx) [dx, dy] = [dy, 0];
-      // 触控板斜向滑动时锁定主轴，与系统行为一致。
-      if (Math.abs(dy) >= Math.abs(dx)) dx = 0;
-      else dy = 0;
+      const { dx, dy, notched } = wheelStep(e, this.views[index].state.facet(lineHeightFacet), target.clientHeight);
       const maxY = target.scrollHeight - target.clientHeight;
       const maxX = target.scrollWidth - target.clientWidth;
-      const from = this.wheelGoal?.index === index ? this.wheelGoal.to : target.scrollTop;
+      const from = this.glides[index].goal ?? target.scrollTop;
       const canY = dy && (dy < 0 ? from > 0 : from < maxY - 0.5);
       const canX = dx && (dx < 0 ? target.scrollLeft > 0 : target.scrollLeft < maxX - 0.5);
       if (!canY && !canX) return;
       e.preventDefault();
       const goal = Math.max(0, Math.min(maxY, from + dy));
       if (canX) target.scrollLeft += dx;
-      // 传统滚轮每格跳动约 100px，需要补间；触控板的增量本身已平滑。
-      else if (!isMac && Math.abs(dy) >= 50) this.glide(index, goal);
-      else {
+      else if (notched) {
+        // 换到另一侧滚时，这一侧不能还在滑。
+        this.glides.forEach((g, i) => i !== index && g.stop());
+        cancelAnimationFrame(this.frame);
+        this.frame = 0;
+        return this.glides[index].to(goal);
+      } else {
         this.cancelAnimation();
         target.scrollTop = goal;
       }
       flushScroll(this.views[index]);
     };
-    el.addEventListener('wheel', onWheel, { passive: false });
-    return () => el.removeEventListener('wheel', onWheel);
-  }
-
-  private glide(index: number, to: number) {
-    this.cancelAnimation();
-    this.wheelGoal = { index, to };
-    const view = this.views[index];
-    const start = view.scrollDOM.scrollTop;
-    const t0 = performance.now();
-    const tick = (now: number) => {
-      const p = Math.min(1, Math.max(0, (now - t0) / WHEEL_MS));
-      this.frame = p < 1 ? requestAnimationFrame(tick) : 0;
-      view.scrollDOM.scrollTop = start + (to - start) * ease(p);
-      if (p >= 1) this.wheelGoal = null;
-      flushScroll(view);
-    };
-    this.frame = requestAnimationFrame(tick);
+    // 捕获阶段：先于编辑器自己的滚轮处理（`smoothWheel`），那边看到已处理就不再动。
+    el.addEventListener('wheel', onWheel, { passive: false, capture: true });
+    return () => el.removeEventListener('wheel', onWheel, { capture: true });
   }
 
   destroy() {

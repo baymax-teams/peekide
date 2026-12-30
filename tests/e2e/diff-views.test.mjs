@@ -144,7 +144,7 @@ it('三栏切到两栏后仍同步滚动，跳转作用于显示的两侧', () =
         await editor(page, 'left').locator('.cm-scroller').evaluate((e) => (e.scrollTop = 0));
         await until(async () => (await scrolls()).every((y) => y === 0), `${mode}: top`);
         await editor(page, 'left').locator('.cm-scroller').hover();
-        await page.mouse.wheel(0, 1500);
+        await page.mouse.wheel(0, 2500);
         await until(async () => (await scrolls()).every((y) => y > 1000), `${mode}: scrolled together`);
         if (mode === 'Left and Middle') continue;
         await page.evaluate(async () => (await import('/src/features/diff/controller.ts')).activeDiff().api.goTo(2));

@@ -66,6 +66,37 @@ test('Markdown：预览、图片、链接、跟随滚动、切换显示方式', 
     await page.locator('.statusbar').getByText('3:1').waitFor();
   }));
 
+test('滚轮一格走三行，平滑到位；系统关了动画（远程桌面里就是）也一样；可以关掉', { skip: process.platform === 'darwin' && 'macOS 用系统自己的滚动' }, () =>
+  withFile('编辑 滚动', 'README.md', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.getByRole('button', { name: 'Editor Only' }).click();
+    const scroller = page.locator('[data-editor-active] .cm-scroller').first();
+    const line = await page.locator('[data-editor-active] .cm-line').nth(1).evaluate((e) => e.getBoundingClientRect().height);
+    /** 滚一下，记下每一帧停在哪里。 */
+    const wheel = async (dy) => {
+      await scroller.evaluate((e) => {
+        window.__tops = [e.scrollTop];
+        const watch = () => (window.__tops.at(-1) !== e.scrollTop && window.__tops.push(e.scrollTop), (window.__watch = requestAnimationFrame(watch)));
+        watch();
+      });
+      await scroller.hover();
+      await page.mouse.wheel(0, dy);
+      await page.waitForTimeout(700);
+      return page.evaluate(() => (cancelAnimationFrame(window.__watch), window.__tops));
+    };
+    const down = await wheel(100);
+    assert.ok(Math.abs(down.at(-1) - 3 * line) <= 1, `${down} / ${line}`);
+    assert.ok(down.length >= 4, `中间有过渡：${down}`);
+    const up = await wheel(-300);
+    assert.equal(up.at(-1), 0);
+    assert.ok(up.length >= 4, `${up}`);
+
+    await page.evaluate(async () => (await import('/src/state/settings.ts')).setUiState('editor.smoothScrolling', false));
+    const jump = await wheel(100);
+    assert.equal(jump.length, 2, `一步到位：${jump}`);
+    assert.ok(Math.abs(jump.at(-1) - 3 * line) <= 1);
+  }));
+
 test('Java：结构窗口跳转、折叠、成对括号、补全、复制行', () =>
   withFile('编辑 辅助', 'src/A.java', async ({ page, text }) => {
     await action(page, 'toolWindow.structure');

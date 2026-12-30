@@ -15,6 +15,7 @@ import { minimalChange } from './edits';
 import { geometryEvents } from './events';
 import { pasteAsLf } from './lines';
 import { scrollTrack } from './scrollbar';
+import { smoothWheel } from './smoothWheel';
 import { rightMarginLine } from './visuals';
 import './editor.css';
 import './commitMessage.css';
@@ -265,6 +266,7 @@ export function CommitMessageEditor(props: CommitMessageEditorProps) {
           config.current!.of(configExt()),
           scrollTrack,
           geometryEvents,
+          smoothWheel,
           EditorView.updateListener.of((u) => {
             const cur = u.state.field(checks).problems;
             if (cur !== u.startState.field(checks).problems) latest.current.onProblems?.(cur);
