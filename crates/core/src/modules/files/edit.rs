@@ -146,14 +146,48 @@ async fn one(eng: &Arc<Engine>, p: &Arc<Project>, i: &Pair, from: PathBuf, to: P
         }
     }
     blocking(move || match std::fs::rename(&from, &to) {
-        // 目标在另一个磁盘上：先完整复制，成功后才删除原件。
-        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {
-            copy_tree(&from, &to)?;
-            if std::fs::symlink_metadata(&from)?.is_dir() { std::fs::remove_dir_all(&from) } else { std::fs::remove_file(&from) }
-        }
+        Err(e) if e.kind() == io::ErrorKind::CrossesDevices => across(&from, &to),
         r => r,
     })
     .await
+}
+
+/// 移到另一个磁盘：先一样不少地复制过去，成功后才删除原件；中途失败就清掉复制了一半的，原件不动。
+fn across(from: &Path, to: &Path) -> io::Result<()> {
+    if exists(to) {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    let remove = |p: &Path| if std::fs::symlink_metadata(p)?.is_dir() { std::fs::remove_dir_all(p) } else { std::fs::remove_file(p) };
+    if let Err(e) = copy_whole(from, to) {
+        let _ = remove(to);
+        return Err(e);
+    }
+    remove(from)
+}
+
+/// 连 `.git`、链接、目录权限一起复制。原件随后要删除，漏掉的就再也找不回来，所以任何一样复制不了都算失败。
+fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
+    let meta = std::fs::symlink_metadata(from)?;
+    if meta.is_symlink() {
+        let target = std::fs::read_link(from)?;
+        #[cfg(unix)]
+        return std::os::unix::fs::symlink(target, to);
+        #[cfg(windows)]
+        {
+            let made = if std::fs::metadata(from).is_ok_and(|m| m.is_dir()) { std::os::windows::fs::symlink_dir(target, to) } else { std::os::windows::fs::symlink_file(target, to) };
+            // 没开“开发人员模式”时建不了链接。
+            return made.map_err(|e| io::Error::new(e.kind(), format!("Cannot recreate the link {}: {e}", from.display())));
+        }
+    }
+    if !meta.is_dir() {
+        return std::fs::copy(from, to).map(drop);
+    }
+    std::fs::create_dir(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        copy_whole(&e.path(), &to.join(e.file_name()))?;
+    }
+    std::fs::set_permissions(to, meta.permissions())
 }
 
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
@@ -215,4 +249,58 @@ pub async fn delete(eng: &Arc<Engine>, p: &Arc<Project>, files: Vec<FileId>) -> 
     files.iter().for_each(|f| local::note_gone(eng, &f.root, &f.path));
     notify(eng, p, &files.iter().collect::<Vec<_>>());
     r
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 流水线与本机都不一定有第二块磁盘，直接测跨磁盘时走的那一段。
+    #[test]
+    fn moving_across_disks_keeps_everything() {
+        let d = tempfile::tempdir().unwrap();
+        let (from, to) = (d.path().join("libs"), d.path().join("moved"));
+        for (p, t) in [("inner/.git/HEAD", "ref"), ("inner/.git/objects/ab/cd", "x"), ("inner/a.txt", "a"), ("空/里/b.txt", "b")] {
+            std::fs::create_dir_all(from.join(p).parent().unwrap()).unwrap();
+            std::fs::write(from.join(p), t).unwrap();
+        }
+        let read_only = from.join("inner/.git/objects/ab/cd");
+        let mut locked = std::fs::metadata(&read_only).unwrap().permissions();
+        locked.set_readonly(true);
+        std::fs::set_permissions(&read_only, locked).unwrap();
+        across(&from, &to).unwrap();
+        assert!(!exists(&from));
+        assert_eq!(std::fs::read_to_string(to.join("inner/.git/objects/ab/cd")).unwrap(), "x");
+        assert_eq!(std::fs::read_to_string(to.join("空/里/b.txt")).unwrap(), "b");
+
+        // 目标已经在了：两边都不动。
+        std::fs::create_dir_all(&from).unwrap();
+        assert_eq!(across(&from, &to).unwrap_err().kind(), io::ErrorKind::AlreadyExists);
+        assert!(exists(&from) && exists(&to.join("inner/a.txt")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_failed_move_leaves_the_original_and_no_half_copy() {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let d = tempfile::tempdir().unwrap();
+        let (from, to) = (d.path().join("a"), d.path().join("b"));
+        std::fs::create_dir_all(from.join("sub")).unwrap();
+        std::fs::write(from.join("run.sh"), "x").unwrap();
+        std::fs::set_permissions(from.join("sub"), std::fs::Permissions::from_mode(0o750)).unwrap();
+        symlink("run.sh", from.join("link")).unwrap();
+        symlink("nowhere", from.join("broken")).unwrap();
+        across(&from, &to).unwrap();
+        assert_eq!(std::fs::read_link(to.join("link")).unwrap(), Path::new("run.sh"));
+        assert_eq!(std::fs::read_link(to.join("broken")).unwrap(), Path::new("nowhere"));
+        assert_eq!(std::fs::metadata(to.join("sub")).unwrap().permissions().mode() & 0o777, 0o750);
+
+        // 读不了的文件：以 root 身份运行时拦不住，跳过。
+        std::fs::set_permissions(to.join("run.sh"), std::fs::Permissions::from_mode(0)).unwrap();
+        if std::fs::read(to.join("run.sh")).is_ok() {
+            return;
+        }
+        assert!(across(&to, &from).is_err());
+        assert!(!exists(&from) && exists(&to.join("run.sh")));
+    }
 }
