@@ -272,6 +272,7 @@ pub async fn open(eng: &Arc<Engine>, path: &Path) -> Result<ProjectInfo> {
     let _ = recent::remember(eng, &p);
     watch::sync(eng).await;
     autofetch::ensure_started(eng);
+    crate::modules::debug::project_opened(eng, &p);
     Ok(after)
 }
 

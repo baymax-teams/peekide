@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { type PathSink, connectorPath, fillPath, normalizeEdge, visibleSlice } from './dividerGeometry';
 import { updateRangeOnModification } from './lines';
-import { type RangePair, type ScrollGeometry, alignmentSpacers, anchorOffset, rangeFor, syncedScrollTop, targetOffsets, transferLine } from './syncScrollMath';
+import { type RangePair, type ScrollGeometry, alignmentSpacers, anchorOffset, rangeFor, syncedScrollTop, targetOffsets } from './syncScrollMath';
 
 const pairs: RangePair[] = [
   { left: [10, 10], right: [10, 14] },
@@ -25,13 +25,6 @@ describe('滚动映射', () => {
     expect(rangeFor(pairs, 23, true, 60, 63)).toEqual({ m1: 20, m2: 26, s1: 24, s2: 24 });
     expect(rangeFor(pairs, 23, false, 63, 60)).toEqual({ m1: 14, m2: 24, s1: 10, s2: 20 });
     expect(rangeFor(pairs, 50, true, 60, 63)).toEqual({ m1: 42, m2: 60, s1: 45, s2: 63 });
-  });
-  it('行转换在较短一侧截断', () => {
-    const r = { m1: 20, m2: 26, s1: 24, s2: 24 };
-    expect(transferLine(20, r)).toBe(24);
-    expect(transferLine(23, r)).toBe(24);
-    expect(transferLine(26, r)).toBe(24);
-    expect(transferLine(28, r)).toBe(26);
   });
   it.each([true, false])('滚动单调、连续，且块间等速（主侧为左=%s）', (left) => {
     const [m, s] = left ? [uniform(60), uniform(63)] : [uniform(63), uniform(60)];

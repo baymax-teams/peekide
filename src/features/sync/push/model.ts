@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import type { StoreApi, UseBoundStore } from 'zustand';
 import { rpc, toRpcError } from '@/api/client';
-import type { Hash, PushPreview, PushSpec, PushTarget, RepoInfo, Root } from '@/api/contract';
+import type { PushPreview, PushSpec, PushTarget, RepoInfo, Root } from '@/api/contract';
 import { tr } from '@/i18n';
 import { sourceName } from './texts';
 
@@ -188,7 +188,3 @@ export class PushModel {
   }
 }
 
-export interface CommitRef {
-  root: Root;
-  hash: Hash;
-}

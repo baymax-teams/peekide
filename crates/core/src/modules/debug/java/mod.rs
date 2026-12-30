@@ -356,7 +356,7 @@ impl Session {
     pub async fn sync(&self) -> Result<()> {
         let _g = self.binding.lock().await;
         let jvm = self.jvm()?;
-        let all = points::get(&*self.base.project()?);
+        let all = self.base.points()?;
         let mine = self.base.breakpoints()?;
         let (old, gone) = {
             let mut st = self.st.lock();

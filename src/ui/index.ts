@@ -1,5 +1,5 @@
 /** 基础控件统一出口。列表、树、编辑器分别从 '@/ui/list'、'@/ui/tree'、'@/ui/editor' 引入。 */
-export { Icon, FileIcon, fileIcon, hasIcon, useThemeKind } from './Icon';
+export { Icon, FileIcon, fileIcon, useThemeKind } from './Icon';
 export type { IconProps } from './Icon';
 export { Button, IconButton, SplitButton } from './Button';
 export type { ButtonProps, IconButtonProps, SplitButtonProps } from './Button';
@@ -26,7 +26,7 @@ export type { TipOptions } from './Tooltip';
 export { Popup } from './Popup';
 export type { Anchor, PopupProps } from './Popup';
 export type { Placement } from './position';
-export { MenuButtonPopup, closeMenu, openContextMenu, openMenuAt } from './Menu';
+export { MenuButtonPopup, openContextMenu, openMenuAt } from './Menu';
 export type { MenuOptions } from './Menu';
 export type { MenuActionRef, MenuEntry, MenuHeader, MenuItem, MenuSubmenu } from './menuModel';
 export { ListPopup, choose } from './ListPopup';
@@ -34,7 +34,7 @@ export type { ChooseOptions, ListItem, ListPopupProps } from './ListPopup';
 export { Highlighted } from './Highlighted';
 export { match } from './matcher';
 export type { Match, Range } from './matcher';
-export { Dialog, DialogHost, isModalOpen, useCloseDialog } from './Dialog';
+export { Dialog, DialogHost, isModalOpen } from './Dialog';
 export type { DialogButton, DialogFrameProps } from './Dialog';
 export { confirm, messageBox, prompt } from './messages';
 export type { ConfirmOptions, DoNotAsk, MessageType, PromptOptions } from './messages';

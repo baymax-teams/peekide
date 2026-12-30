@@ -17,6 +17,9 @@ export interface VarNode extends TreeNodeLike<VarNode> {
 /** 展开后的内容；键为节点编号。 */
 export type Loaded = ReadonlyMap<string, DebugVar[]>;
 
+/** 再算一遍可能有别的后果：里面有调用或赋值。 */
+export const hasEffects = (expression: string) => /\(|\+\+|--|(^|[^=!<>])=(?![=>])/.test(expression);
+
 const pathOf = (parent: VarNode | null, v: DebugVar): string | undefined => {
   if (v.path !== undefined) return v.path;
   // 其余的是按 Java 的写法拼；调试器自己会给路径时，没给就是写不出。

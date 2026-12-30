@@ -190,19 +190,6 @@ export function shiftChunks<T extends Pick<Chunk, 'left' | 'right' | 'damaged'>>
   });
 }
 
-/** 两段文本之间的一处行级编辑，用于没有编辑器事务可用时。 */
-export function textEdit(before: string, after: string): LineEdit | null {
-  if (before === after) return null;
-  const a = splitLines(before);
-  const b = splitLines(after);
-  const max = Math.min(a.length, b.length);
-  let p = 0;
-  while (p < max && a[p] === b[p]) p++;
-  let q = 0;
-  while (q < max - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
-  return { start: p, end: a.length - q, shift: b.length - a.length };
-}
-
 // ── 导航（规则同 PrevNextDifferenceIterableBase）──
 
 export const canGoNext = (ranges: readonly LineRange[], line: number, lastLine: number) => line < lastLine && ranges.length > 0 && ranges[ranges.length - 1][0] > line;

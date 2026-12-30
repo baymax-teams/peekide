@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { expect, it } from 'vitest';
 
 const TEXT = String.raw`(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|\x60((?:[^\x60\\]|\\.)*)\x60)`;
-const PAIRS = [new RegExp(`\\btr\\(\\s*${TEXT},\\s*${TEXT}`, 'g'), new RegExp(`\\b(?:en|text): ${TEXT}, zh: ${TEXT}`, 'g')];
+const PAIRS = [new RegExp(`(?<=[{,\\s])'([A-Za-z][^'\\n]*)'()(): '([^'\\n]*[\\u4e00-\\u9fff][^'\\n]*)'()()`, 'g'), new RegExp(`\\btr\\(\\s*${TEXT},\\s*${TEXT}`, 'g'), new RegExp(`\\b(?:en|text): ${TEXT}, zh: ${TEXT}`, 'g')];
 const TABLE = [new RegExp(`^  ${TEXT}: ${TEXT},\\r?$`, 'gm')];
 /** [英文里有, 中文里不该有, 该写成] */
 const TERMS: [RegExp, RegExp, string][] = [
@@ -13,6 +13,7 @@ const TERMS: [RegExp, RegExp, string][] = [
   [/./, /远端/, '远程'],
   [/./, /您/, '你'],
   [/project/i, /工程/, '项目'],
+  [/unchanged/i, /未变更/, '未更改'],
   [/./, /[\u4e00-\u9fff”）]:(\s|$|\\n|\$)/, '全角冒号'],
 ];
 

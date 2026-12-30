@@ -3,8 +3,8 @@ use parking_lot::Mutex;
 use serde::Serialize;
 use std::collections::BTreeSet;
 #[cfg(not(windows))]
-use std::net::{IpAddr, SocketAddr, TcpStream};
-#[cfg(any(not(windows), test))]
+use std::net::IpAddr;
+use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -26,6 +26,14 @@ pub fn is_open(port: u16) -> bool {
 #[cfg(not(windows))]
 pub fn is_open(port: u16) -> bool {
     ["127.0.0.1", "::1"].iter().any(|a| TcpStream::connect_timeout(&SocketAddr::new(a.parse::<IpAddr>().unwrap(), port), Duration::from_millis(300)).is_ok())
+}
+
+/// 程序就绪了没有。监听列表里没有的再连一下：WSL 与本机共用网络时，它里面的程序连得上，却不在列表里。
+pub fn answers(port: u16) -> bool {
+    is_open(port) || cfg!(windows) && connects(port)
+}
+fn connects(port: u16) -> bool {
+    TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(300)).is_ok()
 }
 
 static HELD: Mutex<BTreeSet<u16>> = Mutex::new(BTreeSet::new());

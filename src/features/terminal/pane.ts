@@ -185,6 +185,8 @@ export class TerminalPane {
   }
   private finish(code: number | null) {
     this.ended = true;
+    // 积压的还没写完就断开了：有多少显示多少。
+    this.el.classList.remove('term-behind');
     this.cursor.stop();
     this.term.options.cursorBlink = false;
     this.onEnd(code);

@@ -596,7 +596,7 @@ export function MergeViewer(p: MergeViewerProps) {
         ),
       },
       '-',
-      { key: 'collapse', icon: 'collapseAll', text: tr('Collapse Unchanged Fragments', '折叠未变更片段'), checked: prefs.collapse, visible: contextLines >= 0, run: () => set({ collapse: !prefs.collapse }) },
+      { key: 'collapse', icon: 'collapseAll', text: tr('Collapse Unchanged Fragments', '折叠未更改的片段'), checked: prefs.collapse, visible: contextLines >= 0, run: () => set({ collapse: !prefs.collapse }) },
       { key: 'sync', icon: 'synchronizeScrolling', text: tr('Synchronize Scrolling', '同步滚动'), checked: sync, run: toggleSync },
       { key: 'settings', icon: 'settings', text: tr('Settings', '设置'), menu: settingsMenu },
     ],

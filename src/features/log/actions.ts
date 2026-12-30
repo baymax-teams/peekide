@@ -21,7 +21,6 @@ export function openTab(filter: LogFilter, title?: string) {
 }
 
 export const showInLog = (root: Root, hash: Hash) => void revealMain()?.jumpTo(hash, { root, commit: true });
-export const filterLogByBranch = (names: string[]) => void revealMain()?.updateFilter({ branches: names.length ? names : undefined });
 
 /** 新标签沿用当前标签的过滤条件，不复制图选项。 */
 export const copyTab = () => openTab(activeLogModel()?.state.getState().filter ?? {});

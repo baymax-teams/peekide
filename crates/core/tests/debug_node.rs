@@ -304,6 +304,49 @@ async fn runs_on_while_its_project_is_away() {
     d.leave_and_return().await;
 }
 
+/// 刚点了调试、还没连上就去看别的项目：程序照常跑，回来之后断点管用；离开时新起的子进程也一样。
+#[tokio::test(flavor = "multi_thread")]
+async fn leaving_before_the_debugger_connects() {
+    const LOOP: &str = "const fs = require('fs');\nsetInterval(() => {\n  fs.appendFileSync('ticks.txt', 'x'); // @tick\n}, 50);\nsetTimeout(() => require('child_process').fork('child.js'), 800);\n";
+    const CHILD: &str = "const fs = require('fs');\nsetInterval(() => {\n  fs.appendFileSync('child.txt', 'x'); // @child\n}, 50);\n";
+    let d = D::new(&[("main.js", LOOP), ("child.js", CHILD)]).await;
+    let main = d.point("main.js", "tick", json!({})).await;
+    d.point("child.js", "child", json!({})).await;
+    run(&d, "main.js").await;
+    d.env.ok("project.close", json!({"project": d.id, "keepTerminals": true})).await;
+    let size = |f: &str| std::fs::metadata(d.dir.join(f)).map_or(0, |m| m.len());
+    let end = Instant::now() + Duration::from_secs(20);
+    while size("ticks.txt") < 10 || size("child.txt") < 5 {
+        // 连得比关得快时会先停一次。
+        let all = d.env.eng.state.get::<peekide_core::modules::debug::session::Sessions>().0.lock().clone();
+        for s in all {
+            let _ = s.resume().await;
+        }
+        assert!(Instant::now() < end, "没有跑起来：{} {}", size("ticks.txt"), size("child.txt"));
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    assert_eq!(d.env.ok("project.open", json!({"path": d.dir})).await["id"], d.id);
+    let a = d.stopped(0).await;
+    // 主程序的断点去掉之后，停下来的就是离开时才启动的那个。
+    d.remove(&main).await;
+    a.resume().await;
+    let end = Instant::now() + Duration::from_secs(20);
+    loop {
+        let b = d.stopped(0).await;
+        if b.frames().await[0]["file"]["path"] == "child.js" {
+            break;
+        }
+        b.resume().await;
+        assert!(Instant::now() < end, "子进程的断点没有补上");
+    }
+    d.env.ok("project.close", json!({"project": d.id})).await;
+    let (from, end) = (size("child.txt"), Instant::now() + Duration::from_secs(10));
+    while size("child.txt") < from + 5 {
+        assert!(Instant::now() < end, "关掉项目后还停在断点上");
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+}
+
 /// 真实的工具链：用 Vitest 跑本仓库的一条前端用例，断点打在被测的 TypeScript 里。没装依赖时跳过。
 #[tokio::test(flavor = "multi_thread")]
 async fn vitest_in_this_repository() {

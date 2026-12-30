@@ -459,7 +459,8 @@ pub fn write_worktree(abs: &Path, data: &[u8]) -> Result<()> {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());
     }
-    if crate::util::replace_file(&tmp, abs).is_err() {
+    // 有别的办法可退，不值得久等：一次可能要写很多个文件。
+    if crate::util::replace_file_within(&tmp, abs, &[10, 30, 60]).is_err() {
         let _ = std::fs::remove_file(&tmp);
         std::fs::write(abs, data)?;
     }

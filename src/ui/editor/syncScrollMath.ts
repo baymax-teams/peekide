@@ -40,13 +40,6 @@ export function rangeFor(pairs: readonly RangePair[], line: number, masterIsLeft
   return { m1: m[0], m2: m[1], s1: s[0], s2: s[1] };
 }
 
-export function transferLine(line: number, r: Transfer): number {
-  if (line === r.m1) return r.s1;
-  if (line === r.m2) return r.s2;
-  if (line > r.m2) return line - r.m2 + r.s2;
-  return Math.min(r.s1 + (line - r.m1), r.s2);
-}
-
 /** 滚动计算所需的几何信息；y 相对滚动内容顶端。 */
 export interface ScrollGeometry {
   lineCount: number;

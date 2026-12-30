@@ -296,7 +296,7 @@ function DiffToolbar({ c, live, compact, locked, setLocked, threeMode, setThreeM
   const syncable = !combined && ((kind === 'two' && view.viewer === 'side') || kind === 'three');
   const tools: ToolbarItem[] = [
     view.contextLines >= 0 && !combined && (text || kind === 'three' || !info) && {
-      icon: 'collapseAll', text: tr('Collapse Unchanged Fragments', '折叠未变更片段'), checked: view.collapseUnchanged,
+      icon: 'collapseAll', text: tr('Collapse Unchanged Fragments', '折叠未更改的片段'), checked: view.collapseUnchanged,
       run: () => c.patch({ collapseUnchanged: !view.collapseUnchanged }),
     },
     syncable && { icon: 'synchronizeScrolling', text: tr('Synchronize Scrolling', '同步滚动'), checked: view.syncScroll, run: () => c.patch({ syncScroll: !view.syncScroll }) },

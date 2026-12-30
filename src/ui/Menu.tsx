@@ -284,10 +284,6 @@ export function openMenuAt(anchor: Anchor, items: PanelProps['entries'], opts: M
   return close;
 }
 
-export function closeMenu() {
-  current?.close();
-}
-
 /** 右键菜单。鼠标触发以指针定位；键盘触发（Shift+F10、菜单键）以元素定位。 */
 export function openContextMenu(e: ReactMouseEvent | MouseEvent, items: PanelProps['entries'], opts: MenuOptions = {}): () => void {
   e.preventDefault();

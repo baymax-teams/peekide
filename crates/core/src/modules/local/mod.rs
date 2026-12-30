@@ -56,6 +56,9 @@ struct Entry {
     /// 接替同一个文件的上一条，见 [`BUSY`]。
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     o: bool,
+    /// 应用正要改掉它（回滚、换成别的内容）：这是用户最可能想找回来的一版，不能被接替。
+    #[serde(skip)]
+    keep: bool,
 }
 impl Entry {
     fn same_file(&self, e: &Entry) -> bool {
@@ -162,6 +165,9 @@ impl State {
             from -= 1;
         }
         self.entries.drain(..from);
+        // 内容已经丢掉的要忘掉，不然文件没再变就不会重新留底。
+        let kept: HashSet<&str> = self.entries.iter().map(|e| e.h.as_str()).collect();
+        self.seen.retain(|_, s| kept.contains(s.hash.as_str()));
         if self.entries.len() != lines {
             let text: String = self.entries.iter().filter_map(|e| serde_json::to_string(e).ok()).map(|l| l + "\n").collect();
             if util::write_atomic(&dir(p).join("log.jsonl"), text.as_bytes()).is_ok() {
@@ -170,11 +176,12 @@ impl State {
         }
     }
 
-    fn add(&mut self, p: &Project, mut e: Entry) -> Result<()> {
-        if e.k == Kind::Change {
+    /// `may_replace`：可以接替同一个文件一分钟之内的上一条。
+    fn add(&mut self, p: &Project, mut e: Entry, may_replace: bool) -> Result<()> {
+        if e.k == Kind::Change && may_replace {
             let recent: Vec<usize> = self.entries.iter().enumerate().rev().take_while(|(_, x)| x.t > e.t - BUSY_MS).filter(|(_, x)| x.k == Kind::Change && x.same_file(&e)).map(|x| x.0).collect();
             // 接替的必须是这个文件的最后一条，读回来时也是这样找的。
-            if recent.len() >= BUSY && self.entries.iter().rposition(|x| x.same_file(&e)) == Some(recent[0]) {
+            if recent.len() >= BUSY && !self.entries[recent[0]].keep && self.entries.iter().rposition(|x| x.same_file(&e)) == Some(recent[0]) {
                 let old = self.entries.remove(recent[0]);
                 if !self.entries.iter().any(|x| x.h == old.h) && old.h != e.h {
                     self.total = self.total.saturating_sub(stored(p, &old.h));
@@ -197,7 +204,7 @@ impl State {
     }
 
     /// 记下磁盘上现在的内容；与上次相同则什么都不做。
-    fn record(&mut self, p: &Project, root: &Path, path: &str, kind: Kind) -> Result<()> {
+    fn record(&mut self, p: &Project, root: &Path, path: &str, kind: Kind, may_replace: bool) -> Result<()> {
         let abs = join_repo_path(root, path)?;
         let key = (root.to_path_buf(), path.to_string());
         let meta = std::fs::symlink_metadata(&abs).ok().filter(|m| m.is_file());
@@ -207,7 +214,7 @@ impl State {
             }
             // 已经不在了：把最后一次见到的内容记成删除。
             if let Some(s) = self.seen.remove(&key) {
-                self.add(p, Entry { t: util::now_ms(), k: Kind::Delete, r: key.0, p: key.1, h: s.hash, n: s.len, f: None, o: false })?;
+                self.add(p, Entry { t: util::now_ms(), k: Kind::Delete, r: key.0, p: key.1, h: s.hash, n: s.len, f: None, o: false, keep: false }, false)?;
             }
             return Ok(());
         };
@@ -225,7 +232,7 @@ impl State {
         let same = self.seen.get(&key).is_some_and(|s| s.hash == hash);
         self.seen.insert(key.clone(), Seen { modified, len: m.len(), hash: hash.clone() });
         if !same {
-            self.add(p, Entry { t: util::now_ms(), k: kind, r: key.0, p: key.1, h: hash, n: bytes.len() as u64, f: None, o: false })?;
+            self.add(p, Entry { t: util::now_ms(), k: kind, r: key.0, p: key.1, h: hash, n: bytes.len() as u64, f: None, o: false, keep: false }, may_replace)?;
         }
         Ok(())
     }
@@ -249,7 +256,7 @@ fn owners(eng: &Engine, root: &Path) -> Vec<Arc<Project>> {
     eng.projects.read().values().filter(|p| p.path == root || p.roots.read().iter().any(|r| r == root)).cloned().collect()
 }
 
-/// 记下若干文件现在的内容。应用自己改动文件前后各调一次；失败不影响正在做的事。
+/// 记下若干文件现在的内容。应用自己改动文件前后各调一次，改之前用 [`Kind::Change`]；失败不影响正在做的事。
 pub fn note<'a>(eng: &Engine, root: &Path, paths: impl IntoIterator<Item = &'a str>, kind: Kind) {
     let paths: Vec<&str> = paths.into_iter().take(MAX_BATCH).collect();
     for p in owners(eng, root) {
@@ -257,7 +264,12 @@ pub fn note<'a>(eng: &Engine, root: &Path, paths: impl IntoIterator<Item = &'a s
         let mut st = store.0.lock();
         st.load(&p);
         for f in &paths {
-            let _ = st.record(&p, root, f, kind);
+            let _ = st.record(&p, root, f, kind, true);
+            if kind == Kind::Change {
+                if let Some(e) = st.entries.iter_mut().rev().find(|e| e.p == *f && e.r == root) {
+                    e.keep = true;
+                }
+            }
         }
     }
 }
@@ -279,7 +291,7 @@ pub fn note_gone(eng: &Engine, root: &Path, path: &str) {
         st.load(&p);
         let gone: Vec<String> = st.seen.keys().filter(|(r, f)| r == root && under(f, path)).map(|k| k.1.clone()).collect();
         for f in gone {
-            let _ = st.record(&p, root, &f, Kind::Delete);
+            let _ = st.record(&p, root, &f, Kind::Delete, false);
         }
     }
 }
@@ -314,9 +326,9 @@ impl Moving {
             for (k, s) in moved {
                 st.seen.remove(&k);
                 let new = format!("{to}{}", &k.1[from.len()..]);
-                let e = Entry { t: util::now_ms(), k: Kind::Rename, r: k.0.clone(), p: new.clone(), h: s.hash.clone(), n: s.len, f: Some(k.1), o: false };
+                let e = Entry { t: util::now_ms(), k: Kind::Rename, r: k.0.clone(), p: new.clone(), h: s.hash.clone(), n: s.len, f: Some(k.1), o: false, keep: false };
                 st.seen.insert((k.0, new), s);
-                let _ = st.add(p, e);
+                let _ = st.add(p, e, false);
             }
         }
     }
@@ -344,8 +356,9 @@ pub fn observe(p: &Project, root: &Path, changed: Vec<String>) {
     let now: HashSet<String> = changed.into_iter().filter(|f| !f.ends_with('/')).collect();
     // 不再有改动的：被提交、回滚或删除，记下变成了什么。
     let left: Vec<String> = st.dirty.get(root).into_iter().flatten().filter(|f| !now.contains(*f)).cloned().collect();
-    for f in left.iter().chain(&now) {
-        let _ = st.record(p, root, f, Kind::Change);
+    // 在终端里回滚、贮藏的也在前一种里：回滚之前的那一版要留着。
+    for (f, may_replace) in left.iter().map(|f| (f, false)).chain(now.iter().map(|f| (f, true))) {
+        let _ = st.record(p, root, f, Kind::Change, may_replace);
     }
     st.dirty.insert(root.to_path_buf(), now);
 }
@@ -428,7 +441,7 @@ mod limits {
         std::fs::create_dir_all(&p.path).unwrap();
         std::fs::write(p.path.join("a.log"), text).unwrap();
         st.seen.values_mut().for_each(|s| s.modified = None);
-        st.record(p, &p.path.clone(), "a.log", kind).unwrap();
+        st.record(p, &p.path.clone(), "a.log", kind, true).unwrap();
     }
     fn objects(p: &Project) -> u64 {
         std::fs::read_dir(dir(p).join("objects")).into_iter().flatten().flatten().flat_map(|d| std::fs::read_dir(d.path()).unwrap()).map(|f| f.unwrap().metadata().unwrap().len()).sum()
@@ -460,6 +473,52 @@ mod limits {
         again.load(&p);
         assert_eq!(story(&again, &p), story(&st, &p));
         assert_eq!(again.total, objects(&p));
+    }
+
+    /// AI 一分钟里改了好几次，马上回滚：最后那一版正是要找回来的。
+    #[test]
+    fn the_version_before_a_rollback_stays() {
+        for by_app in [true, false] {
+            let d = tempfile::tempdir().unwrap();
+            let p = project(d.path());
+            let mut st = State::default();
+            st.load(&p);
+            for i in 0..6 {
+                write(&mut st, &p, &format!("v{i}"), Kind::Change);
+            }
+            if by_app {
+                st.entries.last_mut().unwrap().keep = true;
+                write(&mut st, &p, "head", Kind::Change);
+            } else {
+                std::fs::write(p.path.join("a.log"), "head").unwrap();
+                st.seen.values_mut().for_each(|s| s.modified = None);
+                st.record(&p, &p.path.clone(), "a.log", Kind::Change, false).unwrap();
+            }
+            let texts: Vec<String> = story(&st, &p).into_iter().map(|x| x.1).collect();
+            assert_eq!(texts, ["v0", "v1", "v5", "head"], "{by_app}");
+        }
+    }
+
+    #[test]
+    fn what_was_thrown_away_is_stored_again() {
+        let d = tempfile::tempdir().unwrap();
+        let p = project(d.path());
+        let mut st = State::default();
+        st.load(&p);
+        std::fs::create_dir_all(&p.path).unwrap();
+        std::fs::write(p.path.join("quiet.txt"), "quiet and old").unwrap();
+        st.record(&p, &p.path.clone(), "quiet.txt", Kind::Change, true).unwrap();
+        for i in 0..5 {
+            write(&mut st, &p, &format!("version {i}"), Kind::Edit);
+        }
+        let one = st.total / 6;
+        st.trim(&p, one * 3, usize::MAX);
+        assert!(!st.entries.iter().any(|e| e.p == "quiet.txt"));
+        // 文件一直没再变过，下一次看到时要重新留底。
+        st.seen.values_mut().for_each(|s| s.modified = Some(SystemTime::UNIX_EPOCH));
+        st.record(&p, &p.path.clone(), "quiet.txt", Kind::Change, true).unwrap();
+        let e = st.entries.last().unwrap();
+        assert_eq!((e.p.as_str(), content(&p, &e.h).unwrap().is_some()), ("quiet.txt", true));
     }
 
     #[test]

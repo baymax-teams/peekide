@@ -198,8 +198,11 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
 
 /// 改名覆盖目标。Windows 上杀毒、索引等程序会短暂占用文件，此时稍等再试（合计约 1 秒）。
 pub fn replace_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    const DELAYS: [u64; 6] = [10, 30, 60, 150, 300, 450];
-    let mut delays = DELAYS.iter();
+    replace_file_within(from, to, &[10, 30, 60, 150, 300, 450])
+}
+/// 同上，各次之间等多少毫秒由调用方定。
+pub fn replace_file_within(from: &Path, to: &Path, delays: &[u64]) -> std::io::Result<()> {
+    let mut delays = delays.iter();
     loop {
         match std::fs::rename(from, to) {
             Err(e) if is_busy(&e) => match delays.next() {

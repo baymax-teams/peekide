@@ -435,18 +435,31 @@ pub fn ended(eng: &Engine, run: &str) -> Option<i32> {
         code.or(s.exit_code())
     })
 }
-/// 应用退出：附加上去的程序恢复运行。
+/// 项目回到窗口里：离开的这段时间里新启动的进程、新加载的类还没有断点，补一次。
+pub fn project_opened(eng: &Arc<Engine>, p: &Arc<Project>) {
+    if session::of_project(eng, &p.id).iter().any(|s| s.base().live()) {
+        let (eng, p) = (eng.clone(), p.clone());
+        tokio::spawn(async move { apply(&eng, &p).await });
+    }
+}
+
 /// 项目关掉了，不会马上回来：停在断点上的放它继续，附加的断开，免得别人在用的程序一直卡着。
 pub async fn project_closed(eng: &Engine, project: &str) {
     for s in session::of_project(eng, project) {
         if s.base().run.is_none() {
             let _ = s.detach().await;
-        } else if s.base().phase() == session::Phase::Suspended {
-            let _ = s.resume().await;
+        } else {
+            // 几个线程可能同时停在断点上，放走一个又轮到下一个。
+            for _ in 0..1000 {
+                if s.base().phase() != session::Phase::Suspended || s.resume().await.is_err() {
+                    break;
+                }
+            }
         }
     }
 }
 
+/// 应用退出：附加上去的程序恢复运行。
 pub async fn shutdown(eng: &Engine) {
     let all: Vec<_> = eng.state.get::<session::Sessions>().0.lock().iter().filter(|s| s.base().phase() != Phase::Ended).cloned().collect();
     // 每个最多等两秒，几个一起断开。

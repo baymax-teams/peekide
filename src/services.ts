@@ -58,21 +58,6 @@ export interface CheckoutOptions {
   overwrite?: boolean;
 }
 
-/** 三方合并请求：结果由 onApply 处理。 */
-export interface MergeRequest {
-  key: string;
-  title: string;
-  leftTitle: string;
-  centerTitle: string;
-  rightTitle: string;
-  left: string;
-  base: string;
-  right: string;
-  /** 语法高亮依据的文件名。 */
-  fileName: string;
-  onApply: (text: string) => Promise<void>;
-}
-
 export interface Services {
   // ── 差异与合并 ──
   openDiff(req: DiffRequest): void;
@@ -82,7 +67,6 @@ export interface Services {
   openFile(req: { ref: Extract<ContentRef, { kind: 'worktree' | 'revision' }>; line?: number; column?: number; annotate?: boolean; /** 项目之外的文件，只能看。 */ external?: boolean }): void;
   /** 显示没提交的改动，或 AI 这一轮的（round）。within 限定文件或目录，line 从 0 起。 */
   showChanges(req: { round?: boolean; within?: FileId; line?: number }): Promise<void>;
-  openMerge(req: MergeRequest): Promise<'applied' | 'aborted'>;
   /**
    * 打开冲突对话框并等待关闭；全部解决返回 true。没有冲突时直接返回 true。
    * reversed：恢复自动保存的改动（更新、智能检出之后）产生的冲突，左右两侧含义相反，见 conflict.list。
@@ -112,8 +96,6 @@ export interface Services {
   openLogTab(filter: LogFilter, title?: string): void;
   /** 在主日志中选中提交；被过滤掉时提示并可在新标签打开。 */
   showInLog(root: Root, hash: Hash): void;
-  /** 只在主日志中按分支过滤。 */
-  filterLogByBranch(names: string[]): void;
   /** 打开一组提交的差异（多选时合并显示）。 */
   showCommitDiff(root: Root, hash: Hash, path?: RepoPath): void;
 
@@ -122,7 +104,6 @@ export interface Services {
   checkout(roots: Root[], ref: string, opts?: CheckoutOptions): Promise<boolean>;
   newBranchDialog(roots: Root[], opts?: { start?: string; startLabel?: string; name?: string }): Promise<void>;
   newTagDialog(root: Root, target?: string): Promise<void>;
-  compareBranches(root: Root, a: string, b: string): void;
   /** 与工作区比较（文件列表 + 差异）。 */
   compareWithWorktree(root: Root, ref: string): Promise<void>;
   manageRemotes(root?: Root): Promise<void>;

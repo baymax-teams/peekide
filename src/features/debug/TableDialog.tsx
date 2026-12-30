@@ -12,6 +12,7 @@ import type { Column } from '@/ui/list';
 import { oneLine } from './EvaluateDialog';
 import { at } from './store';
 import { evalError } from './values';
+import { hasEffects } from './variables';
 import './debug.css';
 
 interface Row {
@@ -27,7 +28,6 @@ interface Shown {
 const PAGE = 100;
 /** 每次要新的一页都得重新算一遍表达式。带调用的（`df.sample(500)`）每次结果可能不同，第一次就取到上限，超出的才翻页。 */
 const FIRST = 500;
-const calls = (expression: string) => expression.includes('(');
 const rowsOf = (t: DebugTable): Row[] => t.rows.map((cells, i) => ({ index: t.index[i], cells }));
 
 /** 表头也要放得下，但一个很长的列名不该把别的列挤出去。 */
@@ -42,7 +42,7 @@ function tableError(e: unknown): string {
 
 async function read(here: DebugAt, expression: string, onError: (e: unknown) => void): Promise<Shown> {
   const page = (from: number, count: number) => rpc('debug.table', { ...here, expression, from, count });
-  const size = calls(expression) ? FIRST : PAGE;
+  const size = hasEffects(expression) ? FIRST : PAGE;
   const table = await page(0, size);
   let first: Row[] | null = rowsOf(table);
   const source = new AsyncRowSource<Row>({
@@ -55,7 +55,7 @@ async function read(here: DebugAt, expression: string, onError: (e: unknown) => 
     },
   });
   source.setView(1, table.total);
-  return { table, source, again: calls(expression) && table.total > size };
+  return { table, source, again: hasEffects(expression) && table.total > size };
 }
 
 function TableDialog({ initial, close }: DialogProps<void> & { initial: string }) {

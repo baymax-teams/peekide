@@ -265,9 +265,9 @@ pub fn files_changed(eng: &Engine, root: &Path, paths: &[String]) {
     if clients.is_empty() || paths.is_empty() {
         return;
     }
-    let abs: Vec<PathBuf> = paths.iter().take(2000).filter_map(|p| util::join_repo_path(root, p).ok()).collect();
+    // 先挑出它关心的再转换：一次变几千个时，不能碰巧把它要的那些截掉。
     for c in clients {
-        c.files_changed(&abs.iter().filter(|p| concerns(c.server, p)).cloned().collect::<Vec<_>>());
+        c.files_changed(&paths.iter().filter(|p| concerns(c.server, Path::new(p))).filter_map(|p| util::join_repo_path(root, p).ok()).collect::<Vec<_>>());
     }
 }
 
@@ -647,9 +647,14 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
 
 async fn status(eng: &Arc<Engine>, p: &Arc<Project>, all: bool) -> RpcResult {
     let mut out = vec![];
-    for s in ALL {
-        let on = enabled(eng, s);
-        let (f, lacks) = if on || all { (found(eng, p, s).await, s.lacks(eng).await) } else { (None, None) };
+    // 问版本要启动程序，几种一起问。
+    let asked = ALL.map(|s| {
+        let (eng, p) = (eng.clone(), p.clone());
+        let on = enabled(&eng, s);
+        tokio::spawn(async move { if on || all { (on, found(&eng, &p, s).await, s.lacks(&eng).await) } else { (on, None, None) } })
+    });
+    for (s, x) in ALL.into_iter().zip(asked) {
+        let (on, f, lacks) = x.await.map_err(|e| RpcError::internal(e.to_string()))?;
         let (client, starting, error) = {
             let all = eng.state.get::<Slots>();
             let all = all.0.lock();

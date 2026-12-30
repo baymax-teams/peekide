@@ -9,7 +9,7 @@ import { Dialog, EmptyState, IconButton, TextField, openMenuAt } from '@/ui';
 import { Tree, TreeState } from '@/ui/tree';
 import { at, useDebug } from './store';
 import { addWatch, editValue, evalError, useVarTree, varMenu, varView } from './values';
-import { buildVars } from './variables';
+import { buildVars, hasEffects } from './variables';
 import type { Loaded, VarNode } from './variables';
 import './debug.css';
 
@@ -61,9 +61,11 @@ function EvaluateDialog({ initial, start, close }: DialogProps<void> & { initial
     setPast((p) => ({ ...p, at: i }));
     go(past.list[i], false);
   };
-  /** 改完再求一遍，看到的才是新值。 */
+  /** 改完再读一遍，看到的才是新值。带调用的不能重新执行（那会再下一次单），只重读里面的内容。 */
   const edit = async (n: VarNode) => {
-    if (await editValue(n)) await run(result?.expression, false);
+    if (!(await editValue(n)) || !result) return;
+    if (hasEffects(result.expression)) setResult({ ...result, at: { ...result.at } });
+    else await run(result.expression, false);
   };
   const build = useCallback(
     (loaded: Loaded): VarNode[] => (result?.value ? buildVars([{ ...result.value, name: result.expression }], loaded, NO_CHANGES).map((n) => ({ ...n, path: result.expression })) : []),

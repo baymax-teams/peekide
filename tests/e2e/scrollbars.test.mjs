@@ -8,7 +8,7 @@ import { until } from './shell-lib.mjs';
 
 let env, browser;
 before(async () => {
-  [env, browser] = await Promise.all([startEnv(), launchChromium({ scrollbars: true })]);
+  [env, browser] = await Promise.all([startEnv({ noBuild: !!process.env.PEEKIDE_NO_BUILD }), launchChromium({ scrollbars: true })]);
 });
 after(async () => {
   await browser?.close();

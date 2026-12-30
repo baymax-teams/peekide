@@ -7,4 +7,4 @@ export { useRowHeight } from './rowHeight';
 export { Highlight } from './Highlight';
 export { useSpeedSearch, findMatch, type SpeedSearch, type SpeedSearchOptions } from './speedSearch';
 export { VirtualList, type VirtualListProps, type VirtualListHandle, type RowState, type SelectReason, type ListContextMenuEvent } from './VirtualList';
-export { VirtualTable, rowsToText, type VirtualTableProps, type Column } from './VirtualTable';
+export { VirtualTable, type VirtualTableProps, type Column } from './VirtualTable';

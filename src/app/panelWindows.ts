@@ -150,7 +150,7 @@ async function inMain(m: Envelope) {
 }
 
 /** 这些操作针对某个工具窗口：它在独立窗口里时转过去。 */
-const OWNED: Partial<Record<keyof Services, string>> = { openLogTab: 'git', showInLog: 'git', filterLogByBranch: 'git', openTerminal: 'terminal' };
+const OWNED: Partial<Record<keyof Services, string>> = { openLogTab: 'git', showInLog: 'git', openTerminal: 'terminal' };
 
 function forwardOwned() {
   for (const [name, id] of Object.entries(OWNED) as [keyof Services, string][]) {
@@ -188,7 +188,7 @@ export function restorePanels() {
 
 /** 要用编辑区或别的工具窗口的操作。 */
 const TO_MAIN: (keyof Services)[] = [
-  'openFile', 'openDiff', 'updateDiffPreview', 'openCommit', 'openLogTab', 'showInLog', 'filterLogByBranch', 'showCommitDiff', 'compareBranches', 'compareWithWorktree',
+  'openFile', 'openDiff', 'updateDiffPreview', 'openCommit', 'openLogTab', 'showInLog', 'showCommitDiff', 'compareWithWorktree',
   'openFileHistory', 'openSelectionHistory', 'annotate', 'browseRevision', 'openTerminal', 'quickOpen', 'compareWithRevision', 'compareWithBranch',
 ];
 

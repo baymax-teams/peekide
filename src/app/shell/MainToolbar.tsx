@@ -28,8 +28,7 @@ export function TitleBar({ children, className, top = true }: { children?: React
 
 export function MainToolbar() {
   const Branch = useSlot('branchWidget');
-  const Operation = useSlot('operationWidget') ?? OperationButtons;
-  const Run = useSlot('runWidget');
+    const Run = useSlot('runWidget');
   const dirty = useProject((s) => s.project?.roots.length ?? 0) > 0;
   // 分支、运行配置都属于当前项目，所以项目标签在它们上面，和菜单同一行。
   const tabs = useProjectTabsShown();
@@ -42,7 +41,7 @@ export function MainToolbar() {
       {!isMac && !above && <MainMenuButton />}
       <ProjectWidget />
       <div className="titlebar-branch" data-branch-widget>{dirty ? Branch && <Branch /> : <NoRepository />}</div>
-      <Operation />
+      <OperationButtons />
       <Toolbar size="large" noOverflow label={tr('Git', 'Git')} items={[{ action: 'git.fetch', icon: 'fetch_20' }, { action: 'git.update', icon: 'update_20' }, { action: 'git.commit', icon: 'twCommit_20' }, { action: 'git.push', icon: 'push_20' }]} className="titlebar-git" />
       <span className="titlebar-space" />
       {Run && <Run />}

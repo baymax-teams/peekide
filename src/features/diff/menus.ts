@@ -96,7 +96,7 @@ export function settingsMenu(c: DiffController, opts: { full?: boolean; collapse
           '-',
           { text: tr('Ignore Changes', '忽略更改'), submenu: () => ignoreEntries(c) },
           { text: tr('Highlighting Mode', '高亮模式'), submenu: () => highlightEntries(c) },
-          toggle(c, 'collapseUnchanged', tr('Collapse Unchanged Fragments', '折叠未变更片段')),
+          toggle(c, 'collapseUnchanged', tr('Collapse Unchanged Fragments', '折叠未更改的片段')),
           c.view.viewer === 'side' && toggle(c, 'syncScroll', tr('Synchronize Scrolling', '同步滚动')),
           '-',
         ] as MenuEntry[])
@@ -132,10 +132,10 @@ export async function pickFile(files: readonly DiffFile[], index: number, anchor
   });
 }
 
-/** 跳转到工作区中的源文件：历史版本先按内容把行号换算到当前文件。 */
 /** 差异是从另一个对话框（推送、改写提交）里打开的时候，文件打开了也看不见，不提供。 */
 export const canOpenSource = (c: DiffController) => !!c.file && c.file.status !== 'deleted' && c.file.right.ref.kind !== 'text' && useDialogs.getState().stack.length < 2;
 
+/** 跳转到工作区中的源文件：历史版本先按内容把行号换算到当前文件。 */
 export async function openSource(c: DiffController) {
   const { file, api, info } = c;
   if (!file || !api) return;

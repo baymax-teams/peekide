@@ -322,3 +322,23 @@ async fn runs_on_while_its_project_is_away() {
     d.start(json!({"name": "loop", "type": "python", "program": "loop.py"})).await;
     d.leave_and_return().await;
 }
+
+/// 刚点了调试、调试器还没连上就去看别的项目：程序照常跑，回来之后断点管用。
+#[tokio::test(flavor = "multi_thread")]
+async fn leaving_before_the_debugger_connects() {
+    let d = project().await;
+    std::fs::write(d.dir.join("loop.py"), "import time\nfor i in range(3000):\n    with open('ticks.txt', 'a') as f:\n        f.write('x')  # @tick\n    time.sleep(0.05)\n").unwrap();
+    d.point("loop.py", "tick", json!({})).await;
+    d.start(json!({"name": "loop", "type": "python", "program": "loop.py"})).await;
+    d.env.ok("project.close", json!({"project": d.id, "keepTerminals": true})).await;
+    let ticks = || std::fs::metadata(d.dir.join("ticks.txt")).map_or(0, |m| m.len());
+    let end = std::time::Instant::now() + Duration::from_secs(40);
+    while ticks() < 5 {
+        assert!(std::time::Instant::now() < end, "程序没有跑起来");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    d.env.ok("project.open", json!({"path": d.dir})).await;
+    d.stopped(0).await;
+    let run = d.env.ok("run.list", json!({"project": d.id})).await["sessions"].as_array().unwrap().last().unwrap()["id"].clone();
+    d.env.ok("run.stop", json!({"session": run, "force": true})).await;
+}

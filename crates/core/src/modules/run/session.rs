@@ -223,6 +223,8 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
     for (item, group, linked, port) in ready {
         let debug = o.debug && debugger::debuggable(&item.config.target);
         let env = proc::environment(true, []);
+        let taken = port;
+        let port = port.map(|p| p.0);
         let vars = super::vars::Vars { project: &p.path, port, env: &env };
         let url = item.config.url.as_deref().filter(|u| !u.trim().is_empty()).map(|u| vars.expand(u)).or_else(|| port.map(|p| format!("http://localhost:{p}")));
         let s = Arc::new(Session {
@@ -232,7 +234,7 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
             group,
             linked,
             port,
-            any_port: o.ignore_port,
+            any_port: taken.is_some_and(|p| p.1),
             url,
             debug,
             started: util::now_ms(),
@@ -307,7 +309,8 @@ fn collect(p: &Project, item: Item, group: Option<String>, linked: bool, path: &
     Ok(())
 }
 
-async fn stop_old_and_pick_port(eng: &Arc<Engine>, p: &Project, c: &Config, o: &Options) -> Result<Option<u16>> {
+/// 端口，以及它是不是被别的程序占着（用户选了照样启动）：那样的话连得上也不说明它就绪了。
+async fn stop_old_and_pick_port(eng: &Arc<Engine>, p: &Project, c: &Config, o: &Options) -> Result<Option<(u16, bool)>> {
     if !c.allow_parallel {
         for old in of_project(eng, &p.id).into_iter().filter(|s| s.config.id == c.id && !s.ended()) {
             if !old.stop.is_cancelled() {
@@ -325,11 +328,11 @@ async fn stop_old_and_pick_port(eng: &Arc<Engine>, p: &Project, c: &Config, o: &
     let Some(port) = c.port else { return Ok(None) };
     let busy = tokio::task::spawn_blocking(move || ports::is_open(port)).await.unwrap_or(false);
     if !busy || o.ignore_port {
-        return Ok(Some(port));
+        return Ok(Some((port, busy)));
     }
     if c.auto_port {
         if let Some(n) = ports::free_from(port.saturating_add(1)) {
-            return Ok(Some(n));
+            return Ok(Some((n, false)));
         }
     }
     let owner = tokio::task::spawn_blocking(move || ports::owner(port)).await.ok().flatten();
@@ -478,7 +481,7 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
         let (eng, s, proc) = (eng.clone(), s.clone(), proc.clone());
         tokio::spawn(async move {
             while proc.exit().is_none() && s.phase() == Phase::Running {
-                if tokio::task::spawn_blocking(move || ports::is_open(port)).await.unwrap_or(false) {
+                if tokio::task::spawn_blocking(move || ports::answers(port)).await.unwrap_or(false) {
                     s.update(&eng, |st| {
                         if st.phase == Phase::Running {
                             st.phase = Phase::Ready;

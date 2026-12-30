@@ -135,9 +135,14 @@ impl Base {
             self.say(&e.message);
         }
     }
+    /// 断点设置。项目这会儿不在窗口里就当作全部忽略：程序照常连接、照常跑，等项目回来再补上（见 `project_opened`）。
+    pub fn points(&self) -> Result<points::Points> {
+        self.engine()?;
+        Ok(self.project().map_or_else(|_| points::Points { muted: true, ..Default::default() }, |p| points::get(&p)))
+    }
     /// 归这种语言管的断点；全部忽略时为空。
     pub fn breakpoints(&self) -> Result<Vec<Breakpoint>> {
-        let all = points::get(&*self.project()?);
+        let all = self.points()?;
         Ok(if all.muted { vec![] } else { all.breakpoints.into_iter().filter(|b| b.enabled && Lang::of(&b.file.path) == Some(self.lang)).collect() })
     }
 

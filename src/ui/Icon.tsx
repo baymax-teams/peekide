@@ -27,8 +27,6 @@ function load(name: string, dark: boolean) {
   return hit;
 }
 
-export const hasIcon = (name: string) => raw.has(name);
-
 export interface IconProps {
   name: string;
   /** 缺省用 SVG 自身尺寸。 */

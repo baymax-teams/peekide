@@ -31,7 +31,7 @@ export interface SmartOperationOptions {
 }
 
 const ZH: Record<string, string> = {
-  checkout: '签出', merge: '合并', rebase: '变基', 'cherry-pick': '拣选', revert: '还原', pull: '拉取', update: '更新', reset: '重置', rollback: '回滚', 'branch creation': '创建分支', 'branch deletion': '删除分支', 'tag deletion': '删除标签', rename: '重命名',
+  checkout: '签出', merge: '合并', rebase: '变基', 'cherry-pick': '拣选', revert: '还原', pull: '拉取', update: '更新', reset: '重置', rollback: '回滚', 'branch creation': '创建分支', 'branch deletion': '删除分支', 'tag deletion': '删除标记', rename: '重命名',
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const operationZh = (op: string) => ZH[op.toLowerCase()] ?? op;

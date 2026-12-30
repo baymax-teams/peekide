@@ -96,9 +96,10 @@ mod recycle {
         }
     }
 
-    /// 所在的盘给回收站留了多少，来自资源管理器“回收站 属性”。查不到时当作放得下。
+    /// 所在的盘给回收站留了多少，来自资源管理器“回收站 属性”。从没用过回收站的盘没有这一项，照系统的默认比例算：
+    /// 前 40 GB 的十分之一，其余的二十分之一。
     fn room(f: &Path) -> Option<u64> {
-        use windows_sys::Win32::Storage::FileSystem::{GetVolumeNameForVolumeMountPointW, GetVolumePathNameW};
+        use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetVolumeNameForVolumeMountPointW, GetVolumePathNameW};
         let wide: Vec<u16> = HSTRING::from(f).iter().copied().chain([0]).collect();
         let (mut mount, mut volume) = ([0u16; 1024], [0u16; 64]);
         // SAFETY：缓冲区与长度对应，输入以 0 结尾。
@@ -107,8 +108,18 @@ mod recycle {
         }
         let name = String::from_utf16_lossy(&volume);
         let id = &name[name.find('{')?..=name.find('}')?];
-        let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{id}")).ok()?;
-        key.get_value::<u32, _>("MaxCapacity").ok().map(|mb| u64::from(mb) << 20)
+        let set = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{id}")).and_then(|k| k.get_value::<u32, _>("MaxCapacity")).ok();
+        if let Some(mb) = set {
+            return Some(u64::from(mb) << 20);
+        }
+        let mut size = 0u64;
+        // SAFETY：同上。
+        let known = unsafe { GetDiskFreeSpaceExW(mount.as_ptr(), std::ptr::null_mut(), &mut size, std::ptr::null_mut()) != 0 };
+        known.then(|| by_default(size))
+    }
+    fn by_default(size: u64) -> u64 {
+        const FIRST: u64 = 40 << 30;
+        size.min(FIRST) / 10 + size.saturating_sub(FIRST) / 20
     }
     /// 连同目录里的一切，不超过 `room` 字节。
     fn within(f: &Path, room: u64) -> bool {

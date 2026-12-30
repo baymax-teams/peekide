@@ -9,11 +9,11 @@ export { FoldModel, computeFoldGroups, type FoldBlock, type FoldGroup } from './
 export { collapsedFolds, hasFolds, revealLine, setAllFolds } from './folding';
 export { openGotoLine } from './gotoLine';
 export { redrawGutters } from './gutters';
-export { type LineEdit, lineAt, lineAtY, lineBottom, lineCount, lineEdits, lineEnd, lineStart, lineTop, rangeY, updateRangeOnModification } from './lines';
+export { type LineEdit, lineAt, lineAtY, lineBottom, lineEdits, lineEnd, lineStart, lineTop, rangeY, updateRangeOnModification } from './lines';
 export { type LineStatusRange, type LineStatusType, lineStatusType } from './lineStatus';
 export { openFind, openReplace } from './search';
 export { SyncScroller, type SyncScrollOptions } from './syncScroll';
-export { type RangePair, alignmentSpacers, rangeFor, transferLine } from './syncScrollMath';
+export { type RangePair, alignmentSpacers, rangeFor } from './syncScrollMath';
 export type * from './types';
 export type { ReadOnlyNotice } from './visuals';
 export { DIVIDER_WIDTH } from './waveStep';

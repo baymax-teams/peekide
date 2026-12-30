@@ -266,8 +266,3 @@ const noop = () => () => {};
 let shared: CanvasRenderingContext2D | null | undefined;
 const canvas = () => (shared === undefined ? (shared = document.createElement('canvas').getContext?.('2d') ?? null) : shared);
 
-/** 复制用：每行把各可见列的文本用空格连接。 */
-export function rowsToText<T>(columns: readonly Column<T>[], state: ColumnState, items: readonly T[]): string {
-  const visible = visibleColumns(columns, state).filter((c) => c.text);
-  return items.map((i) => visible.map((c) => c.text!(i)).join(' ')).join('\n');
-}

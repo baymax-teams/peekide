@@ -14,7 +14,6 @@ export const toLf = (text: string) => text.replace(/\r\n?/g, '\n');
  */
 export const pasteAsLf = EditorView.clipboardInputFilter.of(toLf);
 
-export const lineCount = (view: EditorView) => view.state.doc.lines;
 
 /** 行首偏移；line 等于总行数时返回文末。 */
 export function lineStart(doc: Text, line: number): number {

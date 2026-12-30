@@ -18,7 +18,7 @@ import { runActionLater } from './actions/util';
 import { Avatar } from './Avatar';
 import { displayPath, samePath } from './paths';
 import { OPEN_WHERE, closeCurrentProject, openProjectPath, reloadRecent, replaceProject, useOpening, useRecent } from './projects';
-import { mayDropTabs } from './tabs';
+import { keepParkedTabs, mayDropTabs } from './tabs';
 import { openWindow, setWindowProject } from './window';
 import './projectTabs.css';
 
@@ -81,7 +81,8 @@ async function close(i: Item): Promise<boolean> {
       okText: tr('Close', '关闭'),
       type: 'warning',
     });
-    if (!ok) return false;
+    // 前面同意放弃的编辑收回来，不然它不再自动保存，下次关也不问。
+    if (!ok) return keepParkedTabs(), false;
   }
   if (isParked(i.id)) {
     await closeParked(i.id);
@@ -123,7 +124,7 @@ export function ProjectTabs() {
         // 点下去马上就有反应，内容随后换过来。
         const active = opening && items.some((x) => samePath(x.path, opening)) ? samePath(i.path, opening) : i.id === project.id;
         const r = recent.find((x) => samePath(x.path, i.path));
-        const live = !active && !!(r?.runs || r?.terminals);
+        const live = !active && !!(r?.runs || r?.terminals || r?.stopped);
         return (
           <div
             key={i.id} role="tab" aria-selected={active} tabIndex={active ? 0 : -1} className={cx('ptab', active && 'active')} {...tip(displayPath(i.path) + (live ? `\n${liveText(r)}` : ''))}

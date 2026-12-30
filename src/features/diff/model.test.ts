@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { ChangeHunk, LineFragment, LineRange } from '@/api/contract';
 import { setLanguage } from '@/i18n';
-import { canGoNext, canGoPrev, changeType, countChunks, goNext, goPrev, localChunks, shiftChunks, splitLines, statusText, textEdit, toChunks, touchesLines, type Chunk } from './model';
+import { canGoNext, canGoPrev, changeType, countChunks, goNext, goPrev, localChunks, shiftChunks, splitLines, statusText, toChunks, touchesLines, type Chunk } from './model';
 import { transfer } from './SideViewer';
 import { buildUnified, editableSpan, fromUnified, sideLine, toUnified } from './unified';
 
@@ -91,10 +91,6 @@ describe('编辑期间的平移', () => {
     expect(shiftChunks(list, 'right', [{ start: 0, end: 0, shift: 3 }]).map((c) => c.right)).toEqual([[5, 7], [13, 14]]);
     expect(shiftChunks(list, 'right', [{ start: 2, end: 3, shift: 2 }]).map((c) => c.right)).toEqual([[2, 6], [12, 13]]);
     expect(shiftChunks(list, 'right', [{ start: 3, end: 6, shift: -1 }])[0].damaged).toBe(true);
-  });
-  it('由两段文本求出行级编辑', () => {
-    expect(textEdit('a\nb\nc', 'a\nx\ny\nc')).toEqual({ start: 1, end: 2, shift: 1 });
-    expect(textEdit('a', 'a')).toBeNull();
   });
 });
 

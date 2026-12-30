@@ -390,8 +390,7 @@ impl Session {
 
     async fn sync_target(&self, t: &Arc<Target>) -> Result<()> {
         let _g = t.syncing.lock().await;
-        let project = self.base.project()?;
-        let all = points::get(&project);
+        let all = self.base.points()?;
         let names = |x: &&points::ExceptionPoint| x.enabled && !x.class.contains('.');
         let state = if all.muted {
             "none"

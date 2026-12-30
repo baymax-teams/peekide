@@ -70,8 +70,6 @@ export interface DialogFrameProps {
   role?: 'dialog' | 'alertdialog';
 }
 
-/** 在自定义对话框内部取得关闭函数。 */
-export const useCloseDialog = () => useContext(CloseContext);
 
 export function Dialog(p: DialogFrameProps) {
   const ctxClose = useContext(CloseContext);

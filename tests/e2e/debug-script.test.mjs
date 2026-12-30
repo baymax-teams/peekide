@@ -186,6 +186,14 @@ test('选中代码右键求值；显示执行点；调试的程序不出现在�
     await child('price').click();
     await page.keyboard.press('F2');
     await set('5');
+    // 带调用的表达式改完只重读结果，不能再执行一遍。
+    await box.getByLabel('Expression', { exact: true }).fill('((globalThis.made = (globalThis.made ?? 0) + 1), { price: 1, made: globalThis.made })');
+    await page.keyboard.press('Enter');
+    await child('made').getByText('1', { exact: true }).waitFor();
+    await child('price').click();
+    await page.keyboard.press('F2');
+    await set('9');
+    await child('made').getByText('1', { exact: true }).waitFor();
     await box.getByLabel('Expression', { exact: true }).fill('order.nope.x');
     await page.keyboard.press('Enter');
     await box.locator('.dbg-bad').waitFor();

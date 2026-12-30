@@ -460,7 +460,7 @@ impl Session {
     async fn sync_conn(&self, c: &Conn) -> Result<()> {
         let _g = c.syncing.lock().await;
         self.set_points(c, None).await?;
-        let all = points::get(&*self.base.project()?);
+        let all = self.base.points()?;
         // 带点的完整类名也可能是 Python 的（`requests.exceptions.Timeout`），Java 的只会一直对不上。
         let on = |f: &dyn Fn(&ExceptionPoint) -> bool| !all.muted && !self.released.load(Relaxed) && all.exceptions.iter().any(|e| e.enabled && f(e));
         self.how.exceptions(c, on(&|e| e.caught), on(&|e| e.uncaught)).await

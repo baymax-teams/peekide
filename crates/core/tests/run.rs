@@ -579,3 +579,23 @@ async fn a_service_on_a_busy_port_does_not_block_the_next_one() {
     assert_eq!(left, ["db"]);
     peekide_core::modules::run::session::shutdown(&r.env.eng).await;
 }
+
+/// 一起启动的几个里，只有端口真被别的程序占着的那个不等端口；其余的仍要等它监听才算就绪。
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_service_on_a_busy_port_skips_waiting() {
+    let r = R::new().await;
+    r.write("p.js", SLOW);
+    r.write("late.js", "setTimeout(() => require('net').createServer().listen(Number(process.argv[2]), '127.0.0.1'), 700);\n");
+    let taken = TcpListener::bind("127.0.0.1:0").unwrap();
+    let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let mut busy = slow("busy", 0);
+    busy["port"] = json!(taken.local_addr().unwrap().port());
+    r.save(busy).await;
+    r.save(json!({"name": "late", "type": "node", "program": "late.js", "args": [free.to_string()], "port": free})).await;
+    let all = r.save(json!({"name": "all", "type": "compound", "configurations": ["busy", "late"]})).await;
+    let started = r.env.ok("run.start", json!({"project": r.id, "id": all, "options": {"ignorePort": true}})).await["sessions"].clone();
+    r.up(&started[0]).await;
+    r.until(&started[1], "ready").await;
+    assert_eq!(r.info(&started[0]).await["phase"], "running");
+    peekide_core::modules::run::session::shutdown(&r.env.eng).await;
+}

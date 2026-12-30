@@ -9,7 +9,7 @@ import { activateToolWindow } from '@/state/layout';
 import { BranchWidget, openBranchesPopup } from './BranchWidget';
 import { checkoutAny } from './checkout';
 import { cleanupBranches } from './CleanupDialog';
-import { compareBranches, compareWithWorktree } from './compare';
+import { compareWithWorktree } from './compare';
 import { DASHBOARD_ACTIONS } from './dashboardActions';
 import { checkoutTagOrRevision, newBranchDialog, newTagDialog } from './dialogs';
 import { settle } from './execute';
@@ -24,7 +24,6 @@ provide({
   checkout: checkoutAny,
   newBranchDialog,
   newTagDialog,
-  compareBranches: (root, a, b) => compareBranches([root], a, b),
   compareWithWorktree: async (root, ref) => compareWithWorktree([root], ref),
   manageRemotes,
   handleMultiRootResult: async (title, r, retry, o) => (await settle(r, retry, { operation: o?.operation ?? 'checkout', errorTitle: title, allowForce: o?.allowForce ?? true })).ok,
