@@ -101,8 +101,8 @@ export function settingsPages(): Page[] {
           fields: [
             {
               kind: 'select', path: 'appearance.openFilesIn', label: tr('When a single file is opened:', '打开单个文件时：'),
-              options: [{ value: 'file', label: tr('Show only the file', '只看这个文件') }, { value: 'project', label: tr('Open its project', '打开所在工程') }, { value: 'ask', label: tr('Ask every time', '每次询问') }],
-              comment: tr('From the file manager or another tool. A file that belongs to a project already open is always shown there', '指从文件管理器或其他工具打开。文件属于已经打开的工程时，总是在那个窗口里显示'),
+              options: [{ value: 'file', label: tr('Show only the file', '只看这个文件') }, { value: 'project', label: tr('Open its project', '打开所在项目') }, { value: 'ask', label: tr('Ask every time', '每次询问') }],
+              comment: tr('From the file manager or another tool. A file that belongs to a project already open is always shown there', '指从文件管理器或其他工具打开。文件属于已经打开的项目时，总是在那个窗口里显示'),
             },
             ...(isWindows ? [
               { kind: 'check' as const, path: 'appearance.openWith' as const, label: tr('Offer PeekIDE under “Open with” for code files', '在代码文件的“打开方式”里列出 PeekIDE'), comment: tr('Also accepts peekide:// links from other tools. Your default programs are not changed', '同时接受其他工具发来的 peekide:// 链接。不会改动现在的默认程序') },
@@ -127,7 +127,7 @@ export function settingsPages(): Page[] {
           fields: [
             {
               kind: 'text', path: 'appearance.externalEditor', label: tr('External editor:', '外部编辑器：'), mono: true, placeholder: 'code -g {file}:{line}',
-              comment: tr('Command used by “Jump to Source”. {file} and {line} are replaced. Leave empty to use the system default application.', '“跳到源文件”使用的命令，{file} 与 {line} 会被替换。留空则用系统默认程序打开。'),
+              comment: tr('Command used by “Open in External Editor”. {file} and {line} are replaced. Leave empty to use the system default application.', '“在外部编辑器中打开”使用的命令，{file} 与 {line} 会被替换。留空则用系统默认程序打开。'),
             },
           ],
         },
@@ -207,7 +207,7 @@ export function settingsPages(): Page[] {
             { kind: 'check', path: 'git.combinedStashesAndShelves', label: tr('Combine stashes and shelves in one tab', '在同一标签中显示贮藏与搁置') },
             {
               kind: 'radio', path: 'git.saveChangesPolicy', label: tr('Clean working tree using:', '清理工作树的方式：'), options: [{ value: 'shelve', label: tr('Shelve', '搁置') }, { value: 'stash', label: tr('Stash', '贮藏') }],
-              comment: tr('Used to save local changes before update, rebase and checkout', '更新、变基、检出之前用于保存本地更改'),
+              comment: tr('Used to save local changes before update, rebase and checkout', '更新、变基、签出之前用于保存本地更改'),
             },
             { kind: 'check', path: 'ui.shelf.removeApplied', label: tr('Remove successfully applied files from the shelf', '从搁置中移除成功应用的文件') },
             { kind: 'custom', label: tr('Shelves location:', '搁置位置：'), component: ShelfLocationField },
@@ -237,7 +237,7 @@ export function settingsPages(): Page[] {
             { kind: 'check', path: 'git.previewPushOnCommitAndPush', label: tr('Show Push dialog for Commit and Push', '“提交并推送”时显示推送对话框') },
             { kind: 'check', path: 'git.previewPushProtectedOnly', indent: true, label: tr('Show Push dialog only when committing to protected branches', '仅在提交到受保护分支时显示'), enabled: (s) => s.git.previewPushOnCommitAndPush },
             { kind: 'custom', label: tr('Protected branches:', '受保护的分支：'), component: ProtectedBranchesField, paths: ['git.protectedBranches'] },
-            { kind: 'select', path: 'git.pushTags', label: tr('Push tags:', '推送标签：'), options: [{ value: 'none', label: tr('None', '不推送') }, { value: 'all', label: tr('All', '全部') }, { value: 'followTags', label: tr('Current Branch', '当前分支') }] },
+            { kind: 'select', path: 'git.pushTags', label: tr('Push tags:', '推送标记：'), options: [{ value: 'none', label: tr('None', '不推送') }, { value: 'all', label: tr('All', '全部') }, { value: 'followTags', label: tr('Current Branch', '当前分支') }] },
           ],
         },
         {
@@ -246,13 +246,13 @@ export function settingsPages(): Page[] {
             { kind: 'radio', path: 'git.updateMethod', label: tr('Update method:', '更新方式：'), options: [{ value: 'merge', label: tr('Merge', '合并') }, { value: 'rebase', label: tr('Rebase', '变基') }] },
             { kind: 'radio', path: 'git.saveChangesPolicy', label: tr('Clean working tree using:', '清理工作树的方式：'), options: [{ value: 'stash', label: tr('Stash', '贮藏') }, { value: 'shelve', label: tr('Shelve', '搁置') }] },
             { kind: 'custom', label: tr('Filter "Update Project" information by paths:', '按路径过滤“更新项目”信息：'), component: UpdatePathsField, paths: ['ui.sync.updatePaths'] },
-            { kind: 'checkNumber', path: 'git.autoFetch', number: 'git.autoFetchIntervalMinutes', label: tr('Fetch remote changes automatically every {0} minutes', '每 {0} 分钟自动获取远端更改'), min: 1, max: 1440 },
+            { kind: 'checkNumber', path: 'git.autoFetch', number: 'git.autoFetchIntervalMinutes', label: tr('Fetch remote changes automatically every {0} minutes', '每 {0} 分钟自动获取远程更改'), min: 1, max: 1440 },
             {
-              kind: 'check', path: 'ui.sync.checkIncoming', label: tr('Check remote for incoming changes', '检查远端是否有传入的更改'), enabled: (s) => !s.git.autoFetch,
+              kind: 'check', path: 'ui.sync.checkIncoming', label: tr('Check remote for incoming changes', '检查远程是否有传入的更改'), enabled: (s) => !s.git.autoFetch,
               comment: tr('Runs git ls-remote every 20 minutes. Not needed while changes are fetched automatically', '每 20 分钟执行一次 git ls-remote；自动获取开启时不需要'),
             },
-            { kind: 'check', path: 'git.fetchPrune', label: tr('Remove deleted remote branches on fetch', '获取时移除远端已删除的分支') },
-            { kind: 'select', path: 'git.fetchTagsMode', label: tr('Fetch tags:', '获取标签：'), options: [{ value: '', label: tr('Auto', '自动') }, { value: '--prune-tags', label: tr('Sync', '同步') }, { value: '--tags', label: tr('Always', '始终') }, { value: '--no-tags', label: tr('Never', '从不') }] },
+            { kind: 'check', path: 'git.fetchPrune', label: tr('Remove deleted remote branches on fetch', '获取时移除远程已删除的分支') },
+            { kind: 'select', path: 'git.fetchTagsMode', label: tr('Fetch tags:', '获取标记：'), options: [{ value: '', label: tr('Auto', '自动') }, { value: '--prune-tags', label: tr('Sync', '同步') }, { value: '--tags', label: tr('Always', '始终') }, { value: '--no-tags', label: tr('Never', '从不') }] },
             { kind: 'check', path: 'git.syncBranches', label: tr('Execute branch operations on all roots', '对所有根执行分支操作') },
             { kind: 'check', path: 'git.useCredentialHelper', label: tr('Use credential helper', '使用凭据助手') },
           ],
@@ -266,7 +266,7 @@ export function settingsPages(): Page[] {
           title: tr('References', '引用'),
           fields: [
             { kind: 'check', path: 'log.compactReferences', label: tr('Show only the first reference for a commit in the table', '表格中每个提交只显示第一个引用') },
-            { kind: 'check', path: 'log.showRefNames', label: tr('Show tag names in the table', '在表格中显示标签名称') },
+            { kind: 'check', path: 'log.showRefNames', label: tr('Show tag names in the table', '在表格中显示标记名称') },
             { kind: 'check', path: 'log.labelsOnLeft', label: tr('Show references on the left of commit message', '引用显示在提交消息左侧') },
           ],
         },
@@ -321,7 +321,7 @@ export function settingsPages(): Page[] {
             },
             {
               kind: 'select', path: 'diff.highlightPolicy', label: tr('Highlighting:', '高亮方式：'),
-              options: [{ value: 'words', label: tr('Highlight words', '高亮单词') }, { value: 'lines', label: tr('Highlight lines', '高亮行') }, { value: 'split', label: tr('Highlight split changes', '高亮拆分的更改') }, { value: 'chars', label: tr('Highlight characters', '高亮字符') }, { value: 'none', label: tr('Do not highlight', '不高亮') }],
+              options: [{ value: 'words', label: tr('Highlight words', '按词高亮') }, { value: 'lines', label: tr('Highlight lines', '按行高亮') }, { value: 'split', label: tr('Highlight split changes', '高亮拆分的更改') }, { value: 'chars', label: tr('Highlight characters', '按字符高亮') }, { value: 'none', label: tr('Do not highlight', '不高亮') }],
             },
             { kind: 'check', path: 'diff.syncScroll', label: tr('Synchronize scrolling', '同步滚动') },
             { kind: 'check', path: 'diff.alignChanges', label: tr('Align changes in side-by-side viewer', '在并排查看器中对齐更改') },

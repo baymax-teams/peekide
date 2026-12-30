@@ -253,7 +253,7 @@ export function FileHistoryTab({ tabId, file, startRev, select }: FileHistoryPro
   ) : loading ? (
     <Spinner />
   ) : (
-    <EmptyState lines={[tr('No revisions found', '没有找到修订'), [branch !== HEAD ? { link: tr('Reset filters', '重置过滤器'), onClick: () => setBranch(HEAD) } : { link: tr('Refresh', '刷新'), onClick: reload }]]} />
+    <EmptyState lines={[tr('No revisions found', '没有找到修订'), [branch !== HEAD ? { link: tr('Reset filters', '重置过滤条件'), onClick: () => setBranch(HEAD) } : { link: tr('Refresh', '刷新'), onClick: reload }]]} />
   );
 
   const list = (

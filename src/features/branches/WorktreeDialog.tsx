@@ -106,7 +106,7 @@ function WorktreeDialog({ root, initial, close }: { root: Root; initial?: Initia
   return (
     <Dialog title={tr('New Worktree', '新建工作树')} width={520} okText={tr('Create Worktree', '创建工作树')} busy={!!task} onOk={() => void ok()} onCancel={() => (task ? cancelTask(task) : close())}>
       <div className="br-grid">
-        <span>{tr('From branch:', '从分支:')}</span>
+        <span>{tr('From branch:', '从分支：')}</span>
         <TextField
           id="br-wt-branch"
           value={f.branch}
@@ -114,7 +114,7 @@ function WorktreeDialog({ root, initial, close }: { root: Root; initial?: Initia
           readOnly
           className="br-picker"
           placeholder={tr('Select branch', '选择分支')}
-          aria-label={tr('From branch:', '从分支:')}
+          aria-label={tr('From branch:', '从分支：')}
           error={problem('branch', 'error')}
           warning={problem('branch', 'warning')}
           prefix="branch"
@@ -126,17 +126,17 @@ function WorktreeDialog({ root, initial, close }: { root: Root; initial?: Initia
           onMouseDown={(e) => void pickBranch(e.currentTarget.closest<HTMLElement>('.field')!)}
           suffix={<IconButton icon="chevronDown" size="inline" tabIndex={-1} text={tr('Select branch', '选择分支')} onClick={(e) => void pickBranch(e.currentTarget.closest<HTMLElement>('.field')!)} />}
         />
-        <Checkbox checked={f.withNewBranch} onChange={(v) => set({ withNewBranch: v })}>{tr('New branch:', '新分支:')}</Checkbox>
-        <TextField id="br-wt-newBranch" value={f.newBranch} disabled={!f.withNewBranch} onChange={(v) => set({ newBranch: cleanOnTyping(v) })} error={problem('newBranch', 'error')} aria-label={tr('New branch:', '新分支:')} />
-        <label htmlFor="br-wt-project">{tr('Project name:', '项目名称:')}</label>
+        <Checkbox checked={f.withNewBranch} onChange={(v) => set({ withNewBranch: v })}>{tr('New branch:', '新分支：')}</Checkbox>
+        <TextField id="br-wt-newBranch" value={f.newBranch} disabled={!f.withNewBranch} onChange={(v) => set({ newBranch: cleanOnTyping(v) })} error={problem('newBranch', 'error')} aria-label={tr('New branch:', '新分支：')} />
+        <label htmlFor="br-wt-project">{tr('Project name:', '项目名称：')}</label>
         <TextField id="br-wt-project" value={f.project} autoFocus selectOnFocus onChange={(v) => { setRenamed(true); set({ project: v }); }} error={problem('project', 'error')} />
-        <label htmlFor="br-wt-location">{tr('Location:', '位置:')}</label>
+        <label htmlFor="br-wt-location">{tr('Location:', '位置：')}</label>
         <div className="br-row">
           <TextField id="br-wt-location" value={f.location} onChange={(v) => set({ location: v })} error={problem('location', 'error')} />
           <Button onClick={() => void browse()}>{tr('Browse…', '浏览…')}</Button>
         </div>
         <div className="br-wide br-gray br-wrap">
-          {tr('The worktree will be created in:', '工作树将创建在:')}
+          {tr('The worktree will be created in:', '工作树将创建在：')}
           <br />
           {displayPath(target)}
         </div>

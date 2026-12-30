@@ -339,7 +339,7 @@ const reasonText = (e: RootError): string => {
     case 'gpgFailed':
       return `${tr('Commit signing failed', '提交签名失败')}\n${e.message}`;
     case 'amendConflict':
-      return tr('Cannot amend commit due to conflicts. You can create an “amend!” commit and resolve conflicts manually during interactive rebase.', '由于冲突无法修正提交。您可以创建一个“amend!”提交，并在交互式变基时手动解决冲突。');
+      return tr('Cannot amend commit due to conflicts. You can create an “amend!” commit and resolve conflicts manually during interactive rebase.', '由于冲突无法修正提交。你可以创建一个“amend!”提交，并在交互式变基时手动解决冲突。');
     case 'amendTargetNotFound':
       return tr('Cannot find the commit in the current branch', '在当前分支中找不到该提交');
     case 'gitTooOld':

@@ -27,7 +27,7 @@ export function BlockedDialog({ files, close }: { files: readonly FileId[] } & D
     <Dialog title={tr('Local Changes Prevent from Unstash', '本地更改阻止取消贮藏')} sizeKey="shelf.blocked" width={520} height={360} minWidth={360} minHeight={220} onOk={() => close()} cancelText={null} onCancel={() => close()}>
       <div className="shelf-dialog" style={{ gap: 6 }}>
         <div className="selectable" style={{ whiteSpace: 'pre-line' }}>{blockedText()}</div>
-        <Toolbar label={tr('Changes', '更改')} items={[{ icon: 'rollback', text: tr('Rollback…', '还原…'), disabled: !selected.length || !hasService('rollback'), run: rollback }]} />
+        <Toolbar label={tr('Changes', '更改')} items={[{ icon: 'rollback', text: tr('Rollback…', '回滚…'), disabled: !selected.length || !hasService('rollback'), run: rollback }]} />
         <div className="shelf-boxed">
           <ChangesTree controller={tree} items={items} ariaLabel={tr('Changed files', '更改的文件')} empty={tr('No changes', '没有更改')} autoFocus />
         </div>

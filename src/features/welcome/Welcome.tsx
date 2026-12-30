@@ -5,6 +5,7 @@ import type { RecentProject, Settings } from '@/api/contract';
 import { Avatar } from '@/app/Avatar';
 import { Logo } from '@/app/Logo';
 import { useFolderDrag } from '@/app/dropFolder';
+import { revealText } from '@/app/fileManager';
 import { displayPath } from '@/app/paths';
 import { openProjectPath, removeRecent, useRecent } from '@/app/projects';
 import { TitleBar } from '@/app/shell/MainToolbar';
@@ -103,7 +104,7 @@ function Projects() {
     { text: tr('Open Selected', '打开所选'), disabled: !list.some((r) => r.exists), run: () => open(list) },
     !without('desktop') && { text: tr('Open in New Window', '在新窗口中打开'), disabled: !list.some((r) => r.exists), run: async () => { for (const r of list) if (r.exists) await openWindow(r.path); } },
     '-',
-    !without('desktop') && { text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: list.length !== 1 || !list[0].exists, run: async () => void (await rpc('app.revealInFileManager', { path: list[0].path })) },
+    !without('desktop') && { text: revealText(), disabled: list.length !== 1 || !list[0].exists, run: async () => void (await rpc('app.revealInFileManager', { path: list[0].path })) },
     { text: tr('Copy Path', '复制路径'), icon: 'copy', run: () => services.copyToClipboard(list.map((r) => r.path).join('\n')) },
     '-',
     { text: tr('Remove from Recent Projects…', '从最近的项目中移除…'), shortcut: isMac ? '⌫' : 'Delete', run: () => remove(list) },

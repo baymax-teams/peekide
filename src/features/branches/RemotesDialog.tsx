@@ -104,7 +104,7 @@ function DefineRemoteDialog({ repo, remote, close }: DefineProps & DialogProps<t
       onCancel={() => (checking ? cancelTask(checking) : close())}
     >
       <div className="br-grid">
-        <label htmlFor="br-remote-name">{tr('Name:', '名称:')}</label>
+        <label htmlFor="br-remote-name">{tr('Name:', '名称：')}</label>
         <TextField id="br-remote-name" value={name} disabled={!!checking} onChange={(v) => { setName(v); setNameError(null); }} error={nameError} autoFocus={!!remote} selectOnFocus />
         <label htmlFor="br-remote-url">URL:</label>
         <TextField id="br-remote-url" value={url} disabled={!!checking} onChange={(v) => { setUrl(v); setUrlError(null); }} error={urlError && <span className="br-prewrap">{urlError.text}</span>} autoFocus={!remote} suffix={checking && <Spinner />} />

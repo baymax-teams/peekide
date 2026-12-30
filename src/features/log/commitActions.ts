@@ -137,7 +137,7 @@ export const COMMIT_ACTIONS: CommitAction[] = [
     run: (c) => services.undoCommit(c.one!),
   },
   { id: 'log.reword', text: () => tr('Edit Commit Message…', '编辑提交消息…'), shortcut: { mac: ['F2', 'Shift+F6'], win: ['F2', 'Shift+F6'] }, needs: 'reword', enabled: single, reason: edit('reword'), run: (c) => services.reword(c.one!) },
-  { id: 'log.fixup', text: () => tr('Fixup…', '修正…'), needs: 'fixup', enabled: single, reason: fixupReason, run: (c) => services.fixup(c.one!) },
+  { id: 'log.fixup', text: () => tr('Fixup…', '修正提交（Fixup）…'), needs: 'fixup', enabled: single, reason: fixupReason, run: (c) => services.fixup(c.one!) },
   { id: 'log.squashInto', text: () => tr('Squash Into…', '压缩到…'), needs: 'squashInto', enabled: single, reason: fixupReason, run: (c) => services.squashInto(c.one!) },
   { id: 'log.drop', text: (c) => tr(plural(c, 'Drop Commit', 'Drop Commits'), '丢弃提交'), needs: 'dropCommits', enabled: any, reason: edit('drop'), run: (c) => services.dropCommits(c.commits) },
   { id: 'log.squash', text: () => tr('Squash Commits…', '压缩提交…'), needs: 'squashCommits', visible: (c) => c.commits.length > 1, reason: edit('squash'), run: (c) => services.squashCommits(c.commits) },

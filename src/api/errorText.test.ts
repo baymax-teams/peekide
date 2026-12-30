@@ -8,7 +8,7 @@ const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true 
 /** 由程序自身的错误引起、只给 AI 客户端看的，或界面按错误码另有说明的。 */
 const INTERNAL = /^(Bad |Unknown (side|tool|shell|command|project|root|repository|session|changelist|round|comment|log view|run configuration)|Invalid (commit hash|config|core\.|directory name|expected hash|gpgSign|index stage|shelf id)|Not a(n)? (content hash|applicable|part|absolute|repository of|untrusted|stash)|Unsupported (merge|pull|source)|Unexpected|Refusing|Path |Worktree path|Base path|The (base|directory) path|Parent directory|The file is outside the project|No (such file:|parent directory|previous position|file to preview|comment|method|open project|project is open|run configuration|valueOf)|Several projects|Options |Incompatible merge|Only available|Patch index|Repository is not open|JDWP|The debugged program sent|The expression calls|Empty (path|query)|Name is required|commitMessage|file is missing|id or config|unknown helper|View version|Log view|Content not found|It has not been|File to be changed|Verification failed|java\.lang)/;
 /** 错误码在 errorMessage.ts 或使用处另有更完整的说明。 */
-const CODES = new Set(['wouldOverwrite', 'queueDamaged', 'recordNotCleared', 'dataUnreadable', 'pathOccupied', 'noHandshake', 'noConnection', 'invokeTimeout', 'noCode', 'jdwp', 'threw', 'internal']);
+const CODES = new Set(['wouldOverwrite', 'queueDamaged', 'recordNotCleared', 'dataUnreadable', 'pathOccupied', 'noHandshake', 'noConnection', 'invokeTimeout', 'noCode', 'jdwp', 'threw', 'internal', 'noRecycleBin']);
 
 const messages = () => {
   const out = new Set<string>();

@@ -42,7 +42,7 @@ export function FileWindow() {
         <span className="titlebar-space" />
         {owner && (
           <Button variant="link" className="files-owner" onClick={() => void switchToProject(owner.path)} {...tip(displayPath(owner.path))}>
-            <Icon name="folder" /> {tr(`Open project “${owner.name}”`, `打开工程“${owner.name}”`)}
+            <Icon name="folder" /> {tr(`Open project “${owner.name}”`, `打开项目“${owner.name}”`)}
           </Button>
         )}
       </TitleBar>

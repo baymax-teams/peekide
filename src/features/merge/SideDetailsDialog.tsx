@@ -157,9 +157,9 @@ function CommitView({ commit }: { commit: LogCommit | null }) {
         <ChangesTree
           controller={tree}
           items={data.items}
-          ariaLabel={tr('Changed files', '变更的文件')}
+          ariaLabel={tr('Changed files', '更改的文件')}
           onOpen={(item) => open(item)}
-          empty={<EmptyState lines={[tr('No changed files', '没有变更的文件')]} />}
+          empty={<EmptyState lines={[tr('No changed files', '没有更改的文件')]} />}
         />
       }
       second={

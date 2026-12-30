@@ -63,7 +63,7 @@ const conflictTitle = (t: SideTitle, fallback: string) => t.branch || t.hash?.sl
 
 const conflictTriple = (m: MergeTexts): Triple => ({
   ...m,
-  titles: { left: conflictTitle(m.leftTitle, tr('Your version', '你的版本')), base: tr('Base version', '基础版本'), right: conflictTitle(m.rightTitle, tr('Changes from server', '服务器上的更改')) },
+  titles: { left: conflictTitle(m.leftTitle, tr('Your version', '你的版本')), base: tr('Base version', '基础版本'), right: conflictTitle(m.rightTitle, tr('Changes from server', '来自服务器的更改')) },
 });
 
 /** 内容来源相同则可复用已载入的文档。 */

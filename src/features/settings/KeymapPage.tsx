@@ -21,14 +21,15 @@ const groupOf = (a: Action): string => {
   if (a.context) {
     const places: Record<string, string> = {
       commit: tr('Commit', '提交'), commitTree: tr('Commit', '提交'), commitMessage: tr('Commit', '提交'), rewriteTodo: tr('Interactive Rebase', '交互式变基'), diff: tr('Diff', '差异'), merge: tr('Merge', '合并'), branches: tr('Branches', '分支'), shelf: tr('Shelf', '搁置'),
-      log: tr('Log', '日志'), fileHistory: tr('File History', '文件历史'), selectionHistory: tr('File History', '文件历史'), fileEditor: tr('Editor', '编辑器'), editor: tr('Editor', '编辑器'), filesTree: tr('Files', '文件'),
+      log: tr('Log', '日志'), fileHistory: tr('File History', '文件历史'), selectionHistory: tr('File History', '文件历史'), fileEditor: tr('Editor', '编辑器'), editor: tr('Editor', '编辑器'), filesTree: tr('Files', '文件'), debugVariables: tr('Debug', '调试'),
     };
     return places[a.context.split('.')[0]] ?? tr('Other', '其他');
   }
   const p = a.id.split('.')[0];
   const names: Record<string, string> = {
     git: 'Git', file: 'Git', toolWindow: tr('Tool Windows', '工具窗口'), tab: tr('Tabs', '标签'), view: tr('View', '视图'), window: tr('Window', '窗口'),
-    project: tr('Main Menu', '主菜单'), app: tr('Main Menu', '主菜单'),
+    project: tr('Main Menu', '主菜单'), app: tr('Main Menu', '主菜单'), run: tr('Run', '运行'), debug: tr('Debug', '调试'), go: tr('Navigate', '转到'),
+    search: tr('Find', '查找'), files: tr('Files', '文件'), terminal: tr('Terminal', '终端'), review: tr('AI Review', 'AI 审查'),
   };
   return names[p] ?? tr('Other', '其他');
 };

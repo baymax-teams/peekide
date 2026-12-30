@@ -258,7 +258,7 @@ function ChangelistControls({ doc, range, listId, hunks, close }: { doc: FileDoc
           })
         }
       >
-        {tr('Include into commit', '纳入提交')}
+        {tr('Include into commit', '包含到提交')}
       </Checkbox>
       <IconButton
         icon="commit"

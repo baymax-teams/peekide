@@ -23,7 +23,7 @@ export const savedKey = (root: string) => `rewrite.saved:${root}`;
 
 function notifySaved(root: string, p: PendingSavedChanges) {
   const op = p.operation === 'rewrite' ? 'rebase' : p.operation;
-  const zh = op === 'checkout' ? '检出' : (OP_ZH[op as Op] ?? '重置');
+  const zh = op === 'checkout' ? '签出' : (OP_ZH[op as Op] ?? '重置');
   notify({
     key: savedKey(root),
     title: tr('Restore local changes', '恢复本地更改'),

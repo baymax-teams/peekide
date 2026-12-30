@@ -102,7 +102,7 @@ function notifySuccess(root: Root, label: Label, undo?: UndoToken) {
   const on = label.base ? ` on ${label.base}` : '';
   const zhOn = label.base ? `变基到 ${label.base}` : '变基';
   const content = label.checkedOut
-    ? tr(`Checked out${b} and rebased it${on}`, `已检出${b} 并${zhOn}`)
+    ? tr(`Checked out${b} and rebased it${on}`, `已签出${b} 并${zhOn}`)
     : tr(`Rebased${b}${on}`, label.branch ? `已将 ${label.branch} ${zhOn}` : `已${zhOn}`);
   notifyWithUndo({ title: tr('Rebase successful', '变基成功') + (label.group ? '' : inRepo(root)), content, undo, texts: undoTexts() });
 }

@@ -76,7 +76,7 @@ export function RebaseDialog({ root: initial, initialBase, close }: { root: Root
     const mainUsed = onto || !useRoot;
     const check = async (f: Field, v: string) => {
       if (found[f] || !v || isRef(repo, v)) return;
-      if (!(await rpc('repo.resolve', { root, rev: `${v}^{commit}` }))) found[f] = tr('There is no such branch or tag', '没有这样的分支或标签');
+      if (!(await rpc('repo.resolve', { root, rev: `${v}^{commit}` }))) found[f] = tr('There is no such branch or tag', '没有这样的分支或标记');
     };
     setBusy(true);
     try {

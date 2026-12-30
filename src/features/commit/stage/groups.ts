@@ -14,9 +14,9 @@ export const changeKind = (staged: FileChange, unstaged: FileChange): FileStatus
 export function conflictText(c: Pick<ConflictFile, 'ours' | 'theirs'>): string {
   const { ours, theirs } = c;
   if (ours === theirs) return ours === 'added' ? tr('both added', '双方均添加') : ours === 'deleted' ? tr('both deleted', '双方均删除') : tr('both modified', '双方均修改');
-  if (ours === 'deleted') return tr('deleted by you', '由您删除');
+  if (ours === 'deleted') return tr('deleted by you', '由你删除');
   if (theirs === 'deleted') return tr('deleted by them', '由他们删除');
-  return ours === 'added' ? tr('added by you', '由您添加') : tr('added by them', '由他们添加');
+  return ours === 'added' ? tr('added by you', '由你添加') : tr('added by them', '由他们添加');
 }
 
 export function buildStageGroups(o: {

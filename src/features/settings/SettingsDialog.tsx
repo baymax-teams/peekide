@@ -120,7 +120,11 @@ function SettingsBody({ close }: DialogProps<void>) {
             ariaLabel={tr('Settings', '设置')}
             searchText={false}
             view={(n) => ({ text: [{ text: n.title, main: true, bold: !!n.children }] })}
-            onSelectionChange={([n]) => n?.page && show(n.page.id)}
+            onSelectionChange={([n]) => {
+              // 点的是分组标题：右边显示这一组的第一页，不停在别的组。
+              const page = n?.page ?? n?.children?.[0]?.page;
+              if (page) show(page.id);
+            }}
             empty={tr('Nothing found', '未找到')}
           />
         </div>

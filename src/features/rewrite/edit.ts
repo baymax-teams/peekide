@@ -253,7 +253,7 @@ async function autosquashCommit(c: LogCommit, prefix: 'fixup' | 'squash'): Promi
   const failure = prefix === 'fixup' ? tr('Cannot Create Fixup Commit', '无法创建 fixup 提交') : tr('Cannot Create Squash Commit', '无法创建 squash 提交');
   if (!(await checkEditable(c.root, [c], 'interactive', failure))) return;
   if (!hasLocalChanges(c.root)) {
-    await showFailure(failure, tr('Nothing to commit', '没有可提交的内容'));
+    await showFailure(failure, tr('Nothing to commit', '没有要提交的内容'));
     return;
   }
   const message = `${prefix}! ${c.subject}`;

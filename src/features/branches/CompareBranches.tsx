@@ -235,7 +235,7 @@ function Half({ roots, start, end, id }: HalfProps) {
               { text: tr('Copy Revision Number', '复制修订号'), icon: 'copy', run: () => services.copyToClipboard(c.hash) },
               { text: tr('Show in Git Log', '在 Git 日志中显示'), disabled: !hasService('showInLog'), run: () => void show(c) },
               '-',
-              { text: tr('Cherry-Pick', '优选'), icon: 'cherryPick', disabled: !hasService('cherryPick') || c.inCurrentBranch, run: () => services.cherryPick((commits.some((x) => x.hash === c.hash) ? [...commits].reverse() : [c]).map(({ root, hash }) => ({ root, hash }))) },
+              { text: tr('Cherry-Pick', '拣选'), icon: 'cherryPick', disabled: !hasService('cherryPick') || c.inCurrentBranch, run: () => services.cherryPick((commits.some((x) => x.hash === c.hash) ? [...commits].reverse() : [c]).map(({ root, hash }) => ({ root, hash }))) },
               '-',
               ...commitRefsMenu(c.root, c.hash, c.refs),
             ]);

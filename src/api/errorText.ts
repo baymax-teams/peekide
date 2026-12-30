@@ -2,16 +2,17 @@
  *  errorText.test.ts 会核对后端的说明是否都在这里；只可能由程序自身的错误引起的不必翻译。 */
 const TEXT: Record<string, string> = {
   // 分支、标签、远程
+  'Windows deleted {} permanently instead of moving it to the Recycle Bin': 'Windows 没有把 {} 放进回收站，而是永久删除了',
   "A branch named '{}' already exists": '已有名为“{}”的分支',
   "Remote '{}' already exists": '已有名为“{}”的远程仓库',
   "Branch '{}' not found": '找不到分支“{}”',
   "The branch '{}' is not fully merged to '{}'": '分支“{}”还没有完全合并到“{}”',
   "Force push to '{}' is prohibited": '禁止强制推送到“{}”',
   'Commits have already been pushed to a protected branch': '这些提交已经推送到受保护的分支',
-  "Tag '{}' does not exist on {}": '标签“{}”在 {} 上不存在',
+  "Tag '{}' does not exist on {}": '标记“{}”在 {} 上不存在',
   'No such remote: {}': '没有这个远程仓库：{}',
   'Invalid branch name: {}': '分支名无效：{}',
-  'Invalid tag name: {}': '标签名无效：{}',
+  'Invalid tag name: {}': '标记名无效：{}',
   'Invalid remote name: {}': '远程仓库名无效：{}',
   'Invalid target branch: {}': '目标分支名无效：{}',
   'Invalid reference: {}': '引用无效：{}',

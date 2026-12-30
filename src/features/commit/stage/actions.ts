@@ -55,7 +55,7 @@ export const stageActions = (): Def[] => [
   { id: 'stage.compareThree', text: 'Compare HEAD, Staged and Local Versions', zh: '比较 HEAD、已暂存与本地版本', icon: 'compareSides', visible: stagingOn, enabled: () => hasService('openDiff') && !!threeWay(), run: compareThree },
   { id: 'stage.merge', text: 'Merge…', zh: '合并…', icon: 'merge', visible: stagingOn, enabled: () => has('conflict')() && hasService('resolveConflicts'), run: () => openMergeFor(of('conflict')) },
   { id: 'stage.acceptTheirs', text: 'Accept Theirs', zh: '接受他们的', visible: stagingOn, enabled: has('conflict'), run: () => acceptSide(of('conflict'), 'theirs') },
-  { id: 'stage.acceptYours', text: 'Accept Yours', zh: '接受您的', visible: stagingOn, enabled: has('conflict'), run: () => acceptSide(of('conflict'), 'yours') },
+  { id: 'stage.acceptYours', text: 'Accept Yours', zh: '接受你的', visible: stagingOn, enabled: has('conflict'), run: () => acceptSide(of('conflict'), 'yours') },
   { id: 'stage.createPatch', text: 'Create Patch…', zh: '创建补丁…', icon: 'patch', visible: stagingOn, enabled: () => hasService('createPatch') && patchItems().length > 0, run: () => services.createPatch({ kind: 'local', items: patchItems() }, patchName()) },
   { id: 'stage.copyPatch', text: 'Copy as Patch to Clipboard', zh: '作为补丁复制到剪贴板', visible: stagingOn, enabled: () => hasService('createPatch') && patchItems().length > 0, run: () => services.createPatch({ kind: 'local', items: patchItems() }, patchName(), { toClipboard: true }) },
   { id: 'stage.commitAll', text: 'Commit All when Nothing Is Staged', zh: '没有暂存内容时提交全部', visible: stagingOn, checked: commitAllEnabled, run: () => setUiState(COMMIT_ALL, getSettings().ui[COMMIT_ALL] === false) },

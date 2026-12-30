@@ -243,7 +243,7 @@ export function countChunks(chunks: readonly Chunk[]): Counts {
 
 export function statusText(c: Counts, equal: boolean): string {
   if (!c.total && !c.inactive && !equal) return tr('Differences ignored', '差异已被忽略');
-  let s = c.total === 0 ? tr('No differences', '无差异') : c.total === 1 ? tr('1 difference', '1 处差异') : tr(`${c.total} differences`, `${c.total} 处差异`);
+  let s = c.total === 0 ? tr('No differences', '没有差异') : c.total === 1 ? tr('1 difference', '1 处差异') : tr(`${c.total} differences`, `${c.total} 处差异`);
   if (c.included !== c.total) s += tr(`, ${c.included} included`, `，已包含 ${c.included} 处`);
   if (c.inactive) s += tr(` (${c.inactive} inactive)`, `（${c.inactive} 处属于其他变更列表）`);
   return s;

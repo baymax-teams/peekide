@@ -183,7 +183,7 @@ export function openPathFilter(model: LogModel, anchor: Anchor) {
             { header: tr('Roots', '根') },
             ...repos.map((r) => ({
               text: r.name, checked: visible.includes(r.root), keepOpen: true,
-              tooltip: tr(`${isMac ? '⌘ ' : 'Ctrl'}+Click to only see "${r.name}"`, `${isMac ? '⌘ ' : 'Ctrl'}+点击只看“${r.name}”`),
+              tooltip: tr(`${isMac ? '⌘' : 'Ctrl+'}click to only see "${r.name}"`, `${isMac ? '⌘' : 'Ctrl+'}单击只看“${r.name}”`),
               run: () => model.updateFilter(toggleRoot(f, all, r.root, onlyThis())),
             })),
           ]

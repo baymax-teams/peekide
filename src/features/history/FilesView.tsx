@@ -6,6 +6,7 @@ import { on, rpc } from '@/api/client';
 import type { FileId, FileStatus, Hash, Root } from '@/api/contract';
 import { currentFile } from '@/app/actions/git';
 import { fileMenuParts } from '@/app/fileHooks';
+import { revealText } from '@/app/fileManager';
 import { joinPath } from '@/app/paths';
 import { ToolWindowActions } from '@/app/toolWindowContext';
 import { hasService } from '@/app/serviceUtil';
@@ -55,11 +56,11 @@ export async function browseRevision(root: Root, rev: string) {
   try {
     hash = await rpc('repo.resolve', { root, rev });
   } catch (e) {
-    notifyError(tr('Show Repository at Revision', '显示修订处的仓库'), e);
+    notifyError(tr('Show Repository at Revision', '显示此修订的仓库'), e);
     return;
   }
   if (!hash) {
-    notifyError(tr('Show Repository at Revision', '显示修订处的仓库'), new Error(tr(`Unknown revision ${rev}`, `未知的修订 ${rev}`)));
+    notifyError(tr('Show Repository at Revision', '显示此修订的仓库'), new Error(tr(`Unknown revision ${rev}`, `未知的修订 ${rev}`)));
     return;
   }
   const id = `${root}@${hash}`;
@@ -316,7 +317,7 @@ function ProjectTree({ active }: { active: boolean }) {
       single && '-',
       ...fileMenuParts(nodes.filter(real).map(itemOf), 'tree'),
       { text: tr('Open', '打开'), icon: 'edit', shortcut: 'F4', disabled: !nodes.some(canOpen), run: () => nodes.filter(canOpen).forEach(open) },
-      !without('desktop') && { text: tr('Open in External Editor', '在外部编辑器中打开'), disabled: !single || !canOpen(n), run: () => services.editSource(fileOf(n)) },
+      !without('desktop') && { text: tr('Open in External Editor', '在外部编辑器中打开'), disabled: !single || !canOpen(n), run: () => services.openExternal(fileOf(n)) },
       '-',
       { text: tr('Cut', '剪切'), icon: 'cut', shortcut: isMac ? '⌘X' : 'Ctrl+X', disabled: !items.length, run: () => copyItems(items, true) },
       { text: tr('Copy', '复制'), icon: 'copy', shortcut: isMac ? '⌘C' : 'Ctrl+C', disabled: !items.length, run: () => copyItems(items, false) },
@@ -324,7 +325,7 @@ function ProjectTree({ active }: { active: boolean }) {
       { text: tr('Rename…', '重命名…'), shortcut: 'F2', disabled: items.length !== 1, run: () => renameItem(items[0]) },
       { text: tr('Delete…', '删除…'), icon: 'delete', shortcut: isMac ? '⌫' : 'Delete', disabled: !items.length, run: () => deleteItems(items) },
       '-',
-      !without('desktop') && { text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: !single, run: () => guard(rpc('app.revealInFileManager', { path: abs })) },
+      !without('desktop') && { text: revealText(), disabled: !single, run: () => guard(rpc('app.revealInFileManager', { path: abs })) },
       hasService('openTerminal') && { text: tr('Open in Terminal', '在终端中打开'), icon: 'terminal', disabled: !single, run: () => services.openTerminal(isDirectory(n) ? abs : joinPath(n.root, parentOf(n.path))) },
       !without('desktop') && { text: tr('Open in System Terminal', '在系统终端中打开'), disabled: !single || !isDirectory(n), run: () => guard(rpc('app.openTerminal', { path: abs })) },
       '-',

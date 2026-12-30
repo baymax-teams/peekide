@@ -2,11 +2,12 @@
 import { useEffect, useState } from 'react';
 import { rpc, toRpcError } from '@/api/client';
 import type { PatchSource, Root, ShelvedChange, ShelvedList } from '@/api/contract';
+import { revealText } from '@/app/fileManager';
 import { displayPath, expandHome, isAbsolute, joinPath, splitPath } from '@/app/paths';
 import { pickDirectory, saveFile } from '@/app/pickers';
 import { without } from '@/host';
 import { tr } from '@/i18n';
-import { isMac, isWindows } from '@/platform';
+import { isWindows } from '@/platform';
 import { services } from '@/services';
 import { openDialog, type DialogProps } from '@/state/dialogs';
 import { notify, notifyError } from '@/state/notifications';
@@ -191,7 +192,7 @@ function CreatePatchDialog({ source, file, close }: DialogProps<string | null> &
           suffix={<IconButton icon="inlineBrowse" size="inline" text={tr('Browse…', '浏览…')} onClick={() => void browseBase()} />}
         />
         <span>{tr('Encoding:', '编码：')}</span>
-        <ComboBox value={encoding} onChange={setEncoding} options={ENCODINGS} disabled={clipboard} width={180} />
+        <ComboBox value={encoding} onChange={setEncoding} options={ENCODINGS} disabled={clipboard} width={180} aria-label={tr('Encoding:', '编码：')} />
         {source.kind !== 'shelf' && (
           <div className="shelf-indent">
             <Checkbox checked={reverse} onChange={setReverse}>{tr('Reverse patch', '反向补丁')}</Checkbox>
@@ -237,7 +238,7 @@ export async function createPatchFrom(source: PatchFrom, suggestedName: string, 
   const reveal = await confirm({
     title,
     message: tr(`Successfully created patch ${shown}`, `已成功创建补丁 ${shown}`),
-    okText: isMac ? tr('Reveal in Finder', '在访达中显示') : isWindows ? tr('Show in Explorer', '在资源管理器中显示') : tr('Show in File Manager', '在文件管理器中显示'),
+    okText: revealText(),
     cancelText: tr('Close', '关闭'),
     type: 'success',
     doNotAsk: { key: 'patch.reveal', text: tr('Do not ask again', '不再询问') },

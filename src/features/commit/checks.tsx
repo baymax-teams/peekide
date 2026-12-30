@@ -66,7 +66,7 @@ export function toFailures(warnings: readonly CommitWarning[]): CheckFailure[] {
           id: 'reserved',
           text: tr(
             `Some files use reserved names that are not allowed on Windows: '${names(reserved)}'.\nIf you commit, it will not be possible to check out the Git repository on Windows.`,
-            `部分文件使用了 Windows 不允许的保留名称：“${names(reserved)}”。\n如果提交，将无法在 Windows 上检出该 Git 仓库。`,
+            `部分文件使用了 Windows 不允许的保留名称：“${names(reserved)}”。\n如果提交，将无法在 Windows 上签出该 Git 仓库。`,
           ),
           files: reserved,
         });
@@ -75,7 +75,7 @@ export function toFailures(warnings: readonly CommitWarning[]): CheckFailure[] {
           id: 'chars',
           text: tr(
             `Some of the file names contain characters that are not allowed on Windows: '${names(chars)}'.\nIf you commit, it might not be possible to check out the Git repository on Windows.`,
-            `部分文件名包含 Windows 不允许的字符：“${names(chars)}”。\n如果提交，可能无法在 Windows 上检出该 Git 仓库。`,
+            `部分文件名包含 Windows 不允许的字符：“${names(chars)}”。\n如果提交，可能无法在 Windows 上签出该 Git 仓库。`,
           ),
           files: chars,
         });

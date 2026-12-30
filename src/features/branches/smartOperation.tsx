@@ -31,7 +31,7 @@ export interface SmartOperationOptions {
 }
 
 const ZH: Record<string, string> = {
-  checkout: '签出', merge: '合并', rebase: '变基', 'cherry-pick': '优选', revert: '还原', pull: '拉取', update: '更新', reset: '重置', rollback: '回滚', 'branch creation': '创建分支', 'branch deletion': '删除分支', 'tag deletion': '删除标签', rename: '重命名',
+  checkout: '签出', merge: '合并', rebase: '变基', 'cherry-pick': '拣选', revert: '还原', pull: '拉取', update: '更新', reset: '重置', rollback: '回滚', 'branch creation': '创建分支', 'branch deletion': '删除分支', 'tag deletion': '删除标签', rename: '重命名',
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const operationZh = (op: string) => ZH[op.toLowerCase()] ?? op;
@@ -112,7 +112,7 @@ function SmartOperationDialog({ operation, title: t, files, allowForce, forceTex
         <Toolbar
           label={tr('Changes', '更改')}
           items={[
-            { icon: 'rollback', text: tr('Rollback…', '还原…'), disabled: !hasService('rollback') || !selected.length || !selected.every((i) => tracked.has(itemKey(i))), run: () => void rollback() },
+            { icon: 'rollback', text: tr('Rollback…', '回滚…'), disabled: !hasService('rollback') || !selected.length || !selected.every((i) => tracked.has(itemKey(i))), run: () => void rollback() },
             '-',
             { icon: 'expandAll', text: tr('Expand All', '全部展开'), run: () => tree.tree?.expandAll() },
             { icon: 'collapseAll', text: tr('Collapse All', '全部折叠'), run: () => tree.tree?.collapseAll() },

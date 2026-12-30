@@ -64,8 +64,8 @@ function UnmergedDialog({ name, items, close }: { name: string; items: Unmerged[
         </div>
         {items.length > 1 && (
           <div className="br-row">
-            <span>{tr('Repository:', '仓库:')}</span>
-            <Select value={index} onChange={setIndex} options={items.map((i, n) => ({ value: n, label: getRepo(i.root)?.name ?? i.root }))} aria-label={tr('Repository:', '仓库:')} />
+            <span>{tr('Repository:', '仓库：')}</span>
+            <Select value={index} onChange={setIndex} options={items.map((i, n) => ({ value: n, label: getRepo(i.root)?.name ?? i.root }))} aria-label={tr('Repository:', '仓库：')} />
           </div>
         )}
         <div className="br-box br-grow">
@@ -169,7 +169,7 @@ function notifyDeleted(name: string, deleted: Deleted[], unmerged: Unmerged[]) {
   const tracked = trackedToDelete(deleted);
   if (tracked) actions.push({ text: tr('Delete Tracked Branch', '删除跟踪的分支'), keepOpen: true, run: async () => void (await deleteRemoteBranches(deleted.map((d) => d.root), [tracked])) });
   notify({
-    title: tr(`Deleted Branch: ${name}`, `已删除分支: ${name}`),
+    title: tr(`Deleted Branch: ${name}`, `已删除分支：${name}`),
     content: deleted.some((d) => !d.merged) ? tr('Unmerged commits were discarded', '未合并的提交已被丢弃') : undefined,
     actions,
   });
@@ -178,7 +178,7 @@ function notifyDeleted(name: string, deleted: Deleted[], unmerged: Unmerged[]) {
 /** 批量清理后的汇总通知，可一次全部恢复。 */
 export const announceDeleted = (deleted: Deleted[]) =>
   notify({
-    title: deleted.length === 1 ? tr(`Deleted Branch: ${deleted[0].name}`, `已删除分支: ${deleted[0].name}`) : tr(`Deleted ${deleted.length} branches`, `已删除 ${deleted.length} 个分支`),
+    title: deleted.length === 1 ? tr(`Deleted Branch: ${deleted[0].name}`, `已删除分支：${deleted[0].name}`) : tr(`Deleted ${deleted.length} branches`, `已删除 ${deleted.length} 个分支`),
     content: joinLimited(deleted.map((d) => d.name), 10),
     actions: [{ text: tr('Restore', '恢复'), run: () => restoreBranches(deleted) }],
   });
@@ -200,7 +200,7 @@ function DeleteRemoteDialog({ names, tracking, close }: { names: string[]; track
         </div>
         {tracking.length > 0 && (
           <Checkbox checked={local} onChange={setLocal}>
-            {tracking.length === 1 ? tr(`Delete tracking local branch ${tracking[0]} as well`, `同时删除跟踪的本地分支 ${tracking[0]}`) : tr('Delete tracking local branches:', '删除跟踪的本地分支:')}
+            {tracking.length === 1 ? tr(`Delete tracking local branch ${tracking[0]} as well`, `同时删除跟踪的本地分支 ${tracking[0]}`) : tr('Delete tracking local branches:', '删除跟踪的本地分支：')}
           </Checkbox>
         )}
         {tracking.length > 1 && <div className="br-indent selectable">{tracking.map((t) => <div key={t}>{t}</div>)}</div>}
@@ -238,8 +238,8 @@ export async function deleteRemoteBranches(roots: Root[], names: string[]): Prom
   if (deleted.length) {
     const locals = [...new Set(local.map((l) => l.name))].join(', ');
     notify({
-      title: deleted.length === 1 ? tr(`Deleted remote branch ${deleted[0]}`, `已删除远程分支 ${deleted[0]}`) : tr(`Deleted remote branches: ${deleted.join(', ')}`, `已删除远程分支: ${deleted.join(', ')}`),
-      content: locals ? tr(`Also deleted local ${local.length === 1 ? 'branch' : 'branches'}: ${locals}`, `同时删除了本地分支: ${locals}`) : undefined,
+      title: deleted.length === 1 ? tr(`Deleted remote branch ${deleted[0]}`, `已删除远程分支 ${deleted[0]}`) : tr(`Deleted remote branches: ${deleted.join(', ')}`, `已删除远程分支：${deleted.join(', ')}`),
+      content: locals ? tr(`Also deleted local ${local.length === 1 ? 'branch' : 'branches'}: ${locals}`, `同时删除了本地分支：${locals}`) : undefined,
       actions: local.length ? [{ text: tr('Restore Local Branch', '恢复本地分支'), run: () => restoreBranches(local) }] : undefined,
     });
   }
@@ -286,7 +286,7 @@ export async function deleteTag(roots: Root[], name: string): Promise<boolean> {
     const remotes = r.deleted.flatMap((d) => (getRepo(d.root)?.remotes ?? []).map((m) => ({ root: d.root, remote: m.name, expected: d.hash })));
     const actions: NotificationAction[] = [{ text: tr('Restore', '恢复'), run: () => restoreTag(name, r.deleted) }];
     if (remotes.length) actions.push({ text: remotes.length > 1 ? tr('Delete on Remotes', '在远程上删除') : tr('Delete on Remote', '在远程上删除'), run: () => deleteRemoteTag(name, remotes) });
-    notify({ title: tr(`Deleted Tag: ${name}`, `已删除标记: ${name}`), actions });
+    notify({ title: tr(`Deleted Tag: ${name}`, `已删除标记：${name}`), actions });
     return true;
   } catch (e) {
     notifyError(failure, e);
@@ -317,8 +317,8 @@ async function deleteRemoteTag(name: string, remotes: (TagRemote & { expected: H
     }
   }
   const s = (n: TagRemote[]) => (n.length > 1 ? 's' : '');
-  if (deleted.length) notify({ title: tr(`Deleted Tag on Remote${s(deleted)}: ${name}`, `已在远程上删除标记: ${name}`), content: deleted.map(remoteLabel).join(', ') });
-  if (absent.length) notify({ title: tr(`Tag Doesn't Exist on Remote${s(absent)}: ${name}`, `远程上不存在标记: ${name}`), content: absent.map(remoteLabel).join(', ') });
+  if (deleted.length) notify({ title: tr(`Deleted Tag on Remote${s(deleted)}: ${name}`, `已在远程上删除标记：${name}`), content: deleted.map(remoteLabel).join(', ') });
+  if (absent.length) notify({ title: tr(`Tag Doesn't Exist on Remote${s(absent)}: ${name}`, `远程上不存在标记：${name}`), content: absent.map(remoteLabel).join(', ') });
 }
 
 export async function pushTag(t: TagRemote, name: string) {

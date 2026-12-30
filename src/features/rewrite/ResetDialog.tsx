@@ -100,7 +100,7 @@ export function ResetDialog({ root: initial, commits, close }: { root: Root; /**
             <span className="rewrite-reset-to">
               <TextField autoFocus selectOnFocus mono value={target} aria-label={tr('To Commit:', '到提交：')} error={check && !check.ok ? check.text : undefined} onChange={(v) => (setTarget(v), setCheck(null))} />
               <Button disabled={!target.trim() || busy} onClick={() => void validate()}>
-                {tr('Validate', '校验')}
+                {tr('Validate', '验证')}
               </Button>
             </span>
             {check?.ok && (

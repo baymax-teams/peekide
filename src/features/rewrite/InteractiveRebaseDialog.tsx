@@ -1,7 +1,7 @@
 /** 交互式变基对话框 `Rebasing Commits`。 */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { formatShortcut, registerActions, runAction, shortcutText } from '@/actions/registry';
+import { registerActions, runAction, shortcutText } from '@/actions/registry';
 import type { Action } from '@/actions/registry';
 import type { Hash, LogCommit, RebaseEntry, Root } from '@/api/contract';
 import { tr } from '@/i18n';
@@ -244,7 +244,7 @@ function TextActions() {
       <SplitButton
         disabled={!squash?.enabled}
         tooltip={squash?.text}
-        shortcut={formatShortcut('Alt+S')}
+        shortcut={shortcutText(IDS.squash)}
         onClick={run(IDS.squash)}
         menu={[IDS.fixup]}
       >

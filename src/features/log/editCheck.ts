@@ -30,7 +30,7 @@ export async function checkEdits(commits: readonly LogCommit[], kinds: readonly 
 
 /** 不必询问后端就能判断的原因。 */
 function localReason(commits: readonly LogCommit[]): string | null {
-  if (commits.some((c) => c.root !== commits[0].root)) return tr('Selected commits are from different repositories', '所选提交来自不同仓库');
+  if (commits.some((c) => c.root !== commits[0].root)) return tr('Selected commits are from different repositories', '所选提交来自不同的仓库');
   if (!getRepo(commits[0].root)?.head) return tr('Could not find HEAD branch in repository which contains selected commit(s)', '在所选提交所在的仓库中找不到 HEAD 分支');
   return null;
 }

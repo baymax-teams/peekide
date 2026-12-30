@@ -44,7 +44,7 @@ export const diffActions = (): Action[] => [
   def({ id: 'diff.appendRight', text: () => tr('Append Right Side', '追加右侧'), enabled: canApply('right'), run: (c) => c.api!.apply('right', true) }),
   def({ id: 'diff.rollbackLines', text: () => tr('Rollback Lines', '回滚行'), icon: 'rollback', shortcut: both('Mod+Alt+Z', 'Ctrl+Alt+Z'), enabled: canRollback, run: (c) => c.api!.apply('left', false) }),
   def({
-    id: 'diff.moveToChangelist', text: () => tr('Move to Another Changelist…', '移动到其他变更列表…'), shortcut: both('Mod+Shift+M', 'Alt+Shift+M'),
+    id: 'diff.moveToChangelist', text: () => tr('Move to Another Changelist…', '移到另一变更列表…'), shortcut: both('Mod+Shift+M', 'Alt+Shift+M'),
     enabled: (c) => !!c.info?.local && !!c.api && affectedHunks(c.info.local.info.hunks, c.api.target()).length > 0,
     run: (c) => void moveSelected(c.info!.local!, c.api!.target()),
   }),

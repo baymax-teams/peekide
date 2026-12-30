@@ -126,7 +126,7 @@ export function MergeViewer(p: MergeViewerProps) {
       .catch((e) => {
         if (!alive) return;
         const err = toRpcError(e);
-        setError(err.code === 'tooBig' ? tr('Unable to calculate diff. File is too big and there are too many changes.', '无法计算差异：文件过大且变更过多。') : err.message);
+        setError(err.code === 'tooBig' ? tr('Unable to calculate diff. File is too big and there are too many changes.', '无法计算差异：文件过大且更改过多。') : err.message);
         setLoading(false);
       });
     return () => {
@@ -467,7 +467,7 @@ export function MergeViewer(p: MergeViewerProps) {
     run((e) => (op === 'accept' ? e.accept(i, pane, whole) : e.ignore(i, pane, whole)));
   };
   const slots = useMemo(() => {
-    const hint = (text: string, d: MergeDef) => (d.conflict ? `${text}\n${tr('Ctrl+click to resolve conflict', 'Ctrl+单击以解决冲突')}` : text);
+    const hint = (text: string, d: MergeDef) => (d.conflict ? `${text}\n${tr(`${isMac ? '⌘' : 'Ctrl+'}click to resolve conflict`, `${isMac ? '⌘' : 'Ctrl+'}单击以解决冲突`)}` : text);
     const build = (pane: Pane): GutterSlot[] => {
       const at = new Map<number, GutterCell>();
       const doc = docOf(pane);

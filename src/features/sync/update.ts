@@ -98,7 +98,7 @@ function blockedByTracking(repos: RepoInfo[], chooseUpstream: (root: Root) => Pr
       type: 'error',
       key: 'sync.update',
       title: tr('Cannot Update: No Current Branch', '无法更新：没有当前分支'),
-      content: tr("You are in the 'detached HEAD' state, which means that you're not on any branch.\nCheckout a branch to be able to update the project.", '当前处于“游离的 HEAD”状态，不在任何分支上。\n请先检出一个分支，再更新项目。'),
+      content: tr("You are in the 'detached HEAD' state, which means that you're not on any branch.\nCheckout a branch to be able to update the project.", '当前处于“游离的 HEAD”状态，不在任何分支上。\n请先签出一个分支，再更新项目。'),
     });
     return true;
   }

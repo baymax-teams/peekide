@@ -196,7 +196,7 @@ export function BranchesDashboard({ filter, onFilter, onNavigate, onHide, roots 
           <span
             className="br-star tr-icon"
             role="button"
-            aria-label={n.favorite ? tr('Unmark as Favorite', '取消标记为收藏') : tr('Mark as Favorite', '标记为收藏')}
+            aria-label={n.favorite ? tr('Unmark as Favorite', '取消收藏') : tr('Mark as Favorite', '收藏')}
             onMouseDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
             onClick={() => void toggleFavorite([t])}

@@ -14,6 +14,7 @@ import { eachToolWindow, isToolWindowAvailable } from '@/state/toolWindows';
 import { runTask } from '@/state/tasks';
 import { choose } from '@/ui';
 import { openAbout } from '../About';
+import { MANAGER } from '../fileManager';
 import { findAction } from '../findAction';
 import { closeCurrentProject } from '../projects';
 import { guardAction } from '../serviceUtil';
@@ -134,8 +135,8 @@ const defs: Def[] = [
   { id: 'app.about', en: 'About PeekIDE', zh: '关于 PeekIDE', run: openAbout },
   { id: 'app.findAction', en: 'Find Action…', zh: '查找操作…', icon: 'search', shortcut: { mac: 'Mod+Shift+A', win: 'Ctrl+Shift+A' }, hidden: true, run: findAction },
   { id: 'app.keymap', en: 'Keyboard Shortcuts', zh: '键盘快捷键', run: () => services.openSettings('keymap') },
-  { id: 'app.showLog', en: isMac ? 'Show Log in Finder' : 'Show Log in Explorer', zh: isMac ? '在访达中显示日志' : '在资源管理器中显示日志', visible: () => isTauri, run: async () => { const { dataDir } = await rpc('app.info', {}); await rpc('app.revealInFileManager', { path: [dataDir, 'logs', 'peekide.log'].join(dataDir.includes('\\') ? '\\' : '/') }); } },
-  { id: 'app.showDataDir', en: isMac ? 'Show Settings Folder in Finder' : 'Show Settings Folder in Explorer', zh: isMac ? '在访达中显示设置目录' : '在资源管理器中显示设置目录', run: async () => rpc('app.revealInFileManager', { path: (await rpc('app.info', {})).dataDir }) },
+  { id: 'app.showLog', en: `Show Log in ${MANAGER[0]}`, zh: `在${MANAGER[1]}中显示日志`, visible: () => isTauri, run: async () => { const { dataDir } = await rpc('app.info', {}); await rpc('app.revealInFileManager', { path: [dataDir, 'logs', 'peekide.log'].join(dataDir.includes('\\') ? '\\' : '/') }); } },
+  { id: 'app.showDataDir', en: `Show Settings Folder in ${MANAGER[0]}`, zh: `在${MANAGER[1]}中显示设置目录`, run: async () => rpc('app.revealInFileManager', { path: (await rpc('app.info', {})).dataDir }) },
 
   // 工具窗口
   { id: 'toolWindow.hideActive', en: 'Hide Active Tool Window', zh: '隐藏当前工具窗口', shortcut: { mac: 'Shift+Escape', win: 'Shift+Escape' }, inTextFields: true, enabled: () => !!(activeToolWindow() ?? lastVisible()), run: () => { const id = activeToolWindow() ?? lastVisible(); if (id) hideToolWindow(id); } },

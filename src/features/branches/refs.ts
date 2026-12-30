@@ -131,7 +131,7 @@ export function widgetText(r: RepoInfo, multi: boolean): WidgetText {
     }
     case 'merging': return busy(tr(`Merging ${branch}`, `正在合并 ${branch}`), tr('Git: Merge in progress', 'Git：正在合并'));
     case 'rebasing': return busy(tr(`Rebasing ${branch}`, `正在变基 ${branch}`), tr('Git: Rebase in progress', 'Git：正在变基'));
-    case 'cherryPicking': return busy(tr(`Cherry-picking in ${branch}`, `正在 ${branch} 中优选`), tr('Git: Cherry-pick in progress', 'Git：正在优选'));
+    case 'cherryPicking': return busy(tr(`Cherry-picking in ${branch}`, `正在 ${branch} 中拣选`), tr('Git: Cherry-pick in progress', 'Git：正在拣选'));
     case 'reverting': return busy(tr(`Reverting in ${branch}`, `正在 ${branch} 中还原`), tr('Git: Revert in progress', 'Git：正在还原'));
     case 'applying': return busy(tr(`Applying patches in ${branch}`, `正在 ${branch} 中应用补丁`), tr('Git: Applying patches', 'Git：正在应用补丁'));
     default: {

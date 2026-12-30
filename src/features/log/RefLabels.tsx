@@ -56,7 +56,7 @@ const TOOLTIP_LIMIT = 10;
 export function RefsTooltip({ refs, detached }: { refs: readonly RefLabel[]; detached: boolean }) {
   return (
     <div className="log-ref-tip">
-      {detached && <div className="log-ref-tip-warn">{tr('New commits may be lost because the current commit is not on any branch. Check out a branch to avoid that.', '当前提交不在任何分支上，新的提交可能会丢失。检出一个分支即可避免。')}</div>}
+      {detached && <div className="log-ref-tip-warn">{tr('New commits may be lost because the current commit is not on any branch. Check out a branch to avoid that.', '当前提交不在任何分支上，新的提交可能会丢失。签出一个分支即可避免。')}</div>}
       {KIND_TITLE().map(([kind, title]) => {
         const list = refs.filter((r) => r.kind === kind);
         if (!list.length) return null;

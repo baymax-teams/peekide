@@ -221,6 +221,28 @@
   --md-accent: #db3b4b;
 }
 
+[data-theme='dark'] {
+  .md-callout {
+    --md-accent: #6ba1ff;
+  }
+
+  .md-tip {
+    --md-accent: #5fad65;
+  }
+
+  .md-important {
+    --md-accent: #a98af5;
+  }
+
+  .md-warning {
+    --md-accent: #e0a33e;
+  }
+
+  .md-caution {
+    --md-accent: #f0707a;
+  }
+}
+
 .md .tok-keyword,
 .md .tok-bool,
 .md .tok-atom,

@@ -166,22 +166,22 @@ function TagDialog({ root: initial, close }: { root: Root } & DialogProps<true>)
   return (
     <Dialog title={tr('Create Tag', '创建标记')} width={500} okText={tr('Create Tag', '创建标记')} okDisabled={!name.trim() || (exists && !force)} busy={busy} onOk={() => void ok()}>
       <div className="br-grid">
-        <span>{tr('Git Root:', 'Git 根:')}</span>
-        <Select value={root} onChange={setRoot} aria-label={tr('Git Root:', 'Git 根:')} options={repos.map((r) => ({ value: r.root, label: r.name, trailing: r.root }))} />
-        <span>{tr('Current Branch:', '当前分支:')}</span>
+        <span>{tr('Git Root:', 'Git 根：')}</span>
+        <Select value={root} onChange={setRoot} aria-label={tr('Git Root:', 'Git 根：')} options={repos.map((r) => ({ value: r.root, label: r.name, trailing: r.root }))} />
+        <span>{tr('Current Branch:', '当前分支：')}</span>
         <b className="selectable br-wrap">{(repo && branchOf(repo)) ?? repo?.head?.slice(0, 8) ?? ''}</b>
-        <label htmlFor="br-tag">{tr('Tag Name:', '标记名称:')}</label>
+        <label htmlFor="br-tag">{tr('Tag Name:', '标记名称：')}</label>
         <div className="br-row">
           <TextField id="br-tag" value={name} onChange={(v) => { setName(v); setError(null); }} error={nameError} autoFocus />
           <Checkbox checked={force && exists} disabled={!exists} onChange={setForce}>{tr('Force', '强制')}</Checkbox>
         </div>
-        <label htmlFor="br-tag-commit">{tr('Commit:', '提交:')}</label>
+        <label htmlFor="br-tag-commit">{tr('Commit:', '提交：')}</label>
         <div className="br-row">
           <TextField id="br-tag-commit" value={commit} onChange={setCommit} placeholder="HEAD" error={commitState.error} />
           <Button disabled={!commit.trim()} onClick={() => void validate()}>{commitState.ok ? tr('Valid', '有效') : tr('Validate', '验证')}</Button>
         </div>
-        <span className="br-top">{tr('Message:', '消息:')}</span>
-        <TextArea aria-label={tr('Message:', '消息:')} value={message} onChange={setMessage} rows={5} />
+        <span className="br-top">{tr('Message:', '消息：')}</span>
+        <TextArea aria-label={tr('Message:', '消息：')} value={message} onChange={setMessage} rows={5} />
       </div>
     </Dialog>
   );

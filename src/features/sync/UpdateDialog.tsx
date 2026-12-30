@@ -28,7 +28,7 @@ export function UpdateDialog({ close, canReset, dontShow: initial }: DialogProps
     >
       <RadioGroup value={method} onChange={setMethod} options={methods()} />
       <div className="sync-gap">
-        <Checkbox checked={dontShow} onChange={setDontShow}>{tr("Don't show again", '不再显示')}</Checkbox>
+        <Checkbox checked={dontShow} onChange={setDontShow}>{tr("Don't show again", '不再提示')}</Checkbox>
       </div>
     </Dialog>
   );

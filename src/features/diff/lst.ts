@@ -73,7 +73,7 @@ export async function moveSelected(c: LocalContext, t: LineTarget) {
   if (!hit.length) return;
   const inactive = hit.every((h) => h.changelistId !== listOf(c));
   const project = currentProject().id;
-  const to = inactive ? listOf(c) : await services.chooseChangelist(tr('Move to Another Changelist', '移动到其他变更列表'));
+  const to = inactive ? listOf(c) : await services.chooseChangelist(tr('Move to Another Changelist', '移到另一变更列表'));
   if (!to) return;
   try {
     await c.doc.flush();

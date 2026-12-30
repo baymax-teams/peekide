@@ -280,7 +280,7 @@ export function BranchesPanel({ repo: only, anchor, group, autoFocus, onCloseAll
           e.stopPropagation();
           void toggleFavorite([r.target]);
         }}
-        {...tip(r.favorite ? tr('Unmark as Favorite', '取消标记为收藏') : tr('Mark as Favorite', '标记为收藏'))}
+        {...tip(r.favorite ? tr('Unmark as Favorite', '取消收藏') : tr('Mark as Favorite', '收藏'))}
       >
         <Icon name={name} />
       </span>

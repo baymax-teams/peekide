@@ -104,7 +104,7 @@ export const COMMANDS: Command[] = [
   },
   {
     id: 'file.compareWithBranch',
-    text: () => tr('Compare with Branch or Tag…', '与分支或标签比较…'),
+    text: () => tr('Compare with Branch or Tag…', '与分支或标记比较…'),
     enabled: (t) => one(t) && !t.rev && hasCommits(t) && otherRefs(t.files[0].root),
     run: async (t) => (await flush(t)) && services.compareWithBranch(t.files[0]),
   },

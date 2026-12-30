@@ -65,7 +65,7 @@ async function resetProject(root: Root) {
         notify({
           type: 'error',
           title: failed,
-          content: r.errors.length ? errorLines(r.errors) : untracked.length ? tr('Untracked files would be overwritten:', '未跟踪的文件会被覆盖：') + `\n${untracked.slice(0, 10).join('\n')}` : tr('Resolve conflicts first.', '请先解决冲突。'),
+          content: r.errors.length ? errorLines(r.errors) : untracked.length ? tr('Untracked files would be overwritten:', '以下未跟踪的文件会被覆盖：') + `\n${untracked.slice(0, 10).join('\n')}` : tr('Resolve conflicts first.', '请先解决冲突。'),
         });
       }
     });

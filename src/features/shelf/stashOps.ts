@@ -78,7 +78,7 @@ export async function pushStash(roots: readonly Root[], o: PushOptions = {}): Pr
           `Staging area in ${mixed.map(repoName).join(', ')} contains modifications to other files that were saved to the stash`,
           `${mixed.map(repoName).join(', ')} 的暂存区中还有其他文件的修改，已一并保存到贮藏`,
         ),
-        actions: [{ text: tr("Don't show again", '不再显示'), run: () => setUiState(STAGED_KEY, true) }],
+        actions: [{ text: tr("Don't show again", '不再提示'), run: () => setUiState(STAGED_KEY, true) }],
       });
   } else if (!failed.length) notify({ content: tr('No local changes to save', '没有要保存的本地更改') });
   return !failed.length && done.length > 0;

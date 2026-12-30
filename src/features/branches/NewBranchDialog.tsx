@@ -120,7 +120,7 @@ function NewBranchDialog({ close, ...o }: NewBranchOptions & DialogProps<NewBran
   return (
     <Dialog title={o.title} width={480} okText={okText} onOk={() => void ok()} context="newBranch">
       <div className="br-grid" data-testid="new-branch">
-        <label htmlFor="br-name">{tr('Branch Name:', '分支名称:')}</label>
+        <label htmlFor="br-name">{tr('Branch Name:', '分支名称：')}</label>
         <ComboBox
           id="br-name"
           ref={input}
@@ -145,11 +145,11 @@ function NewBranchDialog({ close, ...o }: NewBranchOptions & DialogProps<NewBran
         />
         {pickRoots && (
           <>
-            <span>{tr('Root:', '根:')}</span>
+            <span>{tr('Root:', '根：')}</span>
             <Select
               value={root}
               onChange={setRoot}
-              aria-label={tr('Root:', '根:')}
+              aria-label={tr('Root:', '根：')}
               options={[{ value: ALL, label: tr('All', '全部') }, ...repos.map((r) => ({ value: r.root, label: r.name, trailing: r.branch ?? undefined }))]}
             />
           </>

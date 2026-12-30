@@ -64,7 +64,7 @@ export function historyMenu(file: FileId, sel: readonly FileRevision[]): MenuEnt
     { text: tr('Show File at Revision', '显示修订处的文件'), disabled: !alive, run: run(() => showFileAt(one!)) },
     { text: tr('Compare with Local', '与本地比较'), disabled: !one, run: run(() => compareWithLocal(file, one!)) },
     { text: tr('Show Diff', '显示差异'), icon: 'diff', shortcut: shortcutText('history.showDiff'), disabled: !sel.length, run: run(() => showDiff(sel)) },
-    { text: tr('Show Diff in a New Tab', '在新标签中显示差异'), icon: 'openNewTab', disabled: !sel.length, run: run(() => showDiff(sel, true)) },
+    { text: tr('Show Diff in a New Tab', '在新标签页中显示差异'), icon: 'openNewTab', disabled: !sel.length, run: run(() => showDiff(sel, true)) },
     { text: tr('Show All Affected Files', '显示所有受影响的文件'), icon: 'listChanges', shortcut: shortcutText('history.showAffected'), disabled: !one || !hasService('showCommitDiff'), run: run(() => showAllAffected(one!)) },
     { text: tr('Annotate', '注解'), icon: 'annotate', disabled: !alive, run: run(() => services.annotate({ root: one!.root, path: one!.path }, one!.hash)) },
     { text: tr('Show in Git Log', '在 Git 日志中显示'), icon: 'branch', disabled: !one || !hasService('showInLog'), run: run(() => services.showInLog(one!.root, one!.hash)) },
@@ -77,7 +77,7 @@ export function historyMenu(file: FileId, sel: readonly FileRevision[]): MenuEnt
     { text: tr('Fixup…', '修正提交（Fixup）…'), disabled: !linear || !hasService('fixup'), run: run(() => services.fixup(one!)) },
     { text: tr('Squash Into…', '压缩到…'), disabled: !linear || !hasService('squashInto'), run: run(() => services.squashInto(one!)) },
     '-',
-    { text: tr('New Tag…', '新建标签…'), icon: 'tag', disabled: !one || !hasService('newTagDialog'), run: run(() => services.newTagDialog(one!.root, one!.hash)) },
+    { text: tr('New Tag…', '新建标记…'), icon: 'tag', disabled: !one || !hasService('newTagDialog'), run: run(() => services.newTagDialog(one!.root, one!.hash)) },
     '-',
     openCommitOnHosting(file.root, one?.hash),
   ];

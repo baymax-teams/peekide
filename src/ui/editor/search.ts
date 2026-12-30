@@ -101,7 +101,7 @@ class FindBar implements Panel {
       return b;
     };
     const newLine = (area2: HTMLTextAreaElement) =>
-      iconButton('newLine', tr('New Line (Ctrl+Shift+Enter)', '换行 (Ctrl+Shift+Enter)'), () => this.insertNewLine(area2), 'ged-find-opt');
+      iconButton('newLine', tr(`New Line (${isMac ? '⌃⇧⏎' : 'Ctrl+Shift+Enter'})`, `换行（${isMac ? '⌃⇧⏎' : 'Ctrl+Shift+Enter'}）`), () => this.insertNewLine(area2), 'ged-find-opt');
     const row1 = h(
       'div',
       { class: 'ged-find-row' },

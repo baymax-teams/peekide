@@ -93,15 +93,15 @@ export async function compareWithBranch(file: FileId): Promise<void> {
   const group = (list: readonly { name: string }[], title: string, icon: string, tag = false): ListItem<Ref>[] =>
     list.map((b, i) => ({ value: { rev: tag ? `refs/tags/${b.name}` : branchRev(repo, b.name), name: b.name, tag }, text: b.name, icon, separatorAbove: i === 0 ? title : undefined }));
   const picked = await choose<Ref>({
-    title: tr('Compare with Branch or Tag', '与分支或标签比较'),
+    title: tr('Compare with Branch or Tag', '与分支或标记比较'),
     searchField: true,
-    searchPlaceholder: tr('Search for branches and tags', '搜索分支和标签'),
-    emptyText: tr('Branch or tag not found', '没有找到分支或标签'),
+    searchPlaceholder: tr('Search for branches and tags', '搜索分支和标记'),
+    emptyText: tr('Branch or tag not found', '没有找到分支或标记'),
     minWidth: 360,
     items: [
       ...group(repo.localBranches.filter((b) => b.name !== repo.branch), tr('Local', '本地'), 'branch'),
       ...group(repo.remoteBranches, tr('Remote', '远程'), 'branch'),
-      ...group(repo.tags, tr('Tags', '标签'), 'tag', true),
+      ...group(repo.tags, tr('Tags', '标记'), 'tag', true),
     ],
   });
   if (!picked) return;
@@ -112,8 +112,8 @@ export async function compareWithBranch(file: FileId): Promise<void> {
     if (!exists) {
       const what = directory ? tr('Directory', '目录') : tr('File', '文件');
       await messageBox({
-        title: tr('Compare with Branch or Tag', '与分支或标签比较'),
-        message: picked.tag ? tr(`${what} ${path} doesn't exist in tag '${picked.name}'`, `标签 “${picked.name}” 中没有${what} ${path}`) : tr(`${what} ${path} doesn't exist in branch '${picked.name}'`, `分支 “${picked.name}” 中没有${what} ${path}`),
+        title: tr('Compare with Branch or Tag', '与分支或标记比较'),
+        message: picked.tag ? tr(`${what} ${path} doesn't exist in tag '${picked.name}'`, `标记 “${picked.name}” 中没有${what} ${path}`) : tr(`${what} ${path} doesn't exist in branch '${picked.name}'`, `分支 “${picked.name}” 中没有${what} ${path}`),
         type: 'info',
       });
       return;
@@ -121,7 +121,7 @@ export async function compareWithBranch(file: FileId): Promise<void> {
     if (directory) openDirectoryCompare(file, picked.rev, picked.name);
     else services.openDiff(requestOf([againstLocal(file, picked.rev, path, picked.name)], 0, { line }));
   } catch (e) {
-    notifyError(tr('Compare with Branch or Tag', '与分支或标签比较'), e);
+    notifyError(tr('Compare with Branch or Tag', '与分支或标记比较'), e);
   }
 }
 

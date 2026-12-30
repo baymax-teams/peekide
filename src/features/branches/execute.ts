@@ -165,7 +165,7 @@ export async function settle(first: MultiRootResult, retry: ((mode: RetryMode) =
     r = mergeResults(r, await retry(mode));
   }
   if (r.localChanges.length) {
-    await fatal(o, r, `${tr('Your local changes to the following files would be overwritten:', '以下文件的本地更改将被覆盖：')}\n${describeFiles(r.localChanges)}`);
+    await fatal(o, r, `${tr('Your local changes to the following files would be overwritten:', '以下文件的本地更改会被覆盖：')}\n${describeFiles(r.localChanges)}`);
     return end(false);
   }
   if (r.unmerged.length) {
@@ -222,8 +222,8 @@ export function problemOf(root: Root, r: MultiRootResult): string {
   const listed = (text: string, all: RepoPath[]) => all.length > 0 && [text, ...all.slice(0, 20), ...(all.length > 20 ? ['…'] : [])].join('\n');
   const text = [
     ...r.errors.filter((e) => e.root === root).map(rootErrorMessage),
-    listed(tr('Your local changes to the following files would be overwritten:', '以下文件的本地更改将被覆盖：'), files(r.localChanges)),
-    listed(tr('Untracked files would be overwritten:', '以下未跟踪文件将被覆盖：'), files(r.untracked)),
+    listed(tr('Your local changes to the following files would be overwritten:', '以下文件的本地更改会被覆盖：'), files(r.localChanges)),
+    listed(tr('Untracked files would be overwritten:', '以下未跟踪的文件会被覆盖：'), files(r.untracked)),
     r.unmerged.includes(root) && tr('There are unresolved conflicts in the working tree.', '工作树中有未解决的冲突。'),
   ].filter(Boolean).join('\n');
   return text || (r.succeeded.includes(root) ? '' : tr('Not completed', '未完成'));

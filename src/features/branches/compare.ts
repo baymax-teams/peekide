@@ -13,7 +13,7 @@ const cut = (s: string) => (s.length > 150 ? `${s.slice(0, 149)}…` : s);
 export function compareBranches(roots: Root[], sel: string, other: string) {
   openEditor({
     id: `compare:${roots.join('|')}:${other}..${sel}`,
-    title: cut(tr(`Compare: ${sel} and ${other}`, `比较: ${sel} 与 ${other}`)),
+    title: cut(tr(`Compare: ${sel} and ${other}`, `比较：${sel} 与 ${other}`)),
     icon: 'branch',
     tooltip: tr(`Compare ${sel} and ${other}`, `比较 ${sel} 与 ${other}`),
     component: CompareBranches,

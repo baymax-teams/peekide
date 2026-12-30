@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { registerActions } from '@/actions/registry';
+import { registerActions, shortcutText } from '@/actions/registry';
 import { tr } from '@/i18n';
 import { IconButton, cx, openMenuAt } from '@/ui';
 import { Logo } from '../Logo';
@@ -126,7 +126,7 @@ export function MainMenuButton() {
   return (
     <>
       <span className="titlebar-logo"><Logo size={20} /></span>
-      {!fixed && <IconButton ref={button} size="large" icon="windowsMenu_20" text={tr('Main Menu', '主菜单')} shortcut="Alt+\" active={open} onClick={() => expand()} />}
+      {!fixed && <IconButton ref={button} size="large" icon="windowsMenu_20" text={tr('Main Menu', '主菜单')} shortcut={shortcutText('app.mainMenu')} active={open} onClick={() => expand()} />}
       {(open || fixed) && (
         <div ref={bar} className={cx('menubar', fixed && 'menubar-fixed')} role="menubar" aria-label={tr('Main Menu', '主菜单')} onKeyDown={(e: KeyboardEvent) => e.key === 'Escape' && collapse()}>
           {(open ? menus : mainMenu()).map((m, i) => (

@@ -80,9 +80,9 @@ async function receive(files: FileAt[]) {
       if (how === 'ask') {
         const r = await confirm({
           title: tr(`Open “${files[0].path.split(/[\\/]/).pop()}”`, `打开“${files[0].path.split(/[\\/]/).pop()}”`),
-          message: tr(`It belongs to the project “${project.name}”.`, `它属于工程“${project.name}”。`),
+          message: tr(`It belongs to the project “${project.name}”.`, `它属于项目“${project.name}”。`),
           okText: tr('Only the File', '只看这个文件'),
-          extra: tr('Open the Project', '打开工程'),
+          extra: tr('Open the Project', '打开项目'),
           doNotAsk: { text: tr('Remember my choice', '记住我的选择'), onRemember: (id) => void patchSettings({ appearance: { openFilesIn: id === 'extra' ? 'project' : 'file' } }) },
         });
         if (!r) return void (useLayout.getState().editors.length || closeWindow());
