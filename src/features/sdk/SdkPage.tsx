@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { rpc } from '@/api/client';
 import type { MavenFiles, ResolvedSdk, Sdk, SdkKind } from '@/api/contract';
+import { revealText } from '@/app/fileManager';
 import { pickDirectory, pickFile } from '@/app/pickers';
 import { without } from '@/host';
 import { tr } from '@/i18n';
-import { isMac } from '@/platform';
 import { notifyError } from '@/state/notifications';
 import { useProject } from '@/state/project';
 import { Banner, Icon, IconButton, Select, Spinner, TextField, Toolbar, fileIcon, messageBox, tip } from '@/ui';
@@ -66,7 +66,7 @@ export function SdkPage() {
           { icon: 'add', text: tr('Add SDK…', '添加 SDK…'), run: () => guard(failed, add) },
           { icon: 'remove', text: tr('Remove from List', '从列表移除'), disabled: !sdk, run: () => sdk && guard(failed, () => rpc('sdk.remove', { id: sdk.id })) },
           { icon: 'favorite', text: isDefault ? tr('Clear Default', '取消默认') : tr('Use by Default', '设为默认'), disabled: !sdk, run: () => sdk && guard(failed, () => rpc('sdk.setDefault', { kind: sdk.kind, id: isDefault ? null : sdk.id })) },
-          !without('desktop') && { icon: 'open', text: isMac ? tr('Reveal in Finder', '在访达中显示') : tr('Show in Explorer', '在资源管理器中显示'), disabled: !sdk, run: () => sdk && guard(failed, () => rpc('app.revealInFileManager', { path: sdk.home })) },
+          !without('desktop') && { icon: 'open', text: revealText(), disabled: !sdk, run: () => sdk && guard(failed, () => rpc('app.revealInFileManager', { path: sdk.home })) },
           '-',
           { icon: 'refresh', text: tr('Scan Again', '重新扫描'), disabled: busy, run: () => void rescanSdks() },
           !without('desktop') && { icon: 'import', text: tr('Import from Another IDE', '从其他 IDE 导入'), run: () => guard(failed, importIdea) },
@@ -110,7 +110,7 @@ function MavenFilesRows({ project }: { project: string }) {
   );
   return (
     <>
-      {row('settings', tr('Maven settings', 'Maven settings'), '~/.m2/settings.xml', () => pickFile({ outside: true, title: tr('Select settings.xml', '选择 settings.xml'), filters: [{ name: 'XML', extensions: ['xml'] }] }))}
+      {row('settings', tr('Maven settings', 'Maven 设置'), '~/.m2/settings.xml', () => pickFile({ outside: true, title: tr('Select settings.xml', '选择 settings.xml'), filters: [{ name: 'XML', extensions: ['xml'] }] }))}
       {row('localRepository', tr('Local repository', '本地仓库'), '~/.m2/repository', () => pickDirectory({ outside: true, title: tr('Select the Local Repository', '选择本地仓库目录') }))}
     </>
   );
@@ -124,7 +124,7 @@ function ProjectRow({ r, choice, sdks, onChange }: { r: ResolvedSdk; choice?: st
       <span className="sdk-kind"><Icon name={fileIcon(KIND_FILE[r.kind])} /> {kindTitle(r.kind)}</span>
       <SdkSelect kind={r.kind} value={choice ?? AUTO} sdks={sdks} onChange={(v) => onChange(v || null)} />
       <span className={r.sdk ? 'secondary ellipsis' : 'set-error ellipsis'} {...tip(r.sdk?.home ?? '')}>
-        {r.sdk ? `${r.sdk.version} · ${originText(r)}` : `${missingText(r)} · ${originText(r)}`}
+        {r.sdk ? [r.sdk.version, originText(r)].filter(Boolean).join(' · ') : `${missingText(r)} · ${originText(r)}`}
       </span>
     </div>
   );

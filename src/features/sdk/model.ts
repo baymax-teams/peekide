@@ -17,7 +17,8 @@ const numbers = (kind: SdkKind, v: string) => {
 export function shortVersion(s: Sdk): string {
   if (s.kind === 'rust') return s.vendor ?? s.version;
   const n = numbers(s.kind, s.version);
-  return n.slice(0, s.kind === 'java' || s.kind === 'node' ? 1 : 2).join('.');
+  // 项目里带来的、没写版本的，只说得出在哪个目录。
+  return n.slice(0, s.kind === 'java' || s.kind === 'node' ? 1 : 2).join('.') || s.home.split(/[\\/]/).pop()!;
 }
 
 /** 配置里记录什么：尽量记版本，换一台机器也能用；版本分不清时才记安装目录。 */

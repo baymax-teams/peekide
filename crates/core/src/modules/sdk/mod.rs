@@ -299,11 +299,13 @@ impl Resolved {
 pub async fn resolve(eng: &Arc<Engine>, p: &Project, dir: &Path, kind: Kind, explicit: Option<&str>) -> Result<Resolved> {
     let list = known(eng).await?;
     let of = || list.iter().filter(|s| s.kind == kind);
+    let inside = |home: &Path| home.starts_with(&p.path) || p.roots.read().iter().any(|r| home.starts_with(r));
+    let describe = |home: &Path| if inside(home) { detect::describe_quietly(kind, home) } else { detect::describe(kind, home) };
     let by_spec = |spec: &str| -> Option<Sdk> {
         let path = Path::new(spec);
         if path.is_absolute() {
             let home = detect::clean(path);
-            return of().find(|s| s.home == home).cloned().or_else(|| detect::describe(kind, &home).map(|(v, n)| detect::make(kind, home, v, n, "manual")));
+            return of().find(|s| s.home == home).cloned().or_else(|| describe(&home).map(|(v, n)| detect::make(kind, home, v, n, "manual")));
         }
         of().find(|s| s.id == spec).or_else(|| version::choose(kind, spec, of())).cloned()
     };
@@ -321,7 +323,7 @@ pub async fn resolve(eng: &Arc<Engine>, p: &Project, dir: &Path, kind: Kind, exp
             for name in [".venv", "venv", "env"] {
                 let home = d.join(name);
                 if home.join("pyvenv.cfg").is_file() {
-                    if let Some((v, n)) = detect::describe(kind, &home) {
+                    if let Some((v, n)) = describe(&home) {
                         return Ok(Resolved { kind, sdk: Some(detect::make(kind, home, v, n, "detected")), spec: None, origin: name.into() });
                     }
                 }
@@ -329,6 +331,11 @@ pub async fn resolve(eng: &Arc<Engine>, p: &Project, dir: &Path, kind: Kind, exp
         }
     }
     if let Some((file, spec)) = up.iter().find_map(|d| version::declared(kind, d)) {
+        // 项目文件里写的绝对路径只认已经登记过的：不能凭一个文件就去运行、去连别处的程序。
+        if Path::new(&spec).is_absolute() {
+            let home = detect::clean(Path::new(&spec));
+            return Ok(Resolved { kind, sdk: of().find(|s| s.home == home).cloned(), spec: Some(spec), origin: file });
+        }
         return Ok(hit(&spec, &file));
     }
     let t = table(eng)?;

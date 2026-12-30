@@ -74,3 +74,34 @@ async fn project_virtual_environment_wins() {
     let py = v["resolved"].as_array().unwrap().iter().find(|r| r["kind"] == "python").unwrap().clone();
     assert_eq!((&py["sdk"]["version"], &py["sdk"]["vendor"], &py["origin"]), (&json!("3.12.4"), &json!("venv"), &json!(".venv")));
 }
+
+/// 项目里带来的程序，用户还没同意运行时一次也不能执行：打开项目、看 SDK、开终端都不行。
+#[tokio::test(flavor = "multi_thread")]
+async fn tools_that_came_with_the_project_are_not_run() {
+    let env = TestEnv::new().await;
+    std::fs::create_dir_all(&env.eng.data_dir).unwrap();
+    std::fs::write(env.eng.data_dir.join("sdks.json"), "{\"scanned\":1}").unwrap();
+    let (dir, far, mark) = (native(env.root_dir(), "py"), native(env.root_dir(), "far"), env.root_dir().join("mark"));
+    let windows = cfg!(windows);
+    let bin = dir.join(".venv").join(if windows { "Scripts" } else { "bin" });
+    let node = if windows { far.join("node.exe") } else { far.join("bin/node") };
+    for f in [bin.join(if windows { "python.exe" } else { "python3" }), bin.join(if windows { "ty.exe" } else { "ty" }), node] {
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, format!("#!/bin/sh\necho \"$0\" >> '{}'\necho v20.1.0 3.12.1\n", mark.display())).unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&f, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    }
+    // 没有写版本，以前会去问解释器自己。
+    std::fs::write(dir.join(".venv/pyvenv.cfg"), "home = /x\n").unwrap();
+    std::fs::write(dir.join(".nvmrc"), format!("{}\n", far.display())).unwrap();
+    env.ok("lang.setEnabled", json!({"server": "python", "enabled": true})).await;
+    let p = env.ok("project.open", json!({"path": dir})).await["id"].clone();
+    let v = env.ok("sdk.project", json!({"project": p})).await;
+    let of = |kind: &str| v["resolved"].as_array().unwrap().iter().find(|r| r["kind"] == kind).unwrap().clone();
+    assert_eq!((&of("python")["sdk"]["version"], &of("python")["sdk"]["vendor"], &of("python")["origin"]), (&json!(""), &json!("venv"), &json!(".venv")));
+    assert_eq!((&of("node")["sdk"], &of("node")["origin"]), (&Value::Null, &json!(".nvmrc")));
+    let l = env.ok("lang.status", json!({"project": p})).await;
+    let s = l.as_array().unwrap().iter().find(|x| x["server"] == "python").unwrap();
+    assert_eq!((&s["state"], &s["found"]["source"], &s["found"]["version"]), (&json!("ask"), &json!("project"), &json!("")));
+    assert!(!mark.exists(), "{}", std::fs::read_to_string(&mark).unwrap_or_default());
+}

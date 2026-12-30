@@ -18,7 +18,7 @@ const LACKS = (): Record<NonNullable<LangStatus['lacks']>, string> => ({
   rustup: tr('Needs rustup', '需要 rustup'),
 });
 const ABOUT = (): Record<LangStatus['server'], string> => ({
-  java: tr('About 1 GB of memory. Imports the whole Maven or Gradle project the first time', '约占 1 GB 内存，第一次要导入整个 Maven 或 Gradle 工程'),
+  java: tr('About 1 GB of memory. Imports the whole Maven or Gradle project the first time', '约占 1 GB 内存，第一次要导入整个 Maven 或 Gradle 项目'),
   typescript: tr('Part of TypeScript 7. Uses the one in the project when there is one', '随 TypeScript 7 提供，项目里有就用项目的'),
   python: tr('By Astral. Finds packages in the environment chosen for the project', 'Astral 出品，能找到项目所选环境里的包'),
   go: tr('The official Go language server', 'Go 官方的语言服务器'),
@@ -98,7 +98,7 @@ function Row({ s }: { s: LangStatus }) {
       <Checkbox checked={s.enabled} disabled={busy || (!s.enabled && !!lacks)} onChange={(v) => void toggle(v)} comment={ABOUT()[s.server]}>{name}</Checkbox>
       <div className="lang-side">
         <span className={s.state === 'failed' ? 'set-error' : 'secondary'} {...tip(s.found?.path ?? '')}>
-          {busy ? <Spinner /> : null} {[s.found ? `${s.program} ${s.found.version} · ${SOURCE()[s.found.source]}` : `${s.program} · ${tr('not installed', '没有安装')}`, s.found && stateText(s), s.memory && size(s.memory)].filter(Boolean).join(' · ')}
+          {busy ? <Spinner /> : null} {[s.found ? `${[s.program, s.found.version].filter(Boolean).join(' ')} · ${SOURCE()[s.found.source]}` : `${s.program} · ${tr('not installed', '没有安装')}`, s.found && stateText(s), s.memory && size(s.memory)].filter(Boolean).join(' · ')}
         </span>
         <span className="lang-actions">
           {s.enabled && (s.state === 'failed' || s.state === 'ready' || s.state === 'busy') && <Button variant="link" disabled={busy} onClick={() => void act(() => rpc('lang.restart', { server: s.server }))}>{tr('Restart', '重新启动')}</Button>}

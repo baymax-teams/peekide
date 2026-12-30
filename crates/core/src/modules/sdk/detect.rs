@@ -284,6 +284,14 @@ fn run(program: &Path, args: &[&str]) -> Option<String> {
 
 /// 版本与厂商。能从文件里读到的就不启动进程。
 pub fn describe(kind: Kind, home: &Path) -> Option<(String, Option<String>)> {
+    ask(kind, home, run)
+}
+/// 同上，但绝不运行它：在项目目录里的程序可能是跟着仓库来的，用户还没有同意运行。读不到版本时为空。
+pub fn describe_quietly(kind: Kind, home: &Path) -> Option<(String, Option<String>)> {
+    main_program(kind, home)?;
+    Some(ask(kind, home, |_, _| None).unwrap_or_else(|| (String::new(), (kind == Kind::Python && home.join("pyvenv.cfg").is_file()).then(|| "venv".into()))))
+}
+fn ask(kind: Kind, home: &Path, run: fn(&Path, &[&str]) -> Option<String>) -> Option<(String, Option<String>)> {
     let program = main_program(kind, home)?;
     let word = |s: String, n: usize| s.split_whitespace().nth(n).map(str::to_string);
     let read = |rel: &str| std::fs::read_to_string(home.join(rel)).ok();
