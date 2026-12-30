@@ -49,6 +49,8 @@ function save(patch: DeepPartial<Settings>): Promise<Settings> {
 }
 
 export async function patchSettings(patch: DeepPartial<Settings>) {
+  // 同一项刚用 setUiState 改过、还没写出去的，作废：以这一次为准。
+  for (const k of Object.keys(patch.ui ?? {})) delete pending[k];
   const cur = useSettingsStore.getState().settings;
   if (cur) apply(merge(cur, patch));
   patches++;
