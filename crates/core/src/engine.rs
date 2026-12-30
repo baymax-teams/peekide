@@ -88,6 +88,9 @@ pub struct Engine {
 impl Engine {
     pub async fn new(opts: EngineOptions) -> Result<Arc<Self>> {
         std::fs::create_dir_all(&opts.data_dir)?;
+        // 里面有 MCP 的口令、本地历史的内容：同一台机器上的别人不能看。改不了（不是自己的目录）就保持原样。
+        #[cfg(unix)]
+        let _ = std::fs::set_permissions(&opts.data_dir, std::os::unix::fs::PermissionsExt::from_mode(0o700));
         crate::platform::allow_interrupt();
         let eng = Arc::new(Self {
             console: Console::new(opts.sink.clone()),

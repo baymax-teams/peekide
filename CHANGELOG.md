@@ -26,6 +26,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Fixed: Local History grew without limit while the app stayed open, for example with log files that change all the time
 - Fixed on Windows: files on a mapped network drive opened from the system went to a separate window instead of the project they belong to
 - Fixed: starting a program with a port waited 0.6 seconds for nothing on Windows; saving a file that another program was reading could leave it half written; Git could no longer ask for passwords after a single failed connection
+- Safer with projects from others: the question whether to trust a repository now also covers unusual ways of writing the settings, settings that would send your passwords elsewhere, and commands left in an unfinished rebase. A Python environment or language server that came with a project is not run before you agree
 - Easier to read: gray text in the log, values beside the code while debugging, and Markdown notes in the dark theme. Shortcut hints follow your own key bindings
 - Fixed: the settings button sat in the corner of the window when project tabs or a separate main menu are shown
 - Fixed: in the folder dialog of the web version, a path typed before the server's folder list arrived was ignored
@@ -54,6 +55,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 修复：应用一直开着时，本地历史只增不减，例如有不停变化的日志文件
 - 修复（Windows）：从系统打开映射网络盘上的文件，会进单独的窗口，而不是它所属的项目
 - 修复：在 Windows 上启动带端口的程序会白等 0.6 秒；保存的文件正被别的程序读取时，可能只写了一半；有一次连接出错之后，Git 就再也不能询问密码
+- 打开别人给的项目更安全：是否信任仓库的询问，现在也包括写法反常的设置、会把密码发到别处的设置，以及没做完的变基里剩下的命令。项目里带来的 Python 环境、语言服务器，同意之前不会运行
 - 更容易看清：日志里的灰字、调试时代码旁边的变量值、深色主题下 Markdown 的提示块。快捷键提示跟着你改过的键走
 - 界面用词统一：Git 的 tag 一律叫“标记”，checkout 叫“签出”，cherry-pick 叫“拣选”
 - 修复：显示项目标签或主菜单单独占一行时，设置按钮贴在窗口的角上

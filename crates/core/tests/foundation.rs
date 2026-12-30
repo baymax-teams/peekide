@@ -8,6 +8,15 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// MCP 的口令、本地历史都在里面，同一台机器上的别人不能看。
+#[cfg(unix)]
+#[tokio::test]
+async fn the_data_folder_is_private() {
+    let env = TestEnv::new().await;
+    let mode = std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&env.eng.data_dir).unwrap().permissions());
+    assert_eq!(mode & 0o777, 0o700);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn editor_bridge_rewrites_todo_and_message() {
     let env = TestEnv::new().await;
