@@ -43,7 +43,6 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
         "worktree.add" => run!(worktree::add),
         "worktree.remove" => run!(worktree::remove),
         "worktree.prune" => run!(worktree::prune),
-        "worktree.lock" => run!(worktree::lock),
         "submodule.update" => run!(worktree::submodule_update),
         _ => rpc::unknown(cmd),
     }

@@ -1,9 +1,8 @@
 /** 提交窗口两棵树的句柄，以及由树上选择派生的差异请求。 */
 import { services, type DiffFile, type DiffRequest } from '@/services';
-import type { ConflictFile, FileId, LocalChange } from '@/api/contract';
+import type { FileId, LocalChange } from '@/api/contract';
 import { hasService } from '@/app/serviceUtil';
 import { commitDiffFile, localDiffFile, stagedDiffFile, unstagedDiffFile, unversionedDiffFile } from '@/features/diff/request';
-import { useChanges } from '@/state/changes';
 import { closeEditor, useLayout } from '@/state/layout';
 import { ChangesTreeController, type ChangeItem } from '@/ui/changes';
 import { useAmend } from './amend';
@@ -105,4 +104,3 @@ export function togglePreview() {
 export const openMergeFor = (files: FileId[]) => services.resolveConflicts([...new Set(files.map((f) => f.root))], files.length === 1 ? { file: fileId(files[0]) } : undefined);
 /** “解决”链接总是列出全部冲突，只有一个也不直接打开。 */
 export const openConflicts = (files: readonly FileId[]) => services.resolveConflicts([...new Set(files.map((f) => f.root))]);
-export const conflictOf = (f: FileId): ConflictFile | undefined => useChanges.getState().snapshot?.conflicts.find((c) => c.root === f.root && c.path === f.path);

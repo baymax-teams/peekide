@@ -48,13 +48,6 @@ struct BranchArgs {
     hash: String,
     branch: String,
 }
-#[derive(Deserialize)]
-struct RestoreArgs {
-    root: PathBuf,
-    hash: String,
-    message: String,
-}
-
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct StashEntry {
     pub root: PathBuf,
@@ -121,13 +114,6 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
             let a: HashArgs = rpc::args(args)?;
             let _g = eng.write_lock(&a.root).await?;
             let r = drop_one(eng, &a.root, &a.hash).await;
-            eng.notify_repo_changed(&a.root, &[RepoChangeKind::Stash], None);
-            r.map(|_| Value::Null)
-        }
-        "stash.restore" => {
-            let a: RestoreArgs = rpc::args(args)?;
-            let _g = eng.write_lock(&a.root).await?;
-            let r = restore(eng, &a).await;
             eng.notify_repo_changed(&a.root, &[RepoChangeKind::Stash], None);
             r.map(|_| Value::Null)
         }
@@ -339,20 +325,6 @@ async fn branch(eng: &Arc<Engine>, a: &BranchArgs) -> Result<Vec<String>> {
 async fn drop_one(eng: &Arc<Engine>, root: &Path, hash: &str) -> Result<()> {
     let at = locate(eng, root, hash).await?;
     GitCmd::new(eng, root, "stash").args(["drop", &at]).run_ok().await?;
-    Ok(())
-}
-
-async fn restore(eng: &Arc<Engine>, a: &RestoreArgs) -> Result<()> {
-    match locate(eng, &a.root, &a.hash).await {
-        Ok(_) => return Ok(()),
-        Err(e) if e.code == "notFound" => {}
-        Err(e) => return Err(e),
-    }
-    // 贮藏提交至少有 HEAD 与 index 两个父提交；普通提交登记进去会破坏列表。
-    if base::rev_parse(eng, &a.root, &format!("{}^2", a.hash)).await?.is_none() {
-        return Err(RpcError::not_found(format!("Not a stash commit: {}", a.hash)));
-    }
-    GitCmd::new(eng, &a.root, "stash").args(["store", "--message", &a.message, &a.hash]).run_ok().await?;
     Ok(())
 }
 

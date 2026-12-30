@@ -124,8 +124,6 @@ export interface DebugCommands {
   'debug.attach': { args: { project: ProjectId; host: string; port: number; title?: string; language?: DebugLanguage }; result: DebugSession };
   /** 断开调试器，程序继续运行。 */
   'debug.detach': { args: { session: string }; result: null };
-  /** 从列表移除已结束的会话。 */
-  'debug.forget': { args: { session: string }; result: null };
   'debug.resume': { args: { session: string }; result: null };
   'debug.pause': { args: { session: string }; result: null };
   'debug.step': { args: { session: string; kind: 'into' | 'over' | 'out' }; result: null };

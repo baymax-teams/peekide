@@ -44,10 +44,6 @@ export function useActiveRepo(): RepoInfo | undefined {
   return useProject((s) => s.repos.find((r) => r.root === s.activeRoot) ?? s.repos[0]);
 }
 
-export function setActiveRoot(root: Root) {
-  useProject.setState({ activeRoot: root });
-}
-
 /**
  * 包装一次读取：并发调用会合并，都等到最新一次读完才返回，结果不早于调用时刻。
  * 期间切换了项目则为新项目重读；被取代的那次读取失败（例如旧项目已关闭）与等待者无关，不抛出。
@@ -85,13 +81,6 @@ export const reloadRepos = coalesced(async (project) => {
   if (useProject.getState().project?.id === project)
     useProject.setState((s) => ({ repos, ready: true, activeRoot: repos.some((r) => r.root === s.activeRoot) ? s.activeRoot : (repos[0]?.root ?? null) }));
 });
-
-export async function openProject(path: string): Promise<ProjectInfo> {
-  const project = await rpc('project.open', { path });
-  useProject.setState({ project, repos: [], activeRoot: project.roots[0] ?? null, ready: false });
-  await reloadRepos();
-  return project;
-}
 
 // ── 在同一个窗口里换项目 ──
 
@@ -138,20 +127,11 @@ export async function prepareProject(path: string): Promise<NextProject> {
   return { project, repos };
 }
 
-let switching = false;
-/** 正在换去别的项目：终端里的程序接着跑。 */
-export const isSwitching = () => switching;
-
 /** 一口气换过去，中间不等待，界面上看不到空白。keep：原来的留在后台。返回是不是从后台换回来的。 */
 export function swapProject(next: NextProject, keep: boolean): boolean {
   const { project, repos, activeRoot } = useProject.getState();
   if (project && keep) parked.set(project.id, { project, repos, activeRoot, kept: keepers.map((k) => k.take(project.id)) });
-  switching = true;
-  try {
-    useProject.setState({ project: null, repos: [], activeRoot: null, ready: false });
-  } finally {
-    switching = false;
-  }
+  useProject.setState({ project: null, repos: [], activeRoot: null, ready: false });
   const back = parked.get(next.project.id);
   parked.delete(next.project.id);
   const now = back ?? { ...next, activeRoot: next.repos[0]?.root ?? next.project.roots[0] ?? null };

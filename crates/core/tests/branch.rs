@@ -440,11 +440,9 @@ async fn worktrees() {
     let rm = |p: &Path, f: bool| env.rpc("worktree.remove", json!({"root": r.path, "path": p, "force": f}));
     std::fs::write(w.join("新"), "x").unwrap();
     assert_eq!(rm(&w, false).await.unwrap_err().code, "worktreeDirty");
-    for _ in 0..2 {
-        env.ok("worktree.lock", json!({"root": r.path, "path": w, "lock": true})).await;
-    }
+    r.git(&["worktree", "lock", w.to_str().unwrap()]);
     assert_eq!(rm(&w, true).await.unwrap_err().code, "worktreeLocked");
-    env.ok("worktree.lock", json!({"root": r.path, "path": w, "lock": false})).await;
+    r.git(&["worktree", "unlock", w.to_str().unwrap()]);
     rm(&w, true).await.unwrap();
     assert!(!w.exists());
     assert_eq!(rm(&r.path, true).await.unwrap_err().code, "invalidArgs");

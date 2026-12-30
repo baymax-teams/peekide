@@ -1,13 +1,10 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
-import { services } from '@/services';
-import { useActiveRepo, useProject } from '@/state/project';
-import { Icon, IconButton, Toolbar, cx, tip, useActionViews } from '@/ui';
+import { useProject } from '@/state/project';
+import { IconButton, Toolbar, cx, tip, useActionViews } from '@/ui';
 import { runAction } from '@/actions/registry';
-import { operationText } from '../repoOps';
-import { hasService } from '../serviceUtil';
 import { useSlot } from '../slots';
 import { ProjectTabs, useProjectTabsShown } from '../projectTabs';
 import { alignWindowButtons, useWindowState } from '../window';
@@ -30,7 +27,7 @@ export function TitleBar({ children, className, top = true }: { children?: React
 }
 
 export function MainToolbar() {
-  const Branch = useSlot('branchWidget') ?? BranchFallback;
+  const Branch = useSlot('branchWidget');
   const Operation = useSlot('operationWidget') ?? OperationButtons;
   const Run = useSlot('runWidget');
   const dirty = useProject((s) => s.project?.roots.length ?? 0) > 0;
@@ -44,7 +41,7 @@ export function MainToolbar() {
     <TitleBar top={!above}>
       {!isMac && !above && <MainMenuButton />}
       <ProjectWidget />
-      <div className="titlebar-branch" data-branch-widget>{dirty ? <Branch /> : <NoRepository />}</div>
+      <div className="titlebar-branch" data-branch-widget>{dirty ? Branch && <Branch /> : <NoRepository />}</div>
       <Operation />
       <Toolbar size="large" noOverflow label={tr('Git', 'Git')} items={[{ action: 'git.fetch', icon: 'fetch_20' }, { action: 'git.update', icon: 'update_20' }, { action: 'git.commit', icon: 'twCommit_20' }, { action: 'git.push', icon: 'push_20' }]} className="titlebar-git" />
       <span className="titlebar-space" />
@@ -67,21 +64,6 @@ function NoRepository() {
   return (
     <button type="button" className="widget" onClick={() => (untrusted ? void askTrust(untrusted) : runAction('project.init'))} {...tip(tr('Configure a version control for the project', '为项目配置版本控制'))}>
       {tr('Version Control', '版本控制')}
-    </button>
-  );
-}
-
-/** 分支功能未接入时的替代控件：显示当前分支或进行中的操作。 */
-function BranchFallback() {
-  const ref = useRef<HTMLButtonElement>(null);
-  const repo = useActiveRepo();
-  const special = repo && operationText(repo);
-  const text = repo ? (repo.state === 'detached' ? (repo.head?.slice(0, 8) ?? '') : (special ?? repo.branch ?? '')) : 'Git';
-  return (
-    <button ref={ref} type="button" className="widget" aria-haspopup="menu" disabled={!hasService('openBranchesPopup')} onClick={() => services.openBranchesPopup(ref.current!)} {...tip(special ?? text)}>
-      <Icon name={special ? 'statusWarning' : 'branch'} />
-      <span className="ellipsis">{text}</span>
-      <Icon name="chevronDown" />
     </button>
   );
 }

@@ -13,8 +13,8 @@ use crate::rpc;
 use crate::types::{CommitItem, FileId, LineRange, RepoChangeKind, RootError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 pub use rollback::find as find_change;
@@ -181,10 +181,6 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, args: Value) -> RpcResult {
             eng.notify_repo_changed(&root, &[RepoChangeKind::Worktree], None);
             Ok(Value::Null)
         }
-        "changes.lineStats" => {
-            let p = eng.project(&rpc::args::<ProjectArg>(args)?.project)?;
-            rpc::ok(line_stats(eng, &p).await?)
-        }
         _ => rpc::unknown(cmd),
     }
 }
@@ -288,40 +284,6 @@ async fn delete_files(eng: &Arc<Engine>, files: &[FileId]) -> Result<()> {
         r?;
     }
     Ok(())
-}
-
-#[derive(Serialize)]
-struct Stat {
-    additions: u32,
-    deletions: u32,
-}
-
-/// 键为 `根 + "/" + 路径`。二进制文件不包含在内。
-async fn line_stats(eng: &Arc<Engine>, p: &Arc<Project>) -> Result<BTreeMap<String, Stat>> {
-    let mut out = BTreeMap::new();
-    let roots = p.roots.read().clone();
-    for r in roots {
-        for c in diff_against_head(eng, &r).await? {
-            if let (Some(additions), Some(deletions)) = (c.additions, c.deletions) {
-                out.insert(format!("{}/{}", r.display(), c.path), Stat { additions, deletions });
-            }
-        }
-    }
-    Ok(out)
-}
-
-async fn diff_against_head(eng: &Arc<Engine>, root: &Path) -> Result<Vec<crate::types::FileChange>> {
-    let base = match crate::base::head(eng, root).await? {
-        Some(h) => h,
-        // 空仓库与空树比较；空树的 id 随对象格式不同，由 git 计算。
-        None => GitCmd::new(eng, root, "hash-object").args(["-t", "tree", "--stdin"]).stdin(vec![]).silent().run_ok().await?.text().trim().to_string(),
-    };
-    let o = GitCmd::new(eng, root, "diff")
-        .args([base.as_str(), "--raw", "--numstat", "-z", "--find-renames", "--no-ext-diff", "--no-textconv", "--ignore-submodules=all"])
-        .silent()
-        .run_ok()
-        .await?;
-    Ok(crate::base::parse_raw_numstat(&o.stdout))
 }
 
 /// 回滚改动到 HEAD；`selection` 存在时只回滚选中的行。调用者须已持有写锁。

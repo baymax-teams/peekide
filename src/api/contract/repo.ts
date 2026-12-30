@@ -117,9 +117,6 @@ export interface RepoCommands {
   'repo.setFavorite': { args: { root: Root; kind: 'local' | 'remote' | 'tag'; name: string; favorite: boolean }; result: null };
   /** 解析任意版本表达式（分支、标签、短哈希、HEAD~2 …）。无法解析返回 null。 */
   'repo.resolve': { args: { root: Root; rev: string }; result: Hash | null };
-  'repo.getConfig': { args: { root: Root; key: string }; result: string | null };
-  /** value 为 null 表示删除该项。 */
-  'repo.setConfig': { args: { root: Root; key: string; value: string | null; global?: boolean }; result: null };
 }
 
 export interface RepoEvents {

@@ -99,9 +99,6 @@ async fn snapshot_of_real_statuses() {
     assert_eq!(paths(&s["unversioned"]), ["sd"]);
     assert_eq!(s["unversionedTotal"], 1);
 
-    let stats = t.env.ok("changes.lineStats", json!({"project": t.p.id})).await;
-    assert_eq!(stats[format!("{}/mod", t.r.path.display())], json!({"additions": 1, "deletions": 6}));
-
     // 忽略文件只在打开设置时列出。
     t.r.write(".gitignore", "ig/\n");
     t.r.write("ig/x", "1");

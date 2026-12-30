@@ -220,14 +220,6 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?.detach().await?;
             Ok(Value::Null)
         }
-        // 从列表移除已结束的。
-        "debug.forget" => {
-            let a: SessionArgs = rpc::args(a)?;
-            let s = session::get(eng, &a.session)?;
-            eng.state.get::<session::Sessions>().0.lock().retain(|x| x.base().id != a.session || x.base().phase() != Phase::Ended);
-            eng.emit("debug.changed", json!({"project": s.base().project}));
-            Ok(Value::Null)
-        }
         "debug.resume" => rpc::ok(session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?.resume().await?),
         "debug.pause" => rpc::ok(session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?.pause().await?),
         "debug.step" => {

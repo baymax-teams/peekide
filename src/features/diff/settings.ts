@@ -77,8 +77,6 @@ export function useViewSettings(place: DiffPlace): ViewSettings {
   return useMemo(() => resolve(place, d, { [uiKey(place)]: own, [NO_FOLDING]: noFolding }, session), [place, d, own, noFolding, session]);
 }
 
-export const getViewSettings = (place: DiffPlace): ViewSettings => resolve(place, getSettings().diff, getSettings().ui, useSession.getState());
-
 export function patchView(place: DiffPlace, patch: Partial<ViewSettings>) {
   const { syncScroll, ...rest } = patch;
   if (syncScroll !== undefined) useSession.setState({ syncScroll });
@@ -117,13 +115,13 @@ export const IGNORE_POLICIES: readonly { value: IgnorePolicy; text: () => string
   { value: 'default', text: () => tr('Do not ignore', '不忽略') },
   { value: 'trim', text: () => tr('Trim whitespaces', '忽略行首尾空白') },
   { value: 'ignoreWhitespace', text: () => tr('Ignore whitespaces', '忽略空白') },
-  { value: 'ignoreWhitespaceEmptyLines', text: () => tr('Ignore whitespaces and empty lines', '忽略空白与空行') },
+  { value: 'ignoreWhitespaceEmptyLines', text: () => tr('Ignore whitespaces and empty lines', '忽略空白和空行') },
 ];
 
 export const HIGHLIGHT_POLICIES: readonly { value: HighlightPolicy; text: () => string }[] = [
   { value: 'lines', text: () => tr('Highlight lines', '按行高亮') },
   { value: 'words', text: () => tr('Highlight words', '按词高亮') },
-  { value: 'split', text: () => tr('Highlight split changes', '高亮拆分的变更') },
+  { value: 'split', text: () => tr('Highlight split changes', '高亮拆分的更改') },
   { value: 'chars', text: () => tr('Highlight characters', '按字符高亮') },
   { value: 'none', text: () => tr('Do not highlight', '不高亮') },
 ];

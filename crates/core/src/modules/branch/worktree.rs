@@ -130,23 +130,6 @@ pub async fn prune(eng: &Arc<Engine>, a: RootArg) -> Result<()> {
 }
 
 #[derive(Deserialize)]
-pub struct LockArgs {
-    root: PathBuf,
-    path: String,
-    lock: bool,
-}
-
-pub async fn lock(eng: &Arc<Engine>, a: LockArgs) -> Result<()> {
-    check_path(&a.path)?;
-    let _g = eng.write_lock(&a.root).await?;
-    let o = GitCmd::new(eng, &a.root, "worktree").args([if a.lock { "lock" } else { "unlock" }, "--", &a.path]).run().await?;
-    eng.notify_repo_changed(&a.root, &KINDS, None);
-    let t = o.all_text();
-    // 已处于目标状态视为成功。
-    if o.ok() || t.contains(if a.lock { "is already locked" } else { "is not locked" }) { Ok(()) } else { Err(o.to_error("worktree")) }
-}
-
-#[derive(Deserialize)]
 pub struct SubmoduleArgs {
     root: PathBuf,
     init: bool,

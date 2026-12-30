@@ -42,7 +42,6 @@ const wordOf = (view: EditorView, pos: number): Word | null => {
   const w = l.length < 5000 ? wordAt(l.text, pos - l.from) : null;
   return w && { ...w, from: l.from + w.from, to: l.from + w.to };
 };
-export const wordAtCursor = (view: EditorView) => wordOf(view, view.state.selection.main.head);
 
 /**
  * 等结果的时候用户又按了键、点了别处，就当他不要了。语言服务器可能要等上十来秒，迟到的跳转会抢走焦点，

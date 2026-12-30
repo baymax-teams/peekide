@@ -11,7 +11,6 @@
   --font-size: 13px;
   --font-size-small: 12px;
   --font-size-mono: 13px;
-  --line-height-mono: 1.2;
   /* 微软雅黑的 700 在小字号下过重，标题统一 600。 */
   --font-weight-bold: 600;
   --row-height: 24px;
@@ -57,10 +56,6 @@
   --btn-disabled-border: var(--btn-border-disabled);
   --input-placeholder: var(--fg-secondary);
   --focus: var(--focus-ring);
-  --focus-error: var(--input-error);
-  --focus-warning: var(--input-warning);
-  --tab-underline: var(--tab-sel-border);
-  --tab-underline-inactive: var(--tab-sel-border-inactive);
   --progress-bg: var(--progress-track);
   --progress-fg: var(--progress);
   --badge-bg: var(--tag-label-bg);
@@ -72,8 +67,6 @@
   --banner-error-border: var(--banner-err-border);
   --banner-success-bg: var(--banner-ok-bg);
   --banner-success-border: var(--banner-ok-border);
-  --notification-bg: var(--noti-bg);
-  --notification-border: var(--noti-border);
   /* VCS 文件状态 */
   --vcs-modified: var(--fs-modified);
   --vcs-added: var(--fs-added);
@@ -102,11 +95,6 @@
   --lst-modified: var(--ls-modified);
   --lst-deleted: var(--ls-deleted);
   /* 日志 */
-  --log-row-current-branch: var(--log-current-branch-row);
-  --log-ref-head: var(--ref-head);
-  --log-ref-local: var(--ref-local);
-  --log-ref-remote: var(--ref-remote);
-  --log-ref-tag: var(--ref-tag);
   /* 编辑器 */
   --ed-fg: var(--ed-text-fg);
   --ed-gutter-fg: var(--ed-lineno);
@@ -153,52 +141,34 @@
   /* 外壳与容器 */
   --bg-window: #28282b;
   --bg-toolbar: #28282b;
-  --bg-toolbar-inactive: #28282b;
-  --bg-stripe: #28282b;
-  --bg-statusbar: #28282b;
   --border-toolwindow-header: #2a2a2d;
   --border: #2f2f32;
   --border-contrast: #38383b;
   --divider: #2f2f32;
   --bg-island: #1c1c1e;
-  --border-island: #1c1c1e;
-  --bg-toolwindow-header: #1c1c1e;
-  --bg-editor-tabs: #1c1c1e;
   --bg-panel: #29292c;
   --separator: #39393c;
   --toolbar-separator: #ffffff1f;
   --titlebar-btn-hover: #ffffff14;
   --statusbar-hover: #ffffff14;
-  --statusbar-pressed: #ffffff1f;
   --stripe-btn-hover: #ffffff14;
   --statusbar-fg: #a7a7ac;
   --stripe-btn-selected: #0a74e0;
-  --stripe-btn-selected-fg: #ffffff;
   /* 文字与链接 */
   --fg: #e8e8ed;
   --fg-muted: #aeaeb2;
-  --fg-secondary: #8e8e93;
+  --fg-secondary: #9c9ca1;
   --fg-shortcut: #8e8e93;
   --fg-disabled: #56565a;
   --fg-error: #ff6961;
   --fg-warning: #f0a030;
   --fg-success: #4cc569;
   --link: #4ba3ff;
-  --link-hover: #4ba3ff;
   /* 选中、悬停、拖放 */
   --sel: #173f6c;
-  --tree-sel: #173f6c;
-  --table-sel: #173f6c;
   --sel-fg: #f5f5f7;
   --sel-inactive: #363639;
-  --tree-sel-inactive: #363639;
-  --tree-hash: #363639;
-  --table-sel-inactive: #363639;
   --hover-row: #ffffff10;
-  --tree-hover: #ffffff10;
-  --table-grid: #2f2f32;
-  --table-header-sep: #2f2f32;
-  --table-stripe: #212123;
   --drop-border: #0a84ff;
   --drop-row: #0a84ff2e;
   /* 按钮 */
@@ -229,16 +199,10 @@
   --input-warning: #ffb0408c;
   --input-warning-inactive: #ffb0404d;
   --combo-bg: #ffffff1a;
-  --segmented-sel: #ffffff1f;
   --combo-arrow: #a7a7ac;
-  --combo-arrow-disabled: #585858;
-  --search-bg: #ffffff0d;
-  --search-border: #ffffff14;
   --search-option-on: #1b4a7d;
-  --segmented-sel-focus: #1b4a7d;
   --search-option-hover: #24609f;
   --search-match: #ba9752;
-  --segmented-sel-border: #ffffff1f;
   /* 页签 */
   --tab-sel-bg: #ffffff21;
   --tab-sel-border: transparent;
@@ -248,7 +212,6 @@
   --tab-hover: #ffffff0d;
   /* 弹窗、菜单、提示 */
   --popup-bg: #2d2d30;
-  --menu-bg: #2d2d30;
   --popup-border: #ffffff1f;
   --tooltip-border: #ffffff1a;
   --popup-separator: #ffffff17;
@@ -272,10 +235,7 @@
   --noti-bg: #333336;
   --noti-border: #ffffff1a;
   --noti-fg: #e8e8ed;
-  --noti-link: #4ba3ff;
-  --noti-btn-border: #ffffff33;
   --noti-more-bg: #1c1c1e;
-  --noti-more-fg: #aeaeb2;
   --banner-info-bg: #17304d;
   --banner-info-border: #245080;
   --banner-ok-bg: #203b2a;
@@ -297,7 +257,7 @@
   /* VCS 界面 */
   --log-current-branch-row: #1b2634;
   --filehistory-branch-row: #1b2634;
-  --log-unmatched-fg: #6f737a;
+  --log-unmatched-fg: #8a8e96;
   --log-ref-fg: #6f737a;
   --ref-head: #f5d273;
   --ref-local: #5fad65;
@@ -321,59 +281,31 @@
   --ed-lineno-active: #a1a3ab;
   --ed-indent: #323438;
   --ed-right-margin: #323438;
-  --ed-indent-active: #4e5157;
-  --ed-tearline: #555555;
   --ed-whitespace: #6f737a;
-  --ed-notification: #25324d;
   --ed-annotation-fg: #8d9199;
   /* 编辑器属性 */
   --ed-text-fg: #bcbec4;
   --ed-text-bg: #1c1c1e;
-  --ed-search-bg: #2d543f;
-  --ed-search-stripe: #42bd77;
-  --ed-find-fg: var(--ed-text-fg);
   --ed-find-bg: #114957;
-  --ed-find-stripe: #72d6d6;
-  --ed-find-effect: #165e70;
-  --ed-write-bg: #66313f;
-  --ed-write-stripe: #fa7db1;
   --ed-brace-bg: #43454a;
   --ed-folded-fg: #868991;
   --ed-folded-bg: #393b40;
-  --ed-link-fg: #548af7;
-  --ed-link-effect: #548af7;
   --ed-link-visited-fg: #b189f5;
-  --ed-link-visited-effect: #b189f5;
-  --ed-error-stripe: #d64d5b;
   --ed-error-effect: #fa6675;
   --ed-warning-bg: transparent;
-  --ed-warning-stripe: #c29e4a;
   --ed-warning-effect: #f2c55c;
-  --ed-typo-effect: #7ec482;
   /* 文件状态 */
   --fs-added: #73bd79;
-  --fs-copied: #73bd79;
-  --fs-added-outside: #73bd79;
   --fs-modified: #70aeff;
   --fs-renamed: #70aeff;
-  --fs-nested: #70aeff;
-  --fs-nested-imm: #70aeff;
   --fs-deleted: #6f737a;
-  --fs-deleted-fs: #6f737a;
   --fs-unversioned: #e88f89;
   --fs-ignored: #d69a6b;
   --fs-conflict: #de6a66;
-  --fs-conflict-both: #de6a66;
-  --fs-cl-conflict: #de6a66;
-  --fs-merged: #cf84cf;
-  --fs-unchanged: var(--fg);
   /* 行状态标记 */
   --ls-added: #549159;
-  --ls-ign-added: #549159;
   --ls-modified: #375fad;
-  --ls-ign-modified: #375fad;
   --ls-deleted: #868a91;
-  --ls-ign-deleted: #868a91;
   --ls-ws: #52433d;
   /* 语法 */
   --syn-keyword: #cf8e6d;
@@ -381,21 +313,13 @@
   --syn-escape: #cf8e6d;
   --syn-number: #2aacb8;
   --syn-comment: #7a7e85;
-  --syn-block-comment: #7a7e85;
   --syn-doc: #5f826b;
   --syn-func-decl: #56a8f5;
-  --syn-func-call: #bcbec4;
-  --syn-const: #c77dbb;
-  --syn-static-field: #c77dbb;
   --syn-field: #c77dbb;
-  --syn-static-method: #57aaf7;
   --syn-meta: #b3ae60;
   --syn-tag: #d5b778;
   --syn-attr: #bcbec4;
-  --syn-entity: #56a8f5;
-  --syn-custom-tag: #2fbaa3;
   --syn-ident: #bcbec4;
-  --syn-invalid: #f75464;
   /* 差异：底色 / 淡化底 / 概览条 */
   --diff-ins: #294436;
   --diff-ins-weak: #1f2b26;
@@ -419,9 +343,6 @@
   --search-match-fg: #000000;
   --shadow-popup: 0 0 0 1px rgb(0 0 0 / 45%), 0 12px 34px rgb(0 0 0 / 50%);
   --shadow-dialog: 0 0 0 1px rgb(0 0 0 / 55%), 0 26px 80px rgb(0 0 0 / 62%);
-  --checkbox-focus: #0a84ff;
-  --toolwindow-header-inactive: transparent;
-  --syn-invalid-bg: transparent;
   --ann-1: #2f5194;
   --ann-2: #2d416b;
   --ann-3: #283754;
@@ -461,27 +382,19 @@
   /* 外壳与容器 */
   --bg-window: #ebebef;
   --bg-toolbar: #ebebef;
-  --bg-toolbar-inactive: #ebebef;
-  --bg-stripe: #ebebef;
-  --bg-statusbar: #ebebef;
   --border-toolwindow-header: #ececf0;
   --border: #e6e6ea;
   --border-contrast: #e6e6ea;
   --divider: #e6e6ea;
   --bg-island: #ffffff;
-  --border-island: #ffffff;
-  --bg-toolwindow-header: #ffffff;
-  --bg-editor-tabs: #ffffff;
   --bg-panel: #f6f6f8;
   --separator: #e6e6ea;
   --toolbar-separator: #00000018;
   --titlebar-btn-hover: #0000000f;
   --statusbar-hover: #0000000f;
-  --statusbar-pressed: #00000018;
   --stripe-btn-hover: #0000000f;
   --statusbar-fg: #5c5c61;
   --stripe-btn-selected: #0071e3;
-  --stripe-btn-selected-fg: #ffffff;
   /* 文字与链接 */
   --fg: #1d1d1f;
   --fg-muted: #55555a;
@@ -492,21 +405,11 @@
   --fg-warning: #9a5b00;
   --fg-success: #1f7a37;
   --link: #0066cc;
-  --link-hover: #0066cc;
   /* 选中、悬停、拖放 */
   --sel: #d2e6fb;
-  --tree-sel: #d2e6fb;
-  --table-sel: #d2e6fb;
   --sel-fg: #1d1d1f;
   --sel-inactive: #e6e6ea;
-  --tree-sel-inactive: #e6e6ea;
-  --tree-hash: #e6e6ea;
-  --table-sel-inactive: #e6e6ea;
   --hover-row: #00000008;
-  --tree-hover: #00000008;
-  --table-grid: #e6e6ea;
-  --table-header-sep: #e6e6ea;
-  --table-stripe: #ffffff;
   --drop-border: #0071e3;
   --drop-row: #0071e326;
   /* 按钮 */
@@ -537,16 +440,10 @@
   --input-warning: #e0900080;
   --input-warning-inactive: #e090004d;
   --combo-bg: #ffffff;
-  --segmented-sel: #ffffff;
   --combo-arrow: #6e6e73;
-  --combo-arrow-disabled: #b8b8bd;
-  --search-bg: #f2f2f5;
-  --search-border: #e6e6ea;
   --search-option-on: #d2e6fb;
-  --segmented-sel-focus: #d2e6fb;
   --search-option-hover: #bcd9f8;
   --search-match: #fee6b1;
-  --segmented-sel-border: #0000001f;
   /* 页签 */
   --tab-sel-bg: #00000012;
   --tab-sel-border: transparent;
@@ -556,7 +453,6 @@
   --tab-hover: #00000009;
   /* 弹窗、菜单、提示 */
   --popup-bg: #fbfbfd;
-  --menu-bg: #fbfbfd;
   --popup-border: #0000001f;
   --tooltip-border: #0000001a;
   --popup-separator: #00000014;
@@ -580,10 +476,7 @@
   --noti-bg: #ffffff;
   --noti-border: #0000001a;
   --noti-fg: #1d1d1f;
-  --noti-link: #0066cc;
-  --noti-btn-border: #0000001f;
   --noti-more-bg: #f6f6f8;
-  --noti-more-fg: #55555a;
   --banner-info-bg: #f0f6fe;
   --banner-info-border: #c4defa;
   --banner-ok-bg: #f5faf3;
@@ -605,7 +498,7 @@
   /* VCS 界面 */
   --log-current-branch-row: #f1f7fe;
   --filehistory-branch-row: #f1f7fe;
-  --log-unmatched-fg: #818594;
+  --log-unmatched-fg: #6c707e;
   --log-ref-fg: #6c707e;
   --ref-head: #ffaf0f;
   --ref-local: #369650;
@@ -629,59 +522,31 @@
   --ed-lineno-active: #767a8a;
   --ed-indent: #ebecf0;
   --ed-right-margin: #ebecf0;
-  --ed-indent-active: #aeb3c2;
-  --ed-tearline: #d4d4d4;
   --ed-whitespace: #adadad;
-  --ed-notification: #fff8e3;
   --ed-annotation-fg: #5a5d6b;
   /* 编辑器属性 */
   --ed-text-fg: #080808;
   --ed-text-bg: #ffffff;
-  --ed-search-bg: #ccccff;
-  --ed-search-stripe: #8e8eb2;
-  --ed-find-fg: #000000;
   --ed-find-bg: #fcd47e;
-  --ed-find-stripe: #c47233;
-  --ed-find-effect: transparent;
-  --ed-write-bg: #ffcdff;
-  --ed-write-stripe: #b28fb2;
   --ed-brace-bg: #93d9d9;
   --ed-folded-fg: #414d41;
   --ed-folded-bg: #e9f5e6;
-  --ed-link-fg: #006dcc;
-  --ed-link-effect: #006dcc;
   --ed-link-visited-fg: #8552c6;
-  --ed-link-visited-effect: #8552c6;
-  --ed-error-stripe: #cf5b56;
   --ed-error-effect: #ff0000;
   --ed-warning-bg: #fcf4d4;
-  --ed-warning-stripe: #f2bf57;
   --ed-warning-effect: transparent;
-  --ed-typo-effect: #b0d1ab;
   /* 文件状态 */
   --fs-added: #067d17;
-  --fs-copied: #067d17;
-  --fs-added-outside: #067d17;
   --fs-modified: #0033b3;
   --fs-renamed: #0033b3;
-  --fs-nested: #0033b3;
-  --fs-nested-imm: #0033b3;
   --fs-deleted: #6c707e;
-  --fs-deleted-fs: #6c707e;
   --fs-unversioned: #b23247;
   --fs-ignored: #8c4f00;
   --fs-conflict: #de1b2e;
-  --fs-conflict-both: #de1b2e;
-  --fs-cl-conflict: #de1b2e;
-  --fs-merged: #643cb8;
-  --fs-unchanged: var(--fg);
   /* 行状态标记 */
   --ls-added: #7fc784;
-  --ls-ign-added: #7fc784;
   --ls-modified: #88adf7;
-  --ls-ign-modified: #88adf7;
   --ls-deleted: #767a8a;
-  --ls-ign-deleted: #767a8a;
   --ls-ws: #f7e2cb;
   /* 语法 */
   --syn-keyword: #0033b3;
@@ -689,21 +554,13 @@
   --syn-escape: #0037a6;
   --syn-number: #1750eb;
   --syn-comment: #8c8c8c;
-  --syn-block-comment: #8c8c8c;
   --syn-doc: #8c8c8c;
   --syn-func-decl: #00627a;
-  --syn-func-call: var(--ed-text-fg);
-  --syn-const: #871094;
-  --syn-static-field: #871094;
   --syn-field: #871094;
-  --syn-static-method: #00627a;
   --syn-meta: #9e880d;
   --syn-tag: var(--ed-text-fg);
   --syn-attr: #174ad4;
-  --syn-entity: #174be6;
-  --syn-custom-tag: #008077;
   --syn-ident: #000000;
-  --syn-invalid: #f75464;
   /* 差异：底色 / 淡化底 / 概览条 */
   --diff-ins: #bee6be;
   --diff-ins-weak: #e5f5e5;
@@ -727,9 +584,6 @@
   --search-match-fg: #323232;
   --shadow-popup: 0 0 1px rgb(0 0 0 / 22%), 0 10px 30px rgb(0 0 0 / 18%);
   --shadow-dialog: 0 0 1px rgb(0 0 0 / 30%), 0 24px 70px rgb(0 0 0 / 32%);
-  --checkbox-focus: #0071e3;
-  --toolwindow-header-inactive: rgb(255 255 255 / 11.8%);
-  --syn-invalid-bg: #ffcccc;
   --ann-1: #a1bef7;
   --ann-2: #c9dafb;
   --ann-3: #dee8fc;

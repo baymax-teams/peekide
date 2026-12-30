@@ -77,8 +77,6 @@ section!(ChangesSettings {
     /// 本地更改默认平铺文件名并附灰色路径（IDEA 默认只按仓库分组）。
     group_by_directory: bool = false,
     group_by_repository: bool = true,
-    /// 新文件创建时是否加入 git："ask" | "yes" | "no"
-    add_unversioned: String = "ask".into(),
 });
 
 section!(DiffSettings {

@@ -71,8 +71,6 @@ export function commonRefs(repos: readonly RepoInfo[], kind: BranchKind): RefIte
   return out;
 }
 
-export const byState = (a: { current: boolean; favorite: boolean }, b: { current: boolean; favorite: boolean }) => Number(b.current) - Number(a.current) || Number(b.favorite) - Number(a.favorite);
-
 /** Recent 顶层保持检出次序；目录内仍把当前与收藏提前、普通引用放后，其余次序不变。 */
 function sortRecent(d: Dir): Dir['order'] {
   const rank = (x: Dir['order'][number]) => (typeof x === 'string' ? 1 : x.item.current || x.item.favorite ? 0 : 2);

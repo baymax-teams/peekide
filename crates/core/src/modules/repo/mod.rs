@@ -160,20 +160,6 @@ struct ResolveArgs {
     root: PathBuf,
     rev: String,
 }
-#[derive(Deserialize)]
-struct GetConfigArgs {
-    root: PathBuf,
-    key: String,
-}
-#[derive(Deserialize)]
-struct SetConfigArgs {
-    root: PathBuf,
-    key: String,
-    value: Option<String>,
-    #[serde(default)]
-    global: bool,
-}
-
 pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
     match cmd {
         "repo.list" => rpc::ok(list(eng, &args::<ProjectArg>(a)?.project).await?),
@@ -200,15 +186,6 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 return Ok(Value::Null);
             }
             rpc::ok(base::rev_parse(eng, &a.root, &a.rev).await?)
-        }
-        "repo.getConfig" => {
-            let a: GetConfigArgs = args(a)?;
-            rpc::ok(get_config(eng, &a.root, &a.key).await?)
-        }
-        "repo.setConfig" => {
-            let a: SetConfigArgs = args(a)?;
-            set_config(eng, a).await?;
-            Ok(Value::Null)
         }
         _ => rpc::unknown(cmd),
     }
@@ -282,33 +259,3 @@ pub async fn get_config(eng: &Arc<Engine>, root: &Path, key: &str) -> Result<Opt
     Ok(None)
 }
 
-async fn set_config(eng: &Arc<Engine>, a: SetConfigArgs) -> Result<()> {
-    check_key(&a.key)?;
-    if a.value.as_deref().unwrap_or("").contains('\0') {
-        return Err(RpcError::invalid("Invalid config value"));
-    }
-    base::git_dir(&a.root)?;
-    let _g = if a.global { None } else { Some(eng.write_lock(&a.root).await?) };
-    let c = GitCmd::new(eng, &a.root, "config").arg(if a.global { "--global" } else { "--local" });
-    let o = match &a.value {
-        Some(v) => c.args(["--replace-all", &a.key, v]).run().await?,
-        None => c.args(["--unset-all", &a.key]).run().await?,
-    };
-    // 5 表示要删除的项本来就不存在。
-    if !o.ok() && !(a.value.is_none() && o.code == 5) {
-        return Err(o.to_error("config"));
-    }
-    let affected: Vec<PathBuf> = if a.global {
-        let mut v: Vec<PathBuf> = eng.projects.read().values().flat_map(|p| p.roots.read().clone()).collect();
-        v.push(a.root);
-        v.sort();
-        v.dedup();
-        v
-    } else {
-        vec![a.root]
-    };
-    for r in affected {
-        eng.notify_repo_changed(&r, &[RepoChangeKind::Config], None);
-    }
-    Ok(())
-}

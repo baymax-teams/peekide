@@ -1,10 +1,10 @@
 /** 传入、传出提交的计数与图标。 */
-import type { RepoInfo, Root } from '@/api/contract';
+import type { RepoInfo } from '@/api/contract';
 import { isUnfetched, useIncoming } from '@/features/sync/incoming';
 import { plural, tr } from '@/i18n';
 import { Icon } from '@/ui';
 import './branches.css';
-import { localBranch, reposOf } from './refs';
+import { localBranch } from './refs';
 
 export interface InOut {
   /** 0 表示有传入但数量未知（尚未获取）；undefined 表示没有。 */
@@ -33,11 +33,6 @@ export function inOutOf(state: IncomingState, repos: readonly RepoInfo[], name: 
     }
   }
   return r;
-}
-
-export function useInOut(roots: Root[], name: string | null): InOut {
-  const state = useIncoming();
-  return name ? inOutOf(state, reposOf(roots), name) : { incomingRepos: 0, outgoingRepos: 0 };
 }
 
 export function inOutText(s: InOut, multi: boolean): string[] {

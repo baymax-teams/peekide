@@ -1,5 +1,5 @@
 /** 搁置与贮藏的差异请求。 */
-import type { FileChange, FileId, Root, ShelvedChange, ShelvedList, StashEntry } from '@/api/contract';
+import type { FileChange, Root, ShelvedChange, ShelvedList, StashEntry } from '@/api/contract';
 import { EMPTY_SIDE, changeToDiffFile, diffSide, type VersionSpec } from '@/features/diff/request';
 import { tr } from '@/i18n';
 import type { DiffFile, DiffRequest } from '@/services';
@@ -78,5 +78,3 @@ export function stashRequest(e: StashEntry, f: StashFiles, items: readonly Chang
     ...(open === 'preview' ? { preview: true } : null),
   };
 }
-
-export const sameFile = (a: FileId, b: FileId) => a.root === b.root && a.path === b.path;

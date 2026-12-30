@@ -26,9 +26,6 @@ export interface DropTarget {
 const targets = new Map<Element, DropTarget>();
 let current: DragPayload | null = null;
 
-/** 正在拖动的内容；没有时为 null。 */
-export const activeDrag = () => current;
-
 export function registerDropTarget(el: Element, t: DropTarget): () => void {
   targets.set(el, t);
   return () => {

@@ -180,8 +180,6 @@ export interface ToolsCommands {
   /** code：localChanges / untracked（details 为 { root, files }）、unmerged。 */
   'stash.branch': { args: { root: Root; hash: Hash; branch: string } & TaskArg; result: { conflicts: RepoPath[] } };
   'stash.drop': { args: { root: Root; hash: Hash }; result: null };
-  /** 重新登记刚被 drop 的 stash。 */
-  'stash.restore': { args: { root: Root; hash: Hash; message: string }; result: null };
   'stash.clear': { args: { root: Root }; result: null };
   'stash.files': { args: { root: Root; hash: Hash }; result: { changes: FileChange[]; untracked: FileChange[]; index: FileChange[]; parent: Hash; indexCommit: Hash | null; untrackedCommit: Hash | null } };
 

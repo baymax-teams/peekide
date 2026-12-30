@@ -93,7 +93,6 @@ export interface BranchCommands {
   /** 有未提交改动且未 force 时返回 code=worktreeDirty；已锁定返回 code=worktreeLocked（force 也不越过锁）。 */
   'worktree.remove': { args: { root: Root; path: string; force: boolean }; result: null };
   'worktree.prune': { args: { root: Root }; result: null };
-  'worktree.lock': { args: { root: Root; path: string; lock: boolean }; result: null };
 
   'submodule.update': { args: { root: Root; init: boolean; recursive: boolean } & TaskArg; result: null };
 }

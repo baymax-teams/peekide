@@ -162,8 +162,6 @@ export interface ChangesCommands {
   /** 某些文件可写入的忽略文件候选（各级 .gitignore 与 .git/info/exclude）。 */
   'changes.ignoreTargets': { args: { files: FileId[] }; result: { label: string; path: string; exists: boolean; kind: 'gitignore' | 'exclude' }[] };
   'changes.ignore': { args: { files: FileId[]; target: string }; result: null };
-  /** 每个已跟踪改动文件的增删行数，键为 `${root}/${path}`。二进制文件不包含在内。 */
-  'changes.lineStats': { args: { project: ProjectId }; result: Record<string, { additions: number; deletions: number }> };
 
   'commit.prepare': { args: { project: ProjectId }; result: CommitPreparation };
   /** 被修正提交自身的改动；commit 缺省为 HEAD。 */

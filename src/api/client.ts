@@ -145,12 +145,6 @@ function getTransport(): Transport {
   return transport;
 }
 
-/** 测试用：替换传输层。 */
-export function setTransport(t: Transport) {
-  transport = t;
-  t.subscribe((name, payload) => listeners.get(name)?.forEach((l) => l(payload)));
-}
-
 /** 会读取或改写工作区文件的命令。 */
 const WORKTREE = /^(branch\.(checkout|rollbackCheckout)|changes\.rollback|commit\.run|merge\.start|patch\.(apply|create|save)|pick\.start|rebase\.(start|runInteractive)|revert\.start|review\.(start|changes)|rewrite\.(applyChanges|drop|getFromRevision|reset|reword|squash|splitChanges|undoCommit)|shelf\.(create|unshelve)|stage\.(add|commit|revert)|stash\.(apply|branch|push)|sync\.(pull|update|updateBranch))$/;
 let beforeWorktree: (() => Promise<unknown>) | null = null;

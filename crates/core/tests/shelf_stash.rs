@@ -619,10 +619,7 @@ async fn stash_branch_drop_restore_clear() {
     let msgs = |l: &[Value]| l.iter().map(|x| x["message"].as_str().unwrap().to_string()).collect::<Vec<_>>();
     assert_eq!(msgs(&stashes(&env, &pid).await), ["c", "a"]);
     assert_eq!(env.rpc("stash.drop", json!({"root": r.path, "hash": b})).await.unwrap_err().code, "notFound");
-    env.ok("stash.restore", json!({"root": r.path, "hash": b, "message": "On main: b"})).await;
-    env.ok("stash.restore", json!({"root": r.path, "hash": b, "message": "On main: b"})).await;
-    assert_eq!(msgs(&stashes(&env, &pid).await), ["b", "c", "a"]);
-    assert_eq!(env.rpc("stash.restore", json!({"root": r.path, "hash": r.head(), "message": "x"})).await.unwrap_err().code, "notFound");
+    r.git(&["stash", "store", "-m", "On main: b", b.as_str().unwrap()]);
 
     r.commit("f", "moved\n", "next");
     let v = env.ok("stash.branch", json!({"root": r.path, "hash": b, "branch": "特性/x"})).await;

@@ -55,7 +55,6 @@ const fileOfKey = (key: string) => key.slice(key.indexOf('\u0000') + 1);
 const listOfKey = (key: string) => key.slice(0, key.indexOf('\u0000'));
 
 const select = (s: State, key: string): FileSelection => s.partial.get(key) ?? (s.included.has(key) ? 'all' : 'none');
-export const fileSelection = (listId: string, f: FileId): FileSelection => select(useInclusion.getState(), changeKey(listId, f));
 export const useFileSelection = (listId: string, f: FileId): FileSelection => useInclusion((s) => select(s, changeKey(listId, f)));
 
 export function setFileSelection(listId: string, f: FileId, sel: 'all' | 'none' | Lines, info?: HunkInfo) {

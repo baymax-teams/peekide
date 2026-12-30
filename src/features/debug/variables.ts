@@ -1,5 +1,5 @@
 /** 变量树的数据：按需展开，跨越单步保持展开状态，标出变化的值。 */
-import type { DebugAt, DebugVar } from '@/api/contract';
+import type { DebugVar } from '@/api/contract';
 import type { TreeNodeLike } from '@/ui/tree';
 
 export interface VarNode extends TreeNodeLike<VarNode> {
@@ -59,4 +59,3 @@ export function flatten(nodes: readonly VarNode[], out = new Map<string, string>
   }
   return out;
 }
-export const sameAt = (a: DebugAt | null, b: DebugAt | null) => a?.session === b?.session && a?.stop === b?.stop && a?.thread === b?.thread && a?.frame === b?.frame;

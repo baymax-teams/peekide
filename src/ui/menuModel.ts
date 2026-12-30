@@ -1,5 +1,5 @@
 /** 菜单数据结构与规整规则（分隔符合并、动作求值、键盘选择），与渲染无关。 */
-import { getAction, runAction } from '@/actions/registry';
+import { runAction } from '@/actions/registry';
 import { actionView } from './actionView';
 
 export interface MenuItem {
@@ -137,6 +137,3 @@ export function typeSelect(rows: MenuRow[], active: number, typed: string): numb
   }
   return -1;
 }
-
-/** 单个动作在注册表中是否存在（供工具栏过滤）。 */
-export const hasAction = (id: string) => !!getAction(id);

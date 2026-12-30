@@ -527,26 +527,6 @@ async fn resolve_and_config() {
     for rev in ["nope", "--all", "", "HEAD:f", "a b"] {
         assert_eq!(res(rev).await, Value::Null, "{rev}");
     }
-    let get = |key: &'static str| env.ok("repo.getConfig", json!({"root": r.path, "key": key}));
-    let set = |key: &'static str, value: Value, global: bool| env.rpc("repo.setConfig", json!({"root": r.path, "key": key, "value": value, "global": global}));
-    assert_eq!(get("user.name").await, "Tester");
-    set("user.name", json!("-本地 \"名\""), false).await.unwrap();
-    assert_eq!(get("user.name").await, "-本地 \"名\"");
-    set("user.name", Value::Null, false).await.unwrap();
-    set("user.name", Value::Null, false).await.unwrap();
-    assert_eq!(get("user.name").await, "Tester");
-    set("peekidetest.global", json!("a\nb"), true).await.unwrap();
-    assert_eq!(get("peekidetest.global").await, "a\nb");
-    set("peekidetest.global", Value::Null, true).await.unwrap();
-    assert_eq!(get("peekidetest.global").await, Value::Null);
-    // GitCmd 自己传入的 -c 不得冒充用户配置。
-    assert_eq!(get("color.ui").await, Value::Null);
-    set("color.ui", json!("always"), false).await.unwrap();
-    assert_eq!(get("color.ui").await, "always");
-    for bad in ["--list", "nodot"] {
-        assert_eq!(env.rpc("repo.getConfig", json!({"root": r.path, "key": bad})).await.unwrap_err().code, "invalidArgs");
-    }
-    assert_eq!(set("bad_key.x_y", json!("v"), false).await.unwrap_err().code, "git");
     let e = env.rpc("repo.info", json!({"root": env.root_dir().join("none")})).await.unwrap_err();
     assert_eq!(e.code, "notFound");
 }
