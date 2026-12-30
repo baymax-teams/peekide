@@ -341,6 +341,24 @@ async fn repositories_appear_and_disappear() {
     assert_eq!(env.ok("repo.list", json!({"project": id})).await.as_array().unwrap().len(), 3);
 }
 
+/// 先建目录，过一会儿才在里面 `git init`：手动敲命令、电脑慢的时候都是这样。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_becomes_a_repository_later() {
+    let env = TestEnv::new().await;
+    let a = env.repo("ws/a");
+    open(&env, &env.root_dir().join("ws")).await;
+    let roots = || env.events_named("project.changed").last().map(sorted_roots).unwrap_or_default();
+    // 一个一个来：里层的出现时会整体查一遍，外层的就被捎上了。
+    for name in ["ws/later", "ws/a/later"] {
+        let dir = native(env.root_dir(), name);
+        std::fs::create_dir_all(&dir).unwrap();
+        tokio::time::sleep(Duration::from_millis(2500)).await;
+        env.repo(name);
+        until(name, || roots().contains(&dir)).await;
+    }
+    assert!(roots().contains(&a.path));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn info_lists_refs() {
     let env = TestEnv::new().await;

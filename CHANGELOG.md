@@ -20,7 +20,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Fixed, completion and Go to Definition kept answering from the old contents after switching branches or when another program changed files
 - Fixed, files: on Windows a file or folder too large for the Recycle Bin was deleted for good without a word, it is now kept, with a message; moving a folder to another disk lost the repositories inside it; saving a file that another program was reading could leave it half written; Local History grew without limit while the app stayed open
 - Fixed, closing: programs were stopped before the question about unsaved files, even if you then chose to stay; closing a tool window that is in its own window ended the terminals; on macOS and Linux, programs started in a terminal with `&` kept running after it was closed
-- Fixed, also: files on a mapped network drive opened from the system went to a separate window; a setting changed right after choosing “Don't ask again” could go back; Git could no longer ask for passwords after one failed connection; programs with a port started 0.6 seconds late on Windows; change marks could be drawn twice; the settings button sat in the corner of the window; in the web version, a folder path typed before the list arrived was ignored
+- Fixed, also: in a folder that holds several repositories, one created with `git init` in a new folder did not show up until the project was reopened; files on a mapped network drive opened from the system went to a separate window; a setting changed right after choosing “Don't ask again” could go back; Git could no longer ask for passwords after one failed connection; programs with a port started 0.6 seconds late on Windows; change marks could be drawn twice; the settings button sat in the corner of the window; in the web version, a folder path typed before the list arrived was ignored
 
 ---
 
@@ -40,7 +40,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 修复（补全、转到定义）：切换分支后，或者别的程序改了文件之后，还按旧内容回答
 - 修复（文件）：在 Windows 上删除回收站放不下的文件或目录，会不声不响地永久删除，现在不删，并说明原因；把目录移到另一块磁盘，里面的仓库会丢；保存的文件正被别的程序读取时，可能只写了一半；应用一直开着时，本地历史只增不减
 - 修复（关闭）：先停了程序，才问没保存的文件怎么办，这时选留下，程序已经停了；关掉放在独立窗口里的工具窗口，会结束终端；macOS、Linux 上用 `&` 放到后台的程序，关掉终端后还在跑
-- 修复（其他）：从系统打开映射网络盘上的文件，会进单独的窗口；刚勾过“不再询问”又去设置里改同一项，可能变回原来的；有一次连接出错之后，Git 就不能再询问密码；Windows 上带端口的程序启动要白等 0.6 秒；改动标记有时画两遍；设置按钮贴在窗口的角上；网页版选目录时，列表还没出来就填好路径，按确定没有反应
+- 修复（其他）：打开的文件夹里放着多个仓库时，在新建的目录里 `git init`，要重开项目才认得出来；从系统打开映射网络盘上的文件，会进单独的窗口；刚勾过“不再询问”又去设置里改同一项，可能变回原来的；有一次连接出错之后，Git 就不能再询问密码；Windows 上带端口的程序启动要白等 0.6 秒；改动标记有时画两遍；设置按钮贴在窗口的角上；网页版选目录时，列表还没出来就填好路径，按确定没有反应
 
 ## 0.7.1
 

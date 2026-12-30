@@ -162,7 +162,9 @@ impl Ctx {
         }
         if let Some(i) = r.split('/').position(|c| c.eq_ignore_ascii_case(".git")) {
             // 其他仓库的内部文件与本仓库无关，只关心 .git 本身的出现与消失。
-            if structural && r.split('/').count() == i + 1 {
+            // `git init` 先建目录后写 HEAD，写完才认得出来。已经认得的仓库在上面就返回了。
+            let depth = r.split('/').count();
+            if structural && (depth == i + 1 || depth == i + 2 && r.ends_with("/HEAD")) {
                 self.add(|x| x.rescan = true);
             }
             return;
@@ -508,11 +510,30 @@ async fn sync_containers(eng: &Arc<Engine>, w: &Arc<Watches>, projects: &[Arc<cr
             if relevant {
                 let _rt = rt.enter();
                 request_rescan(&eng, &pid);
+                // 只监听一层，看不到新目录里面。`git init` 可能过一会儿才来，接着留意几分钟。
+                if let Ok(Event { kind: EventKind::Create(_), paths, .. }) = &ev {
+                    for d in paths.iter().filter(|p| p.is_dir() && !looks_like_root(p)) {
+                        tokio::spawn(await_repository(Arc::downgrade(&eng), pid.clone(), d.clone()));
+                    }
+                }
             }
         })
         .and_then(|mut x| x.watch(&path, RecursiveMode::NonRecursive).map(|_| x));
         if let Ok(x) = made {
             w.containers.lock().insert(id, x);
+        }
+    }
+}
+
+async fn await_repository(eng: Weak<Engine>, project: String, dir: PathBuf) {
+    for _ in 0..300 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let Some(eng) = eng.upgrade().filter(|e| e.project(&project).is_ok()) else { return };
+        if looks_like_root(&dir) {
+            return request_rescan(&eng, &project);
+        }
+        if !dir.is_dir() {
+            return;
         }
     }
 }
