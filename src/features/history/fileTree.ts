@@ -6,6 +6,7 @@ import type { FileEntry, FileId, RepoPath, Root } from '@/api/contract';
 import { fileKey } from '@/state/changes';
 import { currentProject } from '@/state/project';
 import type { TreeState } from '@/ui/tree';
+import { packageOf } from './fileNames';
 
 export interface FileNode {
   id: string;
@@ -16,6 +17,8 @@ export interface FileNode {
   kind: 'root' | FileEntry['kind'] | 'loading' | 'error';
   ignored?: boolean;
   children?: FileNode[];
+  /** 并进来的上级目录。 */
+  aliases?: string[];
 }
 
 type Dir = { entries: FileEntry[] } | { error: string };
@@ -23,8 +26,22 @@ type Dir = { entries: FileEntry[] } | { error: string };
 export const nodeId = (root: Root, path: RepoPath) => fileKey({ root, path });
 export const isDirectory = (n: FileNode) => n.kind === 'directory' || n.kind === 'root';
 
+/** 目录及其下只有一个子目录的各层，并成一行：代表最里面那个，包名用点连接。停在源码根，包从那里开始。 */
+function compacted(root: Root, e: FileEntry): Pick<FileNode, 'path' | 'name' | 'aliases'> {
+  let { path, name } = e;
+  const aliases: string[] = [];
+  const inPackage = !!packageOf(path);
+  for (const next of e.only ?? []) {
+    if (!inPackage && packageOf(`${path}/${next}`)) break;
+    aliases.unshift(nodeId(root, path));
+    path += `/${next}`;
+    name += (inPackage ? '.' : '/') + next;
+  }
+  return aliases.length ? { path, name, aliases } : { path, name };
+}
+
 /** 纯函数：由已载入的目录构造树。未载入的目录放一个占位子节点，这样才能展开。 */
-export function buildTree(roots: readonly { root: Root; name: string }[], dirs: ReadonlyMap<string, Dir>, showIgnored = true): FileNode[] {
+export function buildTree(roots: readonly { root: Root; name: string }[], dirs: ReadonlyMap<string, Dir>, showIgnored = true, compact = false): FileNode[] {
   const childrenOf = (root: Root, path: RepoPath): FileNode[] => {
     const id = nodeId(root, path);
     const dir = dirs.get(id);
@@ -32,7 +49,10 @@ export function buildTree(roots: readonly { root: Root; name: string }[], dirs: 
     if ('error' in dir) return [{ id: `${id}\u0000error`, root, path, name: dir.error, kind: 'error' }];
     return dir.entries
       .filter((e) => showIgnored || !e.ignored)
-      .map((e) => ({ id: nodeId(root, e.path), root, path: e.path, name: e.name, kind: e.kind, ignored: e.ignored, children: e.kind === 'directory' ? childrenOf(root, e.path) : undefined }));
+      .map((e) => {
+        const at = compact ? compacted(root, e) : { path: e.path, name: e.name };
+        return { id: nodeId(root, at.path), root, ...at, kind: e.kind, ignored: e.ignored, children: e.kind === 'directory' ? childrenOf(root, at.path) : undefined };
+      });
   };
   return roots.map(({ root, name }) => ({ id: nodeId(root, ''), root, path: '', name, kind: 'root', children: childrenOf(root, '') }));
 }

@@ -140,14 +140,18 @@ export function FilesView() {
 function useLazyLoad(source: FileTreeSource, state: TreeState, roots: readonly FileNode[]) {
   useEffect(() => {
     const check = () => {
+      const above: string[] = [];
       const walk = (nodes: readonly FileNode[]) => {
         for (const n of nodes) {
           if (!isDirectory(n) || !state.isExpanded(n, false)) continue;
+          // 并在一行里的各层算是一起展开的：以后分成几行时，里面的内容还在眼前。
+          above.push(...(n.aliases?.filter((id) => !state.isExpanded({ id }, false)) ?? []));
           if (!source.has(n.id)) void source.load(n.root, n.path);
           else walk(n.children ?? []);
         }
       };
       walk(roots);
+      if (above.length) state.setExpanded(above, true);
     };
     check();
     return state.subscribe(check);
@@ -187,6 +191,7 @@ function ProjectTree({ active }: { active: boolean }) {
   const repos = useProject((s) => s.repos);
   const snapshot = useChanges((s) => s.snapshot);
   const [showIgnored, setShowIgnored] = useUiState('files.showIgnored', true);
+  const [compact, setCompact] = useUiState('files.compactFolders', true);
   const plain = useProject((s) => plainRoot(s.project));
   const projectName = useProject((s) => s.project?.name ?? '');
   const [follow, setFollow] = useUiState('files.alwaysSelectOpenedFile', true);
@@ -197,8 +202,8 @@ function ProjectTree({ active }: { active: boolean }) {
   const roots = useMemo(() => {
     const list = [...(plain ? [{ root: plain, name: projectName }] : []), ...repos];
     // 项目目录里只有仓库、没有别的文件时，不必多一个空节点。
-    return buildTree(list, dirs, showIgnored).filter((n) => n.root !== plain || !repos.length || n.children!.some(real));
-  }, [names, dirs, showIgnored]);
+    return buildTree(list, dirs, showIgnored, compact).filter((n) => n.root !== plain || !repos.length || n.children!.some(real));
+  }, [names, dirs, showIgnored, compact]);
   useEffect(() => {
     if (plain) void source.load(plain, '');
   }, [plain]);
@@ -271,7 +276,9 @@ function ProjectTree({ active }: { active: boolean }) {
   // 展开后的行在渲染之后才存在。
   useEffect(() => {
     if (!wanted) return;
-    if (tree.current?.selectNode(wanted.id, { focus: wanted.focus })) return setWanted(null);
+    // 要找的目录可能并在别的一行里。
+    const id = tree.current?.rows().find((r) => r.node.aliases?.includes(wanted.id))?.node.id ?? wanted.id;
+    if (tree.current?.selectNode(id, { focus: wanted.focus })) return setWanted(null);
     return untilInput(() => setWanted(null)).stop;
   }, [wanted, roots]);
   useEffect(() => {
@@ -351,6 +358,7 @@ function ProjectTree({ active }: { active: boolean }) {
             onClick={(e) =>
               openMenuAt(e.currentTarget, () => [
                 { text: tr('Always Select Opened File', '始终选择打开的文件'), checked: follow, run: () => setFollow(!follow) },
+                { text: tr('Compact Middle Folders', '合并只有一层的目录'), checked: compact, run: () => setCompact(!compact) },
                 { text: tr('Show Ignored Files', '显示忽略的文件'), checked: showIgnored, run: () => setShowIgnored(!showIgnored) },
               ])
             }

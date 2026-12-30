@@ -42,6 +42,12 @@ export function javaPackage(dir: string): string | null {
   return m ? (m[1] ?? '').replace(/\//g, '.') : null;
 }
 
+/** 按构建工具的惯例放源码的目录里，对应的包名；源码根为空串，别处为 null。显示用，只认有把握的。 */
+export function packageOf(dir: string): string | null {
+  const m = /(?:^|\/)src\/[^/]+\/(?:java|kotlin|scala|groovy)(?:\/(.*))?$/.exec(dir) ?? /(?:^|\/)src\/((?:com|org|net|cn|edu|gov)(?:\/.*)?)$/.exec(dir);
+  return m ? (m[1] ?? '').replace(/\//g, '.') : null;
+}
+
 export type JavaKind = 'class' | 'interface' | 'enum' | 'record';
 export const isJavaName = (n: string) => /^(?:[\p{L}_$][\p{L}\p{N}_$]*\.)*[\p{L}_$][\p{L}\p{N}_$]*$/u.test(n);
 

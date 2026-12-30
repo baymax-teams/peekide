@@ -32,6 +32,9 @@ struct Entry {
     kind: Kind,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     ignored: bool,
+    /// 目录里只有一个子目录时，一路往下的名字。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    only: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -132,23 +135,56 @@ async fn list(eng: &Arc<Engine>, p: &Arc<Project>, root: &Path, path: &str) -> R
             };
             if other_roots.contains(&at) && kind != Kind::Symlink {
                 if repo {
-                    v.push(Entry { path: format!("{prefix}{name}"), name, kind: Kind::Submodule, ignored: false });
+                    v.push(Entry { path: format!("{prefix}{name}"), name, kind: Kind::Submodule, ignored: false, only: vec![] });
                 }
                 continue;
             }
             // 不是登记的仓库（例如没有信任或已忽略）时按普通目录看待，仍可以展开。
             let kind = if kind == Kind::Submodule { Kind::Directory } else { kind };
-            v.push(Entry { path: format!("{prefix}{name}"), name, kind, ignored: false });
+            v.push(Entry { path: format!("{prefix}{name}"), name, kind, ignored: false, only: vec![] });
+        }
+        // 每个子目录都要打开看一眼；几百个并排的（例如 node_modules）不值得。
+        if v.iter().filter(|e| e.kind == Kind::Directory).count() <= MANY {
+            for e in v.iter_mut().filter(|e| e.kind == Kind::Directory) {
+                e.only = only(&abs.join(&e.name), &other_roots);
+            }
         }
         v.sort_by_cached_key(|e| (e.kind >= Kind::File, e.name.to_lowercase(), e.name.clone()));
         Ok(v)
     };
     let mut v = tokio::task::spawn_blocking(read).await.map_err(|e| RpcError::internal(e.to_string()))??;
     if repo && !v.is_empty() {
-        let ignored = ignored(eng, root, v.iter().map(|e| e.path.as_str())).await;
-        v.iter_mut().for_each(|e| e.ignored = ignored.contains(&e.path));
+        let deeper = |e: &Entry| -> Vec<String> { (1..=e.only.len()).map(|n| format!("{}/{}", e.path, e.only[..n].join("/"))).collect() };
+        let paths: Vec<String> = v.iter().flat_map(|e| std::iter::once(e.path.clone()).chain(deeper(e))).collect();
+        let ignored = ignored(eng, root, paths.iter().map(String::as_str)).await;
+        for e in &mut v {
+            e.ignored = ignored.contains(&e.path);
+            // 被忽略的不并进来：它要单独变灰，也可能不显示。
+            let keep = deeper(e).iter().take_while(|p| !ignored.contains(*p)).count();
+            e.only.truncate(if e.ignored { 0 } else { keep });
+        }
     }
     Ok(v)
+}
+
+const MANY: usize = 300;
+
+/// `dir` 里除了一个子目录什么都没有时，这个子目录的名字；接着往下看，直到有别的内容为止。
+fn only(dir: &Path, other_roots: &[PathBuf]) -> Vec<String> {
+    let mut names = vec![];
+    let mut at = dir.to_path_buf();
+    while names.len() < 32 {
+        let Ok(mut entries) = std::fs::read_dir(&at) else { break };
+        let (Some(Ok(e)), None) = (entries.next(), entries.next()) else { break };
+        at = e.path();
+        let name = e.file_name().to_string_lossy().into_owned();
+        // 链接、别的仓库有自己的样子，不能并进来。
+        if name == ".git" || !e.file_type().is_ok_and(|t| t.is_dir()) || at.join(".git").exists() || other_roots.contains(&at) {
+            break;
+        }
+        names.push(name);
+    }
+    names
 }
 
 /// 被忽略的那些。由 git 判断，已跟踪的文件即使匹配规则也不算。

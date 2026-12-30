@@ -44,7 +44,7 @@ async function withTree(name, files, fn) {
 }
 
 test('新建文件、目录与 Java 类；名称不合法时说明原因', () =>
-  withTree('树 新建', { 'src/main/java/shop/A.java': 'package shop;\n' }, async ({ page, dir, row, menu, fill, tabs, has }) => {
+  withTree('树 新建', { 'src/main/java/shop/A.java': 'package shop;\n', 'src/x.txt': 'x' }, async ({ page, dir, row, menu, fill, tabs, has }) => {
     await menu('src', 'New', 'File');
     await dialog(page).locator('input').fill('a/../b');
     await page.getByText('cannot be used as a name').first().waitFor();
@@ -64,6 +64,36 @@ test('新建文件、目录与 Java 类；名称不合法时说明原因', () =>
     await until(() => has('src/main/java/shop/dao/UserMapper.java'), 'class');
     assert.equal(fs.readFileSync(path.join(dir, 'src/main/java/shop/dao/UserMapper.java'), 'utf8'), 'package shop.dao;\n\npublic class UserMapper {\n}\n');
     await shot(page, 'files-new');
+  }));
+
+test('只有一层的目录并成一行：包名用点，新建进最里面；分开后仍展开着；可以关掉', () =>
+  withTree('树 合并', { 'src/main/java/com/shop/web/A.java': 'package com.shop.web;\n', 'src/main/java/com/shop/web/api/B.java': 'package com.shop.web.api;\n', 'src/x.txt': 'x', 'docs/zh/guide/a.md': 'a\n' }, async ({ page, dir, row, menu, fill, has }) => {
+    const names = () => page.locator('[data-files-tree] [role=treeitem]').allInnerTexts().then((l) => l.map((t) => t.trim().split(/\s{2,}|\n/)[0]).slice(1));
+    await row('docs/zh/guide').waitFor();
+    await row('src').dblclick();
+    await row('main/java').dblclick();
+    await row('com.shop.web').dblclick();
+    await row('A.java').waitFor();
+    assert.deepEqual(await names(), ['docs/zh/guide', 'src', 'main/java', 'com.shop.web', 'api', 'A.java', 'x.txt']);
+    await shot(page, 'files-compact');
+
+    await menu('com.shop.web', 'New', 'Java Class');
+    await fill('C');
+    await until(() => has('src/main/java/com/shop/web/C.java'), 'created in the innermost folder');
+    await row('C.java').waitFor();
+
+    // 中间一层多了别的内容，就分成几行；看着的内容还在。
+    fs.writeFileSync(path.join(dir, 'src/main/java/com/shop/Main.java'), 'package com.shop;\n');
+    await row('Main.java').waitFor({ timeout: 15000 });
+    await until(async () => JSON.stringify(await names()) === JSON.stringify(['docs/zh/guide', 'src', 'main/java', 'com.shop', 'web', 'api', 'A.java', 'C.java', 'Main.java', 'x.txt']), 'split and still open');
+    fs.rmSync(path.join(dir, 'src/main/java/com/shop/Main.java'));
+    await row('com.shop.web').waitFor({ timeout: 15000 });
+    await row('C.java').waitFor();
+
+    await page.locator('[data-tool-window=files]').getByRole('button', { name: 'View Options' }).click();
+    await page.getByRole('menuitemcheckbox', { name: 'Compact Middle Folders' }).click();
+    await row('com').waitFor();
+    assert.deepEqual(await names(), ['docs', 'src', 'main', 'java', 'com', 'shop', 'web', 'api', 'A.java', 'C.java', 'x.txt']);
   }));
 
 test('改名：打开着的文件保存后换到新名字，Git 视为改名', () =>

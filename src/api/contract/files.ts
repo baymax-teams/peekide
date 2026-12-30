@@ -8,6 +8,8 @@ export interface FileEntry {
   kind: 'directory' | 'submodule' | 'file' | 'symlink';
   /** 被 .gitignore 忽略；不在仓库中时缺省。 */
   ignored?: boolean;
+  /** 目录里只有一个子目录时，一路往下的名字：`com` 之下是 `["example", "shop"]`。并排的目录太多时不查，缺省。 */
+  only?: string[];
 }
 
 export interface FilesCommands {

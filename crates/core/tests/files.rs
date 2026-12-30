@@ -50,6 +50,30 @@ async fn plain_directory_is_a_project() {
     assert_eq!(env.events_named("project.changed").last().unwrap()["roots"], json!([dir]));
 }
 
+/// 只有一个子目录时把下面的名字一起给出；遇到文件、被忽略的、别的仓库就停。
+#[tokio::test(flavor = "multi_thread")]
+async fn listing_looks_down_chains_of_single_folders() {
+    let env = TestEnv::new().await;
+    let r = env.repo("app");
+    r.commit(".gitignore", "out/\n", "i");
+    for f in ["java/com/example/shop/A.java", "java/com/example/shop/dao/B.java", "one/two/a.txt", "gen/out/x.txt", "deep/a/out/b/x.txt", "out/a/b/x.txt"] {
+        r.write(f, "x");
+    }
+    std::fs::create_dir_all(r.path.join("空/里/面")).unwrap();
+    env.repo("app/libs/inner");
+    let p = env.ok("project.open", json!({"path": r.path})).await;
+    let list = |path: &str| json!({"project": p["id"], "root": r.path, "path": path});
+    let v = env.ok("files.list", list("")).await;
+    let only: Vec<(String, Value)> = v.as_array().unwrap().iter().filter(|e| e["kind"] == "directory").map(|e| (e["name"].as_str().unwrap().into(), e["only"].clone())).collect();
+    let want = [("deep", json!(["a"])), ("gen", Value::Null), ("java", json!(["com", "example", "shop"])), ("libs", Value::Null), ("one", json!(["two"])), ("out", Value::Null), ("空", json!(["里", "面"]))];
+    assert_eq!(only, want.map(|(n, o)| (n.to_string(), o)));
+    // 并排的太多时不逐个去看。
+    for i in 0..301 {
+        std::fs::create_dir_all(r.path.join(format!("one/{i}/x"))).unwrap();
+    }
+    assert!(env.ok("files.list", list("one")).await.as_array().unwrap().iter().all(|e| e["only"].is_null()));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn listing_marks_ignored_and_separates_repositories() {
     let env = TestEnv::new().await;
