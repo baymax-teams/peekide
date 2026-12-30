@@ -140,6 +140,12 @@ test('在同一个窗口里换项目：标签、光标、终端都还在；项�
     assert.equal(await shown(), first);
     await until(async () => (await env().rpc('run.list', { project: id })).sessions.some((x) => x.phase !== 'exited'), 'still running');
     for (const x of (await env().rpc('run.list', { project: id })).sessions) await env().rpc('run.stop', { session: x.id, force: true });
+    // 后台那个停在断点上了，标签上看得出来。
+    assert.equal(await strip.locator('.project-live.stopped').count(), 0);
+    await env().rpc('debug.setBreakpoint', { project: id, breakpoint: { file: { root: b, path: 'wait.js' }, line: 0, enabled: true } });
+    await env().rpc('run.start', { project: id, id: item.id, options: { debug: true } });
+    await strip.locator('.project-live.stopped').waitFor({ timeout: 20000 });
+    for (const x of (await env().rpc('run.list', { project: id })).sessions) await env().rpc('run.stop', { session: x.id, force: true });
 
     // 在后台的这段时间里文件变了，换回来就要看到。
     await page.evaluate(async () => (await import('/src/state/layout.ts')).setToolWindowVisible('files', true));

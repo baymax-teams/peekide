@@ -93,7 +93,7 @@ const DEFS: Def[] = [
   { id: 'changes.refresh', text: 'Refresh', zh: '刷新', icon: 'refresh', run: () => Promise.all([reloadChanges(true), reloadCommitInfo()]) },
   { id: 'changes.merge', text: 'Merge…', zh: '合并…', icon: 'merge', enabled: () => free() && ofKind('conflict').length > 0 && hasService('resolveConflicts'), run: () => openMergeFor(files(ofKind('conflict'))) },
   { id: 'changes.acceptTheirs', text: 'Accept Theirs', zh: '接受他们的', enabled: () => free() && ofKind('conflict').length > 0, run: () => acceptSide(files(ofKind('conflict')), 'theirs') },
-  { id: 'changes.acceptYours', text: 'Accept Yours', zh: '接受您的', enabled: () => free() && ofKind('conflict').length > 0, run: () => acceptSide(files(ofKind('conflict')), 'yours') },
+  { id: 'changes.acceptYours', text: 'Accept Yours', zh: '接受你的', enabled: () => free() && ofKind('conflict').length > 0, run: () => acceptSide(files(ofKind('conflict')), 'yours') },
   { id: 'changes.revertResolved', text: 'Revert Resolved', zh: '还原已解决', enabled: () => free() && selected().length > 0 && selected().every((i) => dataOf(i).kind === 'resolved'), run: () => revertResolved(files(selected())) },
   {
     id: 'changes.commitFile',
@@ -246,8 +246,7 @@ async function toggleIgnored() {
 
 export function jumpToSource(items: readonly ChangeItem[]) {
   for (const i of items.filter((x) => x.status !== 'deleted' && !x.path.endsWith('/')).slice(0, 10)) {
-    if (hasService('openFile')) services.openFile({ ref: { kind: 'worktree', ...fileId(i) } });
-    else services.editSource(fileId(i));
+    services.openFile({ ref: { kind: 'worktree', ...fileId(i) } });
   }
 }
 

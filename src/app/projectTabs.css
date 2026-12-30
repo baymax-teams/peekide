@@ -53,3 +53,7 @@
   border-radius: 50%;
   background: var(--progress-ok);
 }
+/* 停在断点上，等着用户。 */
+.project-live.stopped {
+  background: var(--fg-warning);
+}

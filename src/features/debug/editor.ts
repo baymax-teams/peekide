@@ -123,7 +123,7 @@ export function useBreakpointGutter({ file, rev, handle, text }: FileContext): G
       cell: (line, { hovered, view }): GutterCell | null => {
         const b = find(view, line);
         if (b) return { key: `${b.id}:${breakpointIcon(b)}:${breakpointTitle(b)}`, icon: breakpointIcon(b), title: breakpointTitle(b), role: 'button', className: 'dbg-point' };
-        return hovered ? { key: 'hover', icon: 'breakpointHover', title: tr('Set a breakpoint', '设置断点'), role: 'button' } : { key: 'none', text: '', role: 'button' };
+        return hovered ? { key: 'hover', icon: 'breakpointHover', title: tr('Set a breakpoint', '设置断点'), role: 'button' } : { key: 'none', text: '' };
       },
       onClick: ({ line, event, view }) => {
         const b = find(view, line);

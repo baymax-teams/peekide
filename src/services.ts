@@ -190,8 +190,8 @@ export interface Services {
   openCloneDialog(): Promise<void>;
   initRepository(): Promise<void>;
   openProjectDialog(): Promise<void>;
-  /** 在外部编辑器/系统默认程序中打开。 */
-  editSource(file: FileId, line?: number): void;
+  /** 在外部编辑器/系统默认程序中打开；在应用里打开用 openFile。 */
+  openExternal(file: FileId, line?: number): void;
   copyToClipboard(text: string): Promise<void>;
 }
 

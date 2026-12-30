@@ -107,7 +107,7 @@ export function settingsMenu(c: DiffController, opts: { full?: boolean; collapse
     toggle(c, 'showWhitespaces', tr('Show Whitespaces', '显示空白字符')),
     toggle(c, 'showLineNumbers', tr('Show Line Numbers', '显示行号')),
     toggle(c, 'showIndentGuides', tr('Show Indent Guides', '显示缩进参考线')),
-    toggle(c, 'softWraps', tr('Soft-Wrap', '软换行')),
+    toggle(c, 'softWraps', tr('Soft-Wrap', '自动换行')),
     toggle(c, 'alignChanges', tr('Align Changes In Side-by-Side Diff', '在并排差异中对齐更改')),
     {
       text: tr('Context Lines', '上下文行数'),
@@ -146,8 +146,7 @@ export async function openSource(c: DiffController) {
       const parts = await rpc('diff.compare', { left: shown.text, right: target.text, options: { ignorePolicy: 'default', highlightPolicy: 'lines' } });
       line = transfer(parts, 'left', line);
     }
-    if (hasService('openFile')) services.openFile({ ref: { kind: 'worktree', ...id }, line });
-    else services.editSource(id, line + 1);
+    services.openFile({ ref: { kind: 'worktree', ...id }, line });
   } catch (e) {
     notifyError(tr('Cannot Open File', '无法打开文件'), e);
   }

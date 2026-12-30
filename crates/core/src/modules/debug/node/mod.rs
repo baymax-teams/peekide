@@ -180,15 +180,14 @@ impl Session {
         let Some(dir) = self.dir.clone() else { return };
         let mut seen = HashSet::new();
         while !self.base.end.is_cancelled() {
-            for (file, url, name) in registered(&dir) {
-                if seen.insert(file) {
-                    let me = self.clone();
-                    tokio::spawn(async move {
-                        if let Err(e) = me.join(&url, name).await {
-                            me.base.complain(&e);
-                        }
-                    });
-                }
+            for (file, url, name) in registered(&dir, &seen) {
+                seen.insert(file);
+                let me = self.clone();
+                tokio::spawn(async move {
+                    if let Err(e) = me.join(&url, name).await {
+                        me.base.complain(&e);
+                    }
+                });
             }
             tokio::time::sleep(POLL).await;
         }
@@ -839,11 +838,11 @@ fn top(v: &mut Var) {
     v.set = v.set.take().map(|_| format!("var\t{name}"));
 }
 
-/// 登记过的进程：(文件名, 地址, 显示的名字)。
-fn registered(dir: &Path) -> Vec<(OsString, String, String)> {
+/// 新登记的进程：(文件名, 地址, 显示的名字)。每秒要看几十次，见过的不再打开；`nodemon` 之类重启上百次后差别很大。
+fn registered(dir: &Path, seen: &HashSet<OsString>) -> Vec<(OsString, String, String)> {
     let Ok(list) = std::fs::read_dir(dir) else { return vec![] };
     list.flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+        .filter(|e| !seen.contains(&e.file_name()) && e.path().extension().is_some_and(|x| x == "json"))
         .filter_map(|e| {
             let v: Json = serde_json::from_slice(&std::fs::read(e.path()).ok()?).ok()?;
             let main = v["main"].as_str().unwrap_or_default().replace('\\', "/");
@@ -913,7 +912,7 @@ impl Debugger for Session {
         Box::pin(async {
             // 先拿掉目录：此后启动的进程不再等调试器。
             if let Some(d) = &self.dir {
-                let waiting = registered(d);
+                let waiting = registered(d, &HashSet::new());
                 let _ = std::fs::remove_dir_all(d);
                 let known: Vec<String> = self.targets.lock().iter().map(|t| t.name.clone()).collect();
                 // 刚登记、还没连上的，连一下放它走。

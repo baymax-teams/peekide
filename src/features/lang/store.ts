@@ -6,6 +6,7 @@ import type { FileId, LangPlace, LangServer, LangStatus } from '@/api/contract';
 import { tr } from '@/i18n';
 import { notify, notifyError } from '@/state/notifications';
 import { currentProject, keepStore, useProject } from '@/state/project';
+import { settled } from '@/state/settled';
 import { runTask } from '@/state/tasks';
 
 /** all：每一种都查过装没装；否则没打开的那些 found 为空只表示没查。 */
@@ -88,12 +89,10 @@ export async function installServer(s: LangStatus): Promise<boolean> {
 }
 
 export function initLang() {
-  // 进度变化很频繁，合在一起读。
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  // 进度变化很频繁，合在一起读；建索引时一直有，不能只等它停。
+  const later = settled(reloadLang, 80, 500);
   on('lang.changed', (e) => {
-    if (e.project && e.project !== useProject.getState().project?.id) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => void reloadLang(), 80);
+    if (!e.project || e.project === useProject.getState().project?.id) later();
   });
   let last: string | undefined;
   const follow = () => {

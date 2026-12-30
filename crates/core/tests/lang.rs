@@ -40,6 +40,21 @@ impl L {
         let p = env.eng.register_project(&dir, vec![]);
         Self { env, id: p.id.clone(), dir, server }
     }
+    /// 像用户那样打开：带着文件监听；`repo` 时先提交成一个仓库。
+    async fn opened(server: &'static str, files: &[(&str, &str)], repo: bool) -> Self {
+        let mut l = Self::new(server, files).await;
+        l.env.eng.projects.write().clear();
+        if repo {
+            for a in [&["init", "-q"][..], &["add", "-A"], &["commit", "-qm", "one"]] {
+                l.git(a);
+            }
+        }
+        l.id = l.env.ok("project.open", json!({"path": l.dir})).await["id"].as_str().unwrap().into();
+        l
+    }
+    fn git(&self, args: &[&str]) {
+        assert!(std::process::Command::new("git").current_dir(&self.dir).args(args).output().unwrap().status.success(), "{args:?}");
+    }
     async fn status(&self) -> Value {
         let v = self.env.ok("lang.status", json!({"project": self.id, "all": true})).await;
         v.as_array().unwrap().iter().find(|s| s["server"] == self.server).unwrap().clone()
@@ -281,4 +296,90 @@ async fn java() {
     let h = l.env.ok("lang.hover", l.find(f, "p.§total(2)")).await;
     assert!(h["markdown"].as_str().unwrap().contains("总数"), "{h}");
     eprintln!("{}", l.status().await);
+}
+
+const CALLER: &str = "package main\n\nimport \"shop/lib\"\n\nfunc main() {\n\tlib.Foo()\n}\n";
+const LIB: &str = "package lib\n\nfunc Foo() {}\n";
+const MOVED: &str = "package lib\n\n// 1\n// 2\n// 3\n// 4\n// 5\nfunc Foo() {}\n";
+const GO_FILES: [(&str, &str); 3] = [("go.mod", "module shop\n\ngo 1.21\n"), ("main.go", CALLER), ("lib/lib.go", LIB)];
+
+/// 等到“跳到定义”给出 `line`。
+async fn foo_is_at(l: &L, line: u64, why: &str) {
+    let end = Instant::now() + Duration::from_secs(60);
+    loop {
+        let v = l.env.ok("lang.definition", l.find("main.go", "lib.§Foo")).await;
+        if v[0]["line"] == line {
+            return;
+        }
+        assert!(Instant::now() < end, "{why}: {v} {}", l.status().await);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+/// 没打开的文件被别的程序改了、切换了分支，服务器都要跟上。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_follows_outside_changes_and_checkouts() {
+    // 不是仓库的目录。
+    let l = L::opened("go", &GO_FILES, false).await;
+    if missing("go", l.status().await["found"].is_null()) {
+        return;
+    }
+    l.enable().await;
+    foo_is_at(&l, 2, "起初").await;
+    std::fs::write(l.dir.join("lib/lib.go"), MOVED).unwrap();
+    foo_is_at(&l, 7, "普通目录里改了").await;
+
+    let l = L::opened("go", &GO_FILES, true).await;
+    l.git(&["checkout", "-qb", "other"]);
+    std::fs::write(l.dir.join("lib/lib.go"), MOVED).unwrap();
+    l.git(&["commit", "-qam", "two"]);
+    l.git(&["checkout", "-q", "-"]);
+    l.enable().await;
+    foo_is_at(&l, 2, "起初").await;
+    l.git(&["checkout", "-q", "other"]);
+    foo_is_at(&l, 7, "切换分支后").await;
+}
+
+/// 本测试进程启动、还活着的 gopls。
+fn servers() -> usize {
+    let me = std::process::id().to_string();
+    let o = if cfg!(windows) {
+        std::process::Command::new("powershell").args(["-NoProfile", "-Command", &format!("@(Get-CimInstance Win32_Process -Filter \"Name='gopls.exe' and ParentProcessId={me}\").Count")]).output()
+    } else {
+        std::process::Command::new("sh").args(["-c", &format!("ps -A -o ppid=,comm= | awk '$1 == {me} && $2 ~ /gopls/' | wc -l")]).output()
+    };
+    String::from_utf8_lossy(&o.unwrap().stdout).trim().parse().unwrap()
+}
+async fn servers_become(n: usize, why: &str) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while servers() != n {
+        assert!(Instant::now() < end, "{why}：还有 {} 个", servers());
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+}
+
+/// 启动途中重启、关掉项目：起了一半的不能留下没人管。只数这一个进程的，别的用例也会启动，所以单独一个测试程序里跑。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_start_that_is_no_longer_wanted_leaves_nothing_behind() {
+    if std::env::var_os("PEEKIDE_LANG_ALONE").is_none() {
+        let me = std::process::Command::new(std::env::current_exe().unwrap()).args(["--exact", "a_start_that_is_no_longer_wanted_leaves_nothing_behind", "--nocapture"]).env("PEEKIDE_LANG_ALONE", "1").output().unwrap();
+        assert!(me.status.success(), "{}{}", String::from_utf8_lossy(&me.stdout), String::from_utf8_lossy(&me.stderr));
+        return;
+    }
+    let l = L::opened("go", &GO_FILES, false).await;
+    if missing("go", l.status().await["found"].is_null()) {
+        return;
+    }
+    l.enable().await;
+    for _ in 0..3 {
+        l.env.ok("lang.open", l.find("main.go", "lib.§Foo")).await;
+        l.env.ok("lang.restart", json!({"server": "go", "project": l.id})).await;
+    }
+    foo_is_at(&l, 2, "重启几次之后").await;
+    servers_become(1, "启动途中重启了三次").await;
+    l.env.ok("lang.restart", json!({"server": "go", "project": l.id})).await;
+    l.env.ok("lang.open", l.find("main.go", "lib.§Foo")).await;
+    l.env.ok("project.close", json!({"project": l.id})).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    servers_become(0, "启动途中关了项目").await;
 }

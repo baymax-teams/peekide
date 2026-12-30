@@ -125,7 +125,7 @@ async function askLeave(kind: LeaveKind): Promise<boolean> {
     });
     if (!ok) return false;
   }
-  return (await canLeave(kind)) && (kind === 'switch' || closeAllEditors());
+  return canLeave(kind, () => kind === 'switch' || closeAllEditors());
 }
 
 /** 设成了用项目标签：换走的留在后台。 */

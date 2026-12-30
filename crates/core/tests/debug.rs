@@ -95,12 +95,15 @@ impl D {
         PathBuf::from(&self.jdk).join("bin").join(if cfg!(windows) { format!("{name}.exe") } else { name.into() })
     }
     fn compile(&self, flags: &[&str]) {
+        self.compile_all(flags, &["src/demo/Main.java"]);
+    }
+    fn compile_all(&self, flags: &[&str], files: &[&str]) {
         let run = |c: &mut Command| {
             let o = c.current_dir(&self.dir).output().unwrap();
             assert!(o.status.success(), "{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
         };
         std::fs::create_dir_all(self.dir.join("target/classes")).unwrap();
-        run(Command::new(self.tool("javac")).args(flags).args(["-encoding", "UTF-8", "-d", "target/classes", "src/demo/Main.java"]));
+        run(Command::new(self.tool("javac")).args(flags).args(["-encoding", "UTF-8", "-d", "target/classes"]).args(files));
         run(Command::new(self.tool("jar")).args(["cfe", "app.jar", "demo.Main", "-C", "target/classes", "."]));
     }
     fn file(&self) -> Value {
@@ -558,4 +561,41 @@ async fn application_through_spring_boot() {
     a.resume().await;
     d.ended().await;
     prints(&d, "hello boot").await;
+}
+
+/// 程序正在跑的时候增删别的断点：没动的那个一次也不能漏。同一个包里别的类陆续加载，不必反复通知界面。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a JDK"]
+async fn changing_other_breakpoints_misses_nothing() {
+    const TIMES: usize = 1500;
+    const CLASSES: usize = 300;
+    let d = D::new(|v| majors(v) >= 11).await.unwrap();
+    let main = format!("package demo;\npublic class Main {{\n    static int f(int i) {{\n        return i + 1;\n    }}\n    public static void main(String[] a) throws Exception {{\n        for (int i = 0; i < {CLASSES}; i++) Class.forName(\"demo.C\" + i);\n        int s = 0;\n        for (int i = 0; i < {TIMES}; i++) s += f(i);\n        System.out.println(\"sum \" + s);\n    }}\n}}\n");
+    let others: String = (0..CLASSES).map(|i| format!("class C{i} {{ static int x = {i}; }}\n")).collect();
+    std::fs::write(d.dir.join("src/demo/Main.java"), main).unwrap();
+    std::fs::write(d.dir.join("src/demo/Others.java"), format!("package demo;\n{others}")).unwrap();
+    d.compile_all(&["-g"], &["src/demo/Main.java", "src/demo/Others.java"]);
+    let set = async |line: u32, more: Value| {
+        let mut b = json!({"file": d.file(), "line": line});
+        b.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        d.env.ok("debug.setBreakpoint", json!({"project": d.id, "breakpoint": b})).await["id"].clone()
+    };
+    set(3, json!({"log": "\"at \" + i"})).await;
+    let before = d.env.events_named("debug.changed").len();
+    d.start().await;
+    let mut changes = 0;
+    while !d.output().await.contains("sum ") {
+        let id = set(9, json!({"condition": "false"})).await;
+        d.env.ok("debug.removeBreakpoints", json!({"project": d.id, "ids": [id]})).await;
+        changes += 1;
+    }
+    d.ended().await;
+    let out = d.output().await;
+    let missed: Vec<usize> = (0..TIMES).filter(|i| !out.contains(&format!("at {i}\n"))).collect();
+    println!("改了 {changes} 次，漏了 {} 次", missed.len());
+    assert!(changes > 20, "只来得及改 {changes} 次");
+    assert!(missed.is_empty(), "{missed:?}");
+    let events = d.env.events_named("debug.changed").len() - before;
+    println!("通知了 {events} 次");
+    assert!(events < 60);
 }

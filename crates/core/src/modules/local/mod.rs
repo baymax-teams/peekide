@@ -23,6 +23,9 @@ const KEEP_MS: i64 = 10 * 24 * 3600 * 1000;
 /// 压缩后的总大小上限，超过时从最旧的开始丢。
 const MAX_TOTAL: u64 = 400 << 20;
 const LIST_LIMIT: usize = 2000;
+/// 别的程序不停改写的文件（日志、导出的表格）：一分钟里最多留这么多份，再有就只留最新的。
+const BUSY: usize = 3;
+const BUSY_MS: i64 = 60_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -50,6 +53,14 @@ struct Entry {
     /// 改名前的路径。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     f: Option<String>,
+    /// 接替同一个文件的上一条，见 [`BUSY`]。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    o: bool,
+}
+impl Entry {
+    fn same_file(&self, e: &Entry) -> bool {
+        self.p == e.p && self.r == e.r
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -63,6 +74,8 @@ struct Seen {
 struct State {
     loaded: bool,
     entries: Vec<Entry>,
+    /// 全部内容压缩后有多大。
+    total: u64,
     seen: HashMap<(PathBuf, String), Seen>,
     /// 上次读取状态时各仓库里有改动的文件；从中消失的说明被提交或回滚了。
     dirty: HashMap<PathBuf, HashSet<String>>,
@@ -85,15 +98,21 @@ fn secret(path: &str) -> bool {
     n == ".env" || n.starts_with(".env.") && !n.ends_with(".example") && !n.ends_with(".sample") || [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx"].iter().any(|e| n.ends_with(e)) || n.starts_with("id_rsa") || n.starts_with("id_ed25519")
 }
 
-fn put(p: &Project, bytes: &[u8]) -> Result<String> {
+/// 存下内容，返回它的编号与新占的大小。
+fn put(p: &Project, bytes: &[u8]) -> Result<(String, u64)> {
     let hash = util::sha1_hex(bytes);
     let f = object(p, &hash);
-    if !f.is_file() {
-        let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
-        z.write_all(bytes)?;
-        util::write_atomic(&f, &z.finish()?)?;
+    if f.is_file() {
+        return Ok((hash, 0));
     }
-    Ok(hash)
+    let mut z = flate2::write::ZlibEncoder::new(vec![], flate2::Compression::fast());
+    z.write_all(bytes)?;
+    let z = z.finish()?;
+    util::write_atomic(&f, &z)?;
+    Ok((hash, z.len() as u64))
+}
+fn stored(p: &Project, hash: &str) -> u64 {
+    std::fs::metadata(object(p, hash)).map(|m| m.len()).unwrap_or(0)
 }
 
 pub fn content(p: &Project, hash: &str) -> Result<Option<Vec<u8>>> {
@@ -111,44 +130,69 @@ impl State {
         if std::mem::replace(&mut self.loaded, true) {
             return;
         }
-        let file = dir(p).join("log.jsonl");
+        let mut lines = 0;
         // 写到一半断电留下的残行跳过即可。
-        let mut all: Vec<Entry> = std::fs::read_to_string(&file).unwrap_or_default().lines().filter_map(|l| serde_json::from_str(l).ok()).collect();
-        let before = all.len();
-        let cutoff = util::now_ms() - KEEP_MS;
-        all.retain(|e| e.t >= cutoff);
-        let size = |h: &str| std::fs::metadata(object(p, h)).map(|m| m.len()).unwrap_or(0);
-        let mut total = 0;
-        let mut used: HashSet<&str> = HashSet::new();
-        let mut from = all.len();
-        for e in all.iter().rev() {
-            if used.insert(&e.h) {
-                total += size(&e.h);
+        for e in std::fs::read_to_string(dir(p).join("log.jsonl")).unwrap_or_default().lines().inspect(|_| lines += 1).filter_map(|l| serde_json::from_str::<Entry>(l).ok()) {
+            if e.o {
+                if let Some(i) = self.entries.iter().rposition(|x| x.same_file(&e)).filter(|i| self.entries[*i].k == Kind::Change) {
+                    self.entries.remove(i);
+                }
             }
-            if total > MAX_TOTAL {
-                break;
-            }
-            from -= 1;
+            self.entries.push(Entry { o: false, ..e });
         }
-        all.drain(..from);
-        if all.len() != before {
-            let text: String = all.iter().filter_map(|e| serde_json::to_string(e).ok()).map(|l| l + "\n").collect();
-            if util::write_atomic(&file, text.as_bytes()).is_ok() {
-                sweep(p, &all);
-            }
-        }
-        for e in &all {
+        self.trim(p, MAX_TOTAL, lines);
+        for e in &self.entries {
             self.seen.insert((e.r.clone(), e.p.clone()), Seen { modified: None, len: e.n, hash: e.h.clone() });
         }
-        self.entries = all;
     }
 
-    fn add(&mut self, p: &Project, e: Entry) -> Result<()> {
+    /// 丢掉过期的；总大小超过 `limit` 时从最旧的开始丢。`lines` 是日志文件里现在的行数，与留下的不一样就重写。
+    fn trim(&mut self, p: &Project, limit: u64, lines: usize) {
+        let cutoff = util::now_ms() - KEEP_MS;
+        self.entries.retain(|e| e.t >= cutoff);
+        self.total = 0;
+        let mut used: HashSet<&str> = HashSet::new();
+        let mut from = self.entries.len();
+        for e in self.entries.iter().rev() {
+            let more = if used.insert(&e.h) { stored(p, &e.h) } else { 0 };
+            if self.total + more > limit {
+                break;
+            }
+            self.total += more;
+            from -= 1;
+        }
+        self.entries.drain(..from);
+        if self.entries.len() != lines {
+            let text: String = self.entries.iter().filter_map(|e| serde_json::to_string(e).ok()).map(|l| l + "\n").collect();
+            if util::write_atomic(&dir(p).join("log.jsonl"), text.as_bytes()).is_ok() {
+                sweep(p, &self.entries);
+            }
+        }
+    }
+
+    fn add(&mut self, p: &Project, mut e: Entry) -> Result<()> {
+        if e.k == Kind::Change {
+            let recent: Vec<usize> = self.entries.iter().enumerate().rev().take_while(|(_, x)| x.t > e.t - BUSY_MS).filter(|(_, x)| x.k == Kind::Change && x.same_file(&e)).map(|x| x.0).collect();
+            // 接替的必须是这个文件的最后一条，读回来时也是这样找的。
+            if recent.len() >= BUSY && self.entries.iter().rposition(|x| x.same_file(&e)) == Some(recent[0]) {
+                let old = self.entries.remove(recent[0]);
+                if !self.entries.iter().any(|x| x.h == old.h) && old.h != e.h {
+                    self.total = self.total.saturating_sub(stored(p, &old.h));
+                    let _ = std::fs::remove_file(object(p, &old.h));
+                }
+                e.o = true;
+            }
+        }
         let d = dir(p);
         std::fs::create_dir_all(&d)?;
         let mut f = std::fs::OpenOptions::new().create(true).append(true).open(d.join("log.jsonl"))?;
         f.write_all((serde_json::to_string(&e)? + "\n").as_bytes())?;
-        self.entries.push(e);
+        drop(f);
+        self.entries.push(Entry { o: false, ..e });
+        // 应用可能一连开着好几天，不能只在启动时清理。
+        if self.total > MAX_TOTAL + MAX_TOTAL / 8 {
+            self.trim(p, MAX_TOTAL, usize::MAX);
+        }
         Ok(())
     }
 
@@ -163,7 +207,7 @@ impl State {
             }
             // 已经不在了：把最后一次见到的内容记成删除。
             if let Some(s) = self.seen.remove(&key) {
-                self.add(p, Entry { t: util::now_ms(), k: Kind::Delete, r: key.0, p: key.1, h: s.hash, n: s.len, f: None })?;
+                self.add(p, Entry { t: util::now_ms(), k: Kind::Delete, r: key.0, p: key.1, h: s.hash, n: s.len, f: None, o: false })?;
             }
             return Ok(());
         };
@@ -176,11 +220,12 @@ impl State {
         if util::is_binary(&bytes) {
             return Ok(());
         }
-        let hash = put(p, &bytes)?;
+        let (hash, more) = put(p, &bytes)?;
+        self.total += more;
         let same = self.seen.get(&key).is_some_and(|s| s.hash == hash);
         self.seen.insert(key.clone(), Seen { modified, len: m.len(), hash: hash.clone() });
         if !same {
-            self.add(p, Entry { t: util::now_ms(), k: kind, r: key.0, p: key.1, h: hash, n: bytes.len() as u64, f: None })?;
+            self.add(p, Entry { t: util::now_ms(), k: kind, r: key.0, p: key.1, h: hash, n: bytes.len() as u64, f: None, o: false })?;
         }
         Ok(())
     }
@@ -269,7 +314,7 @@ impl Moving {
             for (k, s) in moved {
                 st.seen.remove(&k);
                 let new = format!("{to}{}", &k.1[from.len()..]);
-                let e = Entry { t: util::now_ms(), k: Kind::Rename, r: k.0.clone(), p: new.clone(), h: s.hash.clone(), n: s.len, f: Some(k.1) };
+                let e = Entry { t: util::now_ms(), k: Kind::Rename, r: k.0.clone(), p: new.clone(), h: s.hash.clone(), n: s.len, f: Some(k.1), o: false };
                 st.seen.insert((k.0, new), s);
                 let _ = st.add(p, e);
             }
@@ -369,5 +414,70 @@ mod tests {
             assert!(!secret(s), "{s}");
         }
         assert!(under("a/b", "a") && under("a", "a") && !under("ab", "a") && under("x", ""));
+    }
+}
+
+#[cfg(test)]
+mod limits {
+    use super::*;
+
+    fn project(dir: &Path) -> Project {
+        Project { id: "p".into(), name: "p".into(), path: dir.join("work"), data_dir: dir.join("data"), roots: Default::default(), state: Default::default() }
+    }
+    fn write(st: &mut State, p: &Project, text: &str, kind: Kind) {
+        std::fs::create_dir_all(&p.path).unwrap();
+        std::fs::write(p.path.join("a.log"), text).unwrap();
+        st.seen.values_mut().for_each(|s| s.modified = None);
+        st.record(p, &p.path.clone(), "a.log", kind).unwrap();
+    }
+    fn objects(p: &Project) -> u64 {
+        std::fs::read_dir(dir(p).join("objects")).into_iter().flatten().flatten().flat_map(|d| std::fs::read_dir(d.path()).unwrap()).map(|f| f.unwrap().metadata().unwrap().len()).sum()
+    }
+    fn story(st: &State, p: &Project) -> Vec<(Kind, String)> {
+        st.entries.iter().map(|e| (e.k, String::from_utf8(content(p, &e.h).unwrap().expect("内容还在")).unwrap())).collect()
+    }
+
+    #[test]
+    fn a_file_rewritten_all_the_time_keeps_a_few_versions() {
+        let d = tempfile::tempdir().unwrap();
+        let p = project(d.path());
+        let mut st = State::default();
+        st.load(&p);
+        for i in 0..20 {
+            write(&mut st, &p, &format!("v{i}"), Kind::Change);
+        }
+        let want = vec![(Kind::Change, "v0".into()), (Kind::Change, "v1".into()), (Kind::Change, "v19".into())];
+        assert_eq!(story(&st, &p), want);
+        assert_eq!(objects(&p), st.total);
+        // 在应用里保存的一次不少，也不会被后来的接替。
+        for i in 0..5 {
+            write(&mut st, &p, &format!("e{i}"), Kind::Edit);
+        }
+        write(&mut st, &p, "after", Kind::Change);
+        assert_eq!(st.entries.len(), 3 + 5 + 1);
+        // 读回来一样。
+        let mut again = State::default();
+        again.load(&p);
+        assert_eq!(story(&again, &p), story(&st, &p));
+        assert_eq!(again.total, objects(&p));
+    }
+
+    #[test]
+    fn the_oldest_go_first_when_it_grows_too_large() {
+        let d = tempfile::tempdir().unwrap();
+        let p = project(d.path());
+        let mut st = State::default();
+        st.load(&p);
+        for i in 0..10 {
+            write(&mut st, &p, &format!("version {i}"), Kind::Edit);
+        }
+        let one = st.total / 10;
+        st.trim(&p, one * 4, usize::MAX);
+        let left: Vec<String> = story(&st, &p).into_iter().map(|x| x.1).collect();
+        assert_eq!(left, ["version 6", "version 7", "version 8", "version 9"]);
+        assert_eq!(objects(&p), st.total);
+        let mut again = State::default();
+        again.load(&p);
+        assert_eq!(again.entries.len(), 4);
     }
 }

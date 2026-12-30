@@ -169,6 +169,18 @@ test('选中代码右键求值；显示执行点；调试的程序不出现在�
     await box.getByRole('button', { name: 'Previous Expression' }).click();
     await child('price').waitFor();
     assert.equal(await box.getByLabel('Expression', { exact: true }).inputValue(), 'order');
+    // 改里面的值：右键菜单与 F2 都行，改完看到的是新值。
+    const set = async (value) => {
+      await page.getByRole('dialog', { name: 'Set Value' }).getByRole('textbox').fill(value);
+      await page.keyboard.press('Enter');
+      await child('price').getByText(value, { exact: true }).waitFor();
+    };
+    await child('price').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: /Set Value/ }).click();
+    await set('7');
+    await child('price').click();
+    await page.keyboard.press('F2');
+    await set('5');
     await box.getByLabel('Expression', { exact: true }).fill('order.nope.x');
     await page.keyboard.press('Enter');
     await box.locator('.dbg-bad').waitFor();

@@ -1,6 +1,6 @@
 //! Node.js 断点调试，用本机的 Node 跑真实程序。
 mod common;
-use common::{debugging::*, Outside};
+use common::{debugging::*, native, Outside, TestEnv};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
@@ -117,6 +117,25 @@ async fn breakpoints_steps_and_values() {
     d.ended().await;
     let out = d.output().await;
     assert!(out.contains("sum is 12") && out.contains("later 250") && !out.contains("ebugger"), "{out}");
+}
+
+/// 切换分支后各个文件会同时上报断点的新位置，一处也不能丢。
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn breakpoints_changed_at_the_same_time_are_all_kept() {
+    let env = TestEnv::new().await;
+    let dir = native(env.root_dir(), "p");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("a.js"), "1\n".repeat(200)).unwrap();
+    let id = env.ok("project.open", json!({"path": dir})).await["id"].clone();
+    let mut set = tokio::task::JoinSet::new();
+    for line in 0..40 {
+        let (eng, id, dir) = (env.eng.clone(), id.clone(), dir.clone());
+        set.spawn(async move { peekide_core::rpc::rpc(&eng, "debug.setBreakpoint", json!({"project": id, "breakpoint": {"file": {"root": dir, "path": "a.js"}, "line": line}})).await.map(drop).map_err(|e| e.message) });
+    }
+    while let Some(r) = set.join_next().await {
+        r.unwrap().unwrap();
+    }
+    assert_eq!(env.ok("debug.points", json!({"project": id})).await["breakpoints"].as_array().unwrap().len(), 40);
 }
 
 #[tokio::test(flavor = "multi_thread")]

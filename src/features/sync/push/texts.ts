@@ -34,13 +34,13 @@ export function describe(r: PushResult, updateStatus?: UpdateStatus): string {
   const { remote } = r.target;
   const tags = r.pushedTags.map(shortTag);
   const n = r.commits;
-  const tag = tags.length === 1 ? tr(`, and tag ${tags[0]} to ${remote}`, `，并推送标签 ${tags[0]} 到 ${remote}`) : tags.length ? tr(`, and ${tags.length} tags to ${remote}`, `，并推送 ${tags.length} 个标签到 ${remote}`) : '';
+  const tag = tags.length === 1 ? tr(`, and tag ${tags[0]} to ${remote}`, `，并推送标记 ${tags[0]} 到 ${remote}`) : tags.length ? tr(`, and ${tags.length} tags to ${remote}`, `，并推送 ${tags.length} 个标记到 ${remote}`) : '';
   switch (r.status) {
     case 'success': return tr(`Pushed ${n} ${plural(n, 'commit', 'commits')} to ${target}`, `已推送 ${n} 个提交到 ${target}`) + tag;
     case 'newBranch': return tr(`Pushed ${source} to new branch ${target}`, `已将 ${source} 推送到新分支 ${target}`) + tag;
     case 'upToDate':
-      if (tags.length === 1) return tr(`Pushed tag ${tags[0]} to ${remote}`, `已推送标签 ${tags[0]} 到 ${remote}`);
-      if (tags.length) return tr(`Pushed ${tags.length} tags to ${remote}`, `已推送 ${tags.length} 个标签到 ${remote}`);
+      if (tags.length === 1) return tr(`Pushed tag ${tags[0]} to ${remote}`, `已推送标记 ${tags[0]} 到 ${remote}`);
+      if (tags.length) return tr(`Pushed ${tags.length} tags to ${remote}`, `已推送 ${tags.length} 个标记到 ${remote}`);
       return tr('Everything is up to date', '一切都是最新的');
     case 'forced': return tr(`Force pushed ${source} to ${target}`, `已将 ${source} 强制推送到 ${target}`) + tag;
     case 'rejectedNoFf':

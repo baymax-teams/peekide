@@ -89,7 +89,7 @@ impl Toolchain {
     pub fn installed(&self, eng: &Engine, from: &Path) -> Result<PathBuf> {
         let to = self.home(eng);
         let _ = std::fs::remove_dir_all(&to);
-        std::fs::rename(from, &to)?;
+        crate::util::replace_file(from, &to)?;
         Some(to.join(exe())).filter(|p| p.is_file()).ok_or_else(|| RpcError::new("debuggerMissing", "Delve was not installed"))
     }
 }

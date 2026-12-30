@@ -52,7 +52,7 @@ export function notify(n: NotificationInput): number {
   if (n.dontShowAgain) {
     const mute = `doNotAsk.notify.${n.dontShowAgain}`;
     if (getSettings().ui[mute]) return id;
-    n = { ...n, actions: [...(n.actions ?? []), { text: tr("Don't show again", '不再显示'), run: () => (setUiState(mute, true), removeNotification(id)) }] };
+    n = { ...n, actions: [...(n.actions ?? []), { text: tr("Don't show again", '不再提示'), run: () => (setUiState(mute, true), removeNotification(id)) }] };
   }
   const item: Notification = { ...n, id, type: n.type ?? 'info', time: Date.now(), balloon: true, read: false };
   useNotifications.setState((s) => ({ items: [...s.items.filter((i) => !n.key || i.key !== n.key), item].slice(-200) }));

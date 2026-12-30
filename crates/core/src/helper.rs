@@ -86,8 +86,15 @@ impl Helper {
         let _ = eng.helper.addr.set(listener.local_addr()?.to_string());
         let weak = Arc::downgrade(eng);
         tokio::spawn(async move {
-            while let Ok((sock, _)) = listener.accept().await {
+            loop {
+                let next = listener.accept().await;
                 let Some(eng) = weak.upgrade() else { break };
+                // 一次出错（句柄暂时用完、对方已经走了）不能就此不收，否则之后要密码的操作全都失败。
+                let Ok((sock, _)) = next else {
+                    drop(eng);
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                    continue;
+                };
                 tokio::spawn(async move {
                     let (r, mut w) = sock.into_split();
                     let mut line = String::new();

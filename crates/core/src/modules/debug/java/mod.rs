@@ -38,6 +38,7 @@ const SKIP: [&str; 13] = ["java.*", "javax.*", "jdk.*", "sun.*", "com.sun.*", "k
 
 #[derive(Default, Clone)]
 struct Bound {
+    thread_only: bool,
     /// (请求编号, 位置, 实际行, 是否正好是要求的行)
     at: Vec<(i32, Location, i32, bool)>,
 }
@@ -45,7 +46,7 @@ struct Bound {
 #[derive(Default)]
 struct State {
     bound: HashMap<String, Bound>,
-    exceptions: HashMap<i32, String>,
+    exceptions: HashMap<i32, ExceptionPoint>,
     /// 已登记加载事件的类名模式。
     patterns: HashSet<String>,
     /// 已加载的类，按包名（`a/b`）。
@@ -70,6 +71,8 @@ pub struct Session {
     handling: tokio::sync::Mutex<()>,
     /// 读栈帧与变量要排队：显示值会调用 toString，线程因此短暂运行，别的请求手里的栈帧编号随即失效。
     reading: tokio::sync::Mutex<()>,
+    /// 设断点要排队：用户在改、类也在加载，同时做会重复登记，多出来的那个再也清不掉。
+    binding: tokio::sync::Mutex<()>,
     sources: Mutex<HashMap<String, Option<FileId>>>,
     started: std::time::Instant,
 }
@@ -79,7 +82,7 @@ pub fn start(eng: &Arc<Engine>, project: &str, origin: Option<Origin>, title: St
     let s = Arc::new(Session {
         base: Base::new(eng, project, origin, title, format!("{host}:{port}"), Lang::Java),
         host, port, me: Default::default(), jvm: Default::default(), st: Mutex::new(State { swapped: util::now_ms(), ..Default::default() }),
-        busy: Default::default(), pins: Default::default(), handling: Default::default(), reading: Default::default(), sources: Default::default(), started: std::time::Instant::now(),
+        busy: Default::default(), pins: Default::default(), handling: Default::default(), reading: Default::default(), binding: Default::default(), sources: Default::default(), started: std::time::Instant::now(),
     });
     *s.me.lock() = Arc::downgrade(&s);
     session::register(eng, s.clone());
@@ -92,6 +95,21 @@ pub fn start(eng: &Arc<Engine>, project: &str, origin: Option<Origin>, title: St
         me.finish(r.err());
     });
     s
+}
+
+/// 文件名，以及去掉后缀的部分。
+fn file_and_stem(f: &FileId) -> (&str, &str) {
+    let file = f.path.rsplit('/').next().unwrap_or(&f.path);
+    (file, file.rsplit_once('.').map_or(file, |x| x.0))
+}
+/// 这个类是不是从名叫 `f` 的源文件编译来的（不看目录）。没有 SourceFile 属性时按类名猜。
+fn compiled_from(c: &Class, source: &Result<Option<String>>, f: &FileId) -> bool {
+    let (file, stem) = file_and_stem(f);
+    match source {
+        Ok(Some(s)) => s == file,
+        Ok(None) => c.signature.trim_end_matches(';').rsplit('/').next().is_some_and(|n| n.trim_start_matches('L').split('$').next() == Some(stem)),
+        Err(_) => false,
+    }
 }
 
 impl Session {
@@ -312,6 +330,7 @@ impl Session {
 
     async fn prepared(&self, jvm: &Arc<Jvm>, c: Class) {
         self.remember(c.clone());
+        let _g = self.binding.lock().await;
         let (Ok(p), Ok(mine)) = (self.base.project(), self.base.breakpoints()) else { return };
         let all = points::get(&p);
         if all.muted {
@@ -321,25 +340,35 @@ impl Session {
         for e in all.exceptions.iter().filter(|e| e.enabled && e.class == name) {
             let _ = self.watch_exception(jvm, e, c.id).await;
         }
-        for b in &mine {
+        // 只管这个类所在的源文件里的断点：一个包里可能有上千个类陆续加载。
+        let source = jvm.source(c.id).await;
+        let mut any = false;
+        for b in mine.iter().filter(|b| compiled_from(&c, &source, &b.file)) {
             let _ = self.bind(jvm, b).await;
+            any = true;
         }
-        self.base.changed();
+        if any {
+            self.base.changed();
+        }
     }
 
-    /// 让 JVM 里的断点与设置一致：用户改动断点后、连接时调用。
+    /// 让 JVM 里的断点与设置一致：用户改动断点后、连接时调用。没有变化的不动，免得正好在这时经过它们就漏掉。
     pub async fn sync(&self) -> Result<()> {
+        let _g = self.binding.lock().await;
         let jvm = self.jvm()?;
         let all = points::get(&*self.base.project()?);
+        let mine = self.base.breakpoints()?;
         let (old, gone) = {
             let mut st = self.st.lock();
-            (std::mem::take(&mut st.bound), std::mem::take(&mut st.exceptions))
+            let old: Vec<Bound> = st.bound.extract_if(|id, x| !mine.iter().any(|b| b.id == *id && b.thread_only == x.thread_only)).map(|x| x.1).collect();
+            let gone: Vec<i32> = st.exceptions.extract_if(|_, x| all.muted || !all.exceptions.contains(x)).map(|x| x.0).collect();
+            (old, gone)
         };
-        for (r, ..) in old.values().flat_map(|b| &b.at) {
+        for (r, ..) in old.iter().flat_map(|b| &b.at) {
             jvm.clear(event::BREAKPOINT, *r).await;
         }
-        for r in gone.keys() {
-            jvm.clear(event::EXCEPTION, *r).await;
+        for r in gone {
+            jvm.clear(event::EXCEPTION, r).await;
         }
         if all.muted {
             return Ok(());
@@ -354,18 +383,18 @@ impl Session {
                 }
             }
         }
-        for b in &self.base.breakpoints()? {
+        for b in &mine {
             self.bind(&jvm, b).await?;
         }
         Ok(())
     }
 
     async fn watch_exception(&self, jvm: &Jvm, e: &ExceptionPoint, class: u64) -> Result<()> {
-        if !e.caught && !e.uncaught || self.st.lock().exceptions.values().any(|x| *x == e.id) {
+        if !e.caught && !e.uncaught || self.st.lock().exceptions.values().any(|x| x == e) {
             return Ok(());
         }
         let r = jvm.request(event::EXCEPTION, Suspend::All, &[Modifier::Exception { class, caught: e.caught, uncaught: e.uncaught }]).await?;
-        self.st.lock().exceptions.insert(r, e.id.clone());
+        self.st.lock().exceptions.insert(r, e.clone());
         Ok(())
     }
     /// 登记类加载事件；同一个模式只登记一次。
@@ -379,8 +408,7 @@ impl Session {
     /// 源文件里某一行对应的位置：先找正好这一行的，没有再往下找最近的。
     async fn locate(&self, jvm: &Jvm, f: &FileId, line: u32) -> Result<Vec<(Location, i32, bool)>> {
         let names = self.names(f);
-        let file = f.path.rsplit('/').next().unwrap_or(&f.path);
-        let stem = file.rsplit_once('.').map_or(file, |x| x.0);
+        let stem = file_and_stem(f).1;
         if names.package.is_empty() {
             for p in [stem.to_string(), format!("{stem}$*"), format!("{stem}Kt")] {
                 self.watch_class(jvm, &p).await?;
@@ -392,13 +420,7 @@ impl Session {
         let want = line as i32 + 1;
         let (mut exact, mut near): (Vec<_>, Option<(Location, i32)>) = (vec![], None);
         for c in list {
-            // 没有 SourceFile 属性时按类名猜。
-            let own = match jvm.source(c.id).await {
-                Ok(Some(s)) => s == file,
-                Ok(None) => c.signature.trim_end_matches(';').rsplit('/').next().is_some_and(|n| n.trim_start_matches('L').split('$').next() == Some(stem)),
-                Err(_) => false,
-            };
-            if !own {
+            if !compiled_from(&c, &jvm.source(c.id).await, f) {
                 continue;
             }
             for m in jvm.methods(c.id).await?.iter() {
@@ -434,7 +456,7 @@ impl Session {
                 at.push((r, l, line, exact));
             }
         }
-        self.st.lock().bound.insert(b.id.clone(), Bound { at });
+        self.st.lock().bound.insert(b.id.clone(), Bound { thread_only: b.thread_only, at });
         Ok(())
     }
 
@@ -643,7 +665,11 @@ impl Session {
         }
         if !list.is_empty() {
             jvm.redefine(&list).await?;
-            // 被替换的方法里的断点已经失效，重新设。
+            // 被替换的类里的断点已经失效，重新设。
+            let old = std::mem::take(&mut self.st.lock().bound);
+            for (r, ..) in old.values().flat_map(|b| &b.at) {
+                jvm.clear(event::BREAKPOINT, *r).await;
+            }
             self.sync().await?;
         }
         self.st.lock().swapped = util::now_ms();

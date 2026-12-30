@@ -61,6 +61,10 @@ function EvaluateDialog({ initial, close }: DialogProps<void> & { initial: strin
     setPast((p) => ({ ...p, at: i }));
     go(past.list[i], false);
   };
+  /** 改完再求一遍，看到的才是新值。 */
+  const edit = async (n: VarNode) => {
+    if (await editValue(n)) await run(result?.expression, false);
+  };
   const build = useCallback(
     (loaded: Loaded): VarNode[] => (result?.value ? buildVars([{ ...result.value, name: result.expression }], loaded, NO_CHANGES).map((n) => ({ ...n, path: result.expression })) : []),
     [result],
@@ -86,9 +90,14 @@ function EvaluateDialog({ initial, close }: DialogProps<void> & { initial: strin
           {result?.error ? <pre className="dbg-text dbg-bad selectable">{result.error}</pre> : (
             <Tree<VarNode>
               roots={roots} state={state} view={varView} defaultExpanded={false} multi={false} searchText={(n) => n.v.name} ariaLabel={tr('Result', '结果')}
-              onActivate={(n) => !n.v.ref && !!n.v.set && (void editValue(n).then(() => run()), true)}
+              onActivate={(n) => !n.v.ref && !!n.v.set && (void edit(n), true)}
+              onKeyDown={(e, [n]) => {
+                if (e.key !== 'F2' || !n?.v.set) return;
+                void edit(n);
+                e.preventDefault();
+              }}
               onContextMenu={({ x, y, node }) => {
-                const menu = node && varMenu(node, go);
+                const menu = node && varMenu(node, go, edit);
                 if (menu) openMenuAt({ left: x, right: x, top: y, bottom: y }, menu);
               }}
               empty={<EmptyState lines={[busy ? tr('Evaluating…', '正在求值…') : tr('Type an expression and press Enter', '输入表达式，按回车求值')]} />}

@@ -4,7 +4,6 @@ import type { KeyboardEvent, RefObject } from 'react';
 import { eventShortcut, formatShortcut } from '@/actions/registry';
 import { rpc, toRpcError } from '@/api/client';
 import type { LogCommit } from '@/api/contract';
-import { hasService } from '@/app/serviceUtil';
 import { changeToDiffFile } from '@/features/diff/request';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
@@ -46,9 +45,11 @@ export interface PushChangesProps {
   /** 恰好选中一个提交（而非仓库）时才能显示详情。 */
   single: LogCommit | null;
   keyRef: RefObject<((e: KeyboardEvent) => void) | null>;
+  /** 去编辑文件了：文件在主窗口里打开，这个窗口要让开。 */
+  onLeave: () => void;
 }
 
-export function PushChanges({ commits, single, keyRef }: PushChangesProps) {
+export function PushChanges({ commits, single, keyRef, onLeave }: PushChangesProps) {
   const tree = useChangesTree();
   const selected = useSelectedItems(tree);
   const [grouping, setGrouping] = useUiState<Grouping>('push.grouping', { directory: true, repository: true });
@@ -100,8 +101,11 @@ export function PushChanges({ commits, single, keyRef }: PushChangesProps) {
     const r = request();
     if (r) void openDialog(DiffDialog, { request: r });
   };
-  const editable = hasService('editSource') && selected.length > 0 && selected.some((i) => i.status !== 'deleted');
-  const editSource = () => selected.filter((i) => i.status !== 'deleted').slice(0, 10).forEach((i) => services.editSource({ root: i.root, path: i.path }));
+  const editable = selected.some((i) => i.status !== 'deleted');
+  const editSource = () => {
+    selected.filter((i) => i.status !== 'deleted').slice(0, 10).forEach((i) => services.openFile({ ref: { kind: 'worktree', root: i.root, path: i.path } }));
+    onLeave();
+  };
 
   keyRef.current = (e) => {
     const s = eventShortcut(e.nativeEvent);

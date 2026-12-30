@@ -49,7 +49,7 @@ pub async fn install(eng: &Engine, file: PathBuf) -> Result<PathBuf> {
         util::unzip(&b, &tmp, |n| ["extension/adapter/", "extension/lldb/", "extension/lang_support/"].iter().any(|d| n.starts_with(d)))?;
         let _ = std::fs::remove_file(&file);
         let _ = std::fs::remove_dir_all(&to);
-        std::fs::rename(&tmp, &to)?;
+        crate::util::replace_file(&tmp, &to)?;
         Some(adapter(&to)).filter(|p| p.is_file()).ok_or_else(|| RpcError::new("debuggerMissing", "CodeLLDB was not installed"))
     })
     .await

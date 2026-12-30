@@ -77,8 +77,8 @@ function WorktreeFile(p: FileTabProps) {
         <Banner
           type="warning"
           actions={[
-            { text: tr('Load File System Changes', '载入文件系统的更改'), run: doc.takeDisk },
-            { text: tr('Keep Memory Changes', '保留内存中的更改'), run: () => void doc.keepMemory() },
+            { text: tr('Load File System Changes', '载入磁盘上的更改'), run: doc.takeDisk },
+            { text: tr('Keep Memory Changes', '保留我的编辑'), run: () => void doc.keepMemory() },
             { text: tr('Show Difference', '显示差异'), run: showDifference },
           ]}
         >
@@ -124,7 +124,7 @@ const sizeText = (n: number) => (n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${(n /
 
 /** 不能作为文本编辑的内容给出说明或预览；null 表示普通文本。 */
 function placeholder(p: ContentPayload, file: FileId, rev?: string): ReactNode {
-  const external = rev || without('desktop') ? [] : [[{ link: tr('Open in external editor', '在外部编辑器中打开'), onClick: () => services.editSource(file) }]];
+  const external = rev || without('desktop') ? [] : [[{ link: tr('Open in external editor', '在外部编辑器中打开'), onClick: () => services.openExternal(file) }]];
   if (!p.exists) return <EmptyState lines={[rev ? tr('The file does not exist in this revision', '此修订中没有该文件') : tr('The file does not exist', '文件不存在')]} />;
   if (p.submoduleCommit) return <EmptyState lines={[tr('Submodule', '子模块'), p.submoduleCommit]} />;
   if (p.imageDataUrl) return <ImagePreview url={p.imageDataUrl} name={fileName(file.path)} size={p.size} />;
@@ -227,7 +227,7 @@ function Content({ id, file, rev, go, focus, annotate, payload, text, readOnly, 
     const changed = handle && status && !readOnly ? statusesInSelection(handle.view.state) : [];
     return changed.length > 0 && { text: tr('Rollback Lines', '回滚行'), icon: 'rollback', shortcut: formatShortcut(isMac ? 'Mod+Alt+Z' : 'Ctrl+Alt+Z'), run: () => rollbackStatuses(handle!.view, changed, status!.baseText) };
   };
-  const elsewhere = (): MenuEntry => !rev && !without('desktop') && { text: tr('Open in External Editor', '在外部编辑器中打开'), run: () => services.editSource(file, (handle?.cursorLine() ?? 0) + 1) };
+  const elsewhere = (): MenuEntry => !rev && !without('desktop') && { text: tr('Open in External Editor', '在外部编辑器中打开'), run: () => services.openExternal(file, (handle?.cursorLine() ?? 0) + 1) };
   // 单文件窗口没有项目，与 Git、运行有关的都用不上。
   const bodyMenu = (): MenuEntry[] => useLoose.getState().on ? [...editEntries(), '-', elsewhere()] : [...editEntries(), '-', ...(rev ? [] : fileMenuParts([file], 'editor', handle?.cursorLine())), rollbackEntry(), '-', gitSubmenu(target()), '-', !!rev && { text: tr('Open Current Version', '打开当前版本'), icon: 'edit', run: () => openFile({ ref: { kind: 'worktree', ...file }, line: handle?.cursorLine() }) }, elsewhere()];
   const gutterMenu = (e: ReactMouseEvent) => {

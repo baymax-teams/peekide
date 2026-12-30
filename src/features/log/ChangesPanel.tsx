@@ -215,7 +215,7 @@ export function ChangesPanel({ model, onPreview }: Props) {
   };
 
   const viewMenu = (): MenuEntry[] => [
-    { header: tr('Group By', '分组方式') },
+    { header: tr('Group By', '分组依据') },
     { text: tr('Directory', '目录'), checked: grouping.directory, run: () => setGrouping({ ...grouping, directory: !grouping.directory }) },
     { text: tr('Repository', '仓库'), checked: grouping.repository, run: () => setGrouping({ ...grouping, repository: !grouping.repository }) },
     { header: tr('Hide Files', '隐藏文件') },
@@ -323,7 +323,7 @@ export function changeActions(get: () => ChangeCtx | null): Action[] {
     make('previousOccurrence', 'Previous Occurrence', '上一处', { icon: 'up', shortcut: OCCURRENCE.previous, anySelection: true, enabled: (c) => !!occurrence(c.tree, -1), run: (_i, c) => goOccurrence(c.tree, -1) }),
     make('compareLocal', 'Compare with Local', '与本地比较', { icon: 'diff', needs: 'openDiff', run: (i) => local(i, 'after') }),
     make('compareBeforeLocal', 'Compare Before with Local', '将之前版本与本地比较', { needs: 'openDiff', enabled: (_c, i) => i.some((c) => c.data.left !== null), run: (i) => local(i, 'before') }),
-    make('editSource', 'Edit Source', '编辑源文件', { icon: 'edit', needs: 'editSource', shortcut: { mac: ['F4', 'Mod+Down'], win: 'F4' }, enabled: (_c, i) => i.some((c) => c.status !== 'deleted'), run: (i) => i.filter((c) => c.status !== 'deleted').slice(0, 10).forEach((c) => services.editSource({ root: c.root, path: c.path })) }),
+    make('editSource', 'Edit Source', '编辑源文件', { icon: 'edit', needs: 'openFile', shortcut: { mac: ['F4', 'Mod+Down'], win: 'F4' }, enabled: (_c, i) => i.some((c) => c.status !== 'deleted'), run: (i) => i.filter((c) => c.status !== 'deleted').slice(0, 10).forEach((c) => services.openFile({ ref: { kind: 'worktree', root: c.root, path: c.path } })) }),
     make('openRevision', 'Open Repository Version', '打开仓库版本', {
       needs: 'openFile',
       run: (i) => i.slice(0, 10).forEach((c) => {

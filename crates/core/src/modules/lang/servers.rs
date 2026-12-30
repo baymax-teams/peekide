@@ -96,7 +96,8 @@ impl Server {
         })
     }
 
-    pub async fn find(self, eng: &Arc<Engine>, p: &Project) -> Option<Found> {
+    /// `trusted`：用户同意过在这个项目里用它。
+    pub async fn find(self, eng: &Arc<Engine>, p: &Project, trusted: bool) -> Option<Found> {
         let home = self.home(eng);
         let env = environment(true, []);
         match self {
@@ -119,14 +120,14 @@ impl Server {
                 list.extend([".venv", "venv"].map(|v| (p.path.join(v).join(bin).join(exe("ty")), "project")));
                 list.extend(find_program(OsStr::new("ty"), &p.path, &env).map(|f| (f, "system")));
                 list.push((home.join("bin").join(exe("ty")), "app"));
-                first(list, &["--version"]).await
+                first(list, &["--version"], trusted).await
             }
             Self::Go => {
                 let mut list: Vec<(PathBuf, &str)> = find_program(OsStr::new("gopls"), &p.path, &env).map(|f| (f, "system")).into_iter().collect();
                 list.extend(std::env::var_os("GOPATH").map(|g| (PathBuf::from(g).join("bin").join(exe("gopls")), "system")));
                 list.extend(dirs::home_dir().map(|h| (h.join("go").join("bin").join(exe("gopls")), "system")));
                 list.push((home.join(exe("gopls")), "app"));
-                first(list, &["version"]).await
+                first(list, &["version"], true).await
             }
             Self::Rust => {
                 // rustup 会放一个同名的转发程序，没装组件时它只会报错，所以要真的运行一下。
@@ -135,7 +136,7 @@ impl Server {
                     list.extend(ask(&up, &["which", "rust-analyzer"], None, None).await.map(|f| (PathBuf::from(f), "system")));
                 }
                 list.extend(find_program(OsStr::new("rust-analyzer"), &p.path, &env).map(|f| (f, "system")));
-                first(list, &["--version"]).await
+                first(list, &["--version"], true).await
             }
             Self::Java => {
                 let jar = launcher(&home)?;
@@ -252,14 +253,18 @@ impl Server {
             Self::Java => jdtls(tmp, &env, say).await?,
         }
         let _ = std::fs::remove_dir_all(&home);
-        std::fs::rename(tmp, &home)?;
+        crate::util::replace_file(tmp, &home)?;
         Ok(())
     }
 }
 
-async fn first(list: Vec<(PathBuf, &'static str)>, version: &[&str]) -> Option<Found> {
+/// 第一个能用的。`trusted` 为假时不运行项目里带来的程序，只说有这么一份。
+async fn first(list: Vec<(PathBuf, &'static str)>, version: &[&str], trusted: bool) -> Option<Found> {
     for (path, source) in list {
         if path.is_file() {
+            if source == "project" && !trusted {
+                return Some(Found { version: String::new(), path, source });
+            }
             if let Some(v) = ask(&path, version, None, None).await {
                 return Some(Found { version: number(&v), path, source });
             }

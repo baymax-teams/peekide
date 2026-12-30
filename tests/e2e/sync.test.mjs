@@ -39,6 +39,19 @@ describe('push', () => {
     });
   });
 
+  it('从文件列表去编辑：在应用里打开，推送窗口让开', async () => {
+    reset();
+    await withPage(async (page) => {
+      await call(page, 'openPush');
+      await loaded(page);
+      await page.locator('.push-files').getByText('date.ts').click();
+      await page.keyboard.press(mac ? 'Meta+ArrowDown' : 'F4');
+      await until(async () => !(await page.locator('[role=dialog]').count()), 'push dialog closed');
+      await page.getByRole('tab', { name: 'date.ts', selected: true }).waitFor();
+      await page.locator('.cm-content').getByText('toISOString').first().waitFor();
+    });
+  });
+
   it('编辑目标：非法字符被替换，新分支带标签推送，受保护分支禁止强推', async () => {
     reset();
     app('tag', 'e2e-tag');
@@ -465,7 +478,7 @@ describe('appearance', () => {
         await shot(page, 'pull-zh-light');
         await page.keyboard.press('Escape');
         await call(page, 'updateProject');
-        await page.getByText('不再显示').waitFor();
+        await page.getByText('不再提示').waitFor();
         await shot(page, 'update-zh-light');
       },
       { project: '.', lang: 'zh', theme: 'light' },

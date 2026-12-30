@@ -8,6 +8,7 @@ import { fileKey } from '@/state/changes';
 import { activateToolWindow, setToolWindowVisible, useLayout } from '@/state/layout';
 import { notify, notifyError } from '@/state/notifications';
 import { currentProject, keepStore, useProject } from '@/state/project';
+import { settled } from '@/state/settled';
 import { confirm } from '@/ui';
 
 interface State {
@@ -241,11 +242,16 @@ export function canDebug(c: Omit<RunConfig, 'id'>): boolean {
 
 export function initDebug() {
   const mine = (e: { project: string }) => e.project === useProject.getState().project?.id;
+  // 类陆续加载、断点陆续生效、循环里的日志断点，每秒能来上千次。第一次马上读，停下来时才跟得上；接着来的攒成一次。
+  const reload = () => Promise.all([loadSessions(), loadPoints()]);
+  const later = settled(reload, 100, 200);
+  let recent = 0;
   on('debug.changed', (e) => {
     if (!mine(e)) return;
-    void loadSessions();
-    // 类陆续加载，断点陆续生效。
-    void loadPoints();
+    const now = Date.now();
+    if (now - recent < 200) return later();
+    recent = now;
+    void reload();
   });
   on('debug.breakpoints', (e) => mine(e) && void loadPoints());
   let last: string | undefined;

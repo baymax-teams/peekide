@@ -13,7 +13,7 @@ export function provideShellServices() {
     initRepository,
     openProjectDialog,
     copyToClipboard: writeClipboard,
-    editSource({ root, path }, line) {
+    openExternal({ root, path }, line) {
       if (without('desktop')) return services.openFile({ ref: { kind: 'worktree', root, path }, line: line && line - 1 });
       rpc('app.openInEditor', { path: joinPath(root, path), line }).catch((e) => notifyError(tr('Cannot Open File', '无法打开文件'), e));
     },

@@ -53,6 +53,29 @@ async fn session_lifecycle() {
     let t = open().await;
     env.ok("terminal.close", json!({"id": t["id"]})).await;
     assert_eq!(env.rpc("terminal.read", json!({"id": t["id"], "from": 0})).await.unwrap_err().code, "notFound");
+    // 用 `&` 放到后台的也一样，不能留着占住端口。
+    #[cfg(unix)]
+    {
+        let t = open().await;
+        let (mut from, mut all) = (0, String::new());
+        env.ok("terminal.write", json!({"id": t["id"], "data": "sleep 98765 & echo job-$!-\r"})).await;
+        // 回显的命令里也有 `job-`，后面跟着的不是数字。
+        let job: i32 = loop {
+            until(&env, &t["id"], &mut from, &mut all, "job-").await;
+            if let Some(n) = all.split("job-").filter_map(|x| x.split('-').next()?.parse().ok()).next() {
+                break n;
+            }
+            all = all.rsplit_once("job-").map_or(String::new(), |x| x.1.into());
+        };
+        let alive = || std::process::Command::new("kill").args(["-0", &job.to_string()]).output().unwrap().status.success();
+        assert!(alive());
+        env.ok("terminal.close", json!({"id": t["id"]})).await;
+        let end = Instant::now() + Duration::from_secs(5);
+        while alive() {
+            assert!(Instant::now() < end, "后台的 {job} 还在");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
     // 项目开在主窗口和一个独立窗口里。主窗口换去别的项目：独立窗口随后关掉，终端要留着；主窗口真的关了，才跟着结束。
     let again = async || env.ok("project.open", json!({"path": dir})).await;
     let t = open().await;

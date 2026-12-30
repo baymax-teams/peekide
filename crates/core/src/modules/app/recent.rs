@@ -37,6 +37,9 @@ pub struct RecentProject {
     runs: usize,
     #[serde(skip_serializing_if = "is_zero")]
     terminals: usize,
+    /// 停在断点上、等着用户的有几个。
+    #[serde(skip_serializing_if = "is_zero")]
+    stopped: usize,
 }
 fn is_zero(n: &usize) -> bool {
     *n == 0
@@ -103,11 +106,12 @@ pub async fn list(eng: &Arc<Engine>) -> Result<Vec<RecentProject>> {
     let mut out = vec![];
     let runs = crate::modules::run::session::alive(eng);
     let terminals = crate::modules::terminal::alive(eng);
+    let stopped = crate::modules::debug::session::stopped(eng);
     for (i, h) in checks {
         let (exists, branch) = tokio::time::timeout_at(deadline, h).await.ok().and_then(|r| r.ok()).unwrap_or((false, None));
         let id = crate::modules::project::id_of(&i.path);
         let count = |v: &[String]| v.iter().filter(|p| **p == id).count();
-        out.push(RecentProject { path: i.path, name: i.name, last_opened: i.last_opened, exists, branch, runs: count(&runs), terminals: count(&terminals) });
+        out.push(RecentProject { path: i.path, name: i.name, last_opened: i.last_opened, exists, branch, runs: count(&runs), terminals: count(&terminals), stopped: count(&stopped) });
     }
     Ok(out)
 }

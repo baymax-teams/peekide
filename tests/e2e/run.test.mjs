@@ -276,11 +276,13 @@ test('日志很长时换走再换回来：直接停在最新一行，不从头�
     const jumps = seen.filter(([h], i) => i && h - seen[i - 1][0] > 1000);
     assert.equal(jumps.length, 1, `一次显示完：${JSON.stringify(seen)}`);
     assert.ok(seen.at(-1)[1] <= 1, '停在末尾');
-    // 拼成一次显示，内容与一段段到达时一样：标准错误夹在中间，进度那一行被覆盖。
+    // 拼成一次显示，内容与一段段到达时一样：标准错误夹在中间（两条管道谁先到不一定），进度那一行被覆盖。
     await content.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Copy All' }).click();
     const text = await page.evaluate(() => navigator.clipboard.readText());
-    assert.match(text.replace(/\r/g, ''), /number 0 of [^]*number 19999 of the application\nwarned\n100%\ntick\n/);
+    const lines = text.replace(/\r/g, '');
+    assert.equal(lines.split('\n').filter((l) => l === 'warned').length, 1);
+    assert.match(lines.replace('warned\n', ''), /number 0 of [^]*number 19999 of the application\n100%\ntick\n/);
     const project = await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project.id);
     for (const x of (await env().rpc('run.list', { project })).sessions) await env().rpc('run.stop', { session: x.id, force: true });
   });
@@ -386,4 +388,23 @@ test('运行 Java 时说明用的 JDK 与原因，可以当场换', (t) =>
     await until(async () => (await env().rpc('sdk.project', { project: id })).choices.java, 'chosen');
     await page.getByRole('button', { name: 'Rerun' }).last().click();
     await until(async () => (await text()).includes(`v${other.version}`), 'restarted with the other JDK', 30000);
+  }));
+
+test('关闭窗口：答应了停程序，又在没存的文件那里选留下，程序还在跑', () =>
+  withProject('run 关窗 留下', { 'package.json': JSON.stringify({ scripts: { dev: 'node wait.js' } }), 'wait.js': 'setInterval(() => {}, 1000);', 'one.txt': '1\n' }, async ({ page, row, sessions, dir }) => {
+    await row('dev').dblclick();
+    await until(async () => (await sessions()).some((s) => s.phase === 'running'), 'running', 15000);
+    // 应用里改了、外面也改了，存不下去。
+    await page.evaluate(async (root) => (await import('/src/services.ts')).services.openFile({ ref: { kind: 'worktree', root, path: 'one.txt' } }), dir);
+    await page.getByRole('tab', { name: 'one.txt', selected: true }).waitFor();
+    await page.waitForTimeout(500);
+    await page.evaluate(async (root) => (await import('/src/features/history/fileDocument.ts')).openDocument({ root, path: 'one.txt' }).edit('mine\n'), dir);
+    fs.writeFileSync(path.join(dir, 'one.txt'), 'outside\n');
+    await until(() => page.evaluate(async (root) => !!(await import('/src/features/history/fileDocument.ts')).openDocument({ root, path: 'one.txt' }).state.conflict, dir), 'conflict', 8000);
+    const closing = page.evaluate(async () => (await import('/src/app/projects.ts')).confirmLeave('window'));
+    await button(page, 'Stop and Close').click();
+    await dialog(page).getByText(/could not be saved/).waitFor({ timeout: 12000 });
+    await button(page, 'Cancel').click();
+    assert.equal(await closing, false);
+    assert.ok((await sessions()).every((s) => s.phase === 'running'));
   }));

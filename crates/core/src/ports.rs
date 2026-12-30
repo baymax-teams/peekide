@@ -2,7 +2,9 @@
 use parking_lot::Mutex;
 use serde::Serialize;
 use std::collections::BTreeSet;
+#[cfg(not(windows))]
 use std::net::{IpAddr, SocketAddr, TcpStream};
+#[cfg(any(not(windows), test))]
 use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -15,7 +17,13 @@ pub struct Listener {
     pub program: String,
 }
 
-/// 能连上。程序可能只监听 IPv4 或 IPv6 之一。
+/// 本机能连上。程序可能只监听 IPv4 或 IPv6 之一。
+#[cfg(windows)]
+pub fn is_open(port: u16) -> bool {
+    // 没人监听时，Windows 要反复试 0.3 秒以上才说连不上；查监听列表不用等。
+    table().iter().any(|l| l.port == port && ["127.0.0.1", "0.0.0.0", "::1", "::"].contains(&l.address.as_str()))
+}
+#[cfg(not(windows))]
 pub fn is_open(port: u16) -> bool {
     ["127.0.0.1", "::1"].iter().any(|a| TcpStream::connect_timeout(&SocketAddr::new(a.parse::<IpAddr>().unwrap(), port), Duration::from_millis(300)).is_ok())
 }
@@ -75,6 +83,17 @@ pub fn owner(port: u16) -> Option<Listener> {
 
 #[cfg(windows)]
 pub fn listeners() -> Vec<Listener> {
+    let mut out = table();
+    let mut names = std::collections::HashMap::new();
+    for l in &mut out {
+        l.program = names.entry(l.pid).or_insert_with(|| crate::platform::process_path(l.pid).unwrap_or_default()).clone();
+    }
+    tidy(out)
+}
+
+/// 系统的监听列表，没有程序名。
+#[cfg(windows)]
+fn table() -> Vec<Listener> {
     use windows_sys::Win32::NetworkManagement::IpHelper::*;
     use windows_sys::Win32::Networking::WinSock::{AF_INET, AF_INET6};
     let table = |family: u16| -> Vec<u32> {
@@ -103,11 +122,7 @@ pub fn listeners() -> Vec<Listener> {
         let rows = unsafe { std::slice::from_raw_parts(v6.as_ptr().add(1).cast::<MIB_TCP6ROW_OWNER_PID>(), *n as usize) };
         out.extend(rows.iter().map(|r| Listener { port: port(r.dwLocalPort), address: std::net::Ipv6Addr::from(r.ucLocalAddr).to_string(), pid: r.dwOwningPid, program: String::new() }));
     }
-    let mut names = std::collections::HashMap::new();
-    for l in &mut out {
-        l.program = names.entry(l.pid).or_insert_with(|| crate::platform::process_path(l.pid).unwrap_or_default()).clone();
-    }
-    tidy(out)
+    out
 }
 
 #[cfg(not(windows))]
@@ -147,6 +162,10 @@ mod tests {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         assert!(is_open(port));
+        // 没人监听时也要马上知道：每次启动带端口的程序都先查。
+        let t = std::time::Instant::now();
+        assert!(!is_open(1));
+        assert!(t.elapsed() < Duration::from_millis(200), "{:?}", t.elapsed());
         let o = owner(port).unwrap();
         assert_eq!(o.pid, std::process::id());
         assert!(!o.program.is_empty());

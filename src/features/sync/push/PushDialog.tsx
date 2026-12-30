@@ -134,12 +134,12 @@ export function PushDialog({ close, model, afterCommit }: PushDialogProps) {
       ]}
       footerLeft={
         <span className="push-options">
-          <Checkbox checked={pushTags} onChange={setPushTags}>{tr('Push tags:', '推送标签：')}</Checkbox>
+          <Checkbox checked={pushTags} onChange={setPushTags}>{tr('Push tags:', '推送标记：')}</Checkbox>
           <Select<TagMode>
             value={tagMode}
             onChange={setTagMode}
             disabled={!pushTags}
-            aria-label={tr('Push tags', '推送标签')}
+            aria-label={tr('Push tags', '推送标记')}
             options={[{ value: 'all', label: tr('All', '全部') }, { value: 'followTags', label: tr('Current Branch', '当前分支') }]}
           />
           {hasHook && <Checkbox checked={hooks} onChange={setHooks} className="push-hooks">{tr('Run Git hooks', '运行 Git 钩子')}</Checkbox>}
@@ -168,7 +168,7 @@ export function PushDialog({ close, model, afterCommit }: PushDialogProps) {
               )}
             </div>
           }
-          second={<PushChanges commits={commits} single={single} keyRef={keys} />}
+          second={<PushChanges commits={commits} single={single} keyRef={keys} onLeave={close} />}
         />
       </div>
     </Dialog>

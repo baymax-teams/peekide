@@ -160,7 +160,11 @@ impl ProcessTree {
                 held.push(l);
             }
         }
-        self.kill().await;
+        if child.id().is_some() {
+            self.kill().await;
+        } else {
+            self.kill_rest();
+        }
         let _ = child.kill().await;
         if !held.is_empty() && tokio::time::timeout(GRACE, self.gone()).await.is_ok() {
             for l in held {
@@ -170,31 +174,53 @@ impl ProcessTree {
     }
 }
 
+/// 反复查看时的间隔：起先很勤，久了放宽到一秒一次。留在后台的程序可能一连跑好几天。
+struct Pause(Duration);
+impl Default for Pause {
+    fn default() -> Self {
+        Self(Duration::from_millis(25))
+    }
+}
+impl Pause {
+    async fn wait(&mut self) {
+        tokio::time::sleep(self.0).await;
+        // 一分钟左右放宽到头。
+        self.0 = (self.0 + self.0 / 64).min(Duration::from_secs(1));
+    }
+}
+
 #[cfg(unix)]
 impl ProcessTree {
-    fn group(&self) -> String {
-        format!("-{}", self.pid.unwrap_or_default())
-    }
-    async fn signal(&self, signal: &str) -> bool {
-        self.pid.is_some() && Command::new("/bin/kill").args([signal, "--", &self.group()]).output().await.is_ok_and(|o| o.status.success())
+    /// 发给整个进程组；组里没有进程了就返回 false。
+    fn signal(&self, signal: i32) -> bool {
+        // SAFETY：只是发信号。编号为空或 0 时不能发，那会发给自己所在的组。
+        self.pid.filter(|p| *p > 1).is_some_and(|p| unsafe { libc::kill(-(p as i32), signal) == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM) })
     }
     pub async fn interrupt(&self, _: &Path) -> bool {
-        self.signal("-INT").await
+        self.signal(libc::SIGINT)
     }
     async fn exited(&self, child: &mut Child) {
         let _ = child.wait().await;
     }
     pub async fn kill(&self) {
         if self.deep {
-            for (pid, _) in descendants(self.pid.unwrap_or_default()) {
-                unsafe { libc::kill(pid as i32, libc::SIGKILL) };
-            }
+            // 终端里用 `&` 放到后台的各有各的进程组，要在上级还在时先认全。先请它们自己退出。
+            let all: Vec<u32> = descendants(self.pid.unwrap_or_default()).into_iter().map(|x| x.0).chain(self.pid).filter(|p| *p > 1).collect();
+            let send = |signal| all.iter().for_each(|p| _ = unsafe { libc::kill(*p as i32, signal) });
+            send(libc::SIGHUP);
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            send(libc::SIGKILL);
         }
-        self.signal("-KILL").await;
+        self.kill_rest();
+    }
+    /// 主进程已经退出，只结束它留下的。它的编号可能已经是别的程序的了，不能再按编号找。
+    pub fn kill_rest(&self) {
+        self.signal(libc::SIGKILL);
     }
     pub async fn gone(&self) {
-        while self.signal("-0").await {
-            tokio::time::sleep(Duration::from_millis(25)).await;
+        let mut pause = Pause::default();
+        while self.signal(0) {
+            pause.wait().await;
         }
     }
     /// 本进程组中是否有进程打开着该文件。
@@ -233,14 +259,19 @@ impl ProcessTree {
             hide_console(&mut k);
             let _ = k.output().await;
         }
+        self.kill_rest();
+    }
+    /// 主进程已经退出，只结束它留下的。它的编号可能已经是别的程序的了，不能再按编号找。
+    pub fn kill_rest(&self) {
         if let Some(j) = &self.job {
             j.terminate();
         }
     }
     pub async fn gone(&self) {
         // 没有作业对象就无法确认，保持等待直到调用处超时。
+        let mut pause = Pause::default();
         while self.job.as_ref().is_none_or(|j| !j.is_empty()) {
-            tokio::time::sleep(Duration::from_millis(25)).await;
+            pause.wait().await;
         }
     }
     async fn holds(&self, file: &Path) -> bool {

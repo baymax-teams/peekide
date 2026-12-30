@@ -80,7 +80,7 @@ impl Python {
     pub fn installed(&self, eng: &Engine, from: &Path) -> Result<PathBuf> {
         let to = self.own(eng);
         let _ = std::fs::remove_dir_all(&to);
-        std::fs::rename(from, &to)?;
+        crate::util::replace_file(from, &to)?;
         self.debugpy(eng).ok_or_else(|| RpcError::new("debuggerMissing", "debugpy was not installed"))
     }
 }

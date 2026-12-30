@@ -72,6 +72,12 @@ describe('搁置', () => {
       await page.getByRole('button', { name: 'Undo', exact: true }).or(page.getByText('Undo', { exact: true })).first().click();
       await until(async () => !(await shelves())[0].deleted, 'undone');
       assert.equal((await shelves())[0].time, time);
+      // 编辑源文件在应用里打开，不是交给系统关联的程序。
+      await row(page, 'New name').click();
+      await page.keyboard.press('ArrowRight');
+      await row(page, 'order.ts').click();
+      await page.keyboard.press('F4');
+      await page.getByRole('tab', { name: 'order.ts', selected: true }).waitFor();
       await row(page, 'New name').click();
       await page.keyboard.press('Delete');
       await row(page, 'Recently Deleted').dblclick();

@@ -15,11 +15,13 @@ import { MAX_DOC, askConsent, inferable, initLang, placeAt, served, useLang } fr
 /** 文件打开着的时候让服务器知道它；关掉时释放。 */
 const attach = (file: FileId) =>
   ViewPlugin.define((view) => {
-    let told = false;
+    /** 告诉了哪个项目的服务器。关掉时可能已经换到别的项目了。 */
+    let told: string | undefined;
     const tell = () => {
       askConsent(file.path);
-      if (told || !served(file.path) || view.state.doc.length > MAX_DOC || !useProject.getState().project) return;
-      told = true;
+      const project = useProject.getState().project?.id;
+      if (told || !project || !served(file.path) || view.state.doc.length > MAX_DOC) return;
+      told = project;
       void rpc('lang.open', placeAt(file, view.state, 0)).catch(() => {});
     };
     const off = useLang.subscribe(tell);
@@ -27,8 +29,7 @@ const attach = (file: FileId) =>
     return {
       destroy() {
         off();
-        const project = useProject.getState().project?.id;
-        if (told && project) void rpc('lang.close', { project, file }).catch(() => {});
+        if (told) void rpc('lang.close', { project: told, file }).catch(() => {});
       },
     };
   });

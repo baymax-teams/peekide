@@ -70,8 +70,9 @@ fn file(p: &Project) -> std::path::PathBuf {
 }
 
 pub fn get(p: &Project) -> Points {
-    let s = p.state.get::<Store>();
-    let mut s = s.0.lock();
+    load(p, &mut p.state.get::<Store>().0.lock()).clone()
+}
+fn load<'a>(p: &Project, s: &'a mut Option<Points>) -> &'a mut Points {
     s.get_or_insert_with(|| {
         util::read_json(&file(p)).ok().flatten().unwrap_or_else(|| Points {
             // 与 IDEA 相同：没人处理的异常默认会停下，但要先打开。
@@ -79,19 +80,21 @@ pub fn get(p: &Project) -> Points {
             ..Default::default()
         })
     })
-    .clone()
 }
 
 /// 修改并保存；返回修改前后是否不同。
 pub fn edit(p: &Project, f: impl FnOnce(&mut Points)) -> Result<bool> {
-    let old = get(p);
+    // 切换分支后各个文件会同时上报新行号：从读到写都拿着锁，不然后写的会盖掉先写的。
+    let store = p.state.get::<Store>();
+    let mut s = store.0.lock();
+    let old = load(p, &mut s);
     let mut new = old.clone();
     f(&mut new);
-    if new == old {
+    if new == *old {
         return Ok(false);
     }
     std::fs::create_dir_all(&p.data_dir)?;
     util::write_atomic(&file(p), &serde_json::to_vec_pretty(&new)?)?;
-    *p.state.get::<Store>().0.lock() = Some(new);
+    *old = new;
     Ok(true)
 }

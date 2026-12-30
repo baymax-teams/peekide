@@ -226,7 +226,7 @@ async function runningElsewhere(): Promise<string[]> {
 /** 设置 › 系统 › “关闭窗口时”。空为有程序在运行才问。 */
 const ON_CLOSE = 'shell.closeWindow';
 
-async function askLeave(kind: LeaveKind): Promise<boolean> {
+async function askLeave(kind: LeaveKind): Promise<boolean | (() => Promise<void>)> {
   // 换去别的项目：程序接着跑，标签和项目列表上有小圆点。
   if (kind === 'switch') return true;
   const live = useRuns.getState().sessions.filter(isLive);
@@ -251,17 +251,19 @@ async function askLeave(kind: LeaveKind): Promise<boolean> {
     extra: kind === 'project' ? tr('Keep Running', '保持运行') : undefined,
   });
   if (!r) return false;
-  if (r !== 'extra') {
-    const ended = async (ms: number) => {
-      for (const end = Date.now() + ms; useRuns.getState().sessions.some(isLive) && Date.now() < end; ) await new Promise((x) => setTimeout(x, 50));
-    };
-    await stop(live);
-    await ended(5000);
-    // 等不及优雅退出的强制结束。
-    await Promise.all(useRuns.getState().sessions.filter(isLive).map((s) => rpc('run.stop', { session: s.id, force: true }).catch(() => {})));
-    await ended(3000);
-  }
-  return true;
+  return r === 'extra' || stopAll;
+}
+
+async function stopAll() {
+  const live = () => useRuns.getState().sessions.filter(isLive);
+  const ended = async (ms: number) => {
+    for (const end = Date.now() + ms; live().length && Date.now() < end; ) await new Promise((x) => setTimeout(x, 50));
+  };
+  await stop(live());
+  await ended(5000);
+  // 等不及优雅退出的强制结束。
+  await Promise.all(live().map((s) => rpc('run.stop', { session: s.id, force: true }).catch(() => {})));
+  await ended(3000);
 }
 
 export function initRuns() {

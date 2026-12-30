@@ -66,7 +66,6 @@ export interface ChangesSettings {
   showIgnored: boolean;
   groupByDirectory: boolean;
   groupByRepository: boolean;
-  addUnversioned: 'ask' | 'yes' | 'no';
 }
 
 export type IgnorePolicy = 'default' | 'trim' | 'ignoreWhitespace' | 'ignoreWhitespaceEmptyLines';
@@ -156,6 +155,8 @@ export interface RecentProject {
   /** 还在跑的程序、终端各有几个。 */
   runs?: number;
   terminals?: number;
+  /** 其中停在断点上、等着用户的有几个。 */
+  stopped?: number;
 }
 
 export interface ConsoleLine {

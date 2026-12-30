@@ -93,6 +93,11 @@ fn start(eng: Weak<Engine>, id: String, dir: &Path) -> notify::Result<Watch> {
             tokio::time::sleep(DEBOUNCE).await;
             let p = std::mem::take(&mut *pending.0.lock());
             let Some(eng) = eng.upgrade().filter(|_| !token.is_cancelled()) else { return };
+            if p.all {
+                crate::modules::lang::everything_changed(&eng, &root);
+            } else {
+                crate::modules::lang::files_changed(&eng, &root, &p.paths.iter().cloned().collect::<Vec<_>>());
+            }
             if p.all || !p.paths.is_empty() {
                 eng.emit("files.changed", json!({"project": id, "root": root, "paths": if p.all { None } else { Some(p.paths) }}));
             }

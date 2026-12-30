@@ -3,6 +3,7 @@
 //! 目录打开为项目。文件若属于某个窗口里已经打开的项目，就交给那个窗口；其余的放进单文件窗口。
 //! 怎么呈现由前端决定，这里只负责弄清楚“打开什么、交给谁”。
 use crate::{focus, same_path, Windows};
+use peekide_core::modules::project::roots::real_path;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State, Url, WebviewWindow};
@@ -59,14 +60,9 @@ impl Request {
 
 /// 绝对路径。文件还不存在也可以（用户可能想看看它在不在），但所在目录必须存在。
 fn canonical(p: &Path) -> Option<String> {
-    let full = p.canonicalize().or_else(|_| Ok::<_, std::io::Error>(p.parent().ok_or(std::io::ErrorKind::NotFound)?.canonicalize()?.join(p.file_name().ok_or(std::io::ErrorKind::NotFound)?))).ok()?;
-    // canonicalize 在 Windows 上返回 \\?\ 前缀，git 与资源管理器都不认。
-    let s = full.to_string_lossy().into_owned();
-    Some(match s.strip_prefix(r"\\?\") {
-        Some(rest) if rest.starts_with(r"UNC\") => format!(r"\\{}", &rest[4..]),
-        Some(rest) => rest.to_string(),
-        None => s,
-    })
+    // 与打开项目时用同一份写法，结果才对得上：映射的网络盘保留盘符。
+    let full = if p.exists() { real_path(p) } else { real_path(p.parent().filter(|d| d.is_dir())?).join(p.file_name()?) };
+    Some(full.to_string_lossy().into_owned())
 }
 
 /// `文件:行:列`、`文件:行`。磁盘上真有这个名字的文件时不拆。

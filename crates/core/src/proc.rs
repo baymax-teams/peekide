@@ -421,7 +421,7 @@ fn spawn_piped(spec: Spec, program: &Path, out: Arc<Output>, helper: &Path) -> R
             // npm、mvn 之类的外壳可能比真正的程序先退出。
             let left = deadline.unwrap_or_else(|| Instant::now() + Duration::from_secs(2));
             if tokio::time::timeout_at(left, tree.gone()).await.is_err() {
-                tree.kill().await;
+                tree.kill_rest();
             }
         }
         // 留在后台的子进程可能一直占着管道，不能无限等下去。
@@ -434,7 +434,7 @@ fn spawn_piped(spec: Spec, program: &Path, out: Arc<Output>, helper: &Path) -> R
         done.send_replace(Some(Exit { code: status.ok().and_then(|s| s.code()) }));
         out.touch();
         // 主程序已正常结束而后代还在时，作业对象要留到它们也结束。
-        tokio::select! { _ = tree.gone() => {}, _ = async { while let Some(o) = orders_rx.recv().await { let _ = o; tree.kill().await } } => {} }
+        tokio::select! { _ = tree.gone() => {}, _ = async { while let Some(o) = orders_rx.recv().await { let _ = o; tree.kill_rest() } } => {} }
     });
     Ok(Arc::new(Proc { pid, exit, orders, input, pty: Default::default() }))
 }
@@ -581,7 +581,7 @@ fn spawn_pty(spec: Spec, program: &Path, (cols, rows): (u16, u16), out: Arc<Outp
         tokio::time::sleep(Duration::from_millis(80)).await;
         tokio::task::spawn_blocking(move || drop(keep.lock().take())).await.ok();
         let _ = tokio::time::timeout(Duration::from_secs(1), tokio::task::spawn_blocking(move || reading.join())).await;
-        tree.kill().await;
+        tree.kill_rest();
         done.send_replace(Some(Exit { code }));
         out.touch();
     });

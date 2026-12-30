@@ -403,6 +403,10 @@ pub fn of_project(eng: &Engine, project: &str) -> Vec<Arc<dyn Debugger>> {
 pub fn get(eng: &Engine, id: &str) -> Result<Arc<dyn Debugger>> {
     eng.state.get::<Sessions>().0.lock().iter().find(|s| s.base().id == id).cloned().ok_or_else(|| RpcError::not_found("The debug session has ended"))
 }
+/// 停在断点上的会话各属于哪个项目。
+pub fn stopped(eng: &Engine) -> Vec<String> {
+    eng.state.get::<Sessions>().0.lock().iter().filter(|s| s.base().phase() == Phase::Suspended).map(|s| s.base().project.clone()).collect()
+}
 pub fn emit(eng: &Engine, project: &str) {
     eng.emit("debug.changed", json!({"project": project}));
 }

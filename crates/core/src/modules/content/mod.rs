@@ -445,7 +445,7 @@ fn save(a: &SaveArgs) -> Result<String> {
 }
 
 /// 覆盖工作区文件：先写同目录临时文件再改名，并保留原权限位。
-/// Windows 上目标被其他程序打开而无法改名时退回原地写入。
+/// Windows 上目标一直被其他程序打开而无法改名时退回原地写入。
 pub fn write_worktree(abs: &Path, data: &[u8]) -> Result<()> {
     let dir = abs.parent().ok_or_else(|| RpcError::invalid("No parent directory"))?;
     std::fs::create_dir_all(dir)?;
@@ -459,7 +459,7 @@ pub fn write_worktree(abs: &Path, data: &[u8]) -> Result<()> {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());
     }
-    if std::fs::rename(&tmp, abs).is_err() {
+    if crate::util::replace_file(&tmp, abs).is_err() {
         let _ = std::fs::remove_file(&tmp);
         std::fs::write(abs, data)?;
     }

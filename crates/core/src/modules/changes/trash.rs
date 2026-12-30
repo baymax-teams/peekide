@@ -66,6 +66,7 @@ async fn system_trash(files: &[PathBuf]) -> Result<()> {
 }
 
 /// 移到回收站。系统的默认做法是放不下、没有回收站时直接永久删除，而且不提示；这里在动手前问清楚，不能回收的就不删。
+/// 没有回收站的，动手前系统会告诉我们；放不下的它不说，要自己先比大小。
 #[cfg(windows)]
 mod recycle {
     use crate::error::{Result, RpcError};
@@ -95,21 +96,69 @@ mod recycle {
         }
     }
 
+    /// 所在的盘给回收站留了多少，来自资源管理器“回收站 属性”。查不到时当作放得下。
+    fn room(f: &Path) -> Option<u64> {
+        use windows_sys::Win32::Storage::FileSystem::{GetVolumeNameForVolumeMountPointW, GetVolumePathNameW};
+        let wide: Vec<u16> = HSTRING::from(f).iter().copied().chain([0]).collect();
+        let (mut mount, mut volume) = ([0u16; 1024], [0u16; 64]);
+        // SAFETY：缓冲区与长度对应，输入以 0 结尾。
+        if unsafe { GetVolumePathNameW(wide.as_ptr(), mount.as_mut_ptr(), mount.len() as u32) == 0 || GetVolumeNameForVolumeMountPointW(mount.as_ptr(), volume.as_mut_ptr(), volume.len() as u32) == 0 } {
+            return None;
+        }
+        let name = String::from_utf16_lossy(&volume);
+        let id = &name[name.find('{')?..=name.find('}')?];
+        let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(format!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\{id}")).ok()?;
+        key.get_value::<u32, _>("MaxCapacity").ok().map(|mb| u64::from(mb) << 20)
+    }
+    /// 连同目录里的一切，不超过 `room` 字节。
+    fn within(f: &Path, room: u64) -> bool {
+        let mut left = room;
+        for e in walkdir(f) {
+            let Some(rest) = left.checked_sub(e) else { return false };
+            left = rest;
+        }
+        true
+    }
+    /// 各个文件的大小；链接不跟过去。
+    fn walkdir(f: &Path) -> impl Iterator<Item = u64> {
+        let mut todo = vec![f.to_path_buf()];
+        std::iter::from_fn(move || {
+            let p = todo.pop()?;
+            let Ok(m) = std::fs::symlink_metadata(&p) else { return Some(0) };
+            if m.is_dir() {
+                todo.extend(std::fs::read_dir(&p).into_iter().flatten().flatten().map(|e| e.path()));
+                return Some(0);
+            }
+            Some(m.len())
+        })
+    }
+
+    fn refusal(f: &Path) -> RpcError {
+        RpcError::new("noRecycleBin", format!("Not deleted: {} cannot go to the Recycle Bin", f.display())).with(serde_json::json!({"path": f}))
+    }
+
     unsafe fn one(f: &Path) -> Result<()> {
+        if room(f).is_some_and(|r| !within(f, r)) {
+            return Err(refusal(f));
+        }
+        let lost = Rc::new(Cell::new(false));
         let refused = Rc::new(Cell::new(false));
         let outcome = Rc::new(Cell::new(E_FAIL));
         let run = || -> windows_core::Result<()> {
             let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
             op.SetOperationFlags(FOF_NO_UI | FOFX_ADDUNDORECORD | FOFX_RECYCLEONDELETE)?;
             let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(f), None)?;
-            let sink: IFileOperationProgressSink = Watch { refused: refused.clone(), outcome: outcome.clone() }.into();
+            let sink: IFileOperationProgressSink = Watch { refused: refused.clone(), outcome: outcome.clone(), lost: lost.clone() }.into();
             op.DeleteItem(&item, &sink)?;
             op.PerformOperations()?;
             if op.GetAnyOperationsAborted()?.as_bool() { Err(E_ABORT.into()) } else { outcome.get().ok() }
         };
         let r = run();
         if refused.get() {
-            return Err(RpcError::new("noRecycleBin", format!("Not deleted: {} cannot go to the Recycle Bin", f.display())).with(serde_json::json!({"path": f})));
+            return Err(refusal(f));
+        }
+        if r.is_ok() && lost.get() {
+            return Err(RpcError::new("trashFailed", format!("Windows deleted {} permanently instead of moving it to the Recycle Bin", f.display())));
         }
         r.map_err(|e| RpcError::new("trashFailed", format!("{}: {}", f.display(), e.message())))
     }
@@ -118,6 +167,8 @@ mod recycle {
     struct Watch {
         refused: Rc<Cell<bool>>,
         outcome: Rc<Cell<HRESULT>>,
+        /// 删掉了，回收站里却没有：系统没照说好的做。
+        lost: Rc<Cell<bool>>,
     }
     type R = windows_core::Result<()>;
     type Item<'a> = Ref<'a, IShellItem>;
@@ -130,8 +181,9 @@ mod recycle {
             self.refused.set(true);
             Err(E_ABORT.into())
         }
-        fn PostDeleteItem(&self, _: u32, _: Item, hr: HRESULT, _: Item) -> R {
+        fn PostDeleteItem(&self, _: u32, _: Item, hr: HRESULT, new: Item) -> R {
             self.outcome.set(hr);
+            self.lost.set(hr.is_ok() && new.is_null());
             Ok(())
         }
         fn StartOperations(&self) -> R { Ok(()) }

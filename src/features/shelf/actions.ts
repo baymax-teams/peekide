@@ -66,6 +66,7 @@ export async function createShelfPatch(sel: ShelfSelection) {
 const shelves = () => source?.shelves() ?? [];
 const live = (s = shelves()) => s.length > 0 && s.every((x) => !x.list.deleted);
 const stash = () => source?.stash() ?? null;
+const editSource = () => services.openFile({ ref: { kind: 'worktree', ...source!.file()! } });
 const canDiff = () => hasService('openDiff') && !!source?.hasDiff();
 
 const def = (id: string, en: string, zh: string, run: () => unknown, o: Partial<Action> & { shortcut?: Shortcut } = {}): Action => ({ id, context: 'shelf', hidden: true, text: () => tr(en, zh), run: async () => void (await run()), ...o });
@@ -83,14 +84,14 @@ export function registerSavedActions() {
     def('shelf.copyPatch', 'Copy as Patch to Clipboard', '作为补丁复制到剪贴板', () => copyShelfAsPatch(shelves()[0]), { isEnabled: () => shelves().length === 1 && hasService('copyToClipboard') }),
     def('shelf.rename', 'Rename…', '重命名…', () => useRenaming.setState({ id: shelves()[0].list.id }), { shortcut: { mac: ['Shift+F6', 'F2'], win: ['Shift+F6', 'F2'] }, isEnabled: () => shelves().length === 1 && !shelves()[0].files }),
     def('shelf.delete', 'Delete', '删除', () => (stash() ? dropStash(stash()!) : deleteShelves(shelves())), { icon: 'delete', shortcut: DEL, isEnabled: () => shelves().length > 0 || !!stash() }),
-    def('shelf.editSource', 'Edit Source', '编辑源文件', () => services.editSource(source!.file()!), { icon: 'edit', shortcut: { mac: ['F4', 'Mod+Down'], win: 'F4' }, isEnabled: () => !!source?.file() && hasService('editSource') }),
+    def('shelf.editSource', 'Edit Source', '编辑源文件', editSource, { icon: 'edit', shortcut: { mac: ['F4', 'Mod+Down'], win: 'F4' }, isEnabled: () => !!source?.file() }),
     def('stash.pop', 'Pop', '弹出', () => popSelected(), { isEnabled: canApply }),
     def('stash.apply', 'Apply', '应用', () => applySelected(), { shortcut: { mac: 'Mod+Enter', win: 'Ctrl+Enter' }, isEnabled: canApply }),
     def('stash.unstashAs', 'Unstash…', '取消贮藏…', () => unstashAs(stash()!), { isEnabled: () => !!stash() }),
     def('stash.drop', 'Drop', '删除', () => dropStash(stash()!), { isEnabled: () => !!stash() }),
     // 文件区焦点中的差异与编辑；不含删除，免得误删整份贮藏。
     def('shelf.files.showDiff', 'Show Diff', '显示差异', () => showDiff(), { context: 'shelf.files', icon: 'diff', shortcut: { mac: 'Mod+D', win: 'Ctrl+D' }, isEnabled: canDiff }),
-    def('shelf.files.editSource', 'Edit Source', '编辑源文件', () => services.editSource(source!.file()!), { context: 'shelf.files', icon: 'edit', shortcut: { mac: ['F4', 'Mod+Down'], win: 'F4' }, isEnabled: () => !!source?.file() && hasService('editSource') }),
+    def('shelf.files.editSource', 'Edit Source', '编辑源文件', editSource, { context: 'shelf.files', icon: 'edit', shortcut: { mac: ['F4', 'Mod+Down'], win: 'F4' }, isEnabled: () => !!source?.file() }),
     // 以下出现在 Find Action 中，不依赖标签页。
     { id: 'shelf.importPatches', text: () => tr('Import Patches…', '导入补丁…'), icon: 'import', isEnabled: () => !!useProject.getState().project, run: () => importPatches('files') },
     { id: 'shelf.importPatchDir', text: () => tr('Import Patches from Directory…', '从目录导入补丁…'), isEnabled: () => !!useProject.getState().project, run: () => importPatches('directory') },

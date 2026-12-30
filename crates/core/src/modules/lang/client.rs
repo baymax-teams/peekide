@@ -116,7 +116,7 @@ fn capabilities() -> Json {
 }
 
 impl Client {
-    pub async fn start(eng: &Arc<Engine>, project: &str, root: &Path, server: Server, l: Launch) -> Result<Arc<Self>> {
+    pub async fn start(eng: &Arc<Engine>, project: &str, root: &Path, server: Server, l: Launch, off: &CancellationToken) -> Result<Arc<Self>> {
         let mut c = tokio::process::Command::new(&l.program);
         c.args(&l.args).current_dir(root).env_clear().envs(l.env.iter().map(|(k, v)| (k, v)));
         c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
@@ -164,7 +164,11 @@ impl Client {
                 _ = c.closed.cancelled() => tokio::time::timeout(Duration::from_secs(3), child.wait()).await.ok().and_then(|s| s.ok()),
             };
             c.st.lock().exit = exit.map(|s| s.to_string());
-            tree.kill().await;
+            if exit.is_none() {
+                tree.kill().await;
+            } else {
+                tree.kill_rest();
+            }
             c.closed.cancel();
             // 丢掉应答通道，等着的请求随即报告已停止。
             c.waiting.lock().clear();
@@ -176,7 +180,15 @@ impl Client {
             "rootPath": root, "rootUri": uri, "workspaceFolders": [{"uri": uri, "name": root.file_name().map(|n| n.to_string_lossy().into_owned())}],
             "capabilities": capabilities(), "initializationOptions": l.options,
         });
-        match tokio::time::timeout(START, me.request("initialize", init)).await {
+        let answer = tokio::select! {
+            r = tokio::time::timeout(START, me.request("initialize", init)) => r,
+            // 不再需要了，不等它准备好。
+            _ = off.cancelled() => {
+                me.closed.cancel();
+                return Err(RpcError::canceled());
+            }
+        };
+        match answer {
             Ok(Ok(_)) => {}
             r => {
                 // 它自己退出的话，等退出状态和最后几行输出到齐。

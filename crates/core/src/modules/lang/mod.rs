@@ -20,6 +20,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio_util::sync::CancellationToken;
 
 /// 反复崩溃时不再自动重启。
 const CRASHES: usize = 3;
@@ -31,7 +32,8 @@ const USAGES: usize = 3000;
 #[derive(Default)]
 struct Slot {
     client: Option<Arc<Client>>,
-    starting: bool,
+    /// 正在启动；启动途中项目关了、又要重新启动时由此作废。
+    starting: Option<CancellationToken>,
     error: Option<RpcError>,
     crashes: Vec<Instant>,
 }
@@ -101,7 +103,7 @@ async fn found(eng: &Arc<Engine>, p: &Project, s: Server) -> Option<Found> {
     if let Some(f) = eng.state.get::<Cache>().0.lock().get(&key) {
         return f.clone();
     }
-    let f = s.find(eng, p).await;
+    let f = s.find(eng, p, consent(p, s) == Some(true)).await;
     eng.state.get::<Cache>().0.lock().insert(key, f.clone());
     f
 }
@@ -121,8 +123,10 @@ async fn ready(eng: &Arc<Engine>, p: &Arc<Project>, path: &Path, wait: Duration)
             if slot.client.as_ref().is_some_and(|c| c.closed.is_cancelled()) {
                 slot.client = None;
             }
-            let start = slot.client.is_none() && !slot.starting && slot.error.is_none();
-            slot.starting |= start;
+            let start = (slot.client.is_none() && slot.starting.is_none() && slot.error.is_none()).then(CancellationToken::new);
+            if start.is_some() {
+                slot.starting = start.clone();
+            }
             if slot.client.is_none() && slot.error.is_some() {
                 return None;
             }
@@ -132,9 +136,9 @@ async fn ready(eng: &Arc<Engine>, p: &Arc<Project>, path: &Path, wait: Duration)
             c.touch();
             return Some(c);
         }
-        if start {
+        if let Some(off) = start {
             let (eng, p) = (eng.clone(), p.clone());
-            tokio::spawn(async move { boot(&eng, &p, s).await });
+            tokio::spawn(async move { boot(&eng, &p, s, off).await });
         }
         if Instant::now() >= end {
             return None;
@@ -143,30 +147,44 @@ async fn ready(eng: &Arc<Engine>, p: &Arc<Project>, path: &Path, wait: Duration)
     }
 }
 
-async fn boot(eng: &Arc<Engine>, p: &Arc<Project>, s: Server) {
+async fn boot(eng: &Arc<Engine>, p: &Arc<Project>, s: Server, off: CancellationToken) {
     let key = (p.id.clone(), s);
     let changed = || eng.emit("lang.changed", json!({"project": p.id}));
     changed();
     let r = async {
         let f = found(eng, p, s).await.ok_or_else(|| RpcError::new("serverMissing", format!("{} is not installed", s.program())))?;
         let l = s.launch(eng, p, &f).await?;
-        Client::start(eng, &p.id, &p.path, s, l).await
+        Client::start(eng, &p.id, &p.path, s, l, &off).await
     }
     .await;
-    let c = {
+    // 启动要十几秒，期间项目可能关了、又另起了一个：位置已经不是自己的，不能登记，起好的也要停掉。
+    let late = {
         let all = eng.state.get::<Slots>();
         let mut all = all.0.lock();
-        let slot = all.entry(key.clone()).or_default();
-        slot.starting = false;
-        match r {
-            Ok(c) => {
-                slot.client = Some(c.clone());
-                Some(c)
+        if off.is_cancelled() {
+            Err(r.ok())
+        } else {
+            let slot = all.entry(key.clone()).or_default();
+            slot.starting = None;
+            Ok(match r {
+                Ok(c) => {
+                    slot.client = Some(c.clone());
+                    Some(c)
+                }
+                Err(e) => {
+                    slot.error = Some(e);
+                    None
+                }
+            })
+        }
+    };
+    let c = match late {
+        Ok(c) => c,
+        Err(c) => {
+            if let Some(c) = c {
+                c.stop().await;
             }
-            Err(e) => {
-                slot.error = Some(e);
-                None
-            }
+            return;
         }
     };
     changed();
@@ -177,7 +195,7 @@ async fn boot(eng: &Arc<Engine>, p: &Arc<Project>, s: Server) {
             _ = tokio::time::sleep(Duration::from_secs(20)) => {
                 let limit = eng.settings.get().languages.idle_minutes;
                 if limit > 0 && c.idle() > Duration::from_secs(u64::from(limit) * 60) {
-                    drop_client(eng, &key);
+                    unlist(eng, &key, &c);
                     c.stop().await;
                     changed();
                     return;
@@ -201,17 +219,24 @@ async fn boot(eng: &Arc<Engine>, p: &Arc<Project>, s: Server) {
     changed();
 }
 
-fn drop_client(eng: &Engine, key: &(String, Server)) -> Option<Arc<Client>> {
-    eng.state.get::<Slots>().0.lock().remove(key).and_then(|s| s.client)
+/// 位置上还是它时才拿掉：可能已经换成了新启动的。
+fn unlist(eng: &Engine, key: &(String, Server), c: &Arc<Client>) {
+    let all = eng.state.get::<Slots>();
+    let mut all = all.0.lock();
+    if all.get(key).is_some_and(|x| x.client.as_ref().is_some_and(|x| Arc::ptr_eq(x, c))) {
+        all.remove(key);
+    }
 }
 
-/// 停掉符合条件的服务器。
+/// 停掉符合条件的服务器，正在启动的作废。
 async fn stop_where(eng: &Engine, f: impl Fn(&(String, Server)) -> bool) {
     let list: Vec<Arc<Client>> = {
         let all = eng.state.get::<Slots>();
         let mut all = all.0.lock();
         let keys: Vec<_> = all.keys().filter(|k| f(k)).cloned().collect();
-        keys.iter().filter_map(|k| all.remove(k)).filter_map(|s| s.client).collect()
+        let gone: Vec<Slot> = keys.iter().filter_map(|k| all.remove(k)).collect();
+        gone.iter().filter_map(|s| s.starting.as_ref()).for_each(CancellationToken::cancel);
+        gone.into_iter().filter_map(|s| s.client).collect()
     };
     let mut set = tokio::task::JoinSet::new();
     for c in list {
@@ -226,17 +251,39 @@ pub async fn shutdown(eng: &Engine) {
     stop_where(eng, |_| true).await;
 }
 
+fn clients_at(eng: &Engine, root: &Path) -> Vec<Arc<Client>> {
+    eng.state.get::<Slots>().0.lock().values().filter_map(|s| s.client.clone()).filter(|c| root.starts_with(&c.root) || c.root.starts_with(root)).collect()
+}
+/// 这个服务器关心的文件：它那种语言的，以及说明工程结构的。
+fn concerns(s: Server, p: &Path) -> bool {
+    Server::of(p) == Some(s) || matches!(p.file_name().and_then(|n| n.to_str()), Some("pom.xml" | "package.json" | "tsconfig.json" | "jsconfig.json" | "go.mod" | "Cargo.toml" | "build.gradle" | "pyproject.toml"))
+}
+
 /// 磁盘上的文件变了，告诉正在运行的服务器。`paths` 相对于 `root`。
 pub fn files_changed(eng: &Engine, root: &Path, paths: &[String]) {
-    let clients: Vec<Arc<Client>> = eng.state.get::<Slots>().0.lock().values().filter_map(|s| s.client.clone()).filter(|c| root.starts_with(&c.root) || c.root.starts_with(root)).collect();
-    if clients.is_empty() {
+    let clients = clients_at(eng, root);
+    if clients.is_empty() || paths.is_empty() {
         return;
     }
     let abs: Vec<PathBuf> = paths.iter().take(2000).filter_map(|p| util::join_repo_path(root, p).ok()).collect();
     for c in clients {
-        let mine: Vec<PathBuf> = abs.iter().filter(|p| Server::of(p) == Some(c.server) || matches!(p.file_name().and_then(|n| n.to_str()), Some("pom.xml" | "package.json" | "tsconfig.json" | "jsconfig.json" | "go.mod" | "Cargo.toml" | "build.gradle" | "pyproject.toml"))).cloned().collect();
-        c.files_changed(&mine);
+        c.files_changed(&abs.iter().filter(|p| concerns(c.server, p)).cloned().collect::<Vec<_>>());
     }
+}
+
+/// 说不清哪些文件变了（一下子变了几千个，或者漏了通知）：把它关心的文件都报一遍，由它自己重读。
+pub fn everything_changed(eng: &Engine, root: &Path) {
+    let clients = clients_at(eng, root);
+    if clients.is_empty() {
+        return;
+    }
+    let root = root.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let files: Vec<PathBuf> = ignore::WalkBuilder::new(&root).build().flatten().filter(|e| e.file_type().is_some_and(|t| t.is_file())).map(|e| e.into_path()).filter(|p| clients.iter().any(|c| concerns(c.server, p))).take(20_000).collect();
+        for c in clients {
+            c.files_changed(&files.iter().filter(|p| concerns(c.server, p)).cloned().collect::<Vec<_>>());
+        }
+    });
 }
 
 // ── 应答的换算 ──
@@ -427,6 +474,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             let a: A = rpc::args(a)?;
             if let (true, Some(id)) = (a.enabled, &a.project) {
                 set_consent(&*eng.project(id)?, a.server, true)?;
+                forget(eng, a.server);
             }
             let mut list = eng.settings.get().languages.servers;
             list.retain(|x| x != a.server.id());
@@ -449,6 +497,8 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             }
             let a: A = rpc::args(a)?;
             set_consent(&*eng.project(&a.project)?, a.server, a.allow)?;
+            // 同意之前没有运行过项目里的那份，版本、能不能用都还不知道。
+            forget(eng, a.server);
             if !a.allow {
                 stop_where(eng, |k| k.1 == a.server && k.0 == a.project).await;
             }
@@ -603,7 +653,7 @@ async fn status(eng: &Arc<Engine>, p: &Arc<Project>, all: bool) -> RpcResult {
         let (client, starting, error) = {
             let all = eng.state.get::<Slots>();
             let all = all.0.lock();
-            all.get(&(p.id.clone(), s)).map(|x| (x.client.clone(), x.starting, x.error.clone())).unwrap_or_default()
+            all.get(&(p.id.clone(), s)).map(|x| (x.client.clone(), x.starting.is_some(), x.error.clone())).unwrap_or_default()
         };
         let state = match (&client, starting, &error) {
             (Some(c), ..) if c.progress().is_some() => "busy",

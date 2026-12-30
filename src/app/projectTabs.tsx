@@ -9,6 +9,7 @@ import { without } from '@/host';
 import { tr } from '@/i18n';
 import { notifyError } from '@/state/notifications';
 import { closeParked, isParked, useProject } from '@/state/project';
+import { settled } from '@/state/settled';
 import { setUiState, useSettings, getSettings } from '@/state/settings';
 import { panelId } from '@/state/viewMode';
 import { IconButton, confirm, cx, openMenuAt, tip } from '@/ui';
@@ -45,13 +46,11 @@ export function initProjectTabs() {
   };
   useProject.subscribe((s, prev) => s.project?.id !== prev.project?.id && add());
   add();
-  let timer: ReturnType<typeof setTimeout>;
-  // 别的项目里的程序启动、结束了，标签上的小圆点要跟着变。
-  on('run.sessions', (e) => {
-    if (!enabled() || e.project === useProject.getState().project?.id) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => void reloadRecent().catch(() => {}), 300);
-  });
+  // 别的项目里的程序启动、结束、停在断点上了，标签上的小圆点要跟着变。
+  const later = settled(() => reloadRecent().catch(() => {}), 300);
+  const elsewhere = (e: { project: string }) => void (enabled() && e.project !== useProject.getState().project?.id && later());
+  on('run.sessions', elsewhere);
+  on('debug.changed', elsewhere);
 }
 
 const current = () => useProject.getState().project;
@@ -141,7 +140,7 @@ export function ProjectTabs() {
           >
             <Avatar path={i.path} name={i.name} size={16} />
             <span className="ellipsis">{i.name}</span>
-            {live && <span className="project-live" />}
+            {live && <span className={cx('project-live', !!r?.stopped && 'stopped')} />}
             <IconButton icon="closeSmall" size="small" tabIndex={-1} text={tr('Close', '关闭')} onClick={(e) => (e.stopPropagation(), guard(close(i)))} />
           </div>
         );
@@ -156,6 +155,6 @@ export function ProjectTabs() {
 }
 
 /** 说明还有什么在跑。 */
-export function liveText(r?: { runs?: number; terminals?: number }): string {
-  return [r?.runs && tr(`${r.runs} running`, `${r.runs} 个程序在运行`), r?.terminals && tr(`${r.terminals} terminal(s) open`, `${r.terminals} 个终端开着`)].filter(Boolean).join(tr(', ', '，'));
+export function liveText(r?: { runs?: number; terminals?: number; stopped?: number }): string {
+  return [r?.stopped && tr('stopped at a breakpoint', '停在断点上'), r?.runs && tr(`${r.runs} running`, `${r.runs} 个程序在运行`), r?.terminals && tr(`${r.terminals} terminal(s) open`, `${r.terminals} 个终端开着`)].filter(Boolean).join(tr(', ', '，'));
 }
