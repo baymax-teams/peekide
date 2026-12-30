@@ -9,6 +9,7 @@ use crate::task::TaskCtx;
 use once_cell::sync::Lazy;
 use parking_lot::Mutex;
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -18,10 +19,48 @@ use std::sync::{Arc, Weak};
 static USER: Lazy<Regex> = Lazy::new(|| Regex::new(r"^Username for '(.+)'").unwrap());
 static PASS: Lazy<Regex> = Lazy::new(|| Regex::new(r"^Password for '(.+)'").unwrap());
 static PHRASE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^Enter passphrase for (?:key )?'?(.+?)'?:?$").unwrap());
-/// 由 gpg.rs 提出，不是外部程序的提示。
-const GPG: &str = "Enter passphrase for GPG key ";
 static PIN: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^Enter PIN for '?(.+?)'?:?$").unwrap());
 static SSH_PASS: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)^\(?(.+?)\)?(?:'s)? password:").unwrap());
+
+/// 谁在提问。ssh 会把服务器传来的文字当作提示语转交，服务器写什么都行，包括 `Password for 'https://github.com':`，
+/// 所以一句话能换到什么要看是谁问的，不能只看文字。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub enum Asker {
+    /// git，以及别的经 GIT_ASKPASS 提问的程序。
+    #[default]
+    Git,
+    /// 8.5 起的 ssh：服务器的话前面标明“(用户@主机)”，不会与它自己的提问混淆。
+    Ssh,
+    /// 更早的 ssh 不标明，分不清是它自己在问口令，还是服务器冒充。
+    OldSsh,
+    /// 本应用代 gpg 提问，给出的是密钥编号。
+    Gpg,
+}
+
+impl Asker {
+    /// 本进程被当作 askpass 启动时，看是谁启动的。
+    pub fn now() -> Self {
+        let Some(ssh) = crate::platform::parent_path().filter(|p| is_ssh(p)) else { return Self::Git };
+        let mut c = std::process::Command::new(ssh);
+        #[cfg(windows)]
+        std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000); // CREATE_NO_WINDOW
+        let version = c.arg("-V").output().map(|o| String::from_utf8_lossy(&o.stderr).into_owned()).unwrap_or_default();
+        if marks_server(&version) { Self::Ssh } else { Self::OldSsh }
+    }
+    fn is_ssh(self) -> bool {
+        matches!(self, Self::Ssh | Self::OldSsh)
+    }
+}
+/// `ssh-keygen` 等只问本机的口令，不算。程序在运行中被升级替换时，Linux 会在路径后面加一段说明。
+fn is_ssh(p: &Path) -> bool {
+    let name = p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
+    matches!(name.trim_end_matches(" (deleted)"), "ssh" | "ssh.exe")
+}
+/// `OpenSSH_9.6p1 Ubuntu-3, OpenSSL …`、`OpenSSH_for_Windows_8.1p1, …`。认不出的当作不标明。
+fn marks_server(version: &str) -> bool {
+    static VERSION: Lazy<Regex> = Lazy::new(|| Regex::new(r"OpenSSH_(?:for_Windows_)?(\d+)\.(\d+)").unwrap());
+    VERSION.captures(version).and_then(|c| Some((c[1].parse::<u32>().ok()?, c[2].parse::<u32>().ok()?))).is_some_and(|v| v >= (8, 5))
+}
 
 #[derive(Debug, PartialEq)]
 pub enum Prompt {
@@ -56,12 +95,17 @@ fn decode(s: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| s.to_string())
 }
 
-pub fn parse_prompt(p: &str) -> Prompt {
+pub fn parse_prompt(asker: Asker, p: &str) -> Prompt {
     let p = p.trim();
-    if let Some(c) = USER.captures(p) {
+    if asker == Asker::Gpg {
+        return Prompt::GpgPassphrase { key: p.to_string() };
+    }
+    // ssh 自己从不这样问。
+    let http = !asker.is_ssh();
+    if let Some(c) = USER.captures(p).filter(|_| http) {
         return Prompt::Username { url: c[1].to_string() };
     }
-    if let Some(c) = PASS.captures(p) {
+    if let Some(c) = PASS.captures(p).filter(|_| http) {
         // git 把用户名拼进 URL：https://user@host
         let full = &c[1];
         if let Some((scheme, rest)) = full.split_once("://") {
@@ -73,9 +117,6 @@ pub fn parse_prompt(p: &str) -> Prompt {
     }
     if p.contains("(yes/no") || p.contains("Are you sure you want to continue connecting") {
         return Prompt::Confirm { text: p.to_string() };
-    }
-    if let Some(key) = p.strip_prefix(GPG) {
-        return Prompt::GpgPassphrase { key: key.to_string() };
     }
     if let Some(c) = PHRASE.captures(p) {
         return Prompt::Passphrase { key: c[1].trim().to_string() };
@@ -286,11 +327,17 @@ impl AuthSession {
         (o.ok() && !o.text().trim().is_empty()).then(|| if eng.settings.get().git.use_credential_helper { "active" } else { "available" })
     }
 
-    async fn secret(&self, eng: &Arc<Engine>, kind: &str, of: &str, mut payload: Value) -> Result<String> {
+    async fn secret(&self, eng: &Arc<Engine>, asker: Asker, kind: &str, of: &str, mut payload: Value) -> Result<String> {
         let key = format!("{kind}\n{of}");
         let _g = self.turn().await?;
         // 同一条命令里再次询问同一对象，说明刚才给的不对。
         let again = !self.ssh.lock().insert(key.clone());
+        payload["failed"] = json!(again);
+        if asker == Asker::OldSsh {
+            // 可能是服务器冒充的，不能替用户作答，也就不记。
+            payload["unsure"] = json!(true);
+            return Ok(field(&self.ask(eng, kind, payload).await?, "value"));
+        }
         let caches = [&eng.secrets.remembered, &self.batch.known];
         for k in caches {
             if again {
@@ -299,7 +346,6 @@ impl AuthSession {
                 return Ok(v.clone());
             }
         }
-        payload["failed"] = json!(again);
         let v = self.ask(eng, kind, payload).await?;
         let value = field(&v, "value");
         self.batch.known.ssh.lock().insert(key.clone(), value.clone());
@@ -314,14 +360,14 @@ fn field(v: &Value, k: &str) -> String {
     v[k].as_str().unwrap_or_default().to_string()
 }
 
-pub async fn answer(eng: &Arc<Engine>, session: &str, prompt: &str) -> Result<String> {
+pub async fn answer(eng: &Arc<Engine>, session: &str, asker: Asker, prompt: &str) -> Result<String> {
     let s = eng.secrets.sessions.lock().get(session).and_then(Weak::upgrade).ok_or_else(|| RpcError::internal("unknown auth session"))?;
     // 命令被取消时对话框要一起关闭，因此沿用命令自己的任务上下文。
-    crate::task::scope(s.ctx.clone(), respond(eng, &s, prompt)).await
+    crate::task::scope(s.ctx.clone(), respond(eng, &s, asker, prompt)).await
 }
 
-async fn respond(eng: &Arc<Engine>, s: &AuthSession, prompt: &str) -> Result<String> {
-    match parse_prompt(prompt) {
+async fn respond(eng: &Arc<Engine>, s: &AuthSession, asker: Asker, prompt: &str) -> Result<String> {
+    match parse_prompt(asker, prompt) {
         Prompt::Username { url } => Ok(s.login(eng, &url, None).await?.user),
         Prompt::Password { url, user } => {
             // 密码已随用户名一起填好。
@@ -331,9 +377,9 @@ async fn respond(eng: &Arc<Engine>, s: &AuthSession, prompt: &str) -> Result<Str
                 None => Ok(s.login(eng, &url, user.as_deref()).await?.password),
             }
         }
-        Prompt::Passphrase { key } => s.secret(eng, "passphrase", &key, json!({"key": key})).await,
-        Prompt::GpgPassphrase { key } => s.secret(eng, "passphrase", &key, json!({"key": key, "gpg": true})).await,
-        Prompt::SshPassword { target } => s.secret(eng, "sshPassword", &target, json!({"target": target})).await,
+        Prompt::Passphrase { key } => s.secret(eng, asker, "passphrase", &key, json!({"key": key})).await,
+        Prompt::GpgPassphrase { key } => s.secret(eng, asker, "passphrase", &format!("gpg {key}"), json!({"key": key, "gpg": true})).await,
+        Prompt::SshPassword { target } => s.secret(eng, asker, "sshPassword", &target, json!({"target": target})).await,
         Prompt::Pin { token } => {
             let _g = s.turn().await?;
             Ok(field(&s.ask(eng, "secret", json!({"text": prompt.trim(), "pin": token})).await?, "value"))
@@ -350,7 +396,7 @@ async fn respond(eng: &Arc<Engine>, s: &AuthSession, prompt: &str) -> Result<Str
         }
         Prompt::Other { text } => {
             let _g = s.turn().await?;
-            Ok(field(&s.ask(eng, "secret", json!({"text": text})).await?, "value"))
+            Ok(field(&s.ask(eng, "secret", json!({"text": text, "server": asker.is_ssh()})).await?, "value"))
         }
     }
 }
@@ -361,27 +407,51 @@ mod tests {
 
     #[test]
     fn prompts() {
-        assert_eq!(parse_prompt("Username for 'https://github.com': "), Prompt::Username { url: "https://github.com".into() });
+        assert_eq!(parse_prompt(Asker::Git, "Username for 'https://github.com': "), Prompt::Username { url: "https://github.com".into() });
         assert_eq!(
-            parse_prompt("Password for 'https://bob@github.com': "),
+            parse_prompt(Asker::Git, "Password for 'https://bob@github.com': "),
             Prompt::Password { url: "https://github.com".into(), user: Some("bob".into()) }
         );
         // 新旧版本对用户名的写法不同，都要还原成用户输入的样子。
         for u in ["me@corp.com", "me%40corp.com"] {
             assert_eq!(
-                parse_prompt(&format!("Password for 'https://{u}@git.corp.com:8443': ")),
+                parse_prompt(Asker::Git, &format!("Password for 'https://{u}@git.corp.com:8443': ")),
                 Prompt::Password { url: "https://git.corp.com:8443".into(), user: Some("me@corp.com".into()) }
             );
         }
         assert_eq!((decode("%E5%BC%A0"), decode("100%"), decode("%zz%4"), decode("%ff")), ("张".into(), "100%".into(), "%zz%4".into(), "%ff".to_string()));
-        assert_eq!(parse_prompt("Enter passphrase for key '/Users/a/.ssh/id_rsa': "), Prompt::Passphrase { key: "/Users/a/.ssh/id_rsa".into() });
-        assert_eq!(parse_prompt("Enter passphrase for /Users/a/.ssh/id_rsa: "), Prompt::Passphrase { key: "/Users/a/.ssh/id_rsa".into() });
-        assert_eq!(parse_prompt("Enter passphrase for key '/o'neil's/k:1:2': "), Prompt::Passphrase { key: "/o'neil's/k:1:2".into() });
-        assert_eq!(parse_prompt("Enter passphrase for key 'C:\\Users\\a\\.ssh\\id_rsa': "), Prompt::Passphrase { key: "C:\\Users\\a\\.ssh\\id_rsa".into() });
-        assert_eq!(parse_prompt("Enter PIN for 'YubiKey PIV': "), Prompt::Pin { token: "YubiKey PIV".into() });
-        assert_eq!(parse_prompt("git@host.com's password: "), Prompt::SshPassword { target: "git@host.com".into() });
-        assert_eq!(parse_prompt("(git@host.com) Password: "), Prompt::SshPassword { target: "git@host.com".into() });
-        assert!(matches!(parse_prompt("(git@host.com) Verification code: "), Prompt::Other { .. }));
-        assert!(matches!(parse_prompt("The authenticity of host...\nAre you sure you want to continue connecting (yes/no/[fingerprint])? "), Prompt::Confirm { .. }));
+        assert_eq!(parse_prompt(Asker::Git, "Enter passphrase for key '/Users/a/.ssh/id_rsa': "), Prompt::Passphrase { key: "/Users/a/.ssh/id_rsa".into() });
+        assert_eq!(parse_prompt(Asker::Git, "Enter passphrase for /Users/a/.ssh/id_rsa: "), Prompt::Passphrase { key: "/Users/a/.ssh/id_rsa".into() });
+        assert_eq!(parse_prompt(Asker::Git, "Enter passphrase for key '/o'neil's/k:1:2': "), Prompt::Passphrase { key: "/o'neil's/k:1:2".into() });
+        assert_eq!(parse_prompt(Asker::Git, "Enter passphrase for key 'C:\\Users\\a\\.ssh\\id_rsa': "), Prompt::Passphrase { key: "C:\\Users\\a\\.ssh\\id_rsa".into() });
+        assert_eq!(parse_prompt(Asker::Git, "Enter PIN for 'YubiKey PIV': "), Prompt::Pin { token: "YubiKey PIV".into() });
+        assert_eq!(parse_prompt(Asker::Git, "git@host.com's password: "), Prompt::SshPassword { target: "git@host.com".into() });
+        assert_eq!(parse_prompt(Asker::Git, "(git@host.com) Password: "), Prompt::SshPassword { target: "git@host.com".into() });
+        assert!(matches!(parse_prompt(Asker::Git, "(git@host.com) Verification code: "), Prompt::Other { .. }));
+        assert!(matches!(parse_prompt(Asker::Git, "The authenticity of host...\nAre you sure you want to continue connecting (yes/no/[fingerprint])? "), Prompt::Confirm { .. }));
+    }
+    /// 服务器经 ssh 传来的话，写成什么样都换不到别处的密码。
+    #[test]
+    fn a_server_cannot_pose_as_git() {
+        for asker in [Asker::Ssh, Asker::OldSsh] {
+            for p in ["Password for 'https://bob@github.com': ", "Username for 'https://github.com': "] {
+                assert!(matches!(parse_prompt(asker, p), Prompt::Other { .. }), "{p}");
+            }
+            assert!(!matches!(parse_prompt(asker, "Enter passphrase for GPG key ABCD"), Prompt::GpgPassphrase { .. }));
+            assert_eq!(parse_prompt(asker, "git@host.com's password: "), Prompt::SshPassword { target: "git@host.com".into() });
+        }
+        assert_eq!(parse_prompt(Asker::Gpg, "ABCD"), Prompt::GpgPassphrase { key: "ABCD".into() });
+        // 新版标明了出处的话，与 ssh 自己问的对不上。
+        assert_ne!(parse_prompt(Asker::Ssh, "(git@evil) git@host.com's password: "), Prompt::SshPassword { target: "git@host.com".into() });
+        assert!(matches!(parse_prompt(Asker::Ssh, "(git@evil) Enter passphrase for key '/k': "), Prompt::Other { .. }));
+    }
+
+    #[test]
+    fn who_is_asking() {
+        for (v, marks) in [("OpenSSH_9.6p1 Ubuntu-3ubuntu13, OpenSSL 3.0.13", true), ("OpenSSH_8.5p1, OpenSSL", true), ("OpenSSH_10.0p2", true), ("OpenSSH_for_Windows_9.5p1, LibreSSL 3.8.2", true), ("OpenSSH_for_Windows_8.1p1, LibreSSL 3.0.2", false), ("OpenSSH_7.4p1", false), ("sh: 0: Illegal option -V", false), ("", false)] {
+            assert_eq!(marks_server(v), marks, "{v}");
+        }
+        assert!(["/usr/bin/ssh", "/usr/bin/ssh (deleted)"].iter().all(|p| is_ssh(Path::new(p))));
+        assert!(!["/usr/bin/ssh-keygen", "/usr/lib/git-core/git-remote-https", "/bin/sh"].iter().any(|p| is_ssh(Path::new(p))));
     }
 }

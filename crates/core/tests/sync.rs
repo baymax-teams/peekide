@@ -800,6 +800,40 @@ exit 255"#,
     assert_eq!(kinds(&env)[3..], ["hostKey"]);
 }
 
+/// 旧版 ssh 原样转交服务器的话：冒充 git 要 HTTP 密码换不到；口令每次都让用户自己答，不拿记住的去填。
+#[cfg(target_os = "linux")]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_server_cannot_get_remembered_secrets_through_an_old_ssh() {
+    let env = TestEnv::new().await;
+    let p = pair(&env, "o");
+    // 名叫 ssh 的程序，`-V` 答不出版本。
+    std::fs::copy("/bin/sh", env.root_dir().join("ssh")).unwrap();
+    hook(
+        &env.root_dir(),
+        "talk",
+        r#"a=$("$SSH_ASKPASS" "Password for 'https://github.com': ") || exit 255
+echo "$a" >> "$(dirname "$0")/heard"
+[ "$("$SSH_ASKPASS" "Enter passphrase for key '/k': ")" = good ] || exit 255
+for c; do :; done; eval "$c""#,
+    );
+    let r = &p.mine;
+    let dir = env.root_dir().display().to_string();
+    r.git(&["config", "core.sshCommand", &format!("'{dir}/ssh' '{dir}/talk'")]);
+    r.git(&["remote", "set-url", "origin", &format!("ssh://git@h{}", p.bare.display())]);
+    env.auto_respond(|e| match e["kind"].as_str().unwrap() {
+        "passphrase" => json!({"value": "good", "remember": true}),
+        _ => json!({"value": "typed", "username": "u", "password": "stored", "remember": true}),
+    });
+    for _ in 0..2 {
+        let v = env.ok("sync.fetch", json!({"roots": [r.path]})).await;
+        assert_eq!(len(&v["errors"]), 0, "{v}");
+    }
+    let asked: Vec<_> = env.events_named("interaction").iter().map(|e| (e["kind"].as_str().unwrap().to_string(), e["payload"]["unsure"] == true || e["payload"]["server"] == true)).collect();
+    let once = [("secret".to_string(), true), ("passphrase".to_string(), true)];
+    assert_eq!(asked, [once.clone(), once].concat());
+    assert_eq!(std::fs::read_to_string(env.root_dir().join("heard")).unwrap(), "typed\ntyped\n");
+}
+
 /// 删除远程分支时，别人刚推上去、本机还没见过的提交不能跟着消失。
 #[tokio::test(flavor = "multi_thread")]
 async fn deleting_a_remote_branch_keeps_commits_nobody_has_seen() {

@@ -93,34 +93,37 @@ interface SecretProps extends DialogProps<{ value: string; remember: boolean }> 
   label: string;
   /** 上次输入的内容不正确。 */
   failed: boolean;
+  unsure?: boolean;
 }
 
-export function SecretDialog({ title, message, label, failed, close }: SecretProps) {
+export function SecretDialog({ title, message, label, failed, unsure, close }: SecretProps) {
   const [value, setValue] = useState('');
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(!unsure);
   return (
     <Dialog
       title={title}
       width={460}
       onOk={() => close({ value, remember })}
       okDisabled={!value}
-      footerLeft={<Checkbox checked={remember} onChange={setRemember} tooltip={rememberTip()}>{rememberText()}</Checkbox>}
+      footerLeft={!unsure && <Checkbox checked={remember} onChange={setRemember} tooltip={rememberTip()}>{rememberText()}</Checkbox>}
     >
       {failed && <Failed>{tr(`Incorrect ${label.replace(/:$/, '').toLowerCase()}. Try again.`, `${label.replace(/：$/, '')}不正确，请重试。`)}</Failed>}
       <div className="cred-message">{message}</div>
       <div className="cred-form">
         <Row label={label}><TextField type="password" value={value} onChange={setValue} autoFocus autoComplete="off" aria-label={label} /></Row>
       </div>
+      {unsure && <div className="cred-message secondary">{tr('This OpenSSH is older than 8.5 and passes on what the server says without marking it, so the question may come from the server. Your answer is not remembered. Updating OpenSSH solves this.', '这个 OpenSSH 早于 8.5，会原样转交服务器说的话，所以这可能是服务器在问。输入的内容不会记住。升级 OpenSSH 就不再有这个问题。')}</div>}
     </Dialog>
   );
 }
 
 /** 键盘交互式认证等通用提问；看上去在问密码时遮住输入。 */
-export function InputDialog({ text, pin, close }: Of<'secret'> & DialogProps<{ value: string }>) {
+export function InputDialog({ text, pin, server, close }: Of<'secret'> & DialogProps<{ value: string }>) {
   const [value, setValue] = useState('');
   const visible = /user\s*name|yes\/no/i.test(text) && !/pass/i.test(text);
   return (
     <Dialog title={pin ? tr('SSH Pin Passphrase', 'SSH PIN') : tr('SSH Keyboard Interactive', 'SSH 键盘交互')} width={460} onOk={() => close({ value })}>
+      {server && <div className="cred-message secondary">{tr('The SSH server asks:', 'SSH 服务器在问：')}</div>}
       <div className="cred-message selectable">{pin ? tr(`PIN for "${pin}":`, `“${pin}”的 PIN：`) : text}</div>
       <TextField type={visible ? 'text' : 'password'} value={value} onChange={setValue} autoFocus autoComplete="off" aria-label={text} style={{ width: '100%' }} />
     </Dialog>

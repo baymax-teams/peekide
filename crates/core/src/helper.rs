@@ -2,6 +2,7 @@
 //!
 //! 应用可执行文件自身兼任 helper：git 启动它时，[`maybe_run_helper`] 在 GUI 初始化之前
 //! 识别出 helper 模式，通过 127.0.0.1 上带随机令牌的一次性 TCP 连接把请求转给主进程。
+use crate::askpass::Asker;
 use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use once_cell::sync::OnceCell;
@@ -35,6 +36,8 @@ struct Request {
     session: String,
     /// askpass 的提示语，或编辑器要打开的文件绝对路径。
     value: String,
+    #[serde(default)]
+    asker: Asker,
 }
 #[derive(Serialize, Deserialize, Debug)]
 struct Response {
@@ -150,7 +153,7 @@ impl Helper {
 
 async fn handle(eng: &Arc<Engine>, q: Request) -> Response {
     let res: Result<String> = match q.kind.as_str() {
-        "askpass" => crate::askpass::answer(eng, &q.session, &q.value).await,
+        "askpass" => crate::askpass::answer(eng, &q.session, q.asker, &q.value).await,
         "editor" => {
             let h = eng.helper.editors.lock().get(&q.session).cloned();
             match h {
@@ -177,7 +180,7 @@ pub fn maybe_run_helper() {
         std::process::exit(crate::relay::main(&args[2..]));
     }
     if crate::gpg::is_gpg_call(&args) {
-        std::process::exit(crate::gpg::main(&args, |prompt| request("askpass", ENV_AUTH, prompt.into())));
+        std::process::exit(crate::gpg::main(&args, |key| request("askpass", ENV_AUTH, key.into(), Asker::Gpg)));
     }
     let editor = args.get(1).map(|a| a == EDITOR_FLAG).unwrap_or(false);
     let askpass = std::env::var_os(ENV_ASKPASS).is_some();
@@ -191,7 +194,7 @@ pub fn maybe_run_helper() {
     } else {
         args.get(1).cloned().unwrap_or_default()
     };
-    let answer = if editor { request("editor", ENV_SESSION, value) } else { request("askpass", ENV_AUTH, value) };
+    let answer = if editor { request("editor", ENV_SESSION, value, Asker::Git) } else { request("askpass", ENV_AUTH, value, Asker::now()) };
     let Some(text) = answer else { std::process::exit(1) };
     if !editor {
         let mut o = std::io::stdout();
@@ -203,8 +206,8 @@ pub fn maybe_run_helper() {
 }
 
 /// 向主进程请求一次；被取消或联系不上时为 None。
-fn request(kind: &str, session: &str, value: String) -> Option<String> {
-    let req = Request { token: std::env::var(ENV_TOKEN).ok()?, kind: kind.into(), session: std::env::var(session).unwrap_or_default(), value };
+fn request(kind: &str, session: &str, value: String, asker: Asker) -> Option<String> {
+    let req = Request { token: std::env::var(ENV_TOKEN).ok()?, kind: kind.into(), session: std::env::var(session).unwrap_or_default(), value, asker };
     let mut s = std::net::TcpStream::connect(std::env::var(ENV_ADDR).ok()?).ok()?;
     let mut line = serde_json::to_string(&req).ok()?;
     line.push('\n');

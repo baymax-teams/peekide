@@ -364,6 +364,37 @@ pub fn process_path(pid: u32) -> Option<String> {
     Some(std::fs::read_link(format!("/proc/{pid}/exe")).ok()?.to_string_lossy().into_owned())
 }
 
+/// 启动本进程的那个程序。
+pub fn parent_path() -> Option<PathBuf> {
+    #[cfg(unix)]
+    let pid = std::os::unix::process::parent_id();
+    #[cfg(windows)]
+    let pid = parent_id(std::process::id())?;
+    process_path(pid).map(PathBuf::from)
+}
+#[cfg(windows)]
+fn parent_id(pid: u32) -> Option<u32> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE {
+            return None;
+        }
+        let snap = OwnedHandle::from_raw_handle(snap);
+        let mut p: PROCESSENTRY32W = std::mem::zeroed();
+        p.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut more = Process32FirstW(snap.as_raw_handle(), &mut p);
+        while more != 0 {
+            if p.th32ProcessID == pid {
+                return Some(p.th32ParentProcessID);
+            }
+            more = Process32NextW(snap.as_raw_handle(), &mut p);
+        }
+        None
+    }
+}
+
 /// 进程占用的物理内存，字节。
 #[cfg(windows)]
 pub fn process_memory(pid: u32) -> Option<u64> {

@@ -104,7 +104,7 @@ pub fn main(args: &[String], ask: impl Fn(&str) -> Option<String>) -> i32 {
     if signing && cannot_ask(&done.err) {
         let key = args.last().map(String::as_str).unwrap_or_default();
         for _ in 0..3 {
-            let Some(phrase) = ask(&format!("Enter passphrase for GPG key {key}")) else { break };
+            let Some(phrase) = ask(key) else { break };
             // 口令与待签名内容都走标准输入：gpg 只取第一行作口令，不会出现在命令行里。
             let input = [phrase.as_bytes(), b"\n", &data].concat();
             match run(&program, &[status, &["--batch", "--pinentry-mode", "loopback", "--passphrase-fd", "0"]].concat(), args, input) {

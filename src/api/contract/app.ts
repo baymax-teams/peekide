@@ -206,10 +206,10 @@ export interface CredentialsRequest {
 
 export type Interaction =
   | { id: string; kind: 'credentials'; payload: CredentialsRequest }
-  | { id: string; kind: 'passphrase'; payload: { key: string; failed: boolean; gpg?: boolean } }
-  | { id: string; kind: 'sshPassword'; payload: { target: string; failed: boolean } }
+  | { id: string; kind: 'passphrase'; payload: { key: string; failed: boolean; gpg?: boolean; /** 旧版 ssh 分不清是不是服务器在冒充，不能记住。 */ unsure?: boolean } }
+  | { id: string; kind: 'sshPassword'; payload: { target: string; failed: boolean; unsure?: boolean } }
   | { id: string; kind: 'hostKey'; payload: { text: string } }
-  | { id: string; kind: 'secret'; payload: { text: string; /** 索取 PIN 时为令牌名称。 */ pin?: string } }
+  | { id: string; kind: 'secret'; payload: { text: string; /** 索取 PIN 时为令牌名称。 */ pin?: string; /** 可能是服务器写的话。 */ server?: boolean } }
   | { id: string; kind: 'commitMessage'; payload: { root: Root; message: string; purpose: 'reword' | 'squash' | 'other' } };
 
 export interface AppCommands {

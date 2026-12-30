@@ -17,6 +17,7 @@ function open(i: Interaction): Promise<unknown> {
         message: i.payload.gpg ? tr(`Enter passphrase for GPG key ${i.payload.key}`, `输入 GPG 密钥 ${i.payload.key} 的口令`) : tr(`Enter passphrase for private key ${displayPath(i.payload.key)}`, `输入私钥 ${displayPath(i.payload.key)} 的口令`),
         label: tr('Passphrase:', '口令：'),
         failed: i.payload.failed,
+        unsure: i.payload.unsure,
       });
     case 'sshPassword':
       return openDialog(SecretDialog, {
@@ -24,6 +25,7 @@ function open(i: Interaction): Promise<unknown> {
         message: tr(`Password for ${i.payload.target}`, `${i.payload.target} 的密码`),
         label: tr('Password:', '密码：'),
         failed: i.payload.failed,
+        unsure: i.payload.unsure,
       });
     case 'hostKey': return openDialog(HostKeyDialog, i.payload);
     case 'secret': return openDialog(InputDialog, i.payload);
