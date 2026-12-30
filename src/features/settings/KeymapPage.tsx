@@ -21,7 +21,7 @@ const groupOf = (a: Action): string => {
   if (a.context) {
     const places: Record<string, string> = {
       commit: tr('Commit', '提交'), commitTree: tr('Commit', '提交'), commitMessage: tr('Commit', '提交'), rewriteTodo: tr('Interactive Rebase', '交互式变基'), diff: tr('Diff', '差异'), merge: tr('Merge', '合并'), branches: tr('Branches', '分支'), shelf: tr('Shelf', '搁置'),
-      log: tr('Log', '日志'), fileHistory: tr('File History', '文件历史'), selectionHistory: tr('File History', '文件历史'), fileEditor: tr('Editor', '编辑器'), editor: tr('Editor', '编辑器'), filesTree: tr('Files', '文件'), debugVariables: tr('Debug', '调试'),
+      log: tr('Log', '日志'), fileHistory: tr('File History', '文件历史'), selectionHistory: tr('File History', '文件历史'), fileEditor: tr('Editor', '编辑器'), editor: tr('Editor', '编辑器'), filesTree: tr('Files', '文件'), list: tr('Lists and Trees', '列表与树'), push: tr('Push', '推送'), debugVariables: tr('Debug', '调试'),
     };
     return places[a.context.split('.')[0]] ?? tr('Other', '其他');
   }

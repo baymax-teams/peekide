@@ -1,5 +1,6 @@
 /** 变量树的共用部分：按需读取展开的内容、怎么显示、能做什么。变量窗口和“求值”窗口都用它。 */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { shortcutText } from '@/actions/registry';
 import { rpc, toRpcError } from '@/api/client';
 import type { DebugAt } from '@/api/contract';
 import { tr } from '@/i18n';
@@ -117,11 +118,11 @@ export function varMenu(n: VarNode, evaluate: (expression: string) => void, edit
   return [
     { text: tr('Evaluate Expression…', '求值表达式…'), icon: 'evaluate', disabled: !n.path, run: () => evaluate(n.path!) },
     ...(n.v.table ? [{ text: tr('View as Table…', '看成表格…'), run: () => void showTable(n.v.path) }] : []),
-    { text: tr('Set Value…', '修改值…'), icon: 'edit', shortcut: 'F2', disabled: !n.v.set, run: () => void edit(n) },
+    { text: tr('Set Value…', '修改值…'), icon: 'edit', shortcut: shortcutText('list.edit'), disabled: !n.v.set, run: () => void edit(n) },
     { text: tr('Copy Value', '复制值'), icon: 'copy', run: () => services.copyToClipboard(n.v.value) },
     { text: tr('Copy Name', '复制名称'), run: () => services.copyToClipboard(n.v.name) },
     '-',
-    n.watch === undefined ? { text: tr('Add to Watches', '加入监视'), disabled: !n.path, run: () => addWatch(n.path!) } : { text: tr('Remove Watch', '移除监视'), run: () => removeWatch(n.watch!) },
+    n.watch === undefined ? { text: tr('Add to Watches', '加入监视'), disabled: !n.path, run: () => addWatch(n.path!) } : { text: tr('Remove Watch', '移除监视'), shortcut: shortcutText('list.delete'), run: () => removeWatch(n.watch!) },
   ];
 }
 

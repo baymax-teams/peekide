@@ -1,5 +1,6 @@
 /** “求值”窗口：看一个表达式在程序停下的地方是什么值，对象可以展开，改一改再求。 */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { pressed } from '@/actions/listKeys';
 import { rpc } from '@/api/client';
 import type { DebugAt, DebugVar } from '@/api/contract';
 import { tr } from '@/i18n';
@@ -94,7 +95,7 @@ function EvaluateDialog({ initial, start, close }: DialogProps<void> & { initial
               roots={roots} state={state} view={varView} defaultExpanded={false} multi={false} searchText={(n) => n.v.name} ariaLabel={tr('Result', '结果')}
               onActivate={(n) => !n.v.ref && !!n.v.set && (void edit(n), true)}
               onKeyDown={(e, [n]) => {
-                if (e.key !== 'F2' || !n?.v.set) return;
+                if (!pressed(e, 'list.edit') || !n?.v.set) return;
                 void edit(n);
                 e.preventDefault();
               }}

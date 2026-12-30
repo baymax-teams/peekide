@@ -93,7 +93,8 @@ test('只有一层的目录并成一行：包名用点，新建进最里面；�
     await page.locator('[data-tool-window=files]').getByRole('button', { name: 'View Options' }).click();
     await page.getByRole('menuitemcheckbox', { name: 'Compact Middle Folders' }).click();
     await row('com').waitFor();
-    assert.deepEqual(await names(), ['docs', 'src', 'main', 'java', 'com', 'shop', 'web', 'api', 'A.java', 'C.java', 'x.txt']);
+    // 各目录分别读回来，刚删的文件所在的那一层可能晚一点。
+    await until(async () => JSON.stringify(await names()) === JSON.stringify(['docs', 'src', 'main', 'java', 'com', 'shop', 'web', 'api', 'A.java', 'C.java', 'x.txt']), 'one row for each folder');
   }));
 
 test('改名：打开着的文件保存后换到新名字，Git 视为改名', () =>
@@ -116,6 +117,30 @@ test('改名：打开着的文件保存后换到新名字，Git 视为改名', (
     await until(async () => (await tabs()).join().includes('bill.txt') && !(await tabs()).join().includes('order.txt'), 'tab follows');
     assert.equal(fs.readFileSync(path.join(dir, 'src/bill.txt'), 'utf8'), '1\n2\n3\n4');
     assert.match(git(dir, 'status', '--porcelain'), /^RM? +src\/order\.txt -> src\/bill\.txt/);
+  }));
+
+test('改键之后项目树跟着变，菜单上写的也是新的键', () =>
+  withTree('树 改键', { 'src/x.txt': 'x\n', 'a.txt': 'a\n', 'b.txt': 'b\n' }, async ({ page, row, fill, has }) => {
+    const name = await page.evaluate(async () => ((await import('/src/platform.ts')).isMac ? 'keymap.mac' : 'keymap.win'));
+    const keymap = (v) => page.evaluate(async ([n, v]) => (await import('/src/state/settings.ts')).setUiState(n, v), [name, v]);
+    await keymap(JSON.stringify({ custom: true, map: { 'list.edit': ['F8'], 'list.delete': [] } }));
+    await row('a.txt').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Rename…' }).getByText('F8').waitFor();
+    assert.equal(await page.getByRole('menuitem', { name: 'Delete…' }).locator('.menu-shortcut').count(), 0);
+    await page.keyboard.press('Escape');
+    await row('a.txt').click();
+    await page.keyboard.press('F2');
+    await page.keyboard.press('Delete');
+    await page.waitForTimeout(300);
+    assert.equal(await dialog(page).count(), 0, '原来的键不再有用');
+    await page.keyboard.press('F8');
+    await fill('c.txt');
+    await until(() => has('c.txt') && !has('a.txt'), 'renamed');
+    await keymap(undefined);
+    await row('b.txt').click();
+    await page.keyboard.press('Delete');
+    await dialog(page).getByText('b.txt').first().waitFor();
+    await page.keyboard.press('Escape');
   }));
 
 test('复制粘贴、剪切粘贴、拖动、删除到回收站', () =>

@@ -1,7 +1,8 @@
 /** 文件工具窗口：项目文件树，以及 “Show Repository at Revision” 打开的只读树。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { eventShortcut, shortcutText } from '@/actions/registry';
+import { pressed } from '@/actions/listKeys';
+import { shortcutText } from '@/actions/registry';
 import { on, rpc } from '@/api/client';
 import type { FileId, FileStatus, Hash, Root } from '@/api/contract';
 import { currentFile } from '@/app/actions/git';
@@ -12,7 +13,7 @@ import { ToolWindowActions } from '@/app/toolWindowContext';
 import { hasService } from '@/app/serviceUtil';
 import { without } from '@/host';
 import { tr } from '@/i18n';
-import { isMac, isWindows } from '@/platform';
+import { isWindows } from '@/platform';
 import { services } from '@/services';
 import { fileKey, useChanges } from '@/state/changes';
 import { activateToolWindow, useLayout } from '@/state/layout';
@@ -299,7 +300,7 @@ function ProjectTree({ active }: { active: boolean }) {
     const java = javaPackage(dir.path) !== null && (['class', 'interface', 'enum', 'record'] as const).map((k) => ({ text: { class: tr('Java Class', 'Java 类'), interface: tr('Java Interface', 'Java 接口'), enum: tr('Java Enum', 'Java 枚举'), record: 'Java Record' }[k], icon: fileIcon('A.java'), run: () => newJava(dir, k) }));
     return {
       text: tr('New', '新建'), icon: 'add',
-      submenu: [{ text: tr('File', '文件'), icon: fileIcon('a.txt'), shortcut: isMac ? '⌘N' : 'Alt+Insert', run: () => newFile(dir, false) }, { text: tr('Directory', '目录'), icon: 'folder', run: () => newFile(dir, true) }, ...(java ? ['-' as const, ...java] : [])],
+      submenu: [{ text: tr('File', '文件'), icon: fileIcon('a.txt'), shortcut: shortcutText('files.new'), run: () => newFile(dir, false) }, { text: tr('Directory', '目录'), icon: 'folder', run: () => newFile(dir, true) }, ...(java ? ['-' as const, ...java] : [])],
     };
   };
   const menu = (nodes: FileNode[]): MenuEntry[] => {
@@ -316,14 +317,14 @@ function ProjectTree({ active }: { active: boolean }) {
       single && newMenu(n),
       single && '-',
       ...fileMenuParts(nodes.filter(real).map(itemOf), 'tree'),
-      { text: tr('Open', '打开'), icon: 'edit', shortcut: 'F4', disabled: !nodes.some(canOpen), run: () => nodes.filter(canOpen).forEach(open) },
+      { text: tr('Open', '打开'), icon: 'edit', shortcut: shortcutText('list.open'), disabled: !nodes.some(canOpen), run: () => nodes.filter(canOpen).forEach(open) },
       !without('desktop') && { text: tr('Open in External Editor', '在外部编辑器中打开'), disabled: !single || !canOpen(n), run: () => services.openExternal(fileOf(n)) },
       '-',
-      { text: tr('Cut', '剪切'), icon: 'cut', shortcut: isMac ? '⌘X' : 'Ctrl+X', disabled: !items.length, run: () => copyItems(items, true) },
-      { text: tr('Copy', '复制'), icon: 'copy', shortcut: isMac ? '⌘C' : 'Ctrl+C', disabled: !items.length, run: () => copyItems(items, false) },
-      { text: tr('Paste', '粘贴'), icon: 'paste', shortcut: isMac ? '⌘V' : 'Ctrl+V', disabled: !single || !clipboard.items.length, run: () => paste(directoryOf(n)) },
-      { text: tr('Rename…', '重命名…'), shortcut: 'F2', disabled: items.length !== 1, run: () => renameItem(items[0]) },
-      { text: tr('Delete…', '删除…'), icon: 'delete', shortcut: isMac ? '⌫' : 'Delete', disabled: !items.length, run: () => deleteItems(items) },
+      { text: tr('Cut', '剪切'), icon: 'cut', shortcut: shortcutText('files.cut'), disabled: !items.length, run: () => copyItems(items, true) },
+      { text: tr('Copy', '复制'), icon: 'copy', shortcut: shortcutText('files.copy'), disabled: !items.length, run: () => copyItems(items, false) },
+      { text: tr('Paste', '粘贴'), icon: 'paste', shortcut: shortcutText('files.paste'), disabled: !single || !clipboard.items.length, run: () => paste(directoryOf(n)) },
+      { text: tr('Rename…', '重命名…'), shortcut: shortcutText('list.edit'), disabled: items.length !== 1, run: () => renameItem(items[0]) },
+      { text: tr('Delete…', '删除…'), icon: 'delete', shortcut: shortcutText('list.delete'), disabled: !items.length, run: () => deleteItems(items) },
       '-',
       !without('desktop') && { text: revealText(), disabled: !single, run: () => guard(rpc('app.revealInFileManager', { path: abs })) },
       hasService('openTerminal') && { text: tr('Open in Terminal', '在终端中打开'), icon: 'terminal', disabled: !single, run: () => services.openTerminal(isDirectory(n) ? abs : joinPath(n.root, parentOf(n.path))) },
@@ -376,18 +377,15 @@ function ProjectTree({ active }: { active: boolean }) {
         onSelectionChange={(nodes) => useTreeTarget.setState({ target: toTarget(nodes) })}
         onKeyDown={(e, nodes) => {
           const items = nodes.filter((n) => real(n) && n.path).map(itemOf);
-          const mod = (isMac ? e.metaKey : e.ctrlKey) && !e.altKey && !e.shiftKey;
           const first = nodes.find(real) ?? roots[0];
           const run = ((): (() => unknown) | null => {
-            // Ctrl+F4 关标签、Alt+F4 关窗口，不能当成打开。
-            if (eventShortcut(e.nativeEvent) === 'F4') return () => nodes.filter(canOpen).forEach(open);
-            if ((e.key === 'F2' && !mod) || (e.key === 'F6' && e.shiftKey)) return items.length === 1 ? () => renameItem(items[0]) : null;
-            if (e.key === 'Delete' || (isMac && e.key === 'Backspace')) return items.length ? () => deleteItems(items) : null;
-            if ((isMac ? mod && e.key === 'n' : e.altKey && e.key === 'Insert') && first) return () => newFile(directoryOf(first), false);
-            if (!mod) return null;
-            const k = e.key.toLowerCase();
-            if (k === 'c' || k === 'x') return items.length ? () => copyItems(items, k === 'x') : null;
-            return k === 'v' && first ? () => paste(directoryOf(first)) : null;
+            if (pressed(e, 'list.open')) return () => nodes.filter(canOpen).forEach(open);
+            if (pressed(e, 'list.edit')) return items.length === 1 ? () => renameItem(items[0]) : null;
+            if (pressed(e, 'list.delete')) return items.length ? () => deleteItems(items) : null;
+            if (pressed(e, 'files.new')) return first ? () => newFile(directoryOf(first), false) : null;
+            const cut = pressed(e, 'files.cut');
+            if (cut || pressed(e, 'files.copy')) return items.length ? () => copyItems(items, cut) : null;
+            return pressed(e, 'files.paste') && first ? () => paste(directoryOf(first)) : null;
           })();
           if (!run) return;
           e.preventDefault();
@@ -440,7 +438,7 @@ function RevisionTreeView({ tree: { root, hash, title, source, state }, active }
         return true;
       }}
       onKeyDown={(e, [n]) => {
-        if (eventShortcut(e.nativeEvent) !== 'F4' || !n || !canOpen(n)) return;
+        if (!pressed(e, 'list.open') || !n || !canOpen(n)) return;
         e.preventDefault();
         editSource(n);
       }}
@@ -448,7 +446,7 @@ function RevisionTreeView({ tree: { root, hash, title, source, state }, active }
         if (!n || !real(n)) return;
         openMenuAt({ left: x, right: x, top: y, bottom: y }, [
           { text: tr('Show File at Revision', '显示修订处的文件'), disabled: !canOpen(n), run: () => openAt(n) },
-          { text: tr('Edit Source', '编辑源文件'), icon: 'edit', shortcut: 'F4', disabled: !canOpen(n), run: () => editSource(n) },
+          { text: tr('Edit Source', '编辑源文件'), icon: 'edit', shortcut: shortcutText('list.open'), disabled: !canOpen(n), run: () => editSource(n) },
           { text: tr('Compare with Local', '与本地比较'), icon: 'diff', disabled: !canOpen(n) && !isDirectory(n), run: () => (isDirectory(n) ? openDirectoryCompare(fileOf(n), hash, revText(hash)) : services.openDiff(requestOf([againstLocal(fileOf(n), hash, n.path, revText(hash))]))) },
           '-',
           { text: tr('Copy Path From Repository Root', '复制相对仓库根的路径'), icon: 'copy', disabled: !n.path, run: () => void services.copyToClipboard(n.path) },

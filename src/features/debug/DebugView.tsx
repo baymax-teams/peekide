@@ -1,5 +1,6 @@
 /** “调试”工具窗口：调用栈、变量与监视、控制按钮、程序的控制台。 */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { pressed } from '@/actions/listKeys';
 import { rpc } from '@/api/client';
 import type { DebugAt, DebugFrame, DebugSession, DebugThread, DebugVar, RunSession } from '@/api/contract';
 import { useTabActive } from '@/app/toolWindowContext';
@@ -207,8 +208,8 @@ function Variables() {
           }}
           onKeyDown={(e, [n]) => {
             if (!n) return;
-            if (e.key === 'F2' && n.v.set) void editValue(n);
-            else if (e.key === 'Delete' && n.watch !== undefined) removeWatch(n.watch);
+            if (pressed(e, 'list.edit') && n.v.set) void editValue(n);
+            else if (pressed(e, 'list.delete') && n.watch !== undefined) removeWatch(n.watch);
             else return;
             e.preventDefault();
           }}

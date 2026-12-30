@@ -1,11 +1,12 @@
 /** Git 工具窗口中的“工作树”标签。 */
 import { useMemo, useState } from 'react';
+import { pressed } from '@/actions/listKeys';
+import { shortcutText } from '@/actions/registry';
 import { rpc } from '@/api/client';
 import type { Worktree } from '@/api/contract';
 import { displayPath } from '@/app/paths';
 import { useAppWindows } from '@/app/window';
 import { tr } from '@/i18n';
-import { isMac } from '@/platform';
 import { notifyError } from '@/state/notifications';
 import { reloadRepos, useProject } from '@/state/project';
 import { EmptyState, Icon, Toolbar, openExternal, openMenuAt } from '@/ui';
@@ -69,13 +70,13 @@ export function WorktreesTab() {
           selection={selection}
           onSelectionChange={setSelection}
           onActivate={open}
-          onKeyDown={(e) => (e.key === 'Delete' || (isMac && e.key === 'Backspace')) && remove()}
+          onKeyDown={(e) => pressed(e, 'list.delete') && remove()}
           onContextMenu={(e) => {
             if (e.row !== null && !selectedRows(selection).includes(e.row)) setSelection(selectRow(e.row));
             openMenuAt({ left: e.x, top: e.y, right: e.x, bottom: e.y }, () => [
               { text: tr('Open', '打开'), disabled: !canOpen, run: () => void open() },
               '-',
-              { text: tr('Delete…', '删除…'), icon: 'delete', disabled: !canDelete, run: () => void remove() },
+              { text: tr('Delete…', '删除…'), icon: 'delete', shortcut: shortcutText('list.delete'), disabled: !canDelete, run: () => void remove() },
               // 目录已经被人直接删掉的，git 里还留着登记。
               { text: tr('Clean Up Missing Worktrees', '清理目录已不在的工作树'), disabled: !items.some((w) => w.prunable), run: () => void rpc('worktree.prune', { root: repo.root }).catch((x) => notifyError(tr('Could Not Clean Up', '清理失败'), x)) },
             ]);

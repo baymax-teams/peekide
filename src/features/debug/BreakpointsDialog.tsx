@@ -1,5 +1,6 @@
 /** 编辑单个断点、查看全部断点与异常断点、附加到进程。 */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { pressed } from '@/actions/listKeys';
 import { rpc, toRpcError } from '@/api/client';
 import type { BreakpointState, DebugLanguage, ExceptionPoint } from '@/api/contract';
 import { tr } from '@/i18n';
@@ -118,7 +119,7 @@ function AllDialog() {
                 return true;
               }}
               onKeyDown={(e) => {
-                if (e.key !== 'Delete' || !picked) return;
+                if (!pressed(e, 'list.delete') || !picked) return;
                 e.preventDefault();
                 void removePoints([picked]);
               }}

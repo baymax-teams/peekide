@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { pressed } from '@/actions/listKeys';
 import { isTauri, rpc, toRpcError } from '@/api/client';
 import type { GitInfo } from '@/api/contract';
 import { pickDirectory, pickFile } from '@/app/pickers';
@@ -225,7 +226,7 @@ export function MappingsPage() {
         aria-label={tr('Directory Mappings', '目录映射')}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') move(e.key === 'ArrowDown' ? 1 : -1);
-          else if ((e.key === 'Delete' || e.key === 'Backspace') && registered) remove();
+          else if (pressed(e, 'list.delete') && registered) remove();
           else return;
           e.preventDefault();
         }}

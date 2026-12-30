@@ -4,10 +4,10 @@
  * 默认不显示，在 设置 → 系统 → 打开另一个项目时 里选。
  */
 import { create } from 'zustand';
+import { pressed } from '@/actions/listKeys';
 import { on, rpc } from '@/api/client';
 import { without } from '@/host';
 import { tr } from '@/i18n';
-import { isMac } from '@/platform';
 import { notifyError } from '@/state/notifications';
 import { closeParked, isParked, useProject } from '@/state/project';
 import { settled } from '@/state/settled';
@@ -132,7 +132,7 @@ export function ProjectTabs() {
             onAuxClick={(e) => e.button === 1 && guard(close(i))}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') guard(openProjectPath(i.path, 'this'));
-              else if (e.key === 'Delete' || (isMac && e.key === 'Backspace')) guard(close(i));
+              else if (pressed(e, 'list.delete')) guard(close(i));
               else return;
               e.preventDefault();
             }}

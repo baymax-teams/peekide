@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { pressed } from '@/actions/listKeys';
+import { shortcutText } from '@/actions/registry';
 import { getAction, runAction } from '@/actions/registry';
 import { rpc } from '@/api/client';
 import type { RecentProject, Settings } from '@/api/contract';
@@ -107,7 +109,7 @@ function Projects() {
     !without('desktop') && { text: revealText(), disabled: list.length !== 1 || !list[0].exists, run: async () => void (await rpc('app.revealInFileManager', { path: list[0].path })) },
     { text: tr('Copy Path', '复制路径'), icon: 'copy', run: () => services.copyToClipboard(list.map((r) => r.path).join('\n')) },
     '-',
-    { text: tr('Remove from Recent Projects…', '从最近的项目中移除…'), shortcut: isMac ? '⌫' : 'Delete', run: () => remove(list) },
+    { text: tr('Remove from Recent Projects…', '从最近的项目中移除…'), shortcut: shortcutText('list.delete'), run: () => remove(list) },
   ];
 
   return (
@@ -136,7 +138,7 @@ function Projects() {
         onRowClick={(i, e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !(e.target as Element).closest('button')) void open([shown[i]]); }}
         onActivate={(i, via) => via === 'keyboard' && void open(selected().length ? selected() : [shown[i]])}
         onKeyDown={(e) => {
-          if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+          if (!pressed(e, 'list.delete')) return;
           e.preventDefault();
           void remove(selected());
         }}

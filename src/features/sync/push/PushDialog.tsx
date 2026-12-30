@@ -1,6 +1,7 @@
 /** Push 对话框。只负责收集推送参数，关闭后由 run.ts 在后台执行。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { pressed } from '@/actions/listKeys';
 import type { LogCommit } from '@/api/contract';
 import { hasService } from '@/app/serviceUtil';
 import { tr } from '@/i18n';
@@ -100,9 +101,10 @@ export function PushDialog({ close, model, afterCommit }: PushDialogProps) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return;
-    if (e.key === 'F2' && !(e.target as Element).closest('input')) {
+    const all = pressed(e, 'push.editAll');
+    if ((all || pressed(e, 'list.edit')) && !(e.target as Element).closest('input')) {
       e.preventDefault();
-      model.edit(e.altKey ? rows.map((r) => r.root) : [rows[0].root]);
+      model.edit(all ? rows.map((r) => r.root) : [rows[0].root]);
       return;
     }
     keys.current?.(e);

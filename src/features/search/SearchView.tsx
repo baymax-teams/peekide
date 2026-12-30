@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { EditorView } from '@codemirror/view';
-import { eventShortcut } from '@/actions/registry';
+import { pressed } from '@/actions/listKeys';
+import { shortcutText } from '@/actions/registry';
 import { rpc } from '@/api/client';
 import type { FileId, SearchMatch, SearchResult } from '@/api/contract';
 import { useTabActive } from '@/app/toolWindowContext';
@@ -118,9 +119,9 @@ export function SearchView() {
     [replacing],
   );
   const menu = (nodes: Node[]): MenuEntry[] => [
-    { text: tr('Open', '打开'), icon: 'edit', shortcut: 'F4', run: () => nodes.forEach((n) => open(n)) },
+    { text: tr('Open', '打开'), icon: 'edit', shortcut: shortcutText('list.open'), run: () => nodes.forEach((n) => open(n)) },
     replacing && { text: tr('Replace', '替换'), icon: 'replace', run: () => replace(groups(nodes), nodes.length > 1) },
-    { text: tr('Remove From Results', '从结果中移除'), shortcut: 'Delete', run: () => drop(nodes) },
+    { text: tr('Remove From Results', '从结果中移除'), shortcut: shortcutText('list.delete'), run: () => drop(nodes) },
     '-',
     { text: tr('Copy Path', '复制路径'), icon: 'copy', run: () => services.copyToClipboard(groups(nodes).map((g) => g.file.path).join('\n')) },
     { text: tr('Copy Line', '复制所在行'), disabled: !nodes.some((n) => n.match), run: () => services.copyToClipboard(nodes.flatMap((n) => n.match ?? []).map((m) => m.text).join('\n')) },
@@ -203,8 +204,8 @@ export function SearchView() {
             onSelectionChange={(l) => setCurrent(l[l.length - 1] ?? null)}
             onActivate={(n) => (n.match ? (open(n), true) : false)}
             onKeyDown={(e, nodes) => {
-              if (eventShortcut(e.nativeEvent) === 'F4') nodes.forEach((n) => open(n));
-              else if (e.key === 'Delete' || e.key === 'Backspace') drop(nodes);
+              if (pressed(e, 'list.open')) nodes.forEach((n) => open(n));
+              else if (pressed(e, 'list.delete')) drop(nodes);
               else return;
               e.preventDefault();
             }}

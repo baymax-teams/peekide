@@ -45,6 +45,7 @@ const IN_BROWSER: Record<string, Shortcut | undefined> = {
   'git.update': { mac: 'Mod+Alt+T', win: 'Ctrl+Alt+T' },
   'tab.close': { mac: 'Ctrl+W', win: 'Alt+Shift+W' },
   'merge.switchPane': undefined,
+  'files.new': { mac: 'Ctrl+N', win: 'Alt+Insert' },
 };
 const inBrowser = (a: Action): Action => (host && a.id in IN_BROWSER ? { ...a, shortcut: IN_BROWSER[a.id] } : a);
 
@@ -119,6 +120,8 @@ function keyName(e: KeyboardEvent): string {
   const c = e.code;
   if (/^Key[A-Z]$/.test(c)) return c.slice(3);
   if (/^Digit\d$/.test(c)) return c.slice(5);
+  // 数字锁定关着时，小键盘上的是 Delete、Insert、方向键这些。
+  if (/^Numpad(\d|Decimal)$/.test(c) && e.key.length > 1) return e.key.replace('Arrow', '');
   if (/^Numpad\d$/.test(c)) return c.slice(6);
   if (/^Arrow/.test(c)) return c.slice(5);
   if (c === 'NumpadEnter') return 'Enter';

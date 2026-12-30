@@ -1,6 +1,8 @@
 /** Push 对话框左侧：仓库（来源 → 远程 : 目标）与待推提交。 */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, Ref } from 'react';
+import { pressed } from '@/actions/listKeys';
+import { shortcutText } from '@/actions/registry';
 import { rpc } from '@/api/client';
 import type { LogCommit, Root } from '@/api/contract';
 import { hasService } from '@/app/serviceUtil';
@@ -219,9 +221,10 @@ export function PushTree({ model, state, multi, onSelect, handleRef }: PushTreeP
     return own.length ? own : [rows[0]?.root];
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>, selected: PushNode[]) => {
-    if (e.key === 'F2') {
+    const all = pressed(e, 'push.editAll');
+    if (all || pressed(e, 'list.edit')) {
       e.preventDefault();
-      model.edit(e.altKey ? rows.map((r) => r.root) : targets(selected).slice(0, 1));
+      model.edit(all ? rows.map((r) => r.root) : targets(selected).slice(0, 1));
     } else if (e.key === 'Enter') {
       // 交给对话框的默认按钮（见 data-dialog-enter），不展开折叠。
       e.preventDefault();
@@ -242,7 +245,7 @@ export function PushTree({ model, state, multi, onSelect, handleRef }: PushTreeP
         { text: tr('Create Patch…', '创建补丁…'), icon: 'patch', disabled: !hasService('createPatch'), run: () => services.createPatch({ kind: 'commits', commits: commits.map((c) => ({ root: c.root, hash: c.hash })) }, `${commits[0].hash.slice(0, 8)}.patch`) },
       ]);
     } else if (node.type === 'repo') {
-      openMenuAt(rect, [{ text: tr('Edit Target', '编辑目标'), shortcut: 'F2', disabled: !node.row.target, run: () => model.edit([root]) }]);
+      openMenuAt(rect, [{ text: tr('Edit Target', '编辑目标'), shortcut: shortcutText('list.edit'), disabled: !node.row.target, run: () => model.edit([root]) }]);
     }
   };
 

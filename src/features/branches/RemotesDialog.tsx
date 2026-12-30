@@ -1,5 +1,6 @@
 /** Git 远程：列表、增删改与连通性检查。 */
 import { useMemo, useState } from 'react';
+import { pressed } from '@/actions/listKeys';
 import { rpc, toRpcError } from '@/api/client';
 import type { Remote, RepoInfo, Root } from '@/api/contract';
 import { tr } from '@/i18n';
@@ -188,8 +189,8 @@ function RemotesDialog({ root, close }: { root?: Root } & DialogProps<void>) {
           onSelectionChange={setSelection}
           onActivate={(i) => edit(rows[i])}
           onKeyDown={(e) => {
-            if (e.key === 'Delete' || e.key === 'Backspace') remove();
-            else if (e.key === 'Insert') add();
+            if (pressed(e, 'list.delete')) remove();
+            else if (pressed(e, 'list.add')) add();
           }}
           ariaLabel={tr('Git Remotes', 'Git 远程')}
           empty={tr('No remotes', '没有远程')}
