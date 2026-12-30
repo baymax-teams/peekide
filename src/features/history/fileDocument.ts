@@ -27,6 +27,14 @@ const unsaved = (file: FileId) => `unsaved:${fileKey(file)}`;
 export const isDirty = (s: DocState) => !!s.disk && s.text !== s.disk.text;
 export const isEditable = (p: ContentPayload) => p.exists && !p.binary && !p.tooLarge && !p.lossy && !p.submoduleCommit && !p.isSymlink;
 
+/** 变化的路径里有没有这个文件：可能是它自己，也可能是它所在的目录。大小写、组合字符的写法可能与打开时不同。 */
+export function touches(paths: readonly string[] | null | undefined, path: string): boolean {
+  if (!paths) return true;
+  const plain = (p: string) => p.normalize('NFC').toLowerCase();
+  const own = plain(path);
+  return paths.some((p) => own === plain(p) || own.startsWith(`${plain(p).replace(/\/$/, '')}/`));
+}
+
 export class FileDocument {
   readonly use: UseBoundStore<StoreApi<DocState>> = create<DocState>(() => ({ disk: null, text: '', error: null, conflict: null, loads: 0 }));
   private saving: Promise<boolean> | null = null;
@@ -50,10 +58,12 @@ export class FileDocument {
     };
     this.off = [
       on('repo.changed', (e) => {
-        if (e.root === file.root && e.kinds.some((k) => k === 'worktree' || k === 'head' || k === 'state')) later();
+        if (e.root !== file.root) return;
+        // 换分支等操作改了哪些文件不一定说得全，那时都重读。
+        if (e.kinds.some((k) => k === 'head' || k === 'state') || (e.kinds.includes('worktree') && touches(e.paths, file.path))) later();
       }),
       on('files.changed', (e) => {
-        if (e.root === file.root && (!e.paths || e.paths.includes(file.path))) later();
+        if (e.root === file.root && touches(e.paths, file.path)) later();
       }),
     ];
     // 被忽略的文件（.env、日志）改了不会有通知，回到窗口时重新读一次。

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { on, rpc, toRpcError } from '@/api/client';
 import type { ChangeHunk, FileId, LineFragment } from '@/api/contract';
+import { useTabActive } from '@/app/toolWindowContext';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { fileKey, useChanges } from '@/state/changes';
@@ -56,7 +57,13 @@ export function useLineStatus(doc: FileDocument): LineStatusOptions | undefined 
   const [words, setWords] = useUiState('lst.highlightWords', true);
   const versioned = useProject((s) => plainRoot(s.project) !== file.root);
   const tracked = useTracked(file) && versioned && !!disk && isEditable(disk) && disk.size <= STATUS_LIMIT;
-  const lists = useChanges((s) => s.snapshot?.changelists);
+  // 没显示的标签先不查，切过去时再查；否则外面每改一个文件，开着的标签就各启动几次 git。
+  const shown = useTabActive();
+  const latest = useChanges((s) => s.snapshot?.changelists);
+  const seen = useRef(latest);
+  if (shown) seen.current = latest;
+  const lists = seen.current;
+  const changed = useMemo(() => !!lists?.some((l) => l.changes.some((c) => fileKey(c) === fileKey(file))), [lists, file]);
   const [base, setBase] = useState<Base | null>(null);
   const [hunks, setHunks] = useState<{ list: ChangeHunk[]; workHash: string } | null>(null);
   const [status, setStatus] = useState<{ ranges: LineStatusRange[]; baseText: string }>({ ranges: NONE, baseText: '' });
@@ -97,7 +104,9 @@ export function useLineStatus(doc: FileDocument): LineStatusOptions | undefined 
 
   // ── 各块所属的 changelist ──
   useEffect(() => {
-    if (!partial || !tracked) return setHunks(null);
+    // 不在改动名单里的文件没有块可分。
+    if (!partial || !tracked || !changed) return setHunks(null);
+    if (!shown) return;
     let live = true;
     rpc('changes.hunks', { project: currentProject().id, file }).then(
       (r) => live && setHunks({ list: r.hunks, workHash: r.workHash }),
@@ -106,7 +115,7 @@ export function useLineStatus(doc: FileDocument): LineStatusOptions | undefined 
     return () => {
       live = false;
     };
-  }, [doc, partial, tracked, lists, loads]);
+  }, [doc, partial, tracked, changed, shown, changed && lists, loads]);
 
   // ── 比较 ──
   const first = useRef(true);

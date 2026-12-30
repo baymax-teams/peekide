@@ -164,9 +164,11 @@ impl Engine {
         if let Some(p) = &paths {
             crate::modules::lang::files_changed(self, root, p);
         }
+        // 界面据此只重读变了的文件；太多时不如全部重读。
+        let few = paths.as_ref().filter(|p| p.len() <= 200).cloned();
         let _ = self.repo_changes.send(RepoChanged { root: root.to_path_buf(), kinds: kinds.to_vec(), paths });
         for p in self.projects_of_root(root) {
-            self.emit("repo.changed", json!({"project": p.id, "root": root, "kinds": kinds}));
+            self.emit("repo.changed", json!({"project": p.id, "root": root, "kinds": kinds, "paths": few}));
         }
     }
 

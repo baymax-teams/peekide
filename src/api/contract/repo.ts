@@ -1,4 +1,4 @@
-import type { Hash, ProjectId, Root, TaskArg } from './common';
+import type { Hash, ProjectId, RepoPath, Root, TaskArg } from './common';
 
 export type RepoState = 'normal' | 'detached' | 'merging' | 'rebasing' | 'cherryPicking' | 'reverting' | 'bisecting' | 'applying';
 
@@ -124,5 +124,6 @@ export interface RepoCommands {
 
 export interface RepoEvents {
   /** 后端监听到仓库变化（已去抖）。 */
-  'repo.changed': { project: ProjectId; root: Root; kinds: RepoChangeKind[] };
+  /** paths：工作区里变了的文件或目录，`/` 分隔；不知道、或太多时为 null，应当作全都可能变了。 */
+  'repo.changed': { project: ProjectId; root: Root; kinds: RepoChangeKind[]; paths?: RepoPath[] | null };
 }

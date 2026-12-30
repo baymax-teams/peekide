@@ -6,7 +6,7 @@ const confirm = vi.hoisted(() => vi.fn());
 vi.mock('@/ui', () => ({ confirm }));
 const [notify, removeNotification] = vi.hoisted(() => [vi.fn(), vi.fn()]);
 vi.mock('@/state/notifications', () => ({ notify, notifyError: vi.fn(), removeNotification }));
-const { closeDocument, keepDocument, openDocument, ownDocument, saveAllDocuments, saveLeaving, settleDocument } = await import('./fileDocument');
+const { closeDocument, keepDocument, openDocument, ownDocument, saveAllDocuments, saveLeaving, settleDocument, touches } = await import('./fileDocument');
 
 const file = { root: '/r', path: 'f' };
 let disk = '';
@@ -32,6 +32,17 @@ const open = async () => {
   await vi.waitFor(() => expect(d.state.disk).not.toBeNull());
   return d;
 };
+
+it('变化的路径里有没有这个文件：自己、所在目录、大小写不同；不知道时当作有', () => {
+  expect(touches(null, 'src/A.java')).toBe(true);
+  expect(touches(undefined, 'src/A.java')).toBe(true);
+  expect(touches(['src/B.java', 'src/A.java.bak', 'sr'], 'src/A.java')).toBe(false);
+  expect(touches(['x', 'src/a.java'], 'src/A.java')).toBe(true);
+  expect(touches(['src'], 'src/A.java')).toBe(true);
+  expect(touches(['src/'], 'src/A.java')).toBe(true);
+  expect(touches(['caf\u0065\u0301.txt'], 'caf\u00e9.txt')).toBe(true);
+  expect(touches([], 'src/A.java')).toBe(false);
+});
 
 it('关闭标签时，保存期间继续输入的内容也写入磁盘', async () => {
   const d = await open();
