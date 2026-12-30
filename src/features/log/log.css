@@ -406,8 +406,8 @@
   padding: 0 6px;
   color: var(--fg);
   font: inherit;
-  background: var(--bg-input);
-  border: 1px solid var(--border-input);
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
   border-radius: 4px;
   outline: none;
 }
@@ -427,7 +427,7 @@
   flex: 1 1 auto;
   height: calc(100% - 26px);
   min-height: 120px;
-  border: 1px solid var(--border-input);
+  border: 1px solid var(--input-border);
   border-radius: 4px;
 }
 .log-path-status {
