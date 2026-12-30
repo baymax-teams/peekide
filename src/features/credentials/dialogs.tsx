@@ -112,7 +112,7 @@ export function SecretDialog({ title, message, label, failed, unsure, close }: S
       <div className="cred-form">
         <Row label={label}><TextField type="password" value={value} onChange={setValue} autoFocus autoComplete="off" aria-label={label} /></Row>
       </div>
-      {unsure && <div className="cred-message secondary">{tr('This OpenSSH is older than 8.5 and passes on what the server says without marking it, so the question may come from the server. Your answer is not remembered. Updating OpenSSH solves this.', '这个 OpenSSH 早于 8.5，会原样转交服务器说的话，所以这可能是服务器在问。输入的内容不会记住。升级 OpenSSH 就不再有这个问题。')}</div>}
+      {unsure && <div className="cred-hint secondary">{tr('This OpenSSH is older than 8.5 and passes on what the server says without marking it, so the question may come from the server. Your answer is not remembered. Updating OpenSSH solves this.', '这个 OpenSSH 早于 8.5，会原样转交服务器说的话，所以这可能是服务器在问。输入的内容不会记住。升级 OpenSSH 就不再有这个问题。')}</div>}
     </Dialog>
   );
 }
