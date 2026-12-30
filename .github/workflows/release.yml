@@ -2,7 +2,7 @@ name: PeekIDE Release
 
 # 推送 v 开头的标签：五个平台各自打包，全部成功后建立一份草稿发布。
 # 草稿里先没有 macOS 的文件和更新清单：苹果的证书在一台 Mac 上，私钥不能导出，要有人在那里签名并公证。
-# 接着运行 scripts/sign-macos.mjs，它会触发 release-macos.yml 核对并补齐，之后再手动公开。
+# 接着运行 scripts/sign-macos.mjs，它会在那台 Mac 上签名（sign-macos.yml），再触发 release-macos.yml 核对并补齐，之后再手动公开。
 # 手动运行：只打包，安装包留在本次运行的产物里，不建立发布。
 #
 # 需要的仓库密钥（与 src-tauri/tauri.conf.json 里的 pubkey 是一对，丢了就无法再给已安装的用户推送更新）：
@@ -25,6 +25,8 @@ env:
 jobs:
   check:
     name: Version
+    # 只有仓库变量 RELEASE_ACTOR 写的账号能发布，别人推标签、手动运行都不做；后面几步都依赖它。
+    if: github.triggering_actor == vars.RELEASE_ACTOR
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

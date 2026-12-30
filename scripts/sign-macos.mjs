@@ -1,14 +1,17 @@
 /**
  * macOS 安装包的签名与公证，在自己的电脑上运行（要有 gh、ssh、tar）：
- *   node scripts/sign-macos.mjs start v0.6.0    取回流水线编译的安装包，传到 Mac，准备到输密码那一步
- *   （按提示连上 Mac，输一次钥匙串密码）
+ *   node scripts/sign-macos.mjs sign v0.6.0     一次做完：取回流水线编译的安装包，传到 Mac，签名、公证，传到草稿发布
+ *
+ * 密码在仓库的机密变量里，只有流水线拿得到，所以把那台 Mac 临时登记成仓库的运行机器，只接签名这一个任务（sign-macos.yml），做完就注销。
+ * 这条路走不通时，改由人输一次密码：
+ *   node scripts/sign-macos.mjs start v0.6.0    准备到输密码那一步，按提示连上 Mac 输入
  *   node scripts/sign-macos.mjs finish v0.6.0   取回签好的，核对后传到草稿发布，再让流水线补上更新签名与清单
  *
  * Mac 由环境变量 PEEKIDE_SIGN_HOST 指定（ssh 的主机名），工作目录为 PEEKIDE_SIGN_DIR；
  * 证书是哪一张写在那台 Mac 的 <工作目录>/identity.json，见 sign-macos.py。加 --rehearse 只演练，不用证书。
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,14 +26,15 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const rehearse = args.includes('--rehearse');
 const [cmd, tag] = args.filter((a) => !a.startsWith('--'));
-if (!['start', 'finish'].includes(cmd) || !/^v\d+\.\d+\.\d+$/.test(tag ?? '') || !HOST) {
-  console.error('usage: PEEKIDE_SIGN_HOST=<ssh host> node scripts/sign-macos.mjs start|finish v1.2.3 [--rehearse]');
+if (!['sign', 'start', 'finish'].includes(cmd) || !/^v\d+\.\d+\.\d+$/.test(tag ?? '') || !HOST || (cmd === 'sign' && rehearse)) {
+  console.error('usage: PEEKIDE_SIGN_HOST=<ssh host> node scripts/sign-macos.mjs sign v1.2.3, or start|finish v1.2.3 [--rehearse]');
   process.exit(2);
 }
 const local = path.join(os.tmpdir(), `peekide-sign-${tag}`);
 const remote = `${DIR}/${tag}`;
 
 const gh = (...a) => execFileSync('gh', [...a, '-R', REPO], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+const api = (what, ...a) => execFileSync('gh', ['api', `repos/${REPO}/${what}`, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const ssh = (script) => execFileSync('ssh', ['-o', 'BatchMode=yes', HOST, script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const sha = (f) => createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 /** 经由 tar 传一批文件：一条连接，路径不会被两边的系统各自解释。 */
@@ -48,7 +52,9 @@ function copy(from, to) {
 }
 const overSsh = (script) => ['ssh', ['-o', 'BatchMode=yes', HOST, script]];
 
-async function start() {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function prepare() {
   const run = JSON.parse(gh('run', 'list', '--workflow', 'release.yml', '--branch', tag, '--limit', '1', '--json', 'databaseId,status'))[0];
   if (!run) throw new Error(`没有 ${tag} 的发布流水线`);
   fs.rmSync(local, { recursive: true, force: true });
@@ -64,6 +70,58 @@ async function start() {
   console.log(`传到 ${HOST}…`);
   const list = [...files, 'SHA256SUMS', 'sign-macos.py'];
   await copy(['tar', ['-c', '-C', local, ...list]], overSsh(`rm -rf ${remote} && mkdir -p ${remote} && tar -x -C ${remote}`));
+}
+
+/** 一次性的运行机器：名字随机，只接一个任务，做完 GitHub 就自动注销它。返回收尾用的函数。 */
+async function enlist(label) {
+  const arch = ssh('uname -m') === 'arm64' ? 'arm64' : 'x64';
+  const pack = JSON.parse(api('actions/runners/downloads')).find((d) => d.os === 'osx' && d.architecture === arch);
+  const dir = `${DIR}/runner`;
+  // 版本太旧的会被拒绝，所以每次都对一下；校验和由 GitHub 的接口给出。
+  ssh(`set -e; mkdir -p ${dir}; cd ${dir}; if [ "$(cat version 2>/dev/null)" != ${pack.filename} ]; then echo '下载 GitHub 的运行程序…' >&2; find . -mindepth 1 -delete; curl -fL --retry 5 -C - -sS -o r.tgz ${pack.download_url}; echo '${pack.sha256_checksum}  r.tgz' | shasum -a 256 -c - >&2; tar -xzf r.tgz; rm r.tgz; echo ${pack.filename} > version; fi`);
+  const { runner, encoded_jit_config: config } = JSON.parse(api('actions/runners/generate-jitconfig', '-X', 'POST', '-f', `name=${label}`, '-F', 'runner_group_id=1', '-f', `labels[]=${label}`, '-f', 'work_folder=_work'));
+  const leave = () => {
+    spawnSync('gh', ['api', '-X', 'DELETE', `repos/${REPO}/actions/runners/${runner.id}`], { stdio: 'ignore' });
+    spawnSync('ssh', ['-o', 'BatchMode=yes', HOST, `cd ${dir} && [ -f pid ] && kill $(cat pid) 2>/dev/null; rm -rf ${dir}/pid ${dir}/_work`], { stdio: 'ignore' });
+    const left = JSON.parse(api('actions/runners')).total_count;
+    console.log(left ? `注意：仓库里还登记着 ${left} 台机器，请到设置里看一眼` : `${HOST} 已注销`);
+  };
+  try {
+    // 登记用的凭据经标准输入传过去，不出现在命令行里。
+    const r = spawnSync('ssh', ['-o', 'BatchMode=yes', HOST, `cd ${dir} && IFS= read -r ACTIONS_RUNNER_INPUT_JITCONFIG && export ACTIONS_RUNNER_INPUT_JITCONFIG && { nohup ./run.sh > runner.log 2>&1 < /dev/null & echo $! > pid; }`], { input: `${config}\n`, stdio: ['pipe', 'inherit', 'inherit'] });
+    if (r.status) throw new Error('运行程序没有启动');
+  } catch (e) {
+    leave();
+    throw e;
+  }
+  return leave;
+}
+
+async function sign() {
+  await prepare();
+  const label = `peekide-sign-${randomBytes(6).toString('hex')}`;
+  console.log(`把 ${HOST} 临时登记成仓库的运行机器：${label}`);
+  const leave = await enlist(label);
+  try {
+    const before = Date.now() - 60_000;
+    gh('workflow', 'run', 'sign-macos.yml', '--ref', tag, '-f', `tag=${tag}`, '-f', `runner=${label}`);
+    console.log('签名与公证，通常几分钟…');
+    for (const end = Date.now() + 90 * 60_000; ; await sleep(10_000)) {
+      if (Date.now() > end) throw new Error('等了 90 分钟还没有做完');
+      if (ssh(`cd ${remote} && [ -f DONE ] || [ -f FAILED ] && echo over || true`)) break;
+      const run = JSON.parse(gh('run', 'list', '--workflow', 'sign-macos.yml', '--limit', '1', '--json', 'databaseId,status,conclusion,createdAt'))[0];
+      if (run?.status === 'completed' && run.conclusion !== 'success' && Date.parse(run.createdAt) > before) throw new Error(`流水线 ${run.databaseId} 没有做完：${run.conclusion}`);
+    }
+    // 让运行程序把结果报给 GitHub 再收尾。
+    await sleep(5000);
+  } finally {
+    leave();
+  }
+  await finish();
+}
+
+async function start() {
+  await prepare();
   const how = rehearse ? '--rehearse' : '--identity ../identity.json';
   // 解锁只对同一个会话有效，所以整件事都在一个 screen 里做；做完会话留着，好让人看到结果。
   ssh(`screen -S ${SESSION} -X quit >/dev/null 2>&1; cd ${remote} && screen -dmS ${SESSION} zsh -c '/usr/bin/python3 -I sign-macos.py ${how} .; echo; echo 可以关掉这个窗口了; exec zsh'`);
@@ -96,7 +154,7 @@ async function finish() {
 }
 
 if (spawnSync('gh', ['--version'], { stdio: 'ignore' }).status !== 0) throw new Error('需要 gh');
-await (cmd === 'start' ? start() : finish()).catch((e) => {
+await { sign, start, finish }[cmd]().catch((e) => {
   console.error(e.message);
   process.exit(1);
 });

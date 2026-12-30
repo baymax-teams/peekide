@@ -1,7 +1,7 @@
 #!/usr/bin/python3 -I
 """在 Mac 上给安装包（.dmg）签名并公证，得到可以直接发布的安装包和更新包。
 
-    sign-macos.py --identity identity.json 目录          正式：中途要输一次钥匙串密码
+    sign-macos.py --identity identity.json 目录          正式：中途要输一次钥匙串密码；流水线里由 PEEKIDE_APPLE_KEY 给出
     sign-macos.py --rehearse 目录                        演练：临时签名，不碰证书，不上传
 
 目录里放流水线编译出来的 .dmg 与 SHA256SUMS；结果写到其中的 signed/，最后留下 DONE 或 FAILED。
@@ -16,6 +16,8 @@ os.umask(0o022)
 os.environ['PATH'] = '/usr/bin:/bin:/usr/sbin:/sbin'
 # 固定用英文输出，下面要按内容判断。
 os.environ['LANG'] = os.environ['LC_ALL'] = 'en_US.UTF-8'
+# 立即从环境里拿掉，后面启动的程序都看不到它。
+SECRET = os.environ.pop('PEEKIDE_APPLE_KEY', None)
 MACHO = {0xfeedface, 0xfeedfacf, 0xcefaedfe, 0xcffaedfe, 0xcafebabe, 0xbebafeca}
 
 
@@ -64,13 +66,28 @@ def digest(p):
 
 
 class Keychain:
-    """专用钥匙串：由人输入密码解锁，用完一定锁上，并从搜索列表里撤下。"""
+    """专用钥匙串：由人输入密码解锁（流水线里由机密变量给出），用完一定锁上，并从搜索列表里撤下。"""
 
     def __init__(self, path):
         self.path = path
 
     def listed(self):
         return shlex.split(run('security', 'list-keychains', '-d', 'user'))
+
+    def unlock(self):
+        if SECRET is not None:
+            # 没有终端时 security 从标准输入读密码；写在参数里的话，别的程序看得到。
+            if sp.run(['security', 'unlock-keychain', self.path], input=(SECRET + '\n').encode(), stdout=sp.DEVNULL, stderr=sp.DEVNULL, start_new_session=True).returncode:
+                raise RuntimeError('没有解锁：PEEKIDE_APPLE_KEY 不对')
+            return
+        print('\n' + '=' * 60 + '\n准备好了。下面请输入签名钥匙串的密码（输入时不显示）：\n' + '=' * 60, flush=True)
+        for left in (2, 1, 0):
+            # 不接管输入输出，密码直接交给系统的 security。
+            if sp.run(['security', 'unlock-keychain', self.path]).returncode == 0:
+                break
+            if not left:
+                raise RuntimeError('没有解锁')
+        leave_window()
 
     @contextlib.contextmanager
     def open(self):
@@ -82,14 +99,7 @@ class Keychain:
                 raise RuntimeError('这个钥匙串正被另一个发布操作使用')
             added = False
             try:
-                print('\n' + '=' * 60 + '\n准备好了。下面请输入签名钥匙串的密码（输入时不显示）：\n' + '=' * 60, flush=True)
-                for left in (2, 1, 0):
-                    # 不接管输入输出，密码直接交给系统的 security。
-                    if sp.run(['security', 'unlock-keychain', self.path]).returncode == 0:
-                        break
-                    if not left:
-                        raise RuntimeError('没有解锁')
-                leave_window()
+                self.unlock()
                 before = self.listed()
                 if self.path not in before:
                     added = True

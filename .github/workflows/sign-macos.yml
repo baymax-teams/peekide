@@ -1,0 +1,38 @@
+name: PeekIDE Sign (macOS)
+
+# 由 scripts/sign-macos.mjs 触发，不要手动运行。
+# 证书的私钥不能导出，只能在那一台 Mac 上签。脚本先把安装包放到那台 Mac 上，再把它临时登记成本仓库的运行机器：
+# 名字是随机的，只接这一个任务，做完自动注销。钥匙串的密码由 GitHub 直接交给这个任务，不写进文件，也不出现在命令行里。
+#
+# 需要的仓库密钥：PEEKIDE_APPLE_KEY。仓库变量 RELEASE_ACTOR 是允许发布的账号。
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the draft release
+        required: true
+      runner:
+        description: Label of the temporary runner
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: sign-macos
+
+jobs:
+  sign:
+    name: Sign and notarize
+    # 只能交给脚本刚登记的那台，不能落到别的机器上。
+    if: github.triggering_actor == vars.RELEASE_ACTOR && startsWith(inputs.runner, 'peekide-sign-')
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    steps:
+      - shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+          PEEKIDE_APPLE_KEY: ${{ secrets.PEEKIDE_APPLE_KEY }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          cd "$HOME/dev/peekide/sign/$TAG"
+          /usr/bin/python3 -I sign-macos.py --identity ../identity.json .

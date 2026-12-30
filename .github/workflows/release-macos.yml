@@ -25,6 +25,7 @@ env:
 jobs:
   verify:
     name: ${{ matrix.name }}
+    if: github.triggering_actor == vars.RELEASE_ACTOR
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     # 草稿只有能写的令牌才看得见。
