@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { remove } from './env.mjs';
 import { action, button, dialog, env, open, settings, setup, shop, shot, teardown, temp, until } from './shell-lib.mjs';
 
 before(setup);
@@ -176,7 +177,7 @@ test('在同一个窗口里换项目：标签、光标、终端都还在；项�
   });
 });
 
-test('关项目标签时旁边那个打不开：留在原处，开着的文件都在；关窗时后台项目不肯走也一样', () => {
+test('关项目标签时有文件不肯关：留在原处，开着的文件都在；关窗时后台项目不肯走也一样', () => {
   const a = put(temp('甲 three'), { 'a.js': '// a\n', 'b.js': '// b\n' });
   const b = put(temp('乙 four'), { 'z.js': '// z\n' });
   return open(async (page) => {
@@ -195,9 +196,19 @@ test('关项目标签时旁边那个打不开：留在原处，开着的文件�
     await show(a, 'a.js');
     await show(a, 'b.js');
     await until(async () => (await tabs(page)).join() === 'a.js,b.js', 'second project');
-    assert.equal(await page.evaluate(async () => (await import('/src/app/projects.ts')).replaceProject('/no/such/project')), false);
-    await page.getByText('Cannot Open Project').first().waitFor();
+    // 换过去之前要关掉 b.js，用户说留下：项目和文件都不动。
+    await page.evaluate(async () => {
+      const { useLayout } = await import('/src/state/layout.ts');
+      useLayout.setState((s) => ({ editors: s.editors.map((e) => ({ ...e, mayClose: async () => false })) }));
+    });
+    await page.locator('.ptabs').getByRole('tab').last().hover();
+    await page.locator('.ptabs').getByRole('tab').last().getByRole('button', { name: 'Close' }).click();
+    await page.waitForTimeout(500);
     assert.deepEqual([await project(page), await tabs(page)], [path.basename(a), ['a.js', 'b.js']]);
+    await page.evaluate(async () => {
+      const { useLayout } = await import('/src/state/layout.ts');
+      useLayout.setState((s) => ({ editors: s.editors.map((e) => ({ ...e, mayClose: undefined })) }));
+    });
     const close = () => page.evaluate(async () => {
       const { mayCloseParked, confirmLeave } = await import('/src/app/projects.ts');
       return (await mayCloseParked()) && (await confirmLeave('window'));
@@ -207,6 +218,32 @@ test('关项目标签时旁边那个打不开：留在原处，开着的文件�
     await page.evaluate(() => (window.stay = false));
     assert.equal(await close(), true);
   });
+});
+
+test('关掉当前的标签：旁边那个的目录已经没了就换再旁边的，都没了就只关掉这个', () => {
+  const [a, b, c] = ['甲 five', '乙 six', '丙 seven'].map((n) => put(temp(n), { 'a.js': '// a\n' }));
+  return open(async (page) => {
+    await env().rpc('app.patchSettings', { patch: { ui: { 'doNotAsk.openProject': 'tabs' } } });
+    for (const p of [a, b, c, a]) {
+      await openPath(page, p);
+      await until(async () => (await project(page)) === path.basename(p), p);
+    }
+    const strip = page.locator('.ptabs').getByRole('tab');
+    const shut = async () => {
+      await strip.first().hover();
+      await strip.first().getByRole('button', { name: 'Close' }).click();
+    };
+    assert.equal(await strip.count(), 3);
+    remove(b);
+    await shut();
+    await until(async () => (await project(page)) === path.basename(c), 'the next one that can be opened');
+    assert.equal(await strip.count(), 2);
+    // 只剩一个打不开的：关掉就回到欢迎页。
+    await strip.last().hover();
+    await strip.last().getByRole('button', { name: 'Close' }).click();
+    await page.locator('.welcome').waitFor();
+    assert.equal(await project(page), undefined);
+  }).finally(() => env().rpc('app.patchSettings', { patch: { ui: { 'doNotAsk.openProject': null, 'shell.projectTabs': null } } }));
 });
 
 const nav = (page) => dialog(page).getByRole('treeitem').allInnerTexts().then((l) => l.map((t) => t.trim()));

@@ -21,8 +21,10 @@
 }
 
 .review-head {
-  gap: 8px;
+  gap: 4px 8px;
+  flex-wrap: wrap;
   border-top: 1px solid var(--separator);
+  white-space: nowrap;
 }
 
 .review-rounds {

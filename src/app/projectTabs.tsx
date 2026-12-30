@@ -17,7 +17,7 @@ import { IconButton, confirm, cx, openMenuAt, tip } from '@/ui';
 import { runActionLater } from './actions/util';
 import { Avatar } from './Avatar';
 import { displayPath, samePath } from './paths';
-import { OPEN_WHERE, closeCurrentProject, openProjectPath, reloadRecent, replaceProject, useOpening, useRecent } from './projects';
+import { OPEN_WHERE, openProjectPath, reloadRecent, replaceProject, useOpening, useRecent } from './projects';
 import { keepParkedTabs, mayDropTabs } from './tabs';
 import { openWindow, setWindowProject } from './window';
 import './projectTabs.css';
@@ -63,9 +63,11 @@ async function close(i: Item): Promise<boolean> {
   const at = items.findIndex((x) => x.id === i.id);
   const rest = items.filter((x) => x.id !== i.id);
   if (current()?.id === i.id) {
-    const next = rest[Math.min(at, rest.length - 1)];
-    if (next) await replaceProject(next.path);
-    else await closeCurrentProject();
+    // 右边的先来，再是左边由近到远；目录已经没了的不算。
+    const near = [...rest.slice(at), ...rest.slice(0, at).reverse()];
+    await reloadRecent().catch(() => {});
+    const gone = useRecent.getState().items.filter((r) => !r.exists);
+    await replaceProject(near.map((x) => x.path).filter((p) => !gone.some((r) => samePath(r.path, p))));
     if (current()?.id === i.id) return false;
     set(rest);
     return true;

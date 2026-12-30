@@ -140,8 +140,8 @@ async function leave(): Promise<boolean> {
 }
 
 /** 在当前窗口打开。新项目准备好之前界面不动，打不开就留在原处，标签也都还在。closing：原来的那个不要了，连同它的程序、终端一起关掉。 */
-async function openHere(path: string, closing = false): Promise<boolean> {
-  if (useOpening.getState().path) return false;
+async function openHere(path: string, closing = false): Promise<'opened' | 'stayed' | 'failed'> {
+  if (useOpening.getState().path) return 'stayed';
   const from = useProject.getState().project;
   const keep = !!from && !closing && keepsOthers();
   useOpening.setState({ path });
@@ -149,7 +149,7 @@ async function openHere(path: string, closing = false): Promise<boolean> {
   try {
     if (from && !closing) {
       resume = await holdTabs();
-      if (!(await askLeave('switch'))) return resume(), false;
+      if (!(await askLeave('switch'))) return resume(), 'stayed';
     }
     const away = parkedProjects().find((p) => samePath(p.path, path));
     let next: NextProject;
@@ -161,23 +161,23 @@ async function openHere(path: string, closing = false): Promise<boolean> {
       resume();
       await cannotOpen(path, e);
       if (!from) await setWindowProject(null);
-      return false;
+      return 'failed';
     }
     // 要关掉现在这个的：旁边那个确实打得开了才问、才关标签、停程序。
     if (from && closing) {
       resume = await holdTabs();
-      if (!(await askLeave('project'))) return resume(), giveUp(), false;
+      if (!(await askLeave('project'))) return resume(), giveUp(), 'stayed';
     }
-    if (from && !keep && !(await closeAllEditors())) return resume(), giveUp(), false;
+    if (from && !keep && !(await closeAllEditors())) return resume(), giveUp(), 'stayed';
     if (from) await recallPanels();
     const back = swapProject(next, keep);
     if (from && closing) void finishProject(from.id).catch(() => {});
     else if (from && !keep) void rpc('project.close', { project: from.id, keepTerminals: true }).catch(() => {});
     await entered(next.project, back);
-    return true;
+    return 'opened';
   } catch (e) {
     notifyError(tr('Cannot Open Project', '无法打开项目'), e);
-    return false;
+    return 'stayed';
   } finally {
     useOpening.setState({ path: null });
   }
@@ -196,8 +196,11 @@ async function cannotOpen(path: string, e: unknown) {
   if (err.canceled && getSettings().ui[LAST_PROJECT] === path) setUiState(LAST_PROJECT, undefined);
 }
 
-/** 关掉当前项目，直接换到旁边那个，不经过欢迎页。 */
-export const replaceProject = (path: string) => openHere(path, true);
+/** 关掉当前项目，直接换到另一个，不经过欢迎页：依次试，打不开就试下一个；都打不开时只关掉当前的。 */
+export async function replaceProject(paths: readonly string[]): Promise<void> {
+  for (const p of paths) if ((await openHere(p, true)) !== 'failed') return;
+  await closeCurrentProject();
+}
 
 /** 关窗口之前：后台的项目里有没存下来的编辑、用户要留下时返回 false。这时什么都还没关。 */
 export async function mayCloseParked(): Promise<boolean> {
@@ -251,7 +254,7 @@ export async function openProjectPath(path: string, where?: 'this' | 'new'): Pro
     await openWindow(path);
     return true;
   }
-  return openHere(path);
+  return (await openHere(path)) === 'opened';
 }
 
 /** 关闭项目并回到欢迎页。 */
