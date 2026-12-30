@@ -185,9 +185,7 @@ impl Session {
                     let me = self.clone();
                     tokio::spawn(async move {
                         if let Err(e) = me.join(&url, name).await {
-                            if e.code != "debuggeeGone" {
-                                me.base.say(&e.message);
-                            }
+                            me.base.complain(&e);
                         }
                     });
                 }
@@ -203,16 +201,22 @@ impl Session {
         tokio::spawn(self.clone().pump(t.clone(), events));
         // 不等断开，进程退出时就会一直挂着。
         let _ = cdp.call("NodeRuntime.notifyWhenWaitingForDisconnect", json!({"enabled": true})).await;
+        let ready = self.prepare(&t).await;
+        self.base.connected();
+        self.base.changed();
+        // 进程正等着这一句才开始执行，断点设不上也要放它走。
+        cdp.call("Runtime.runIfWaitingForDebugger", json!({})).await?;
+        ready.map(|_| cdp)
+    }
+
+    async fn prepare(&self, t: &Arc<Target>) -> Result<()> {
+        let cdp = &t.cdp;
         cdp.call("Debugger.enable", json!({})).await?;
         cdp.call("Debugger.setBlackboxPatterns", json!({"patterns": LIBRARY})).await?;
         // 有 source map 的脚本在执行第一行之前先停一下，好把断点换算过去。很旧的 Node 没有这个功能。
         let _ = cdp.call("Debugger.setInstrumentationBreakpoint", json!({"instrumentation": "beforeScriptWithSourceMapExecution"})).await;
         let _ = cdp.call("Runtime.addBinding", json!({"name": TELL})).await;
-        self.sync_target(&t).await?;
-        self.base.connected();
-        self.base.changed();
-        cdp.call("Runtime.runIfWaitingForDebugger", json!({})).await?;
-        Ok(cdp)
+        self.sync_target(t).await
     }
 
     async fn pump(self: Arc<Self>, t: Arc<Target>, mut events: Events) {
@@ -239,10 +243,8 @@ impl Session {
                     let (me, t) = (self.clone(), t.clone());
                     tokio::spawn(async move {
                         if let Err(e) = me.paused(&t, p).await {
-                            if e.code != "debuggeeGone" {
-                                me.base.say(&e.message);
-                                let _ = t.cdp.call("Debugger.resume", json!({})).await;
-                            }
+                            me.base.complain(&e);
+                            let _ = t.cdp.call("Debugger.resume", json!({})).await;
                         }
                     });
                 }

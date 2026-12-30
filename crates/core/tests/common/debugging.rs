@@ -73,6 +73,33 @@ impl D {
         let s = self.wait("stop", async || Some(self.session().await).filter(|s| s["stop"]["seq"].as_u64().is_some_and(|q| q > after))).await;
         At { d: self, s: s["id"].as_str().unwrap().into(), seq: s["stop"]["seq"].as_u64().unwrap(), thread: s["stop"]["thread"].clone(), reason: s["stop"]["reason"].clone(), frame: 0 }
     }
+    /// 停在循环里的断点上，换去别的项目：程序要接着跑；换回来断点又管用；真的关掉项目时不能让它停在那里。
+    /// 程序每转一圈往 `ticks.txt` 里写一个字。
+    pub async fn leave_and_return(&self) {
+        let ticks = || std::fs::read_to_string(self.dir.join("ticks.txt")).map_or(0, |t| t.len());
+        let runs_on = async |why: &str| {
+            let (from, end) = (ticks(), Instant::now() + Duration::from_secs(20));
+            while ticks() < from + 5 {
+                assert!(Instant::now() < end, "{why}: {from} → {}", ticks());
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        let back = || assert_eq!(self.env.eng.register_project(&self.dir, vec![]).id, self.id);
+        let a = self.stopped(0).await;
+        self.env.ok("project.close", json!({"project": self.id, "keepTerminals": true})).await;
+        a.resume().await;
+        runs_on("换走之后").await;
+        back();
+        let b = self.stopped(a.seq).await;
+        assert_eq!(b.reason["kind"], "breakpoint");
+        self.env.ok("project.close", json!({"project": self.id})).await;
+        runs_on("关掉之后").await;
+        back();
+        self.stopped(b.seq).await;
+        assert!(!self.output().await.contains("Unknown project"), "{}", self.output().await);
+        let run = self.env.ok("run.list", json!({"project": self.id})).await["sessions"].as_array().unwrap().last().unwrap()["id"].clone();
+        self.env.ok("run.stop", json!({"session": run, "force": true})).await;
+    }
     pub async fn ended(&self) {
         self.wait("end", async || (self.session().await["phase"] == "ended").then_some(())).await;
     }

@@ -408,10 +408,11 @@ fn on_destroyed(app: &AppHandle, label: &str) {
     state.files.lock().unwrap().remove(label);
     state.loose.lock().unwrap().take_if(|l| l == label);
     let gone = state.projects.lock().unwrap().remove(label).into_iter().chain(state.parked.lock().unwrap().remove(label).into_iter().flatten()).collect::<Vec<_>>();
+    let panel = label.starts_with(PANEL);
     for p in gone {
         let eng = app.state::<Core>().0.clone();
         tauri::async_runtime::spawn(async move {
-            let _ = peekide_core::rpc::rpc(&eng, "project.close", json!({ "project": p.id })).await;
+            let _ = peekide_core::rpc::rpc(&eng, "project.close", json!({ "project": p.id, "panel": panel })).await;
         });
     }
     let _ = app.emit("windows-changed", ());

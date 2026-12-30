@@ -42,6 +42,8 @@ pub struct ProjectInfo {
 struct ProjectState {
     /// 打开次数：同一目录可在多个窗口打开，全部关闭后才真正释放。
     opens: Mutex<usize>,
+    /// 最近一次关闭时说的：是换去别的项目（留着终端），还是真的关掉。
+    keep: Mutex<bool>,
     scan: Mutex<Discovered>,
     /// 扫描与落库需串行，否则慢的旧扫描会覆盖新结果。
     lock: tokio::sync::Mutex<()>,
@@ -106,6 +108,9 @@ struct CloseArgs {
     project: String,
     #[serde(default)]
     keep_terminals: bool,
+    /// 关的是一个独立窗口。终端留不留由主窗口说了算，它不发表意见。
+    #[serde(default)]
+    panel: bool,
 }
 #[derive(Serialize, Deserialize, Default)]
 struct Tabs {
@@ -148,7 +153,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
         "project.enclosing" => rpc::ok(enclosing(eng, &args::<PathArgs>(a)?.path)),
         "project.close" => {
             let a: CloseArgs = args(a)?;
-            close(eng, &a.project, a.keep_terminals).await?;
+            close(eng, &a.project, (!a.panel).then_some(a.keep_terminals)).await?;
             Ok(Value::Null)
         }
         // 编辑区里开着哪些文件：换走再换回来、重开应用时照原样打开。
@@ -287,10 +292,14 @@ pub fn enclosing(eng: &Engine, file: &Path) -> Value {
     }
 }
 
-async fn close(eng: &Arc<Engine>, id: &str, keep_terminals: bool) -> Result<()> {
+async fn close(eng: &Arc<Engine>, id: &str, keep: Option<bool>) -> Result<()> {
     // 窗口关闭可能重复触发，已不存在时视为成功。
     let Ok(p) = eng.project(id) else { return Ok(()) };
     let st = p.state.get::<ProjectState>();
+    if let Some(k) = keep {
+        *st.keep.lock() = k;
+    }
+    let keep = *st.keep.lock();
     let left = {
         let mut n = st.opens.lock();
         *n = n.saturating_sub(1);
@@ -299,8 +308,9 @@ async fn close(eng: &Arc<Engine>, id: &str, keep_terminals: bool) -> Result<()> 
     if left == 0 {
         eng.projects.write().remove(id);
         // 在同一个窗口里换去别的项目：里面的程序接着跑，换回来再接上。
-        if !keep_terminals {
+        if !keep {
             crate::modules::terminal::close(eng, Some(id));
+            crate::modules::debug::project_closed(eng, id).await;
         }
         crate::modules::lang::close_project(eng, id).await;
         watch::sync(eng).await;

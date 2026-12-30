@@ -444,6 +444,17 @@ pub fn ended(eng: &Engine, run: &str) -> Option<i32> {
     })
 }
 /// 应用退出：附加上去的程序恢复运行。
+/// 项目关掉了，不会马上回来：停在断点上的放它继续，附加的断开，免得别人在用的程序一直卡着。
+pub async fn project_closed(eng: &Engine, project: &str) {
+    for s in session::of_project(eng, project) {
+        if s.base().run.is_none() {
+            let _ = s.detach().await;
+        } else if s.base().phase() == session::Phase::Suspended {
+            let _ = s.resume().await;
+        }
+    }
+}
+
 pub async fn shutdown(eng: &Engine) {
     let all: Vec<_> = eng.state.get::<session::Sessions>().0.lock().iter().filter(|s| s.base().phase() != Phase::Ended).cloned().collect();
     // 每个最多等两秒，几个一起断开。

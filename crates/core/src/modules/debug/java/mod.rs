@@ -173,9 +173,9 @@ impl Session {
                 }
                 let _g = me.handling.lock().await;
                 if let Err(e) = me.handle(&jvm, policy, list, thread).await {
-                    if e.code != "debuggeeGone" {
-                        me.base.say(&e.message);
-                    }
+                    me.base.complain(&e);
+                    // 没有停下来给人看，就不能让它一直挂着。
+                    let _ = me.release(&jvm, policy, thread).await;
                 }
             });
         }

@@ -330,9 +330,10 @@ impl Session {
                     let (me, c) = (self.clone(), c.clone());
                     tokio::spawn(async move {
                         if let Err(e) = me.stopped(&c, &b).await {
-                            if e.code != "debuggeeGone" {
-                                me.base.say(&e.message);
-                            }
+                            me.base.complain(&e);
+                            // 没有停下来给人看，就不能让它一直挂着。
+                            let tid = c.st.lock().stopped.take().or(b["threadId"].as_u64()).unwrap_or(1);
+                            let _ = c.dap.call("continue", json!({"threadId": tid})).await;
                         }
                     });
                 }

@@ -313,3 +313,12 @@ async fn values_as_tables() {
     assert_eq!(a.table("np.zeros((2, 2, 2))", 0, 1).await, "notTable: (2, 2, 2)");
     a.resume().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn runs_on_while_its_project_is_away() {
+    let d = project().await;
+    std::fs::write(d.dir.join("loop.py"), "import time\nfor i in range(3000):\n    with open('ticks.txt', 'a') as f:\n        f.write('x')  # @tick\n    time.sleep(0.05)\n").unwrap();
+    d.point("loop.py", "tick", json!({})).await;
+    d.start(json!({"name": "loop", "type": "python", "program": "loop.py"})).await;
+    d.leave_and_return().await;
+}

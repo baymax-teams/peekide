@@ -128,6 +128,13 @@ impl Base {
     pub fn project(&self) -> Result<Arc<Project>> {
         self.engine()?.project(&self.project)
     }
+    /// 处理程序的事件时出了错。项目已经不在窗口里（换去了别的项目，程序接着跑）时没有断点可查，不算错：
+    /// 出错的一方要放程序继续，等项目回来断点又会生效。
+    pub fn complain(&self, e: &RpcError) {
+        if e.code != "debuggeeGone" && self.project().is_ok() {
+            self.say(&e.message);
+        }
+    }
     /// 归这种语言管的断点；全部忽略时为空。
     pub fn breakpoints(&self) -> Result<Vec<Breakpoint>> {
         let all = points::get(&*self.project()?);

@@ -365,6 +365,16 @@ async fn stop_detach_and_attach() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 
+    // 换去别的项目之后碰到断点：放过去，不能停在那里没人管。
+    d.start().await;
+    let a = d.stopped("loop", 0).await;
+    d.env.ok("project.close", json!({"project": d.id, "keepTerminals": true})).await;
+    d.env.ok("debug.resume", json!({"session": a.s})).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(d.env.ok("project.open", json!({"path": d.dir})).await["id"], d.id);
+    d.until("the end", |s| s["phase"] == "ended").await;
+    assert!(d.output().await.contains("done 1"), "{}", d.output().await);
+
     // 附加到外面启动的程序：列得出来，停得住，断开后它继续。
     std::fs::write(d.dir.join("src/demo/Main.java"), MAIN.replace("int sum = 0;", "int sum = 0; Thread.sleep(3000);")).unwrap();
     d.compile(&["-g"]);

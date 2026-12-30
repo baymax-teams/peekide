@@ -53,6 +53,22 @@ async fn session_lifecycle() {
     let t = open().await;
     env.ok("terminal.close", json!({"id": t["id"]})).await;
     assert_eq!(env.rpc("terminal.read", json!({"id": t["id"], "from": 0})).await.unwrap_err().code, "notFound");
+    // 项目开在主窗口和一个独立窗口里。主窗口换去别的项目：独立窗口随后关掉，终端要留着；主窗口真的关了，才跟着结束。
+    let again = async || env.ok("project.open", json!({"path": dir})).await;
+    let t = open().await;
+    let write = async || env.rpc("terminal.write", json!({"id": t["id"], "data": "x"})).await;
+    again().await;
+    env.ok("project.close", json!({"project": p, "keepTerminals": true})).await;
+    env.ok("project.close", json!({"project": p, "panel": true})).await;
+    write().await.unwrap();
+    again().await;
+    again().await;
+    env.ok("project.close", json!({"project": p})).await;
+    write().await.unwrap();
+    env.ok("project.close", json!({"project": p, "panel": true})).await;
+    assert_eq!(write().await.unwrap_err().code, "notFound");
+
+    env.ok("project.open", json!({"path": dir})).await;
     let t = open().await;
     env.ok("project.close", json!({"project": p})).await;
     assert_eq!(env.rpc("terminal.write", json!({"id": t["id"], "data": "x"})).await.unwrap_err().code, "notFound");

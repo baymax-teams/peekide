@@ -266,6 +266,25 @@ async fn stop_and_attach() {
     assert_eq!(d.session().await["error"]["code"], "noConnection");
 }
 
+/// 换走期间新起的子进程也要跑起来：它启动时等着调试器放行。
+#[tokio::test(flavor = "multi_thread")]
+async fn runs_on_while_its_project_is_away() {
+    const LOOP: &str = "const fs = require('fs');\nsetInterval(() => {\n  fs.appendFileSync('ticks.txt', 'x'); // @tick\n}, 50);\nlet n = 0;\nsetInterval(() => require('child_process').fork('child.js', [String(n++)]), 1000);\n";
+    let d = D::new(&[("main.js", LOOP), ("child.js", "require('fs').writeFileSync(`child-${process.argv[2]}.txt`, '');\n")]).await;
+    d.point("main.js", "tick", json!({})).await;
+    run(&d, "main.js").await;
+    d.stopped(0).await;
+    let children = || std::fs::read_dir(&d.dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("child-")).count();
+    d.env.ok("project.close", json!({"project": d.id})).await;
+    let (from, end) = (children(), Instant::now() + Duration::from_secs(20));
+    while children() < from + 2 {
+        assert!(Instant::now() < end, "子进程没有跑起来");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    d.env.eng.register_project(&d.dir, vec![]);
+    d.leave_and_return().await;
+}
+
 /// 真实的工具链：用 Vitest 跑本仓库的一条前端用例，断点打在被测的 TypeScript 里。没装依赖时跳过。
 #[tokio::test(flavor = "multi_thread")]
 async fn vitest_in_this_repository() {
