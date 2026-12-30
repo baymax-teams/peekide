@@ -51,6 +51,13 @@ export function configOf(modules: readonly MavenModule[], m: MavenModule, goals:
   };
 }
 
+/** 更新整个工程的依赖。编译一遍，同一工程的模块才能互相找到；后端见到 -U 会忘掉以前解析好的依赖。 */
+export function updateConfig(modules: readonly MavenModule[], m: MavenModule, o: Options, title: string): Omit<RunConfig, 'id'> {
+  const dir = rootOf(modules, m.dir);
+  const top = modules.find((x) => x.dir === dir) ?? m;
+  return { ...configOf(modules, top, ['test-compile'], o), name: `${top.artifactId} [${title}]`, updateSnapshots: true };
+}
+
 export const coordinates = (d: Pick<MavenDependency, 'group' | 'artifact' | 'version'>) => `${d.group}:${d.artifact}:${d.version}`;
 export const asXml = (d: MavenDependency) =>
   `<dependency>\n    <groupId>${d.group}</groupId>\n    <artifactId>${d.artifact}</artifactId>\n    <version>${d.version}</version>\n${d.scope && d.scope !== 'compile' ? `    <scope>${d.scope}</scope>\n` : ''}</dependency>`;

@@ -475,6 +475,9 @@ async fn assemble(eng: &Arc<Engine>, s: &Arc<Session>, ctx: &mut Context<'_>, c:
         Some(debug::Launch::Rust { port, adapter, open }) => return cargo::debug(eng, s, ctx, c, adapter, *port, open, &debugger::scratch(eng, &s.id)?).await,
         _ => {}
     }
+    if let Target::Maven { update_snapshots: true, .. } = &c.target {
+        java::forget(&ctx.eng.data_dir, &ctx.cwd);
+    }
     let Target::Java { main_class, module, .. } = &c.target else { return build::command(ctx, c).await };
     if main_class.trim().is_empty() {
         return Err(build::missing("mainClass"));

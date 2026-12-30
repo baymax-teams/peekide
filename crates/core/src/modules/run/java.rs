@@ -119,6 +119,17 @@ fn newest(dir: &Path) -> u64 {
     ignore::WalkBuilder::new(dir).standard_filters(false).build().flatten().map(|e| modified(e.path())).max().unwrap_or(0)
 }
 
+/// 忘掉 `root` 之下各模块解析好的依赖，下次启动重新解析。快照更新、`settings.xml` 改动不会反映在 pom 里，只能这样。
+pub fn forget(data_dir: &Path, root: &Path) {
+    for f in std::fs::read_dir(data_dir.join("classpath")).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")) {
+        let cached: Cached = util::read_json(&f).ok().flatten().unwrap_or_default();
+        // 第一项总是模块自己的输出目录。
+        if cached.entries.first().is_some_and(|e| e.starts_with(root)) {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+}
+
 /// 自上次编译以来源码有没有变。只看 classpath 里属于本工程的模块。
 fn stale(c: &Cached, m: &Module) -> bool {
     let own = std::iter::once(m.dir.clone()).chain(c.entries.iter().filter(|e| e.starts_with(&m.root) && e.ends_with("target/classes")).filter_map(|e| e.ancestors().nth(2)).map(Path::to_path_buf));
@@ -390,5 +401,23 @@ mod tests {
         assert_eq!(module_of(&at("other"), d.path()), Some(Module { dir: at("other"), root: at("other"), gradle: true }));
         assert_eq!(module_of(d.path(), d.path()), None);
         assert_eq!(poms(&at("shop")).len(), 3);
+    }
+
+    #[test]
+    fn forgets_only_below_the_root() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("classpath");
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = d.path().join("shop");
+        for (name, module) in [("a", root.join("app")), ("b", root.clone()), ("c", d.path().join("shop2"))] {
+            let c = Cached { entries: vec![module.join("target").join("classes")], ..Default::default() };
+            std::fs::write(dir.join(format!("{name}.json")), serde_json::to_vec(&c).unwrap()).unwrap();
+        }
+        std::fs::write(dir.join("d.gradle"), "").unwrap();
+        forget(d.path(), &root);
+        let mut left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        left.sort();
+        assert_eq!(left, ["c.json", "d.gradle"]);
+        forget(&d.path().join("none"), &root);
     }
 }

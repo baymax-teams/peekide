@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { MavenDependency, MavenModule } from '@/api/contract';
-import { asXml, configOf, countConflicts, filterTree, rootOf } from './model';
+import { asXml, configOf, countConflicts, filterTree, rootOf, updateConfig } from './model';
 
 const m = (dir: string, parent?: string): MavenModule => ({ dir, artifactId: dir.split('/').pop() || 'shop', groupId: 'g', version: '1', packaging: 'jar', parent, profiles: [], plugins: [] });
 const dep = (artifact: string, o: Partial<MavenDependency> = {}): MavenDependency => ({ group: 'g', artifact, version: '1', type: 'jar', scope: 'compile', children: [], ...o });
@@ -14,6 +14,12 @@ it('在顶层工程里运行，用 -pl 指定模块', () => {
   const top = [m(''), m('app', '')];
   expect(configOf(top, top[1], ['test'], { ...none, alsoMake: false })).toEqual({ type: 'maven', name: 'app [test]', goals: ['test'], modules: ['app'] });
   expect(rootOf([m('a', 'b'), m('b', 'a')], 'a')).toBeTypeOf('string');
+});
+
+it('更新依赖总是对整个工程，带上 -U', () => {
+  const list = [m('server'), m('server/api', 'server')];
+  const config = updateConfig(list, list[1], { ...none, profiles: ['dev'] }, '更新依赖');
+  expect(config).toEqual({ type: 'maven', name: 'server [更新依赖]', goals: ['test-compile'], cwd: 'server', profiles: ['dev'], updateSnapshots: true });
 });
 
 it('依赖树筛选与片段', () => {

@@ -19,7 +19,7 @@ import { openDialog } from '@/state/dialogs';
 import { settled } from '@/state/settled';
 import { Tree, TreeState } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
-import { PHASES, asXml, configOf, coordinates, countConflicts, filterTree, goalsOf } from './model';
+import { PHASES, asXml, configOf, coordinates, countConflicts, filterTree, goalsOf, updateConfig } from './model';
 import type { Options } from './model';
 import './maven.css';
 
@@ -125,6 +125,7 @@ export function MavenView() {
     },
     [o.profiles.join(), o.skipTests],
   );
+  const update = (m: MavenModule) => void start({ config: updateConfig(useMaven.getState().modules, m, latest.current, tr('update dependencies', '更新依赖')) });
   const goals = picked.filter((n) => n.kind === 'goal');
   // 同一个模块里选了几个，合成一条命令，按生命周期的先后。
   const runPicked = () => {
@@ -162,7 +163,12 @@ export function MavenView() {
           { icon: 'terminal', text: tr('Execute Goal…', '执行目标…'), disabled: !current, run: () => current && void ask(current) },
           { icon: 'showAsTree', text: tr('Show Dependencies…', '查看依赖…'), disabled: !current, run: () => current && void openDialog(DependencyDialog, { module: current, options: o }) },
           '-',
-          { icon: 'refresh', text: tr('Reload', '重新读取'), run: () => void load() },
+          {
+            icon: 'download', text: tr('Update Dependencies', '更新依赖'), disabled: !current || o.offline, run: () => current && update(current),
+            description: o.offline
+              ? tr('Not available while Offline is selected.', '勾选了“离线”，不能更新。')
+              : tr('Checks the repositories for newer snapshots and missing packages, and compiles. Changes to pom.xml are picked up without this.', '联网检查有没有更新的快照版本、缺少的包，并编译一次。改了 pom.xml 会自动读取，不用点这里。'),
+          },
         ]}
       />
       <div className="mvn-options">
