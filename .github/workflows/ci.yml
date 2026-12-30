@@ -73,6 +73,19 @@ jobs:
           go install golang.org/x/tools/gopls@latest
           echo "PEEKIDE_REQUIRE_LANG=typescript python rust go" >> "$GITHUB_ENV"
       - run: cargo test --workspace --no-fail-fast
+      # 系统在回收站放不下时会直接永久删除。改了回收站的设置再试，不能回收的必须原样留着。
+      - if: runner.os == 'Windows'
+        run: |
+          $id = (Get-Volume -DriveLetter $env:TEMP[0]).UniqueId -replace '.*(\{.+\}).*', '$1'
+          $bin = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\$id"
+          New-Item -Force $bin | Out-Null
+          foreach ($t in @('1', 5000, 0), @('full', 1, 0), @('nuke', 5000, 1)) {
+            Set-ItemProperty $bin MaxCapacity $t[1] -Type DWord
+            Set-ItemProperty $bin NukeOnDelete $t[2] -Type DWord
+            $env:PEEKIDE_REAL_TRASH = $t[0]
+            cargo test --workspace --lib real_recycle_bin
+            if ($LASTEXITCODE) { exit 1 }
+          }
       # 要下载约 48 MB，只在手动运行时测。
       - if: github.event_name == 'workflow_dispatch'
         shell: bash

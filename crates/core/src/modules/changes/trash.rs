@@ -17,7 +17,7 @@ pub async fn trash(over: &TrashOverride, files: &[PathBuf]) -> Result<()> {
         }
         return Ok(());
     }
-    // Windows 上路径经 stdin 传入，没有长度限制，而每启动一次 PowerShell 约需一秒。
+    // Windows 上不启动别的程序，没有命令行长度的限制。
     if cfg!(windows) {
         return system_trash(files).await;
     }
@@ -27,17 +27,12 @@ pub async fn trash(over: &TrashOverride, files: &[PathBuf]) -> Result<()> {
     Ok(())
 }
 
-async fn finish(mut c: tokio::process::Command, stdin: Vec<u8>) -> Result<()> {
-    use tokio::io::AsyncWriteExt;
+#[cfg(not(windows))]
+async fn finish(mut c: tokio::process::Command) -> Result<()> {
     let fail = |m: String| RpcError::new("trashFailed", m);
     crate::platform::hide_console(&mut c);
-    c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
-    let mut child = c.spawn().map_err(|e| fail(e.to_string()))?;
-    if let Some(mut w) = child.stdin.take() {
-        let _ = w.write_all(&stdin).await;
-        let _ = w.shutdown().await;
-    }
-    let o = child.wait_with_output().await?;
+    c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
+    let o = c.spawn().map_err(|e| fail(e.to_string()))?.wait_with_output().await?;
     if o.status.success() {
         return Ok(());
     }
@@ -59,37 +54,132 @@ function run(argv) {
 }"#;
     let mut c = tokio::process::Command::new("/usr/bin/osascript");
     c.args(["-l", "JavaScript", "-e", JS]).args(files);
-    finish(c, vec![]).await
+    finish(c).await
 }
 
-/// 网络盘、U 盘没有回收站，系统会直接永久删除，因此先检查驱动器类型。
+/// 系统的外壳接口要在自己的单线程套间里用，所以另开一个线程。
 #[cfg(windows)]
 async fn system_trash(files: &[PathBuf]) -> Result<()> {
-    const PS: &str = r#"$ErrorActionPreference='Stop'
-[Console]::OutputEncoding=[Text.Encoding]::UTF8
-Add-Type -AssemblyName Microsoft.VisualBasic
-$failed=@()
-while($null -ne ($l=[Console]::In.ReadLine())){
-  if($l -eq ''){continue}
-  $p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($l))
-  try{
-    $d=New-Object IO.DriveInfo ([IO.Path]::GetPathRoot($p))
-    if($d.DriveType -ne 'Fixed'){throw 'Recycle Bin is not available on this drive'}
-    if([IO.Directory]::Exists($p)){[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($p,'OnlyErrorDialogs','SendToRecycleBin')}
-    else{[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p,'OnlyErrorDialogs','SendToRecycleBin')}
-  }catch{$failed+=($p+': '+$_.Exception.Message)}
+    let (files, (done, wait)) = (files.to_vec(), tokio::sync::oneshot::channel());
+    std::thread::spawn(move || drop(done.send(recycle::all(&files))));
+    wait.await.map_err(|e| RpcError::internal(e.to_string()))?
 }
-if($failed.Count){[Console]::Error.WriteLine($failed -join "`n");exit 1}"#;
-    let mut c = tokio::process::Command::new("powershell.exe");
-    c.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", PS]);
-    // 路径用 base64 逐行传入，避开控制台代码页与引号转义问题。
-    let input: String = files.iter().map(|f| crate::util::base64(f.to_string_lossy().as_bytes()) + "\n").collect();
-    finish(c, input.into_bytes()).await
+
+/// 移到回收站。系统的默认做法是放不下、没有回收站时直接永久删除，而且不提示；这里在动手前问清楚，不能回收的就不删。
+#[cfg(windows)]
+mod recycle {
+    use crate::error::{Result, RpcError};
+    use std::cell::Cell;
+    use std::path::{Path, PathBuf};
+    use std::rc::Rc;
+    use windows::Win32::Foundation::{E_ABORT, E_FAIL};
+    use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_ALL, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE};
+    use windows::Win32::UI::Shell::{
+        FileOperation, IFileOperation, IFileOperationProgressSink, IFileOperationProgressSink_Impl, IShellItem, SHCreateItemFromParsingName, FOFX_ADDUNDORECORD, FOFX_RECYCLEONDELETE, FOF_NO_UI, TSF_DELETE_RECYCLE_IF_POSSIBLE,
+    };
+    use windows_core::{implement, Ref, HRESULT, HSTRING, PCWSTR};
+
+    pub fn all(files: &[PathBuf]) -> Result<()> {
+        // SAFETY：COM 的常规用法，成对初始化与释放，对象都不离开本线程。
+        unsafe {
+            CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE).ok().map_err(|e| RpcError::new("trashFailed", e.message()))?;
+            let mut failed: Option<RpcError> = None;
+            for f in files {
+                // 一个不行不影响其余的；最后报第一个。
+                if let Err(e) = one(f) {
+                    failed.get_or_insert(e);
+                }
+            }
+            CoUninitialize();
+            failed.map_or(Ok(()), Err)
+        }
+    }
+
+    unsafe fn one(f: &Path) -> Result<()> {
+        let refused = Rc::new(Cell::new(false));
+        let outcome = Rc::new(Cell::new(E_FAIL));
+        let run = || -> windows_core::Result<()> {
+            let op: IFileOperation = CoCreateInstance(&FileOperation, None, CLSCTX_ALL)?;
+            op.SetOperationFlags(FOF_NO_UI | FOFX_ADDUNDORECORD | FOFX_RECYCLEONDELETE)?;
+            let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(f), None)?;
+            let sink: IFileOperationProgressSink = Watch { refused: refused.clone(), outcome: outcome.clone() }.into();
+            op.DeleteItem(&item, &sink)?;
+            op.PerformOperations()?;
+            if op.GetAnyOperationsAborted()?.as_bool() { Err(E_ABORT.into()) } else { outcome.get().ok() }
+        };
+        let r = run();
+        if refused.get() {
+            return Err(RpcError::new("noRecycleBin", format!("Not deleted: {} cannot go to the Recycle Bin", f.display())).with(serde_json::json!({"path": f})));
+        }
+        r.map_err(|e| RpcError::new("trashFailed", format!("{}: {}", f.display(), e.message())))
+    }
+
+    #[implement(IFileOperationProgressSink)]
+    struct Watch {
+        refused: Rc<Cell<bool>>,
+        outcome: Rc<Cell<HRESULT>>,
+    }
+    type R = windows_core::Result<()>;
+    type Item<'a> = Ref<'a, IShellItem>;
+    impl IFileOperationProgressSink_Impl for Watch_Impl {
+        /// 没有这个标志，就是系统打算永久删除：中止。
+        fn PreDeleteItem(&self, flags: u32, _: Item) -> R {
+            if flags & TSF_DELETE_RECYCLE_IF_POSSIBLE.0 as u32 != 0 {
+                return Ok(());
+            }
+            self.refused.set(true);
+            Err(E_ABORT.into())
+        }
+        fn PostDeleteItem(&self, _: u32, _: Item, hr: HRESULT, _: Item) -> R {
+            self.outcome.set(hr);
+            Ok(())
+        }
+        fn StartOperations(&self) -> R { Ok(()) }
+        fn FinishOperations(&self, _: HRESULT) -> R { Ok(()) }
+        fn PreRenameItem(&self, _: u32, _: Item, _: &PCWSTR) -> R { Ok(()) }
+        fn PostRenameItem(&self, _: u32, _: Item, _: &PCWSTR, _: HRESULT, _: Item) -> R { Ok(()) }
+        fn PreMoveItem(&self, _: u32, _: Item, _: Item, _: &PCWSTR) -> R { Ok(()) }
+        fn PostMoveItem(&self, _: u32, _: Item, _: Item, _: &PCWSTR, _: HRESULT, _: Item) -> R { Ok(()) }
+        fn PreCopyItem(&self, _: u32, _: Item, _: Item, _: &PCWSTR) -> R { Ok(()) }
+        fn PostCopyItem(&self, _: u32, _: Item, _: Item, _: &PCWSTR, _: HRESULT, _: Item) -> R { Ok(()) }
+        fn PreNewItem(&self, _: u32, _: Item, _: &PCWSTR) -> R { Ok(()) }
+        fn PostNewItem(&self, _: u32, _: Item, _: &PCWSTR, _: &PCWSTR, _: u32, _: HRESULT, _: Item) -> R { Ok(()) }
+        fn UpdateProgress(&self, _: u32, _: u32) -> R { Ok(()) }
+        fn ResetTimer(&self) -> R { Ok(()) }
+        fn PauseTimer(&self) -> R { Ok(()) }
+        fn ResumeTimer(&self) -> R { Ok(()) }
+    }
 }
 
 #[cfg(not(any(target_os = "macos", windows)))]
 async fn system_trash(files: &[PathBuf]) -> Result<()> {
     let mut c = tokio::process::Command::new("gio");
     c.arg("trash").arg("--").args(files);
-    finish(c, vec![]).await
+    finish(c).await
+}
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::*;
+
+    /// 真的放进系统的回收站，所以平时不跑，`PEEKIDE_REAL_TRASH=1` 时才跑。
+    /// 流水线会改了回收站的设置再跑：`nuke` 是“不移入，直接删除”，`full` 是最多只放 1 MB。不能回收的必须拒绝，原样留着。
+    #[tokio::test]
+    async fn real_recycle_bin() {
+        let Ok(mode) = std::env::var("PEEKIDE_REAL_TRASH") else { return };
+        let d = tempfile::Builder::new().prefix("peekide-trash-").tempdir().unwrap();
+        let (dir, file) = (d.path().join("目录 a"), d.path().join("文件 b.txt"));
+        std::fs::create_dir_all(dir.join("里面")).unwrap();
+        std::fs::write(dir.join("里面/c.txt"), "c").unwrap();
+        std::fs::write(&file, vec![b'x'; 3 << 20]).unwrap();
+        let r = trash(&Default::default(), &[dir.clone(), file.clone()]).await;
+        if mode == "1" {
+            r.unwrap();
+        } else {
+            assert_eq!(r.unwrap_err().code, "noRecycleBin");
+        }
+        assert_eq!((dir.join("里面/c.txt").is_file(), file.is_file()), (mode == "nuke", mode != "1"));
+        let e = trash(&Default::default(), &[d.path().join("没有")]).await.unwrap_err();
+        assert_eq!(e.code, "trashFailed");
+    }
 }

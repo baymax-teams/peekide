@@ -157,7 +157,7 @@ export interface ChangesCommands {
   'changes.rollback': { args: { project: ProjectId; items: CommitItem[]; deleteAdded: boolean } & TaskArg; result: { errors: RootError[] } };
   /** 被忽略的文件默认跳过，force 时一并加入（前端先确认）。files 可包含目录。 */
   'changes.addToVcs': { args: { project: ProjectId; files: FileId[]; to?: string; force?: boolean }; result: null };
-  /** 删除未版本文件：移到系统废纸篓/回收站。无法移动时返回 code=trashFailed，不会永久删除。 */
+  /** 删除未版本文件：移到系统废纸篓/回收站。无法移动时返回 code=trashFailed，放不进回收站时是 noRecycleBin（details.path），都不会永久删除。 */
   'changes.deleteFiles': { args: { files: FileId[] }; result: null };
   /** 某些文件可写入的忽略文件候选（各级 .gitignore 与 .git/info/exclude）。 */
   'changes.ignoreTargets': { args: { files: FileId[] }; result: { label: string; path: string; exists: boolean; kind: 'gitignore' | 'exclude' }[] };

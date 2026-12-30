@@ -3226,6 +3226,8 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tokio-util",
+ "windows",
+ "windows-core",
  "windows-sys 0.61.2",
  "winreg 0.55.0",
 ]

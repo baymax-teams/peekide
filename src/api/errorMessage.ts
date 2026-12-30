@@ -30,6 +30,7 @@ function explain({ code, message, details }: Failure): string {
       ...files.slice(0, 10),
       ...(files.length > 10 ? [tr(`and ${files.length - 10} more`, `以及另外 ${files.length - 10} 个`)] : []),
     ].join('\n');
+  if (code === 'noRecycleBin') return tr(`Not deleted: “${details?.path}” does not fit in the Recycle Bin, or this drive has none. Delete it in Explorer if you no longer need it.`, `没有删除：“${details?.path}”放不进回收站，或者这个盘没有回收站。确定不要了，请在资源管理器里删除。`);
   if (code === 'headChanged') return tr('Repository has already been changed', '仓库已被更改');
   if (code === 'branchMoved') return tr('The new branch already has new commits, so it was not rolled back.', '新建的分支已有新的提交，没有回滚。');
   if (code === 'lossyText')
