@@ -9,6 +9,11 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Tool windows are in a new order: Project, Commit, Structure, AI Review and Find at the top; Run, Debug, Terminal and Git at the bottom. Find now opens on the left, with the preview below the results; make it wider or let it float to have them side by side
 - Editors and diffs scroll smoothly on Windows: one notch of the wheel moves three lines instead of about five, with a short transition, also over Remote Desktop, where Windows turns such transitions off. Can be turned off under Editor | Font and Scrolling
 - New icons for Maven and Notifications
+- Fixed: closing a project tab in the background could replace the whole window with an error page
+- Fixed: on Windows, a file or folder too large for the Recycle Bin was deleted for good without a word. It is now kept, with a message. Moving a folder to another disk no longer loses the repositories inside it
+- Fixed: with several project tabs, edits could be lost when the same file was open in two of them; the file tree was out of date when returning to a project; a commit message, a search or a new review round could get stuck when switching projects in the middle of it
+- Fixed: change marks beside the text could be drawn twice and then stay out of date
+- Faster: when files change outside the app, only those files are read again, and change marks are computed for the tabs you are looking at. With many tabs open this used to start dozens of git processes for every change
 - Fixed: the settings button sat in the corner of the window when project tabs or a separate main menu are shown
 - Fixed: in the folder dialog of the web version, a path typed before the server's folder list arrived was ignored
 
@@ -19,6 +24,11 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 工具窗口换了次序：上面是项目、提交、结构、AI 审查、查找，下面是运行、调试、终端、Git。“查找”改在左边打开，预览在结果下面；拉宽或改成浮动，就是左右两栏
 - Windows 上编辑器和差异窗口改为平滑滚动：滚轮一格走三行（以前大约五行），带很短的过渡；远程桌面里也一样，Windows 在那里会关掉这类过渡。可以在“编辑器 › 字体与滚动”里关掉
 - Maven 和通知换了新图标
+- 修复：关掉后台的项目标签时，整个窗口可能变成出错页面
+- 修复：在 Windows 上删除回收站放不下的文件或目录，以前会不声不响地永久删除；现在不删，并说明原因。把目录移到另一块磁盘时，里面的仓库不再丢
+- 修复：开着多个项目标签时，同一个文件在两个标签里都开着，编辑可能丢失；换回来的项目文件树是旧的；提交、搜索、开始新一轮审查的途中换项目，会一直卡在那里
+- 修复：文本旁边的改动标记有时画了两遍，并且不再更新
+- 更快：文件在外面变化时，只重读变了的文件，改动标记只给正在看的标签算。以前开着很多标签时，每变一次就要启动几十个 git 进程
 - 修复：显示项目标签或主菜单单独占一行时，设置按钮贴在窗口的角上
 - 修复：网页版选目录时，服务器的目录还没列出来就填好路径，按确定没有反应
 
