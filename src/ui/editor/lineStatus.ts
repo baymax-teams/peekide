@@ -135,6 +135,7 @@ export function lineStatusExtension(cb: () => LineStatusCallbacks): Extension {
         layer = document.createElement('div');
         off: () => void;
         key = '';
+        gone = false;
         constructor(readonly view: EditorView) {
           this.layer.className = 'ged-lst-layer';
           this.layer.addEventListener('mousedown', this.onDown);
@@ -163,6 +164,7 @@ export function lineStatusExtension(cb: () => LineStatusCallbacks): Extension {
         }
         read(): Bar[] {
           const { view } = this;
+          if (this.gone) return [];
           const { from, to } = view.viewport;
           const out: Bar[] = [];
           let group = -1;
@@ -179,6 +181,8 @@ export function lineStatusExtension(cb: () => LineStatusCallbacks): Extension {
           return out;
         }
         write(bars: Bar[]) {
+          // 换掉之前排的队取消不了；这时再画，旧的一层就会一直留在那里。
+          if (this.gone) return;
           const column = this.view.scrollDOM.querySelector('.ged-lst');
           if (column && this.layer.parentNode !== column) column.prepend(this.layer);
           const key = JSON.stringify(bars);
@@ -207,6 +211,7 @@ export function lineStatusExtension(cb: () => LineStatusCallbacks): Extension {
           this.layer.replaceChildren(...groups);
         }
         destroy() {
+          this.gone = true;
           this.off();
           this.layer.remove();
         }
