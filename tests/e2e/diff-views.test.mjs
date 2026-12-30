@@ -318,7 +318,7 @@ it('与剪贴板比较可交换两侧；版本差异没有交换按钮', () =>
     await tab.locator('.ged').nth(1).locator('.cm-line', { hasText: 'clip one' }).waitFor();
   }));
 
-it('独立窗口与 HEAD、暂存区、本地三栏比较', () =>
+it('独立窗口与 HEAD、暂存区、本地三栏比较；去编辑源文件时窗口让开', () =>
   withPage(
     () => {
       write('t3.txt', lines(9));
@@ -330,10 +330,11 @@ it('独立窗口与 HEAD、暂存区、本地三栏比较', () =>
     },
     async (page) => {
       const at = { root: repo, path: 't3.txt' };
-      await openRaw(page, {
+      const open = () => openRaw(page, {
         key: 'three', title: 'three',
         files: [{ ...at, status: 'modified', left: { ref: { kind: 'revision', rev: 'HEAD', ...at }, title: 'HEAD' }, middle: { ref: { kind: 'index', ...at }, title: 'Staged' }, right: { ref: { kind: 'worktree', ...at }, title: 'Local' } }],
       });
+      await open();
       const dlg = page.locator('[role=dialog]');
       await dlg.locator('.diff-title').nth(2).waitFor();
       assert.deepEqual(await dlg.locator('.diff-title').allInnerTexts(), ['HEAD', 'Staged', 'Local']);
@@ -341,6 +342,11 @@ it('独立窗口与 HEAD、暂存区、本地三栏比较', () =>
       assert.equal(await page.locator('.editors [role=tab]').count(), 0);
       await page.keyboard.press('Escape');
       await dlg.waitFor({ state: 'detached' });
+      await open();
+      await dlg.locator('.diff-status', { hasText: '2 changes' }).waitFor();
+      await dlg.getByRole('button', { name: 'Edit Source' }).click();
+      await dlg.waitFor({ state: 'detached' });
+      await page.getByRole('tab', { name: 't3.txt', selected: true }).waitFor();
     },
     { ui: { 'diff.window': true } },
   ));

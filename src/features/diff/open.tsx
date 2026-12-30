@@ -135,6 +135,7 @@ function DiffWindow({ request: initial, close }: DialogProps<void> & { request: 
           onIndex={(index) => setRequest({ ...request, index, line: undefined })}
           onSwap={(i) => setRequest(swapped(request, i))}
           onMove={(to) => to === 'tab' && void leave(() => showInTab(request))}
+          onLeave={() => void leave()}
         />
       </DocOwner>
     </Dialog>

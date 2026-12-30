@@ -11,7 +11,7 @@ import { Select, Toolbar, type ToolbarItem, openContextMenu, openMenuAt, openOve
 import { CombinedDiff, type CombinedApi } from './Combined';
 import { type Dir, type DiffController, registerController } from './controller';
 import { FileDiff, type FileInfo } from './FileDiff';
-import { contextMenu, highlightChoices, highlightEntries, ignoreEntries, openSource, pickFile, settingsMenu, viewerEntries } from './menus';
+import { canOpenSource, contextMenu, highlightChoices, highlightEntries, ignoreEntries, openSource, pickFile, settingsMenu, viewerEntries } from './menus';
 import { type Side, canGoNext, canGoPrev, goNext, goPrev } from './model';
 import { useSideTitle } from './SideTitle';
 import { type ThreeMode, copyText } from './OtherViewers';
@@ -37,6 +37,8 @@ export interface PanelProps {
   focusToken?: number;
   /** 在标签页与独立窗口之间切换显示位置。 */
   onMove?(to: 'tab' | 'window'): void;
+  /** 显示它的窗口关掉自己的办法。 */
+  onLeave?(): void;
   onStatus?(info: FileInfo | null, spot: LineSpot | null): void;
   ref?: Ref<{ controller(): DiffController | null }>;
 }
@@ -148,6 +150,7 @@ export function DiffPanel(p: PanelProps) {
       openMenuAt(root.current?.querySelector('[data-diff-gear]') ?? null, () => settingsMenu(ctl.current!, { full: true, collapseAll: combined ? () => all.current?.collapseAll() : undefined }), { selectFirst: true });
     },
     editSource: () => void openSource(ctl.current!),
+    leave: p.onLeave,
     annotate: (side) => setAnnotated((s) => ({ ...s, [side]: !s[side] })),
     swap: request.swappable && p.onSwap && info ? () => p.onSwap!(info) : undefined,
     moveTo: p.onMove,
@@ -316,7 +319,7 @@ function DiffToolbar({ c, live, compact, locked, setLocked, threeMode, setThreeM
       ...THREE_MODES.map((m) => ({ text: m.text(), icon: m.icon, checked: threeMode === m.mode, run: () => setThreeMode(m.mode) })),
     ],
   };
-  const edit: ToolbarItem = { icon: 'edit', text: tr('Edit Source', '编辑源文件'), shortcut: shortcutText('diff.editSource'), disabled: !c.file || c.file.status === 'deleted' || c.file.right.ref.kind === 'text', run: c.editSource };
+  const edit: ToolbarItem = { icon: 'edit', text: tr('Edit Source', '编辑源文件'), shortcut: shortcutText('diff.editSource'), disabled: !canOpenSource(c), run: c.editSource };
   const list: ToolbarItem = {
     key: 'files', overflow: { text: tr('Go To Change', '转到更改'), run: () => c.chooseFile() },
     render: many ? (

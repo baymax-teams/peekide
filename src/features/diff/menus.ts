@@ -6,6 +6,7 @@ import { editEntries } from '@/app/menu';
 import { hasService } from '@/app/serviceUtil';
 import { tr } from '@/i18n';
 import { services, type DiffFile } from '@/services';
+import { useDialogs } from '@/state/dialogs';
 import { notifyError } from '@/state/notifications';
 import { type MenuEntry, choose, fileIcon } from '@/ui';
 import type { Anchor } from '@/ui/Popup';
@@ -132,6 +133,9 @@ export async function pickFile(files: readonly DiffFile[], index: number, anchor
 }
 
 /** 跳转到工作区中的源文件：历史版本先按内容把行号换算到当前文件。 */
+/** 差异是从另一个对话框（推送、改写提交）里打开的时候，文件打开了也看不见，不提供。 */
+export const canOpenSource = (c: DiffController) => !!c.file && c.file.status !== 'deleted' && c.file.right.ref.kind !== 'text' && useDialogs.getState().stack.length < 2;
+
 export async function openSource(c: DiffController) {
   const { file, api, info } = c;
   if (!file || !api) return;
@@ -147,6 +151,9 @@ export async function openSource(c: DiffController) {
       line = transfer(parts, 'left', line);
     }
     services.openFile({ ref: { kind: 'worktree', ...id }, line });
+    // 文件在主窗口里打开，挡在前面的差异窗口要让开。
+    if (c.leave) c.leave();
+    else useDialogs.getState().stack[0]?.close();
   } catch (e) {
     notifyError(tr('Cannot Open File', '无法打开文件'), e);
   }

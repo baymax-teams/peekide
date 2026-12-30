@@ -3,6 +3,7 @@ import type { Action } from '@/actions/registry';
 import { tr } from '@/i18n';
 import { useDialogs } from '@/state/dialogs';
 import { getSettings, setUiState } from '@/state/settings';
+import { canOpenSource } from './menus';
 import { type DiffController, activeDiff } from './controller';
 import { affectedHunks, commitSelected, moveSelected, singleHunk, toggleSelected } from './lst';
 import { setWindowMode, WINDOW_KEY } from './open';
@@ -58,7 +59,7 @@ export const diffActions = (): Action[] => [
     enabled: (c) => !!c.info?.local && !!c.api && !!singleHunk(c.info.local, c.api.target()),
     run: (c) => void commitSelected(c.info!.local!, c.api!.target(), c.api!.hintRect()),
   }),
-  def({ id: 'diff.editSource', text: () => tr('Edit Source', '编辑源文件'), icon: 'edit', shortcut: { mac: ['F4', 'Mod+Down'], win: 'F4' }, enabled: (c) => !!c.file && c.file.status !== 'deleted' && c.file.right.ref.kind !== 'text' && !!c.api, run: (c) => c.editSource() }),
+  def({ id: 'diff.editSource', text: () => tr('Edit Source', '编辑源文件'), icon: 'edit', shortcut: { mac: ['F4', 'Mod+Down'], win: 'F4' }, enabled: (c) => canOpenSource(c) && !!c.api, run: (c) => c.editSource() }),
   def({ id: 'diff.settings', text: () => tr('Diff Actions', '差异操作'), shortcut: both('Mod+Shift+D', 'Ctrl+Shift+D'), run: (c) => c.showSettings() }),
   def({ id: 'diff.toggleBlock', text: () => tr('Collapse/Expand File', '折叠或展开文件'), shortcut: both('Mod+Escape', 'Ctrl+Escape'), enabled: (c) => !!c.toggleBlock, run: (c) => c.toggleBlock!() }),
   {

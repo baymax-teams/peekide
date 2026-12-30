@@ -23,6 +23,8 @@ export interface DiffController {
   chooseFile(): void;
   showSettings(): void;
   editSource(): void;
+  /** 差异在自己的窗口里时，关掉它；没写完的编辑先存好。 */
+  leave?: () => void;
   annotated: Record<'left' | 'right', boolean>;
   annotate(side: 'left' | 'right'): void;
   /** 正在使用的模式。 */

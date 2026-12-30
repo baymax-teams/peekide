@@ -30,6 +30,9 @@ describe('push', () => {
       await page.keyboard.press(`${mod}+D`);
       await dialog(page).getByText('toISOString').first().waitFor();
       await shot(page, 'push-diff-dark');
+      // 文件只能在推送窗口后面打开，看不见，所以不提供。
+      const edit = dialog(page).getByRole('button', { name: 'Edit Source' });
+      assert.ok((await edit.getAttribute('aria-disabled')) === 'true' || (await edit.isDisabled()));
       await page.keyboard.press('Escape');
       await until(async () => (await page.locator('[role=dialog]').count()) === 1, 'diff closed, push dialog stays');
       await pushTree(page).focus();
