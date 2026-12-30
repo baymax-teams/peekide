@@ -72,6 +72,9 @@ async function prepare() {
   await copy(['tar', ['-c', '-C', local, ...list]], overSsh(`rm -rf ${remote} && mkdir -p ${remote} && tar -x -C ${remote}`));
 }
 
+/** 做完的会自己退出并注销，等它一会儿；没有退出的才结束。那台 Mac 是共用的，只认这个目录里的程序。 */
+const tidy = (dir) => `cd ${dir} || exit; for i in $(seq 30); do pgrep -f "$PWD/bin/Runner" > /dev/null || break; sleep 2; done; pkill -f "$PWD/bin/Runner"; rm -rf _work _diag runner.log`;
+
 /** 一次性的运行机器：名字随机，只接一个任务，做完 GitHub 就自动注销它。返回收尾用的函数。 */
 async function enlist(label) {
   const arch = ssh('uname -m') === 'arm64' ? 'arm64' : 'x64';
@@ -81,14 +84,14 @@ async function enlist(label) {
   ssh(`set -e; mkdir -p ${dir}; cd ${dir}; if [ "$(cat version 2>/dev/null)" != ${pack.filename} ]; then echo '下载 GitHub 的运行程序…' >&2; find . -mindepth 1 -delete; curl -fL --retry 5 -C - -sS -o r.tgz ${pack.download_url}; echo '${pack.sha256_checksum}  r.tgz' | shasum -a 256 -c - >&2; tar -xzf r.tgz; rm r.tgz; echo ${pack.filename} > version; fi`);
   const { runner, encoded_jit_config: config } = JSON.parse(api('actions/runners/generate-jitconfig', '-X', 'POST', '-f', `name=${label}`, '-F', 'runner_group_id=1', '-f', `labels[]=${label}`, '-f', 'work_folder=_work'));
   const leave = () => {
+    spawnSync('ssh', ['-o', 'BatchMode=yes', HOST, tidy(dir)], { stdio: 'ignore' });
     spawnSync('gh', ['api', '-X', 'DELETE', `repos/${REPO}/actions/runners/${runner.id}`], { stdio: 'ignore' });
-    spawnSync('ssh', ['-o', 'BatchMode=yes', HOST, `cd ${dir} && [ -f pid ] && kill $(cat pid) 2>/dev/null; rm -rf ${dir}/pid ${dir}/_work`], { stdio: 'ignore' });
     const left = JSON.parse(api('actions/runners')).total_count;
     console.log(left ? `注意：仓库里还登记着 ${left} 台机器，请到设置里看一眼` : `${HOST} 已注销`);
   };
   try {
     // 登记用的凭据经标准输入传过去，不出现在命令行里。
-    const r = spawnSync('ssh', ['-o', 'BatchMode=yes', HOST, `cd ${dir} && IFS= read -r ACTIONS_RUNNER_INPUT_JITCONFIG && export ACTIONS_RUNNER_INPUT_JITCONFIG && { nohup ./run.sh > runner.log 2>&1 < /dev/null & echo $! > pid; }`], { input: `${config}\n`, stdio: ['pipe', 'inherit', 'inherit'] });
+    const r = spawnSync('ssh', ['-o', 'BatchMode=yes', HOST, `cd ${dir} && IFS= read -r ACTIONS_RUNNER_INPUT_JITCONFIG && export ACTIONS_RUNNER_INPUT_JITCONFIG && { nohup ./run.sh > runner.log 2>&1 < /dev/null & }`], { input: `${config}\n`, stdio: ['pipe', 'inherit', 'inherit'] });
     if (r.status) throw new Error('运行程序没有启动');
   } catch (e) {
     leave();
@@ -112,8 +115,6 @@ async function sign() {
       const run = JSON.parse(gh('run', 'list', '--workflow', 'sign-macos.yml', '--limit', '1', '--json', 'databaseId,status,conclusion,createdAt'))[0];
       if (run?.status === 'completed' && run.conclusion !== 'success' && Date.parse(run.createdAt) > before) throw new Error(`流水线 ${run.databaseId} 没有做完：${run.conclusion}`);
     }
-    // 让运行程序把结果报给 GitHub 再收尾。
-    await sleep(5000);
   } finally {
     leave();
   }
