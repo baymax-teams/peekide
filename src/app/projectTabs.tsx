@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { on, rpc } from '@/api/client';
 import { without } from '@/host';
 import { tr } from '@/i18n';
+import { isMac } from '@/platform';
 import { notifyError } from '@/state/notifications';
 import { closeParked, isParked, useProject } from '@/state/project';
 import { settled } from '@/state/settled';
@@ -128,7 +129,12 @@ export function ProjectTabs() {
             key={i.id} role="tab" aria-selected={active} tabIndex={active ? 0 : -1} className={cx('ptab', active && 'active')} {...tip(displayPath(i.path) + (live ? `\n${liveText(r)}` : ''))}
             onClick={() => guard(openProjectPath(i.path, 'this'))}
             onAuxClick={(e) => e.button === 1 && guard(close(i))}
-            onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), guard(openProjectPath(i.path, 'this')))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') guard(openProjectPath(i.path, 'this'));
+              else if (e.key === 'Delete' || (isMac && e.key === 'Backspace')) guard(close(i));
+              else return;
+              e.preventDefault();
+            }}
             onContextMenu={(e) => {
               e.preventDefault();
               openMenuAt({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, [

@@ -60,12 +60,21 @@ export const chosenName = (ui: Record<string, any>, path: string | undefined) =>
 
 // ── 载入 ──
 
+let turn = 0;
+/** 收到过几次会话变化。 */
+let heard = 0;
 export async function reloadRuns() {
   const project = useProject.getState().project?.id;
   if (!project) return useRuns.setState(EMPTY);
+  const [mine, before] = [++turn, heard];
   try {
     const r = await rpc('run.list', { project });
-    if (useProject.getState().project?.id === project) useRuns.setState((s) => ({ ...(s.project === project ? s : EMPTY), project, ...r }));
+    if (mine !== turn || useProject.getState().project?.id !== project) return;
+    useRuns.setState((s) => {
+      if (s.project !== project) return { ...EMPTY, project, ...r };
+      // 等回答的时候又有程序启动或结束了，通知里的更新：不能让这份旧的盖回去，一闪而过的程序会永远显示成在运行。
+      return heard === before ? { ...s, ...r } : { ...s, ...r, sessions: s.sessions };
+    });
   } catch (e) {
     if (useProject.getState().project?.id === project) notifyError(tr('Cannot Read Run Configurations', '无法读取运行配置'), e);
   }
@@ -271,6 +280,7 @@ export function initRuns() {
   on('run.sessions', (e) => {
     const s = useRuns.getState();
     if (e.project !== s.project) return;
+    heard++;
     useRuns.setState({ sessions: e.sessions });
     // 打开网页、报告意外停止由主窗口负责，否则会做两遍。
     if (!panelId) announce(s.sessions, e.sessions);
