@@ -53,7 +53,7 @@ fn save(eng: &Engine, c: &Config) -> Result<()> {
     util::write_atomic(&file(eng), &serde_json::to_vec_pretty(c)?)
 }
 fn new_token() -> String {
-    use rand::Rng;
+    use rand::RngExt;
     let b: [u8; 24] = rand::rng().random();
     b.iter().map(|x| format!("{x:02x}")).collect()
 }

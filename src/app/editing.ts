@@ -34,18 +34,19 @@ function copyWithoutClipboard(text: string) {
   back?.focus({ preventScroll: true });
   if (!done) throw new Error(tr('The browser did not allow copying', '浏览器不允许复制'));
 }
+const invoke = async <T,>(cmd: string, args?: Record<string, unknown>) => (await import('@tauri-apps/api/core')).invoke<T>(cmd, args);
 /** 浏览器只在用户自己按下快捷键时才肯给出剪贴板的内容。 */
 export const canReadClipboard = () => isTauri || !!navigator.clipboard;
 
 export async function writeClipboard(text: string) {
-  if (isTauri) await (await import('@tauri-apps/plugin-clipboard-manager')).writeText(text);
+  if (isTauri) await invoke('clipboard_write', { text });
   else if (navigator.clipboard) await navigator.clipboard.writeText(text);
   else copyWithoutClipboard(text);
 }
 
 export async function readClipboard(): Promise<string> {
   try {
-    return isTauri ? await (await import('@tauri-apps/plugin-clipboard-manager')).readText() : await navigator.clipboard.readText();
+    return isTauri ? await invoke<string>('clipboard_read') : await navigator.clipboard.readText();
   } catch {
     // 剪贴板为空或不是文本。
     return '';

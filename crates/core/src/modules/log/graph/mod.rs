@@ -26,8 +26,8 @@ pub enum EdgeKind {
     /// 指向未加载的父提交。
     NotLoaded,
     DottedArrowUp,
-    /// 目前没有选项会产生它，保留以便与 IDEA 的绘制用例对照。
-    #[cfg_attr(not(test), allow(dead_code))]
+    /// 应用里不会产生，绘制的用例里有。
+    #[cfg(test)]
     DottedArrowDown,
 }
 

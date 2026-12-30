@@ -286,15 +286,11 @@ fn dsl_cases() {
                 }
                 show(&g, |r| r, false)
             }
-            "dotted" | "inplace" => {
+            "dotted" => {
                 let mut vis = BitSet::new(perm.len());
                 src.hidden.iter().enumerate().filter(|h| !h.1).for_each(|h| vis.set(h.0 as u32, true));
                 let mut g = CollapsedGraph::new(WrappedGraph::new(perm, None), &vis);
                 g.add_filter_edges();
-                if kind == "inplace" {
-                    let rows: Vec<u32> = (0..g.len() as u32).filter(|r| nums(arg).contains(&src.ids[g.node_id(*r) as usize])).collect();
-                    g.hide_inplace(&rows);
-                }
                 show(&g, |r| src.ids[g.node_id(r) as usize], false)
             }
             "first" => {
@@ -311,7 +307,7 @@ fn dsl_cases() {
         };
         assert_eq!(actual, TestGraph::dsl(expected).show(), "{kind} {name}");
     }
-    assert_eq!(count, 43);
+    assert_eq!(count, 39);
 }
 
 #[test]

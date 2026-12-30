@@ -3,7 +3,6 @@ use crate::base;
 use crate::engine::Engine;
 use crate::error::{Result, RpcError};
 use crate::git::{GitCmd, GitOutput};
-use crate::modules::preserve::{self, Saved};
 use crate::task::{self, TaskCtx};
 use crate::types::*;
 use std::future::Future;
@@ -51,31 +50,6 @@ pub fn from_output(root: &Path, command: &str, o: &GitOutput) -> RootError {
 pub fn from_error(root: &Path, e: &RpcError) -> RootError {
     let r = RootError::new(root, e.message.clone());
     if e.is_canceled() { r.reason("canceled") } else { r }
-}
-
-/// 恢复各份保存的改动。其中一份失败不影响其余。
-pub async fn restore_all(eng: &Arc<Engine>, saved: Vec<Saved>, conflicts: &mut Vec<RestoreConflict>, errors: &mut Vec<RootError>) {
-    for s in saved {
-        let root = saved_roots(&s).first().cloned().unwrap_or_default();
-        match uncancellable(preserve::restore(eng, vec![s])).await {
-            Ok(c) => conflicts.extend(c),
-            Err(e) => errors.push(RootError::new(&root, e.message).reason("restoreFailed")),
-        }
-    }
-}
-
-pub fn saved_roots(s: &Saved) -> Vec<PathBuf> {
-    match s {
-        Saved::Stash { root, .. } => vec![root.clone()],
-        Saved::Shelf { roots, .. } => roots.clone(),
-    }
-}
-
-pub fn saved_as(s: &Saved) -> &'static str {
-    match s {
-        Saved::Stash { .. } => "stash",
-        Saved::Shelf { .. } => "shelf",
-    }
 }
 
 /// 有未提交改动的已跟踪文件（含暂存区）。

@@ -1,7 +1,7 @@
 use super::apply::{apply, guess_sides, Status};
 use super::parse::parse_all;
 use super::*;
-use rand::{rngs::StdRng, Rng, SeedableRng};
+use rand::{rngs::StdRng, RngExt, SeedableRng};
 use std::path::Path;
 use std::process::Command;
 

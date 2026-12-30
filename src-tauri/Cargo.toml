@@ -20,13 +20,14 @@ tokio.workspace = true
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
-tauri-plugin-clipboard-manager = "2"
+# 只要文字：默认带着图片编解码。
+arboard = { version = "3.6", default-features = false, features = ["wayland-data-control"] }
 tauri-plugin-window-state = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
-# 与更新插件共用同一份，TLS 与系统代理由它决定。
 # 只用来核对改过的 Codex 配置。
 toml = "1"
+# 与更新插件共用同一份，TLS 与系统代理由它决定。
 reqwest = { version = "0.13", default-features = false, features = ["stream"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -195,17 +195,6 @@ impl CollapsedGraph {
         self.dotted = dotted;
     }
 
-    /// 在当前显示的图上再隐藏几行（可见行号），断开处以虚线相连。
-    /// IDEA 只在文件历史中用它隐藏平凡合并；日志没有对应的菜单，仅保留算法与用例。
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub fn hide_inplace(&mut self, hide: &[u32]) {
-        let mut add = vec![];
-        filter_edges(self, |r| !hide.contains(&r), |a, b| add.push((self.delegate_row(a), self.delegate_row(b))));
-        add.into_iter().for_each(|(a, b)| self.dotted.add(a, b, EdgeKind::Dotted));
-        let gone: Vec<u32> = hide.iter().map(|r| self.delegate_row(*r)).collect();
-        self.update_visibility(|v| gone.iter().for_each(|r| v.set(*r, false)));
-    }
-
     /// 仅第一父提交。第一父未加载时在该处停止，而不是误走第二父。
     pub fn first_parent(perm: Arc<PermGraph>, starts: impl IntoIterator<Item = u32>, matched: Option<&BitSet>) -> Self {
         let mut visible = BitSet::new(perm.len());

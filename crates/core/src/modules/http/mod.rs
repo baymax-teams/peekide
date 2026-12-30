@@ -102,7 +102,7 @@ fn environments(p: &Project, f: &FileId) -> Result<BTreeMap<String, Map<String, 
 }
 
 fn dynamic(name: &str) -> Option<String> {
-    use rand::Rng;
+    use rand::RngExt;
     Some(match name {
         "$uuid" | "$guid" | "$random.uuid" => {
             let mut b: [u8; 16] = rand::rng().random();

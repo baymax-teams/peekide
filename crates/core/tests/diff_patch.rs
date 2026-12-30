@@ -626,7 +626,7 @@ async fn file_format_is_preserved() {
 
 #[tokio::test]
 async fn random_cross_check_with_git() {
-    use rand::{rngs::StdRng, Rng, SeedableRng};
+    use rand::{rngs::StdRng, RngExt, SeedableRng};
     let env = TestEnv::new().await;
     let r = env.repo("r");
     let mut rng = StdRng::seed_from_u64(4);

@@ -20,8 +20,6 @@
     "dialog:allow-open",
     "dialog:allow-save",
     "opener:allow-open-url",
-    "opener:allow-default-urls",
-    "clipboard-manager:allow-read-text",
-    "clipboard-manager:allow-write-text"
+    "opener:allow-default-urls"
   ]
 }

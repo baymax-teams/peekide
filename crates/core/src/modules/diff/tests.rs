@@ -3,7 +3,7 @@ use super::chars::{equal_texts, to_u16, Policy, Range};
 use super::fragments::{self, Inner, Offsets};
 use super::lcs;
 use super::*;
-use rand::{rngs::StdRng, Rng, SeedableRng};
+use rand::{rngs::StdRng, RngExt, SeedableRng};
 use std::collections::BTreeSet;
 
 #[derive(Debug, Deserialize)]
