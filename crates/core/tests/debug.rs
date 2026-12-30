@@ -369,11 +369,11 @@ async fn stop_detach_and_attach() {
     std::fs::write(d.dir.join("src/demo/Main.java"), MAIN.replace("int sum = 0;", "int sum = 0; Thread.sleep(3000);")).unwrap();
     d.compile(&["-g"]);
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let mut outside = Command::new(d.tool("java")).arg(format!("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{port}")).args(["-jar", "app.jar"]).current_dir(&d.dir).stdout(std::process::Stdio::piped()).spawn().unwrap();
+    let mut outside = Outside(Command::new(d.tool("java")).arg(format!("-agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:{port}")).args(["-jar", "app.jar"]).current_dir(&d.dir).stdout(std::process::Stdio::piped()).spawn().unwrap());
     let end = Instant::now() + Duration::from_secs(10);
     loop {
         let l = d.env.ok("debug.jvms", json!({"project": d.id})).await;
-        if l.as_array().unwrap().iter().any(|p| p["pid"] == outside.id() && p["port"] == port) {
+        if l.as_array().unwrap().iter().any(|p| p["pid"] == outside.0.id() && p["port"] == port) {
             break;
         }
         assert!(Instant::now() < end, "{l}");
@@ -382,7 +382,7 @@ async fn stop_detach_and_attach() {
     let a = d.stopped("loop", 0).await;
     assert_eq!(a.eval("i").await, "0");
     d.env.ok("debug.detach", json!({"session": a.s})).await;
-    assert!(outside.wait().unwrap().success());
+    assert!(outside.0.wait().unwrap().success());
     // 没有人在听的端口。
     d.env.ok("debug.attach", json!({"project": d.id, "host": "127.0.0.1", "port": port, "title": "x"})).await;
     let s = d.until("refused", |s| s["phase"] == "ended").await;

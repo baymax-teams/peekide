@@ -163,3 +163,13 @@ impl TestRepo {
         json!(self.path)
     }
 }
+
+/// 测试自己在外面启动的程序。中途失败也要关掉，否则它一直留在后台，还占着目录。
+pub struct Outside(pub std::process::Child);
+
+impl Drop for Outside {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}

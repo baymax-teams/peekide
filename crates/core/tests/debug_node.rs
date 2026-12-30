@@ -1,6 +1,6 @@
 //! Node.js 断点调试，用本机的 Node 跑真实程序。
 mod common;
-use common::debugging::*;
+use common::{debugging::*, Outside};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
@@ -247,7 +247,7 @@ async fn stop_and_attach() {
     assert!(t.elapsed() < Duration::from_secs(8));
 
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    let mut child = std::process::Command::new("node").arg(format!("--inspect=127.0.0.1:{port}")).arg("loop.js").current_dir(&d.dir).stderr(std::process::Stdio::null()).spawn().unwrap();
+    let mut child = Outside(std::process::Command::new("node").arg(format!("--inspect=127.0.0.1:{port}")).arg("loop.js").current_dir(&d.dir).stderr(std::process::Stdio::null()).spawn().unwrap());
     d.wait("port", async || std::net::TcpStream::connect(("127.0.0.1", port)).ok()).await;
     let p = d.point("loop.js", "tick", json!({})).await;
     let s = d.env.ok("debug.attach", json!({"project": d.id, "host": "127.0.0.1", "port": port, "language": "node"})).await;
@@ -255,8 +255,8 @@ async fn stop_and_attach() {
     assert_eq!((json!(a.s), &a.reason["id"]), (s["id"].clone(), &json!(p)));
     d.env.ok("debug.detach", json!({"session": a.s})).await;
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(child.try_wait().unwrap().is_none());
-    child.kill().unwrap();
+    assert!(child.0.try_wait().unwrap().is_none());
+    drop(child);
     // 不是 Node 的端口要说清楚。
     let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = l.local_addr().unwrap().port();

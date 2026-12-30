@@ -1,6 +1,6 @@
 //! Go 断点调试，用本机的 Go 跑真实程序。第一次运行要联网编译 Delve，之后用缓存。没有 Go 时跳过。
 mod common;
-use common::debugging::*;
+use common::{debugging::*, Outside};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -309,7 +309,7 @@ async fn single_test_and_attach() {
     let tools = d.env.eng.data_dir.join("tools").join("delve");
     let dlv = std::fs::read_dir(tools).unwrap().flatten().map(|e| e.path().join(format!("dlv{}", std::env::consts::EXE_SUFFIX))).find(|p| p.is_file()).unwrap();
     let port = { std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port() };
-    let mut child = std::process::Command::new(dlv).args(["exec", "--headless", "--accept-multiclient", &format!("--listen=127.0.0.1:{port}")]).arg(exe).current_dir(&app).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).stdin(std::process::Stdio::null()).spawn().unwrap();
+    let _child = Outside(std::process::Command::new(dlv).args(["exec", "--headless", "--accept-multiclient", &format!("--listen=127.0.0.1:{port}")]).arg(exe).current_dir(&app).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).stdin(std::process::Stdio::null()).spawn().unwrap());
     let ages = d.point("app/main.go", "ages", json!({})).await;
     d.wait("port", async || std::net::TcpStream::connect(("127.0.0.1", port)).is_ok().then_some(())).await;
     d.env.ok("debug.attach", json!({"project": d.id, "host": "127.0.0.1", "port": port, "language": "go"})).await;
@@ -317,6 +317,4 @@ async fn single_test_and_attach() {
     assert_eq!(a["stop"]["reason"], json!({"kind": "breakpoint", "id": ages}));
     d.env.ok("debug.detach", json!({"session": a["id"]})).await;
     d.ended().await;
-    let _ = child.kill();
-    let _ = child.wait();
 }
