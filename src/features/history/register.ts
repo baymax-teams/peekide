@@ -36,7 +36,7 @@ const openFileHistory: Services['openFileHistory'] = (file, opts = {}) => {
 };
 
 registerToolWindow({
-  id: 'files', title: () => tr('Project', '项目'), icon: 'twProject_20', menuIcon: 'folder', edge: 'left', order: 20,
+  id: 'files', title: () => tr('Project', '项目'), icon: 'twProject_20', menuIcon: 'folder', edge: 'left', order: 10,
   shortcut: { mac: 'Mod+1', win: 'Alt+1' }, component: FilesView,
 });
 provide({ openFile, openFileHistory, openSelectionHistory, annotate, browseRevision, compareWithRevision, compareWithBranch });

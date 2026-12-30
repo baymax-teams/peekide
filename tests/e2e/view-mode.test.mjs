@@ -34,12 +34,15 @@ const near = (a, b, d = 3) => assert.ok(Math.abs(a - b) <= d, `${a} ≈ ${b}`);
 test('浮动、浮在内容上、停靠不固定：位置、收起时机、内容不重来', () =>
   withFiles('视图 模式', async ({ page }) => {
     const editor = page.locator('[data-editor-area]');
+    // 查找和项目树停在同一个位置，先把那里空出来。
+    await page.evaluate(async () => (await import('/src/state/layout.ts')).setToolWindowVisible('files', false));
+    await tool(page, 'files').waitFor({ state: 'hidden' });
     const whole = await box(editor);
     await page.keyboard.press(`${mod}+Shift+F`);
     const find = tool(page, 'search');
     await find.getByLabel('Find', { exact: true }).fill('apple');
     await find.getByText('3 matches in 2 files').waitFor();
-    assert.ok((await box(editor)).height < whole.height - 100, '停靠时编辑区让出地方');
+    assert.ok((await box(editor)).width < whole.width - 100, '停靠时编辑区让出地方');
     await find.evaluate((e) => (e.mark = 'same'));
 
     // 浮动：不占地方，点编辑区也不收起，可以拖动、缩放，位置会记住。
@@ -88,7 +91,8 @@ test('浮动、浮在内容上、停靠不固定：位置、收起时机、内�
     const over = await box(find);
     near(over.y + over.height, whole.y + whole.height, 6);
     await shot(page, 'view-undock');
-    await editor.locator('.cm-content').click({ position: { x: 5, y: 5 } });
+    // 它盖着编辑区的左半边，点右边露出来的地方。
+    await page.mouse.click(whole.x + whole.width - 60, whole.y + whole.height / 2);
     await find.waitFor({ state: 'hidden' });
     await action(page, 'toolWindow.search');
     await find.waitFor();
@@ -96,13 +100,13 @@ test('浮动、浮在内容上、停靠不固定：位置、收起时机、内�
 
     // 停靠不固定：占地方；打开菜单不算离开，点编辑区才收起。
     await setMode(page, 'search', 'Dock Unpinned');
-    assert.ok((await box(editor)).height < whole.height - 100);
+    assert.ok((await box(editor)).width < whole.width - 100);
     await tool(page, 'search').locator('.tw-buttons').getByRole('button', { name: 'Options' }).click();
     await page.keyboard.press('Escape');
     assert.ok(await find.isVisible());
     await editor.locator('.cm-content').click({ position: { x: 5, y: 5 } });
     await find.waitFor({ state: 'hidden' });
-    near((await box(editor)).height, whole.height);
+    near((await box(editor)).width, whole.width);
 
     // 停靠固定：一直在。
     await action(page, 'toolWindow.search');

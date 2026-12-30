@@ -42,11 +42,17 @@
   align-items: center;
   gap: 4px;
   height: var(--main-toolbar-height);
-  padding-left: 7px;
+  /* 最后一个按钮（宽 30，外面还有工具栏的 5）正对着下面条带上的图标，不贴着角。 */
+  padding: 0 calc((var(--stripe-now, var(--stripe-width)) - 30px) / 2 - 5px) 0 7px;
 }
 
-:root[data-platform='macos'] .titlebar {
-  padding-right: 6px;
+:root:has(.stripe-names) {
+  --stripe-now: 64px;
+}
+
+/* 系统的窗口按钮要贴着角。 */
+.titlebar:has(> .winctl) {
+  padding-right: 0;
 }
 
 /* 给系统红绿灯让位。 */
@@ -253,7 +259,7 @@
 }
 
 .stripe-names {
-  width: 64px;
+  width: var(--stripe-now);
 }
 
 .stripe-space {

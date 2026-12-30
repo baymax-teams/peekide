@@ -38,6 +38,9 @@ test('查找：边输边搜、过滤、大小写与整词、打开结果、预�
     await win.getByLabel('Find', { exact: true }).waitFor();
     await page.keyboard.type('order');
     await win.getByText('13 matches in 4 files').waitFor();
+    // 停在左边时放不下两栏：预览在结果下面。
+    const box = (s) => win.locator(s).first().boundingBox();
+    await until(async () => (await box('.srch-preview')).y > (await box('[role=tree]')).y + 100, 'preview below the results');
     await win.locator('.srch-preview').getByText('api/OrderController.java').waitFor();
     await shot(page, 'search');
     await win.getByLabel('File mask').fill('*.ts');

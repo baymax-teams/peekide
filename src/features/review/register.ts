@@ -12,7 +12,7 @@ import { ReviewView, useCommentGutter } from './ReviewView';
 import { addComment, initReview, startRound, showReview } from './store';
 
 const hasGit = () => (useProject.getState().project?.roots.length ?? 0) > 0;
-registerToolWindow({ id: 'review', title: () => tr('AI Review', 'AI 审查'), icon: 'twReview_20', menuIcon: 'twReview', edge: 'left', order: 15, available: (p) => p.roots.length > 0, component: ReviewView });
+registerToolWindow({ id: 'review', title: () => tr('AI Review', 'AI 审查'), icon: 'twReview_20', menuIcon: 'twReview', edge: 'left', order: 40, available: (p) => p.roots.length > 0, component: ReviewView });
 addFileGutter(useCommentGutter);
 
 const entry = (run: () => void) => ({ text: tr('Comment for the AI…', '写给 AI 的意见…'), icon: 'reviewComment', run });

@@ -6,7 +6,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { isolatedGitEnv } from './fixture.mjs';
-import { action, button, dialog, env, open, setup, shot, teardown, temp, until } from './shell-lib.mjs';
+import { action, button, dialog, env, open, setup, shop, shot, teardown, temp, until } from './shell-lib.mjs';
 
 before(setup);
 after(teardown);
@@ -97,6 +97,25 @@ test('克隆无响应的服务器：立即显示进度，取消后无残留', ()
       server.close();
     }
   }));
+
+test('工具窗口的次序；工具栏最后一个按钮对着条带的图标，显示名称后也一样', () =>
+  open(async (page) => {
+    const names = () => page.locator('.stripe-left .stripe-btn').evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')));
+    assert.deepEqual(await names(), ['Project', 'Commit', 'Structure', 'AI Review', 'Find', 'Run', 'Debug', 'Terminal', 'Git']);
+    // 项目标签自成一行，窗口按钮在那一行，下面这行的右边就没有别的东西撑开。
+    await page.evaluate(async (d) => {
+      const { setUiState } = await import('/src/state/settings.ts');
+      setUiState('doNotAsk.openProject', 'tabs');
+      await (await import('/src/app/projects.ts')).openProjectPath(d, 'this');
+    }, temp('第二个'));
+    await page.locator('.titlebar-tabs').waitFor();
+    const middle = (s) => page.locator(s).first().evaluate((e) => { const r = e.getBoundingClientRect(); return r.x + r.width / 2; });
+    const aligned = async () => Math.abs((await middle('.titlebar [data-icon=settings_20]')) - (await middle('.stripe-right [data-icon]'))) <= 1;
+    assert.ok(await aligned());
+    await page.evaluate(async () => (await import('/src/state/settings.ts')).setUiState('shell.stripeNames', true));
+    await page.locator('.stripe-names').first().waitFor();
+    assert.ok(await aligned(), 'with names');
+  }, { project: shop() }));
 
 test('外观：跟随系统主题、激活态、选中失焦变灰、双击头部最大化、多任务列表', () =>
   open(async (page) => {

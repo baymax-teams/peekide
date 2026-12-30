@@ -1,5 +1,5 @@
 /** “查找”工具窗口：在项目文件里搜索与替换。 */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { EditorView } from '@codemirror/view';
 import { eventShortcut } from '@/actions/registry';
@@ -31,6 +31,21 @@ const nameOf = (p: string) => p.split('/').pop()!;
 /** 正在输入时稍等一下再搜。 */
 const DELAY = 250;
 
+/** 停在侧边时放不下左右两栏：条件分两行写，预览移到结果下面。 */
+const NARROW = 560;
+function useNarrow() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    if (typeof ResizeObserver === 'undefined') return;
+    // 收起来时宽度是 0，不能当成变窄。
+    const ro = new ResizeObserver(([e]) => e.contentRect.width > 0 && setNarrow(e.contentRect.width < NARROW));
+    ro.observe(ref.current!);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, narrow] as const;
+}
+
 export function SearchView() {
   const { query, replacing: replaceOn, replacement, result: found, busy, error, excluded, focus, usages } = useSearch();
   const result = usages?.result ?? found;
@@ -41,6 +56,7 @@ export function SearchView() {
   const [state] = useState(() => new TreeState());
   const tree = useRef<TreeHandle<Node>>(null);
   const [current, setCurrent] = useState<Node | null>(null);
+  const [box, narrow] = useNarrow();
 
   // 激活窗口时焦点落在输入框，而不是结果树。
   useEffect(() => input.current?.setAttribute('data-tool-window-focus', 'true'), []);
@@ -123,7 +139,7 @@ export function SearchView() {
   const word = usages || (query.text && !busy && !error);
 
   return (
-    <div className="srch">
+    <div className="srch" ref={box} data-narrow={narrow || undefined}>
       {usages && (
         <div className="srch-usages">
           <b className="ellipsis">{tr(`Usages of “${usages.name}”`, `“${usages.name}”的用法`)}</b>
@@ -159,7 +175,7 @@ export function SearchView() {
             />
           )}
         </div>
-        <TextField value={masks} onChange={setMask} width={170} mono placeholder="*.java, !*Test.*" aria-label={tr('File mask', '文件名过滤')} onKeyDown={(e) => e.key === 'Enter' && now()} />
+        <TextField value={masks} onChange={setMask} width={narrow ? '100%' : 170} mono placeholder="*.java, !*Test.*" aria-label={tr('File mask', '文件名过滤')} onKeyDown={(e) => e.key === 'Enter' && now()} />
         <Checkbox checked={!!query.ignored} onChange={(ignored) => setQuery({ ignored })}>{tr('Ignored files', '包括忽略的文件')}</Checkbox>
         {replacing && <Button disabled={!total || busy} onClick={() => void replace(files, true)}>{tr('Replace All', '全部替换')}</Button>}
       </div>
@@ -173,7 +189,7 @@ export function SearchView() {
         {busy && !result ? tr('Searching…', '正在搜索…') : result && !error ? (result.truncated ? tr(`First ${total} matches in ${files.length} files`, `前 ${total} 处，${files.length} 个文件`) : tr(`${total} matches in ${files.length} files`, `${total} 处，${files.length} 个文件`)) : null}
       </div>
       <Splitter
-        direction="horizontal" storageKey="search.split" defaultSize={0.5} minFirst={200} minSecond={160} divider="line" className={stale ? 'srch-stale' : undefined}
+        direction={narrow ? 'vertical' : 'horizontal'} storageKey={narrow ? 'search.splitNarrow' : 'search.split'} defaultSize={narrow ? 0.6 : 0.5} minFirst={narrow ? 120 : 200} minSecond={narrow ? 100 : 160} divider="line" className={stale ? 'srch-stale' : undefined}
         first={
           <Tree<Node>
             roots={roots}
