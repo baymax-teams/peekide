@@ -4,7 +4,7 @@ import { setToolWindowVisible, useLayout } from '@/state/layout';
 import { reloadChanges, useChanges } from '@/state/changes';
 import { groupNodeId } from '@/ui/changes';
 import { setAmend } from './amend';
-import { isBusy } from './commitFlow';
+import { isBusy } from './flow';
 import { activeList, allChanges, changelistsOn, focusMessage, stagingOn } from './common';
 import { listGroupId } from './groups';
 import { changeKey, includeForCommit, isIncluded, setIncluded, useInclusion } from './inclusion';

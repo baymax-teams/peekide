@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { button, check, commitButton, conflicted, dialog, editor, env, menuItem, message, open, page, repo, req, row, settings, shot, state, toast, type, until } from './commit-lib.mjs';
+import { button, check, commitButton, conflicted, dialog, editor, env, freshDir, menuItem, message, open, page, repo, req, row, settings, shot, state, toast, type, until } from './commit-lib.mjs';
 
 test('C18 首行过长、缺空行有提示且不阻止提交；C22 提交后清空', async () => {
   await settings({ commit: { clearInitialMessage: true } });
@@ -208,4 +208,57 @@ test('空仓库：首次提交、修正不可用；换行与引号文件名', as
   await until(() => r.git('rev-list', '--count', 'HEAD') === '1', '首次提交');
   assert.equal(r.git('ls-files', '-z').split('\0').filter(Boolean).length, 3);
   await toast('3 files committed');
+});
+
+test('一个项目还在提交，换去另一个项目照样能提交；换回来接着做完剩下的事', async (t) => {
+  const [a, b] = [repo({ 'a.txt': 'a\n' }, freshDir('-slow')), repo({ 'b.txt': 'b\n' }, freshDir('-quick'))];
+  // 停在钩子里，直到测试放行。
+  a.write('.git/hooks/pre-commit', '#!/bin/sh\nwhile [ ! -f .git/go ]; do sleep 0.1; done\n');
+  fs.chmodSync(path.join(a.cwd, '.git/hooks/pre-commit'), 0o755);
+  // 中途失败也要放行，不然钩子一直等，整组测试退不出来。
+  t.after(() => a.write('.git/go', ''));
+  await env.trust(a.cwd);
+  a.write('a.txt', 'a2\n');
+  b.write('b.txt', 'b2\n');
+  const count = (r) => Number(r.git('rev-list', '--count', 'HEAD'));
+  const go = async (r) => {
+    await page.evaluate(async (d) => void (await import('/src/app/projects.ts')).openProjectPath(d, 'this'), r.cwd);
+    await until(async () => (await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project?.name)) === path.basename(r.cwd), '换项目');
+    // 开着项目标签时面板各开各的。
+    await page.evaluate(async () => (await import('/src/state/layout.ts')).setToolWindowVisible('commit', true));
+  };
+  await open(a.cwd);
+  await env.rpc('app.patchSettings', { patch: { ui: { 'doNotAsk.openProject': 'tabs' } } });
+  await check('a.txt');
+  await type('slow one');
+  await page.locator('.cmt-push').click();
+  await page.locator('.cmt-status').getByText('Committing…').waitFor();
+
+  await go(b);
+  await check('b.txt');
+  assert.equal(await page.locator('.cmt-status').count(), 0, '别的项目的进度不显示在这里');
+  await type('quick one');
+  await commitButton().click();
+  await until(() => count(b) === 2, '另一个项目提交成功');
+  assert.equal(count(a), 1, '前一个还停在钩子里');
+  await toast('1 file committed');
+
+  // 换回去看一眼：还在提交，消息不能改；再换走，让它在后台完成。
+  await go(a);
+  await page.locator('.cmt-status').getByText('Committing…').waitFor();
+  assert.equal(await message(), 'slow one');
+  assert.equal(await editor().getAttribute('aria-readonly'), 'true');
+  await go(b);
+  a.write('.git/go', '');
+  await toast(`${path.basename(a.cwd)}: 1 file committed`);
+  assert.equal(count(a), 2);
+  assert.equal(a.git('log', '-1', '--format=%s'), 'slow one');
+  assert.equal(await dialog('Push').count(), 0, '推送窗口不能开在别的项目里');
+
+  await go(a);
+  await dialog('Push').first().waitFor();
+  await page.keyboard.press('Escape');
+  await row('a.txt').waitFor({ state: 'detached' });
+  await commitButton().and(page.locator(':enabled')).waitFor();
+  await env.rpc('app.patchSettings', { patch: { ui: { 'doNotAsk.openProject': null } } });
 });

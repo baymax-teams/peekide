@@ -10,7 +10,8 @@ import { type Anchor, Button, Checkbox, Popup, TextArea, isIme, openOverlay } fr
 import { formatShortcut } from '@/actions/registry';
 import { useAmend } from './amend';
 import { runChecks } from './checks';
-import { canCommit, execute, useFlow } from './commitFlow';
+import { canCommit, execute } from './commitFlow';
+import { prepare, setFlow } from './flow';
 import { isCurrentProject, projectId } from './common';
 import { type PartialSelection, setFileSelection, useInclusion } from './inclusion';
 import { linesOf, rebaseLines, toSelection } from './lines';
@@ -34,8 +35,8 @@ type Outcome = { ok: true } | { ok: false; error?: string; skippable?: boolean }
 
 async function commitHunk({ file, listId, hunk, workHash }: HunkTarget, message: string, amend: boolean, skipEarly: boolean): Promise<Outcome> {
   if (!canCommit()) return { ok: false, error: tr('Another commit is in progress', '正在进行另一个提交') };
-  useFlow.setState({ phase: 'checks', taskId: null, error: null, failures: [], skipEarly: false });
   const project = projectId();
+  const run = prepare(project);
   const left = () => !isCurrentProject(project);
   const wasFrozen = useAmend.getState().on;
   // 提交之后要恢复列表注释，先让最近输入的草稿也写进去。
@@ -48,15 +49,15 @@ async function commitHunk({ file, listId, hunk, workHash }: HunkTarget, message:
     const comments = lists.map((l) => ({ id: l.id, comment: l.comment }));
     const change = lists.find((l) => l.id === listId)?.changes.find((c) => fileKey(c) === fileKey(file));
     const before = await rpc('changes.hunks', { project, file });
-    if (left()) return { ok: false };
+    if (run.dropped) return { ok: false };
     if (!change || before.workHash !== workHash) return { ok: false, error: tr('The file was modified. Review the change and try again.', '文件已被修改，请核对后重试。') };
     const items = [{ root: file.root, path: file.path, ...(change.oldPath ? { oldPath: change.oldPath } : null), selection: toSelection(linesOf([hunk]), workHash) }];
     const options = commitOptions(amend, undefined);
     const checks = await runChecks(project, items, options, { skipEarly, staged: false });
-    if (checks.result === 'stopped' || left()) return { ok: false };
+    if (checks.result === 'stopped' || run.dropped) return { ok: false };
     if (checks.result === 'failed') return { ok: false, error: checks.failures.map((f) => f.text).join('\n'), skippable: true };
     const partial = lists.map((l) => [l.id, useInclusion.getState().partial.get(`${l.id}\u0000${fileKey(file)}`)] as const).filter((x): x is [string, PartialSelection] => !!x[1]);
-    const ok = await execute(project, { items, roots: [file.root], commitAll: false, error: null }, message, options, { inPlace: true }).finally(async () => {
+    const ok = await execute(run, { items, roots: [file.root], commitAll: false, error: null }, message, options, { inPlace: true }).finally(async () => {
       if (left()) return;
       // 后端把消息写进了 changelist 注释，那里存的是提交窗口的草稿。
       await reloadChanges(true);
@@ -74,8 +75,10 @@ async function commitHunk({ file, listId, hunk, workHash }: HunkTarget, message:
     const err = toRpcError(e);
     return { ok: false, error: err.canceled ? undefined : err.code === 'staleSelection' ? tr('The file was modified. Review the change and try again.', '文件已被修改，请核对后重试。') : err.message };
   } finally {
-    useFlow.setState({ phase: 'idle', taskId: null });
-    if (!wasFrozen && !left()) freezeMessage(false);
+    if (!run.dropped) {
+      setFlow(project);
+      if (!wasFrozen && !left()) freezeMessage(false);
+    }
   }
 }
 

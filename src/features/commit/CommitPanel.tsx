@@ -15,10 +15,11 @@ import { CommitMessageEditor, type CommitMessageHandle } from '@/ui/editor';
 import { useDelayed } from './ChangesView';
 import { Legend } from './Legend';
 import { amendTargets, canPickTarget, setAmend, useAmend, type AmendTarget } from './amend';
-import { cancelCommit, commit, useFlow } from './commitFlow';
+import { cancelCommit, commit } from './commitFlow';
 import type { CheckFailure } from './checks';
 import { focusMessage, oneLine, stagingOn } from './common';
 import { completion } from './completion';
+import { useFlow } from './flow';
 import { countLegend } from './groups';
 import { isIncluded, useInclusion } from './inclusion';
 import { typeMessage, useCommitInfo, useHistory, useMessage } from './message';
@@ -87,7 +88,7 @@ const PHASE = {
 };
 
 function FlowStatus() {
-  const { phase, error, failures, taskId } = useFlow();
+  const { phase, error, failures, taskId } = useFlow((f) => f);
   const progress = useDelayed(phase !== 'idle', 300);
   const task = useTasks((s) => s.tasks.find((t) => t.id === taskId));
   if (progress && phase !== 'idle')

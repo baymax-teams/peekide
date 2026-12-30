@@ -1,5 +1,4 @@
 /** 提交执行：校验、加入未跟踪文件、检查、提交、结果通知与后续动作。规则见规格第 4 节。 */
-import { create } from 'zustand';
 import { on, rpc, toRpcError } from '@/api/client';
 import type { CommitItem, CommitOptions, CommitResult, Hash, RepoState, Root, RootError } from '@/api/contract';
 import { hasService } from '@/app/serviceUtil';
@@ -9,7 +8,7 @@ import { reloadChanges, useChanges } from '@/state/changes';
 import { openDialog, type DialogProps } from '@/state/dialogs';
 import { beforeLeave } from '@/state/leave';
 import { notify, notifyError, removeNotification, useNotifications } from '@/state/notifications';
-import { getRepo, reloadRepos, useProject } from '@/state/project';
+import { getRepo, keepPerProject, parkedProjects, reloadRepos, useProject } from '@/state/project';
 import { cancelTask, runTask } from '@/state/tasks';
 import { Dialog, confirm, openExternal } from '@/ui';
 import { endAmend, setAmendBusy, useAmend } from './amend';
@@ -17,6 +16,7 @@ import { askRemoveEmpty } from './changelists';
 import { runChecks, type CheckFailure } from './checks';
 import { changelistsOn, isCurrentProject, projectId, stagingOn } from './common';
 import { errorText } from './files';
+import { flowNow, flowOf, isBusy, leaveFlow, prepare, setFlow, whenShown, type Run } from './flow';
 import { freshItems, includedItems, useInclusion } from './inclusion';
 import { freezeMessage, messageAfterCommit, reloadCommitInfo, useMessage } from './message';
 import { isAwaitingPick } from '@/features/rewrite/pickQueue';
@@ -25,33 +25,20 @@ import { isAutosquash, squashTarget } from './autosquash';
 import { tempListsSettled } from './tempLists';
 import { commitAllEnabled, reloadStage, stagePlan, useStage } from './stage/store';
 
-interface Flow {
-  phase: 'idle' | 'adding' | 'checks' | 'committing';
-  taskId: string | null;
-  /** 消息框下方的红字。 */
-  error: string | null;
-  failures: CheckFailure[];
-  /** 上次检查失败，再点一次跳过它们。 */
-  skipEarly: boolean;
-}
-const IDLE: Flow = { phase: 'idle', taskId: null, error: null, failures: [], skipEarly: false };
-export const useFlow = create<Flow>(() => IDLE);
-
-export const isBusy = () => useFlow.getState().phase !== 'idle';
 /** 仓库就绪、没有正在提交或检查、amend 信息已载入。 */
 export const canCommit = () => useProject.getState().repos.length > 0 && !isBusy() && !useAmend.getState().loading;
 
 export function cancelCommit() {
-  const { taskId } = useFlow.getState();
+  const { taskId } = flowNow();
   if (taskId) cancelTask(taskId);
 }
 
 /** 改了消息、勾选或文件：清除红字与检查结果。 */
 const clearResults = () => {
-  if (hasResults()) useFlow.setState(IDLE);
+  if (hasResults()) setFlow(projectId());
 };
 const hasResults = () => {
-  const s = useFlow.getState();
+  const s = flowNow();
   return s.phase === 'idle' && !!(s.error || s.failures.length || s.skipEarly);
 };
 /** 刷新常常只是重建对象，内容相同就不算修改。没有结果可清时不必比较。 */
@@ -98,14 +85,13 @@ async function addUnversioned(project: string): Promise<void> {
   const included = new Set(includedItems().map((i) => `${i.root}\u0000${i.path}`));
   const files = (snap?.unversioned ?? []).filter((f) => included.has(`${f.root}\u0000${f.path}`));
   if (!files.length) return;
-  useFlow.setState({ phase: 'adding' });
+  setFlow(project, { phase: 'adding' });
   await rpc('changes.addToVcs', { project, files, to: changelistsOn() ? (useMessage.getState().listId ?? undefined) : undefined, force: true });
 }
 
-/** 发起提交的项目已经不在本窗口：放弃，当前的勾选与消息属于另一个项目。 */
-class ProjectLeft extends Error {}
-const assertStill = (project: string) => {
-  if (!isCurrentProject(project)) throw new ProjectLeft();
+/** 准备途中换走了项目：放弃，当前的勾选与消息属于另一个项目。 */
+const assertStill = (run: Run) => {
+  if (run.dropped) throw new Error('The project was left');
 };
 
 /** checksOnly：只运行检查，不提交。 */
@@ -114,10 +100,10 @@ export async function commit(o: { push?: boolean; checksOnly?: boolean; rebase?:
   const project = projectId();
   const message = useMessage.getState().text;
   const error = o.checksOnly ? currentPlan().error : validate(currentPlan(), message);
-  if (error) return useFlow.setState({ ...IDLE, error });
-  const skipEarly = useFlow.getState().skipEarly && !o.checksOnly;
-  useFlow.setState({ ...IDLE, phase: 'checks' });
-  setAmendBusy(true);
+  if (error) return setFlow(project, { error });
+  const skipEarly = flowNow().skipEarly && !o.checksOnly;
+  const run = prepare(project);
+  setAmendBusy(project, true);
   freezeMessage(true);
   let done = false;
   try {
@@ -125,54 +111,56 @@ export async function commit(o: { push?: boolean; checksOnly?: boolean; rebase?:
     if (staged) await reloadStage();
     else {
       await addUnversioned(project);
-      assertStill(project);
+      assertStill(run);
       await reloadChanges(true);
       await freshItems();
     }
-    assertStill(project);
-    useFlow.setState({ phase: 'checks' });
+    assertStill(run);
+    setFlow(project, { phase: 'checks' });
     const amend = useAmend.getState();
     const options = commitOptions(amend.on, amend.target?.hash);
     let plan = currentPlan();
-    if (plan.error) return useFlow.setState({ ...IDLE, error: plan.error });
+    if (plan.error) return setFlow(project, { error: plan.error });
     const r = await runChecks(project, plan.items, options, { skipEarly, staged });
-    assertStill(project);
+    assertStill(run);
     if (r.result === 'failed') {
-      useFlow.setState({ ...IDLE, failures: r.failures, skipEarly: true });
-      return announceFailures(r.failures, o);
+      setFlow(project, { failures: r.failures, skipEarly: true });
+      return announceFailures(project, r.failures, o);
     }
-    if (r.result === 'stopped') return useFlow.setState(IDLE);
+    if (r.result === 'stopped') return setFlow(project);
     if (o.checksOnly) return void notify({ content: tr('Commit checks passed', '提交检查已通过') });
     // 检查期间可能弹过框，文件又变了就以最新内容为准。
     if (!staged) {
       await freshItems();
-      assertStill(project);
+      assertStill(run);
       plan = currentPlan();
-      if (plan.error) return useFlow.setState({ ...IDLE, error: plan.error });
+      if (plan.error) return setFlow(project, { error: plan.error });
     }
-    done = await execute(project, plan, message, options, o);
+    done = await execute(run, plan, message, options, o);
   } catch (e) {
-    if (e instanceof ProjectLeft) return;
+    if (run.dropped) return;
     const err = toRpcError(e);
-    if (err.canceled) canceled();
-    else if (useFlow.getState().phase === 'adding')
+    if (err.canceled) canceled(project);
+    else if (flowOf(project).phase === 'adding')
       notify({ type: 'error', title: tr('Failed to add files', '无法添加文件'), content: `${tr('The following problems have occurred when adding the files:', '添加文件时出现以下问题：')}\n${err.message}` });
-    else if (err.code === 'staleSelection') notify({ type: 'warning', key: RESULT, title: tr('Commit failed', '提交失败'), content: tr('The files were modified while the commit was being prepared. Review the selected lines and try again.', '准备提交期间文件被修改，请核对所选的行后重试。') });
+    else if (err.code === 'staleSelection') notify({ type: 'warning', key: resultKey(project), title: tr('Commit failed', '提交失败'), content: tr('The files were modified while the commit was being prepared. Review the selected lines and try again.', '准备提交期间文件被修改，请核对所选的行后重试。') });
     else notifyError(tr('Commit failed', '提交失败'), e);
   } finally {
-    setAmendBusy(false);
-    // amend 载入的消息在关闭 amend 前不随列表切换。
-    if (!done && !useAmend.getState().on && isCurrentProject(project)) freezeMessage(false);
-    if (useFlow.getState().phase !== 'idle') useFlow.setState(IDLE);
+    if (!run.dropped) {
+      setAmendBusy(project, false);
+      // amend 载入的消息在关闭 amend 前不随列表切换。
+      if (!done && !useAmend.getState().on && isCurrentProject(project)) freezeMessage(false);
+      if (flowOf(project).phase !== 'idle') setFlow(project);
+    }
   }
 }
 
 /** 提交窗口不可见时，检查结果改用通知呈现。 */
-function announceFailures(failures: CheckFailure[], after: After) {
+function announceFailures(project: string, failures: CheckFailure[], after: After) {
   if (document.querySelector<HTMLElement>('.cmt-panel')?.offsetParent) return;
   notify({
     type: 'warning',
-    key: RESULT,
+    key: resultKey(project),
     title: tr('Commit checks failed', '提交检查失败'),
     content: failures.map((f) => f.text).join('\n'),
     actions: [
@@ -190,11 +178,12 @@ interface After {
   inPlace?: boolean;
 }
 
-const RESULT = 'commit.result';
-const canceled = () => notify({ key: RESULT, content: tr('Commit canceled', '提交已取消') });
+const resultKey = (project: string) => `commit.result.${project}`;
+const canceled = (project: string) => notify({ key: resultKey(project), content: tr('Commit canceled', '提交已取消') });
 
-/** 返回是否全部成功。项目在提交执行期间换掉时只报告结果，不再改动界面状态。 */
-export async function execute(project: string, plan: Plan, message: string, options: CommitOptions, after: After): Promise<boolean> {
+/** 返回是否全部成功。提交途中换走项目时先报告结果，其余的等它回到界面上再接着做。 */
+export async function execute(run: Run, plan: Plan, message: string, options: CommitOptions, after: After): Promise<boolean> {
+  const { project } = run;
   const before = new Map(useProject.getState().repos.map((r) => [r.root, r.state]));
   const amended = options.amend;
   // 由拣选流程自己等待提交并继续的仓库，这里不能再继续一次。
@@ -203,9 +192,10 @@ export async function execute(project: string, plan: Plan, message: string, opti
   // 提交后 HEAD 会变化，目标须先确定。
   const [only] = plan.roots;
   const target = after.rebase && plan.roots.length === 1 && isAutosquash(message) ? await squashTarget(only, message) : null;
-  assertStill(project);
+  assertStill(run);
+  run.started = true;
   const r = await runTask(title, (taskId) => {
-    useFlow.setState({ phase: 'committing', taskId });
+    setFlow(project, { phase: 'committing', taskId });
     return stagingOn()
       ? rpc('stage.commit', { project, roots: plan.roots, message, options, commitAll: plan.commitAll, taskId })
       : rpc('commit.run', { project, items: plan.items, message, options, taskId });
@@ -218,17 +208,24 @@ export async function execute(project: string, plan: Plan, message: string, opti
   const wasCanceled = failed.length < r.errors.length;
   const ok = !r.errors.length;
   const left = () => !isCurrentProject(project);
-  if (left()) return report(project, r, failed, message, plan, amended, options), ok;
-  // 先取得提交后的状态再更新消息：来源可能已变化（MERGE_MSG 消失、列表变空）。
-  await Promise.all([reloadChanges(true), reloadCommitInfo(), reloadRepos(), stagingOn() ? reloadStage() : null]).catch((e) => notifyError(tr('Failed to refresh', '刷新失败'), e));
-  if (left()) return report(project, r, failed, message, plan, amended, options), ok;
+  let told = false;
+  const tell = () => {
+    if (!told) report(project, r, failed, message, plan, amended, options);
+    told = true;
+  };
+  do {
+    if (left()) tell();
+    if (!(await whenShown(project))) return ok;
+    // 先取得提交后的状态再更新消息：来源可能已变化（MERGE_MSG 消失、列表变空）。
+    await Promise.all([reloadChanges(true), reloadCommitInfo(), reloadRepos(), stagingOn() ? reloadStage() : null]).catch((e) => notifyError(tr('Failed to refresh', '刷新失败'), e));
+  } while (left());
   if ((ok || failed.length) && !after.inPlace) finish(ok);
   if (ok && !after.inPlace) messageAfterCommit(message);
-  report(project, r, failed, message, plan, amended, options);
-  if (wasCanceled && !failed.length) canceled();
+  tell();
+  if (wasCanceled && !failed.length) canceled(project);
   for (const c of r.committed) if (!awaited.has(c.root) && !left()) await continueOperation(c.root, before.get(c.root));
   // 提交已结束，后面的询问与推送不再显示进度。
-  useFlow.setState(IDLE);
+  setFlow(project);
   await tempListsSettled();
   if (left()) return ok;
   const lists = r.changelists.emptied ?? [];
@@ -287,6 +284,13 @@ function OutputDialog({ title, text, close }: DialogProps<void> & { title: strin
 }
 const showOutput = (title: string, text: string) => void openDialog(OutputDialog, { title, text });
 
+/** 不在界面上的项目要说清是哪一个；要对着它操作的按钮也不给。 */
+const awayName = (project: string) => parkedProjects().find((p) => p.id === project)?.name;
+const titled = (project: string, title: string) => {
+  const name = awayName(project);
+  return name ? tr(`${name}: ${title}`, `${name}：${title}`) : title;
+};
+
 function report(project: string, r: CommitResult, failed: RootError[], message: string, plan: Plan, amended: boolean, options: CommitOptions) {
   if (failed.length) return reportFailure(project, r, failed, message, plan, options);
   if (!r.committed.length) return;
@@ -294,27 +298,28 @@ function report(project: string, r: CommitResult, failed: RootError[], message: 
   const empty = amended && !plan.items.length;
   const title = empty || n === 0 ? tr('No files committed', '未提交任何文件') : n === 1 ? tr('1 file committed', '已提交 1 个文件') : tr(`${n} files committed`, `已提交 ${n} 个文件`);
   const [first] = r.committed;
+  const here = isCurrentProject(project);
   notify({
-    key: RESULT,
-    title,
+    key: resultKey(project),
+    title: titled(project, title),
     content: message.trim(),
     sticky: false,
     actions: [
-      hasService('reword') && r.committed.length === 1 && { text: tr('Edit Commit Message…', '编辑提交消息…'), run: () => editMessage(first.root, first.hash) },
+      here && hasService('reword') && r.committed.length === 1 && { text: tr('Edit Commit Message…', '编辑提交消息…'), run: () => editMessage(first.root, first.hash) },
       // hook 成功但有输出时可查看。
       !!r.output.trim() && { text: tr('Show details', '显示详情'), keepOpen: true, run: () => showOutput(title, r.output) },
     ].filter((a) => !!a),
   });
-  if (r.committed.length === 1) expireOnHeadChange(first.root, first.hash);
+  if (here && r.committed.length === 1) expireOnHeadChange(project, first.root, first.hash);
 }
 
 /** HEAD 移动后“编辑提交消息”不再适用。 */
-function expireOnHeadChange(root: Root, hash: Hash) {
+function expireOnHeadChange(project: string, root: Root, hash: Hash) {
   const off = useProject.subscribe(() => {
     const repo = getRepo(root);
     if (repo?.head === hash) return;
     off();
-    useNotifications.setState((s) => ({ items: s.items.map((i) => (i.key === RESULT ? { ...i, actions: i.actions?.filter((a) => a.text !== tr('Edit Commit Message…', '编辑提交消息…')) } : i)) }));
+    useNotifications.setState((s) => ({ items: s.items.map((i) => (i.key === resultKey(project) ? { ...i, actions: i.actions?.filter((a) => a.text !== tr('Edit Commit Message…', '编辑提交消息…')) } : i)) }));
   });
 }
 
@@ -362,15 +367,16 @@ function reportFailure(project: string, r: CommitResult, failed: RootError[], me
   const text = errorText(failed.map((e) => ({ ...e, message: reasonText(e), files: e.reason === 'amendConflict' ? undefined : e.files })));
   const conflict = failed.find((e) => e.reason === 'amendConflict');
   const details = [text, r.output.trim()].filter(Boolean).join('\n\n');
+  const here = isCurrentProject(project);
   notify({
     type: 'error',
-    key: RESULT,
-    title,
+    key: resultKey(project),
+    title: titled(project, title),
     content: `${message.trim()}\n${text}`,
     actions: [
-      conflict && amendFallback(project, conflict.root, message, plan, options),
+      here && conflict && amendFallback(project, conflict.root, message, plan, options),
       failed.some((e) => e.reason === 'gpgFailed') && { text: tr('See GPG setup guide', '查看 GPG 设置指南'), keepOpen: true, run: () => openExternal(GPG_GUIDE) },
-      failed.some((e) => e.reason === 'unresolvedConflicts') && hasService('resolveConflicts') && { text: tr('Resolve…', '解决…'), run: () => void services.resolveConflicts() },
+      here && failed.some((e) => e.reason === 'unresolvedConflicts') && hasService('resolveConflicts') && { text: tr('Resolve…', '解决…'), run: () => void services.resolveConflicts() },
       { text: tr('Show details', '显示详情'), keepOpen: true, run: () => showOutput(title, details) },
     ].filter((a) => !!a),
   });
@@ -400,7 +406,7 @@ function amendFallback(project: string, root: Root, message: string, plan: Plan,
 
 export function initFlow() {
   beforeLeave(async (kind) => {
-    const { phase } = useFlow.getState();
+    const { phase } = flowNow();
     // 执行中的提交是后台任务，由外壳统一询问。
     if (phase !== 'adding' && phase !== 'checks') return true;
     return !!(await confirm({
@@ -430,9 +436,12 @@ export function initFlow() {
   useAmend.subscribe((s, prev) => s.on !== prev.on && clearResults());
   useProject.subscribe((s, prev) => {
     if (s.project?.id === prev.project?.id) return;
-    clearResults();
-    removeNotification(RESULT);
+    if (!prev.project) return;
+    leaveFlow(prev.project.id);
+    removeNotification(resultKey(prev.project.id));
   });
+  // 换回来时提交还没完：消息照旧不能动。
+  keepPerProject({ take: () => null, put: () => void (isBusy() && useMessage.setState({ frozen: true })) });
 }
 
 const selection = (s: ReturnType<typeof useInclusion.getState>) => [[...s.included].sort(), [...s.partial].sort(([a], [b]) => (a < b ? -1 : 1))];

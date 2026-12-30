@@ -7,7 +7,7 @@ import { getSettings, setUiState } from '@/state/settings';
 import type { MenuEntry } from '@/ui';
 import { changeKind } from './groups';
 import { TREE, toItems, type Def } from '../actions';
-import { isBusy } from '../commitFlow';
+import { isBusy } from '../flow';
 import { dataOf, nameOf, oneLine, stagingOn } from '../common';
 import { ignoreMenu } from '../files';
 import { useMessage } from '../message';

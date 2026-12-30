@@ -11,7 +11,7 @@ import type { DragPayload, NodeAction } from '@/ui/tree';
 import { DOUBLE_CLICK, TREE_ATTRS, dragPayload, mergeAction, openItem, pointAnchor, previewItem } from '../ChangesView';
 import { useAmend } from '../amend';
 import { contextMenu, viewOptionsMenu } from '../actions';
-import { isBusy } from '../commitFlow';
+import { isBusy } from '../flow';
 import { dataOf } from '../common';
 import { addToIgnore, browseFiles } from '../files';
 import { amendGroup } from '../groups';

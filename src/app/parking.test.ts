@@ -5,12 +5,13 @@ const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('@/api/client', async (load) => ({ ...(await load<object>()), rpc, on: () => () => {} }));
 vi.stubGlobal('window', Object.assign(globalThis.window ?? {}, { addEventListener: () => {} }));
 
+import { flowOf, leaveFlow, prepare, setFlow, whenShown } from '@/features/commit/flow';
 import { freezeMessage, initMessage, typeMessage, useMessage } from '@/features/commit/message';
 import { startRound, useReview } from '@/features/review/store';
 import { initSearch, runSearch, setQuery, useSearch } from '@/features/search/store';
 import { startIncomingChecks, useIncoming } from '@/features/sync/incoming';
 import { useLayout } from '@/state/layout';
-import { swapProject, useProject } from '@/state/project';
+import { closeParked, swapProject, useProject } from '@/state/project';
 import { useSettingsStore } from '@/state/settings';
 import { mayDropTabs } from './tabs';
 
@@ -40,6 +41,37 @@ it('提交途中换走，换回来消息框照常存草稿', () => {
   expect(useMessage.getState()).toMatchObject({ frozen: false, text: '' });
   swapProject(next(a), true);
   expect(useMessage.getState()).toMatchObject({ frozen: false, text: '第一次' });
+});
+
+it('还在准备的提交，换走就作废，换回来也不接着做；已经交给 Git 的不受影响', async () => {
+  const early = prepare(a);
+  leaveFlow(a);
+  expect(early.dropped).toBe(true);
+  expect(flowOf(a).phase).toBe('idle');
+
+  const run = prepare(a);
+  expect(early.dropped).toBe(true);
+  run.started = true;
+  setFlow(a, { phase: 'committing' });
+  swapProject(next(b), true);
+  leaveFlow(a);
+  prepare(b);
+  expect(run.dropped).toBe(false);
+  expect([flowOf(a).phase, flowOf(b).phase]).toEqual(['committing', 'checks']);
+
+  const shown = vi.fn();
+  void whenShown(a).then(shown);
+  await Promise.resolve();
+  expect(shown).not.toHaveBeenCalled();
+  swapProject(next(a), true);
+  await vi.waitFor(() => expect(shown).toHaveBeenCalledWith(true));
+
+  // 等的时候被关掉：不再等。
+  swapProject(next(b), true);
+  const gone = whenShown(a);
+  await closeParked(a);
+  expect(await gone).toBe(false);
+  expect(await whenShown(a)).toBe(false);
 });
 
 it('搜到一半换走：结果不会出现在另一个项目里，换回来不会一直转圈', async () => {

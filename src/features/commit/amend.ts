@@ -152,7 +152,7 @@ export function initAmend() {
     const a = useAmend.getState();
     if (!a.on || !a.commit || a.target || !s.info || !prev.info) return;
     const head = s.info.roots[0]?.lastCommit?.hash;
-    if (head && head !== a.commit.hash && !busy) {
+    if (head && head !== a.commit.hash && !busy()) {
       useAmend.setState({ on: false });
       void setAmend(true);
     }
@@ -160,7 +160,7 @@ export function initAmend() {
   // 多仓库：勾选了别的仓库后重新拼接各仓库的原消息。
   let roots = '';
   useInclusion.subscribe(() => {
-    if (!useAmend.getState().on || isSingle() || busy) return;
+    if (!useAmend.getState().on || isSingle() || busy()) return;
     const now = [...new Set(includedItems().map((i) => i.root))].sort().join('\n');
     if (now === roots) return;
     roots = now;
@@ -173,6 +173,7 @@ export function initAmend() {
   });
 }
 
-let busy = false;
+const committing = new Set<string>();
+const busy = () => committing.has(useProject.getState().project?.id ?? '');
 /** 提交执行期间 HEAD 的变化由提交流程自己处理。 */
-export const setAmendBusy = (b: boolean) => void (busy = b);
+export const setAmendBusy = (project: string, on: boolean) => void (on ? committing.add(project) : committing.delete(project));
