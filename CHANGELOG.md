@@ -4,7 +4,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 
 ## 0.7.3
 
-- Project tabs: while one project is still committing, for example in a slow hook, you can commit in another. If a commit finishes while you are elsewhere, a notification names the project, and the rest, such as the push window, waits until you return to it
+- Project tabs: while one project is still committing, for example in a slow hook, you can commit in another. If a commit finishes while you are elsewhere, a notification names the project, and the rest, such as the push window, waits until you return to it. A commit you canceled by leaving during its checks no longer goes through when you come back quickly
 - View as Table evaluates the expression once. Scrolling reads further rows of the same value, so `df.sample(500)` no longer changes between pages and calls with side effects are not repeated
 - Keymap: the keys of trees and lists can be changed in one place: open, rename, delete, add, and cut, copy, paste and new file in the project tree. Menus show the new keys everywhere
 - Dates and times are written the same way in all windows, following the format of your system
@@ -13,7 +13,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 
 ---
 
-- 项目标签：一个项目还在提交时（例如钩子很慢），可以在另一个项目里提交。换走期间提交完成的，通知里写明是哪个项目；推送窗口这类后续步骤，等你换回去再接着做
+- 项目标签：一个项目还在提交时（例如钩子很慢），可以在另一个项目里提交。换走期间提交完成的，通知里写明是哪个项目；推送窗口这类后续步骤，等你换回去再接着做。检查途中换走并选了“取消提交”的，很快换回来也不会再被提交
 - “看成表格”只执行一次表达式。往下滚动读的是同一个值的后面几行，`df.sample(500)` 前后页不会再对不上，有副作用的调用也不会重复执行
 - 快捷键：树和列表里的键可以改了，改一处，处处生效：打开、重命名、删除、添加，以及项目树里的剪切、复制、粘贴、新建文件。菜单上写的也是新的键
 - 日期和时间在各个窗口里写法一致，跟随系统的格式

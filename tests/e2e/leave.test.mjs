@@ -1,21 +1,22 @@
 // 切换项目、关闭标签与窗口时不丢内容，也不把一个项目的操作做到另一个项目上。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { button, check, commitButton, conflicted, dialog, message, open, page, repo, settings, type, until } from './commit-lib.mjs';
+import { button, check, commitButton, conflicted, dialog, env, message, open, page, repo, row, settings, type, until } from './commit-lib.mjs';
 
 /** 拦住某个命令的第一次请求；release 放行。 */
 async function hold(cmd) {
   let release;
   const gate = new Promise((r) => (release = r));
-  let hit = false;
+  let hit;
   await page.route('**/rpc', async (route) => {
     if (!hit && route.request().postDataJSON()?.cmd === cmd) {
-      hit = true;
+      hit = route.request();
       await gate;
     }
     await route.continue().catch(() => {});
   });
-  return { release, reached: () => until(() => hit, `${cmd} 已发出`) };
+  /** answered：放行之后，它的回答已经完整送到页面。 */
+  return { release, reached: () => until(() => hit, `${cmd} 已发出`), answered: async () => (await hit.response()).finished() };
 }
 const calls = () => {
   const list = [];
@@ -89,8 +90,11 @@ for (const staged of [false, true])
     await go(b.cwd);
     await button('Cancel Commit', dialog('Commit in Progress')).click();
     assert.equal(await entered(), true);
+    // 等 A 那次检查的回答真的送到、处理完，再看它有没有接着提交。
     h.release();
-    await until(() => page.evaluate(async () => (await import('/src/features/commit/commitFlow.tsx')).useFlow.getState().phase === 'idle'), '流程结束');
+    await h.answered();
+    await page.waitForTimeout(300);
+    assert.equal(await page.evaluate(async () => (await import('/src/features/commit/flow.ts')).isBusy()), false, '新项目里没有正在提交');
     assert.deepEqual([a, b].map((r) => r.git('rev-parse', 'HEAD')), heads);
     assert.deepEqual(sent.filter((c) => ['commit.run', 'stage.commit'].includes(c.cmd)), []);
     assert.notEqual(await message(), 'MESSAGE OF A');
@@ -100,6 +104,39 @@ for (const staged of [false, true])
     await commitButton().click();
     await until(() => b.git('log', '-1', '--format=%s') === 'message of B', 'B 的提交');
   });
+
+test('取消提交换走，检查还没完又换回来：已经取消的不会接着提交', async (t) => {
+  // 用项目标签时，换回来勾选和消息都还在。
+  const tabs = (v) => env.rpc('app.patchSettings', { patch: { ui: { 'doNotAsk.openProject': v } } });
+  t.after(() => tabs(null));
+  const [a, b] = [repo(), repo()];
+  a.write('a.txt', 'a2\n');
+  const head = a.git('rev-parse', 'HEAD');
+  await open(a.cwd);
+  await tabs('tabs');
+  await check('a.txt');
+  await type('canceled');
+  const sent = calls();
+  const h = await hold('commit.check');
+  await commitButton().click();
+  await h.reached();
+  await go(b.cwd);
+  await button('Cancel Commit', dialog('Commit in Progress')).click();
+  assert.equal(await entered(), true);
+  await go(a.cwd);
+  assert.equal(await entered(), true);
+  await row('a.txt').waitFor();
+  h.release();
+  await h.answered();
+  await page.waitForTimeout(800);
+  assert.deepEqual(sent.filter((c) => c.cmd === 'commit.run'), []);
+  assert.equal(a.git('rev-parse', 'HEAD'), head);
+  // 勾选还在，再点一次照常提交。
+  assert.equal(await message(), 'canceled');
+  await type('again');
+  await commitButton().click();
+  await until(() => a.git('log', '-1', '--format=%s') === 'again', '重新提交');
+});
 
 test('刚输入的提交消息在切换项目后保留（变更列表与暂存区）', async () => {
   for (const staged of [false, true]) {
