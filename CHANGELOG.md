@@ -19,10 +19,12 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Faster: when files change outside the app, only those files are read again, and change marks are computed for the tabs you are looking at. With many tabs open this used to start dozens of git processes for every change
 - Fixed: after switching branches, or after another program changed files, completion and Go to Definition kept answering from the old contents. Closing a project while its language server was starting no longer leaves the server running
 - Debugging: changing one breakpoint no longer makes the program run past the others for a moment, breakpoints in several files are all kept when a branch switch moves them, and starting is fast again in packages with thousands of classes. In the Evaluate window, a value changed from the context menu or with F2 is shown at once. A table opened from a call such as `df.sample(500)` is read in one go
+- Evaluate Expression no longer runs selected code by itself: it shows the code first and runs it when you press Enter, so opening the window on something like `deleteAll()` does nothing
 - A project tab in the background shows an orange dot while its program is stopped at a breakpoint
 - Edit Source (F4) in the log, the shelf, stashes and the push dialog opens the file in the app, as it already did elsewhere. Open in External Editor is in the context menu of files
 - Fixed: when a window was closed, programs were stopped before the question about unsaved files, even if you then chose to stay
 - Fixed on macOS and Linux: programs started in a terminal with `&` kept running after the terminal was closed
+- Fixed: a setting changed right after choosing “Don't ask again” for the same thing could go back to the earlier choice
 - Fixed: Local History grew without limit while the app stayed open, for example with log files that change all the time
 - Fixed on Windows: files on a mapped network drive opened from the system went to a separate window instead of the project they belong to
 - Fixed: starting a program with a port waited 0.6 seconds for nothing on Windows; saving a file that another program was reading could leave it half written; Git could no longer ask for passwords after a single failed connection
@@ -48,10 +50,12 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 更快：文件在外面变化时，只重读变了的文件，改动标记只给正在看的标签算。以前开着很多标签时，每变一次就要启动几十个 git 进程
 - 修复：切换分支后、或者别的程序改了文件之后，补全和“转到定义”还按旧内容回答。语言服务器启动途中关掉项目，不再留下它在后台跑
 - 调试：改动一个断点时，程序不会再趁那一瞬间从别的断点溜过去；切换分支让多个文件的断点一起移动时，一个也不丢；一个包里有上千个类时，启动不再变慢。“求值”窗口里用右键菜单或 F2 改了值，马上看到新值。用 `df.sample(500)` 这类调用打开的表格一次取完
+- 选中代码打开“求值”窗口时不再自动执行：先显示出来，按回车才执行。选中的是 `deleteAll()` 这类代码时，打开窗口不会有任何影响
 - 后台的项目标签里，程序停在断点上时小圆点变成橙色
 - 日志、搁置、贮藏、推送窗口里的“编辑源文件”（F4）改为在应用里打开，与别处一致。要用外部编辑器，文件的右键菜单里有“在外部编辑器中打开”
 - 修复：关窗时先停了程序，才问没保存的文件怎么办，这时选留下，程序已经停了
 - 修复（macOS、Linux）：在终端里用 `&` 放到后台的程序，关掉终端后还一直在跑
+- 修复：刚勾过“不再询问”，马上到设置里改同一项，可能又变回原来的选择
 - 修复：应用一直开着时，本地历史只增不减，例如有不停变化的日志文件
 - 修复（Windows）：从系统打开映射网络盘上的文件，会进单独的窗口，而不是它所属的项目
 - 修复：在 Windows 上启动带端口的程序会白等 0.6 秒；保存的文件正被别的程序读取时，可能只写了一半；有一次连接出错之后，Git 就再也不能询问密码

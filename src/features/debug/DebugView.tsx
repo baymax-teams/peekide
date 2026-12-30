@@ -12,7 +12,7 @@ import { EmptyState, Select, Splitter, Tabs, TextField, Toolbar, openMenuAt } fr
 import type { MenuEntry } from '@/ui';
 import { Tree, TreeState } from '@/ui/tree';
 import { showAttach, showBreakpoints } from './BreakpointsDialog';
-import { showEvaluate } from './EvaluateDialog';
+import { showValue } from './EvaluateDialog';
 import { at, control, currentSession, moreFrames, quiet, selectFrame, selectSession, sessionError, setMuted, showThread, useDebug } from './store';
 import { addWatch, editValue, evalError, removeWatch, useVarTree, varMenu, varView } from './values';
 import { buildVars, flatten } from './variables';
@@ -213,7 +213,7 @@ function Variables() {
             e.preventDefault();
           }}
           onContextMenu={({ x, y, node }) => {
-            const menu = node && varMenu(node, showEvaluate);
+            const menu = node && varMenu(node, showValue);
             if (menu) openMenuAt({ left: x, right: x, top: y, bottom: y }, menu);
           }}
           empty=""

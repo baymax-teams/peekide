@@ -155,6 +155,11 @@ test('选中代码右键求值；显示执行点；调试的程序不出现在�
     const box = dialog(page);
     const child = (name) => box.locator('[role=treeitem][aria-level="2"]').filter({ hasText: name });
     assert.equal(await box.getByLabel('Expression', { exact: true }).inputValue(), 'order.qty * order.price');
+    // 选中的代码可能会改数据：先给看，按回车才执行。
+    await box.getByText('press Enter').waitFor();
+    await page.waitForTimeout(300);
+    assert.equal(await box.getByRole('treeitem').count(), 0);
+    await page.keyboard.press('Enter');
     await box.getByRole('treeitem').first().getByText('10', { exact: true }).waitFor();
     // 改一改再求；对象直接展开。
     await box.getByLabel('Expression', { exact: true }).fill('order');

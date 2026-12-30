@@ -21,7 +21,7 @@ interface Result {
 }
 const NO_CHANGES: ReadonlyMap<string, string> = new Map();
 
-function EvaluateDialog({ initial, close }: DialogProps<void> & { initial: string }) {
+function EvaluateDialog({ initial, start, close }: DialogProps<void> & { initial: string; start: boolean }) {
   const [text, setText] = useState(initial);
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,7 +49,7 @@ function EvaluateDialog({ initial, close }: DialogProps<void> & { initial: strin
     setBusy(false);
     setResult(next);
   };
-  useEffect(() => void run(), []);
+  useEffect(() => void (start && run()), []);
   /** 换成另一个表达式马上求：对结果里的某一项接着求，或者翻回以前的。 */
   const go = (next: string, remember = true) => {
     setText(next);
@@ -112,4 +112,7 @@ function EvaluateDialog({ initial, close }: DialogProps<void> & { initial: strin
 /** 选中的一段可能跨行、带缩进；表达式里换行与空格没有区别。 */
 export const oneLine = (text: string) => text.trim().replace(/\s*\r?\n\s*/g, ' ');
 
-export const showEvaluate = (expression = '') => openDialog(EvaluateDialog, { initial: oneLine(expression) });
+/** 代码里选中的一段可能会改数据、删东西，先给用户看，按回车才执行。 */
+export const showEvaluate = (expression = '') => openDialog(EvaluateDialog, { initial: oneLine(expression), start: false });
+/** 对变量窗口里已经列出来的一项求值，只是读它，马上显示。 */
+export const showValue = (expression: string) => openDialog(EvaluateDialog, { initial: oneLine(expression), start: true });
