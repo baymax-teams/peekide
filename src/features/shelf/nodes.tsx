@@ -2,7 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { create } from 'zustand';
 import type { ShelvedChange, ShelvedList, StashEntry } from '@/api/contract';
-import { formatDate, formatTime } from '@/features/log/format';
+import { formatDate, formatDateTime, formatTime } from '@/ui/time';
 import { tr } from '@/i18n';
 import { fileIcon, isIme } from '@/ui';
 import { buildChangesTree, countText, isDirectoryItem, originOf, statusColor, type ChangesNode, type Grouping, type RepoLabel } from '@/ui/changes';
@@ -114,7 +114,6 @@ function RenameField({ list }: { list: ShelvedList }) {
 }
 
 const GAP = '  ';
-const dateTime = (ms: number) => `${formatDate(ms)} ${formatTime(ms)}`;
 const gray = (text: string): TextFragment => ({ text, gray: true });
 
 function changeView(n: ChangesNode): NodeView {
@@ -141,13 +140,13 @@ export function nodeView(n: SavedNode, renaming: string | null): NodeView {
     const e = n.stash!;
     return {
       icon: 'stash',
-      text: [{ text: e.message || tr('<empty message>', '<空消息>'), main: true }, gray(GAP + dateTime(e.time))],
+      text: [{ text: e.message || tr('<empty message>', '<空消息>'), main: true }, gray(GAP + formatDateTime(e.time))],
       right: e.branch ? (
         <span className="shelf-branch" data-current={n.onCurrentBranch || undefined}>
           <span className="ellipsis">{e.branch}</span>
         </span>
       ) : undefined,
-      tooltip: tr(`stash@{${e.index}} created on ${formatDate(e.time)} at ${formatTime(e.time)}`, `stash@{${e.index}} 创建于 ${dateTime(e.time)}`),
+      tooltip: tr(`stash@{${e.index}} created on ${formatDate(e.time)} at ${formatTime(e.time)}`, `stash@{${e.index}} 创建于 ${formatDateTime(e.time)}`),
     };
   }
   const l = n.list!;
@@ -156,7 +155,7 @@ export function nodeView(n: SavedNode, renaming: string | null): NodeView {
   const faded = l.recycled || l.deleted;
   return {
     icon: 'shelve',
-    text: [{ text: name || tr('<empty name>', '<空名称>'), main: true, gray: faded }, gray(`${GAP}${countText(l.changes.length, 0)}, ${dateTime(l.time)}`)],
+    text: [{ text: name || tr('<empty name>', '<空名称>'), main: true, gray: faded }, gray(`${GAP}${countText(l.changes.length, 0)}, ${formatDateTime(l.time)}`)],
     tooltip: l.description.includes('\n') ? l.description : undefined,
   };
 }

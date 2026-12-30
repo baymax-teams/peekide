@@ -4,6 +4,7 @@ import { services } from '@/services';
 import { closeBalloon, notifyError, removeNotification } from '@/state/notifications';
 import type { Notification, NotificationAction } from '@/state/notifications';
 import { DropDownLink, ActionLink, Icon, IconButton, cx, openContextMenu } from '@/ui';
+import { prettyDateTime } from '@/ui/time';
 import './notifications.css';
 
 const ICON = { info: 'statusInfo', warning: 'statusWarning', error: 'statusError' } as const;
@@ -18,16 +19,6 @@ async function run(n: Notification, a: NotificationAction, inBalloon: boolean) {
   } catch (e) {
     notifyError(a.text, e);
   }
-}
-
-export function relativeTime(ms: number, now = Date.now()): string {
-  const min = Math.floor((now - ms) / 60000);
-  if (min < 1) return tr('Moments ago', '刚刚');
-  if (min < 60) return tr(min === 1 ? 'A minute ago' : `${min} minutes ago`, `${min} 分钟前`);
-  const d = new Date(ms);
-  const p = (v: number) => String(v).padStart(2, '0');
-  const time = `${p(d.getHours())}:${p(d.getMinutes())}`;
-  return d.toDateString() === new Date(now).toDateString() ? tr(`Today ${time}`, `今天 ${time}`) : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${time}`;
 }
 
 export const plainText = (n: Notification) => [n.title, n.content].filter(Boolean).join('\n');
@@ -68,7 +59,7 @@ export function NotificationCard({ n, balloon }: { n: Notification; balloon?: bo
           </div>
         )}
       </div>
-      {!balloon && <span className="noti-time">{relativeTime(n.time)}</span>}
+      {!balloon && <span className="noti-time">{prettyDateTime(n.time)}</span>}
       <div className="noti-buttons">
         {(overflow || expanded) && <IconButton size="inline" icon={expanded ? 'chevronUp' : 'chevronDown'} text={expanded ? tr('Collapse', '收起') : tr('Expand', '展开')} onClick={() => setExpanded(!expanded)} />}
         <IconButton size="inline" icon="closeSmall" text={balloon ? tr('Close', '关闭') : tr('Remove', '移除')} onClick={() => (balloon ? closeBalloon(n.id) : removeNotification(n.id))} />

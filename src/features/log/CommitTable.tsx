@@ -16,7 +16,8 @@ import { selectRow, VirtualTable, type Column, type ColumnState } from '@/ui/lis
 import { AuthorCell, commitDateText, DateCell, SubjectText } from './CommitCells';
 import { COLUMN_IDS, columnTitle } from './columns';
 import { isEmptyFilter } from './filters';
-import { authorText, formatDate, formatTime, shorten, shortHash, signatureView } from './format';
+import { formatDate, formatDateTime, formatTime } from '@/ui/time';
+import { authorText, shorten, shortHash, signatureView } from './format';
 import { graphCellWidth, hitTest, metrics } from './graph';
 import { GraphCell } from './GraphCell';
 import type { LogModel } from './model';
@@ -439,7 +440,7 @@ function showRefsTip(model: LogModel) {
   showTooltip(el, (
     <>
       <div>{c.subject}</div>
-      <div className="secondary">{authorText(c)}, {formatDate(c.authorTime)} {formatTime(c.authorTime)}</div>
+      <div className="secondary">{authorText(c)}, {formatDateTime(c.authorTime)}</div>
       {c.refs.length > 0 && <RefsTooltip refs={c.refs} detached={false} />}
     </>
   ), { placement: 'bottom-start' }, 0);

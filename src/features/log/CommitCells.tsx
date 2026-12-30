@@ -4,10 +4,9 @@ import type { LogCommit, LogRow } from '@/api/contract';
 import { tr } from '@/i18n';
 import { tip } from '@/ui';
 import { findFixupTarget, fixupParts } from './fixup';
-import { authorText, formatDate, formatTime, prettyDateTime, shortHash, userName } from './format';
+import { formatDateTime, prettyDateTime } from '@/ui/time';
+import { authorText, shortHash, userName } from './format';
 import type { LogModel } from './model';
-
-export { authorText, formatDate, formatTime, prettyDateTime, shortHash, userName } from './format';
 
 type Authored = Pick<LogCommit, 'author' | 'committer'>;
 type Dated = Pick<LogCommit, 'authorTime' | 'commitTime'>;
@@ -30,7 +29,7 @@ export const commitDateText = (c: Dated, commitTime = false) => prettyDateTime(c
 export function DateCell({ commit, commitTime }: { commit: Dated; commitTime?: boolean }) {
   const t = commitTime ? commit.commitTime : commit.authorTime;
   return (
-    <time className="ellipsis" dateTime={new Date(t).toISOString()} {...tip(`${formatDate(t)} ${formatTime(t)}`, { onlyIfTruncated: true })}>
+    <time className="ellipsis" dateTime={new Date(t).toISOString()} {...tip(formatDateTime(t), { onlyIfTruncated: true })}>
       {prettyDateTime(t)}
     </time>
   );

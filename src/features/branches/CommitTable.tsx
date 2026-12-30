@@ -2,7 +2,8 @@
 import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { LogCommit } from '@/api/contract';
-import { authorText, formatDate, formatTime, prettyDateTime } from '@/features/log/format';
+import { authorText } from '@/features/log/format';
+import { formatDateTime, prettyDateTime } from '@/ui/time';
 import { tr } from '@/i18n';
 import { usePersisted } from '@/ui';
 import { VirtualTable } from '@/ui/list';
@@ -27,7 +28,7 @@ export function CommitTable(p: CommitTableProps) {
     () => [
       { id: 'subject', title: tr('Subject', '主题'), flex: true, minWidth: 120, render: (c) => <span className="ellipsis">{c.subject || tr('<no commit message>', '<无提交消息>')}</span>, text: (c) => c.subject },
       { id: 'author', title: tr('Author', '作者'), width: 130, render: (c) => <span className="ellipsis">{authorText(c)}</span>, text: authorText },
-      { id: 'date', title: tr('Date', '日期'), width: 150, render: (c) => <span className="ellipsis">{prettyDateTime(c.commitTime)}</span>, text: (c) => `${formatDate(c.commitTime)} ${formatTime(c.commitTime)}` },
+      { id: 'date', title: tr('Date', '日期'), width: 150, render: (c) => <span className="ellipsis">{prettyDateTime(c.commitTime)}</span>, text: (c) => `${formatDateTime(c.commitTime)}` },
       { id: 'hash', title: tr('Hash', '哈希'), width: 80, render: (c) => <span className="ellipsis br-gray">{c.hash.slice(0, 8)}</span>, text: (c) => c.hash },
     ],
     [],

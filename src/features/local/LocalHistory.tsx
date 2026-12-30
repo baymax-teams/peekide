@@ -13,6 +13,7 @@ import { notify, notifyError } from '@/state/notifications';
 import { currentProject, useProject } from '@/state/project';
 import { settled } from '@/state/settled';
 import { Button, EmptyState, Spinner, Splitter, confirm, fileIcon, openMenuAt } from '@/ui';
+import { formatClock, prettyDate } from '@/ui/time';
 import { Tree } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
 import './local.css';
@@ -21,19 +22,6 @@ const KIND: Record<LocalVersionKind, () => string> = {
   edit: () => tr('Edited', '编辑'), change: () => tr('Changed', '变化'), replace: () => tr('Replaced', '全局替换'), rename: () => tr('Renamed', '改名'), delete: () => tr('Deleted', '删除'), restore: () => tr('Restored', '恢复'),
 };
 const name = (p: string) => p.split('/').pop()!;
-const pad = (n: number) => String(n).padStart(2, '0');
-const clock = (t: number) => {
-  const d = new Date(t);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-};
-export function dayTitle(t: number, now = Date.now()): string {
-  const start = (x: number) => new Date(x).setHours(0, 0, 0, 0);
-  const days = Math.round((start(now) - start(t)) / 86_400_000);
-  if (days === 0) return tr('Today', '今天');
-  if (days === 1) return tr('Yesterday', '昨天');
-  const d = new Date(t);
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
 
 interface Node extends TreeNodeLike<Node> {
   title?: string;
@@ -43,7 +31,7 @@ interface Node extends TreeNodeLike<Node> {
 /** 与现在比较；文件已经不在时右侧为空。 */
 const toDiff = (c: LocalVersion, target: FileId, exists: boolean): DiffFile => ({
   root: c.file.root, path: target.path, status: exists ? 'modified' : 'deleted',
-  left: { ref: { kind: 'local', project: currentProject().id, hash: c.hash, path: c.file.path }, title: `${dayTitle(c.time)} ${clock(c.time)}` },
+  left: { ref: { kind: 'local', project: currentProject().id, hash: c.hash, path: c.file.path }, title: `${prettyDate(c.time)} ${formatClock(c.time)}` },
   right: exists ? { ref: { kind: 'worktree', ...target }, title: tr('Current version', '当前版本'), editable: true } : { ref: { kind: 'empty' }, title: '' },
 });
 
@@ -76,7 +64,7 @@ function LocalHistoryTab({ file, directory }: { file: FileId; directory: boolean
   const roots = useMemo(() => {
     const days: Node[] = [];
     (list ?? []).forEach((change, i) => {
-      const title = dayTitle(change.time);
+      const title = prettyDate(change.time);
       let day = days[days.length - 1];
       if (day?.title !== title) days.push((day = { id: `d:${title}`, title, children: [] }));
       (day.children as Node[]).push({ id: `${change.time}:${fileKey(change.file)}:${(list ?? []).length - i}`, change });
@@ -92,7 +80,7 @@ function LocalHistoryTab({ file, directory }: { file: FileId; directory: boolean
       const c = n.change;
       return {
         icon: directory ? fileIcon(c.file.path) : undefined,
-        text: [{ text: clock(c.time), main: true }, { text: `  ${KIND[c.kind]()}`, color: c.kind === 'delete' ? 'var(--fg-error)' : undefined, gray: c.kind !== 'delete' }, ...(directory ? [{ text: `  ${name(c.file.path)}` }] : []), ...(c.from ? [{ text: `  ${tr('from', '原名')} ${c.from}`, gray: true }] : [])],
+        text: [{ text: formatClock(c.time), main: true }, { text: `  ${KIND[c.kind]()}`, color: c.kind === 'delete' ? 'var(--fg-error)' : undefined, gray: c.kind !== 'delete' }, ...(directory ? [{ text: `  ${name(c.file.path)}` }] : []), ...(c.from ? [{ text: `  ${tr('from', '原名')} ${c.from}`, gray: true }] : [])],
         tooltip: c.file.path,
       };
     },
@@ -104,7 +92,7 @@ function LocalHistoryTab({ file, directory }: { file: FileId; directory: boolean
     try {
       const now = await rpc('content.load', { ref: { kind: 'worktree', root: to.root, path: to.path } });
       if (now.exists && now.hash === c.hash) return void notify({ content: tr('The file already has this content', '文件现在就是这个内容') });
-      if (now.exists && !(await confirm({ title: tr('Restore', '恢复'), message: tr(`Replace the current content of “${name(to.path)}” with the version from ${dayTitle(c.time)} ${clock(c.time)}? The current content stays in local history.`, `用 ${dayTitle(c.time)} ${clock(c.time)} 的内容替换“${name(to.path)}”？现在的内容仍会留在本地历史里。`), okText: tr('Restore', '恢复') }))) return;
+      if (now.exists && !(await confirm({ title: tr('Restore', '恢复'), message: tr(`Replace the current content of “${name(to.path)}” with the version from ${prettyDate(c.time)} ${formatClock(c.time)}? The current content stays in local history.`, `用 ${prettyDate(c.time)} ${formatClock(c.time)} 的内容替换“${name(to.path)}”？现在的内容仍会留在本地历史里。`), okText: tr('Restore', '恢复') }))) return;
       await rpc('content.copy', { from: { kind: 'local', project: currentProject().id, hash: c.hash, path: c.file.path }, file: { root: to.root, path: to.path }, expectedHash: now.exists ? now.hash : null });
       notify({ content: tr(`“${name(to.path)}” was restored`, `已恢复“${name(to.path)}”`), actions: [{ text: tr('Open', '打开'), run: () => services.openFile({ ref: { kind: 'worktree', root: to.root, path: to.path } }) }] });
       await load();

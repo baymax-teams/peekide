@@ -3,14 +3,14 @@ import type { LogRow } from '@/api/contract';
 import { fitCount } from './CommitDetailsPanel';
 import { toggleRoot } from './filterPopups';
 import { findFixupTarget, fixupParts } from './fixup';
-import { authorText, formatDate, prettyDateTime, samePerson, shorten, userFilterName, userName } from './format';
+import { authorText, samePerson, shorten, userFilterName, userName } from './format';
 import { parseMessage, splitMessage } from './message';
 import { wordStart } from './MultiLinePopup';
 import { fromInput, toInput } from './PeriodDialog';
 
 const person = (name: string, email = '') => ({ name, email });
 
-describe('姓名与日期', () => {
+describe('姓名', () => {
   it('没有名字时取邮箱前缀，写法不同的同名视为一人', () => {
     expect(userName(person('', 'dev@example.com'))).toBe('dev');
     expect(samePerson(person('John.Smith'), person('john smith'))).toBe(true);
@@ -21,16 +21,6 @@ describe('姓名与日期', () => {
     expect(authorText({ author: person('A'), committer: person('B') })).toBe('A*');
     expect(authorText({ author: person('A'), committer: person('GitHub', 'noreply@github.com') })).toBe('A');
     expect(authorText({ author: person('A'), committer: person('a') })).toBe('A');
-  });
-  it('相对时间分界', () => {
-    const now = new Date(2026, 4, 20, 15, 0).getTime();
-    expect(prettyDateTime(now - 10_000, now)).toBe('Moments ago');
-    expect(prettyDateTime(now - 60_000, now)).toBe('A minute ago');
-    expect(prettyDateTime(now - 59 * 60_000, now)).toBe('59 minutes ago');
-    expect(prettyDateTime(now - 3 * 3_600_000, now)).toMatch(/^Today /);
-    expect(prettyDateTime(new Date(2026, 4, 19, 0, 1).getTime(), now)).toMatch(/^Yesterday /);
-    const old = new Date(2026, 4, 18, 23, 59).getTime();
-    expect(prettyDateTime(old, now)).toContain(formatDate(old));
   });
   it('省略中间', () => {
     expect(shorten('abcdef', 6)).toBe('abcdef');

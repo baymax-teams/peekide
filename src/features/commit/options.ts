@@ -3,7 +3,6 @@ import { create } from 'zustand';
 import type { CommitOptions, Person } from '@/api/contract';
 import { useProject } from '@/state/project';
 import { getSettings, setUiState } from '@/state/settings';
-import { formatDate, formatTime } from '@/features/log/format';
 import { useCommitInfo, useMessage } from './message';
 
 export interface AuthorInfo {
@@ -37,8 +36,6 @@ function normalizeAuthor(s: string): string {
   const me = useCommitInfo.getState().info?.roots.every((r) => r.identity && authorText(r.identity) === v);
   return me ? '' : v;
 }
-
-export const dateText = (ms: number) => `${formatDate(ms)} ${formatTime(ms)}`;
 
 /** 编辑用的固定格式，与界面语言无关。 */
 export function dateInput(ms: number | null): string {

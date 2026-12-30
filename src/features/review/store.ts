@@ -13,7 +13,7 @@ import { currentProject, keepStore, useProject } from '@/state/project';
 import { settled } from '@/state/settled';
 import type { ChangeItem } from '@/ui/changes';
 import { prompt } from '@/ui';
-import { formatDateTime } from './time';
+import { dayTime } from '@/ui/time';
 
 interface State {
   rounds: ReviewRound[];
@@ -29,7 +29,7 @@ const EMPTY: State = { rounds: [], comments: [], picked: null, files: null, erro
 export const useReview = create<State>(() => EMPTY);
 keepStore(useReview, (s) => ({ ...s, busy: false }));
 export const currentRound = (s: State) => s.rounds.find((r) => r.id === s.picked) ?? s.rounds[0];
-export const roundTitle = (r: ReviewRound) => (r.title ? `${r.title} · ${formatDateTime(r.time)}` : formatDateTime(r.time));
+export const roundTitle = (r: ReviewRound) => (r.title ? `${r.title} · ${dayTime(r.time)}` : dayTime(r.time));
 
 let seq = 0;
 async function loadFiles() {

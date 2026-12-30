@@ -2,7 +2,8 @@
 import type { LogFilter, RepoInfo, Root } from '@/api/contract';
 import { tr } from '@/i18n';
 import { isWindows } from '@/platform';
-import { formatDate, shortHash, shorten } from './format';
+import { formatDate } from '@/ui/time';
+import { shortHash, shorten } from './format';
 
 export type PathValue = NonNullable<LogFilter['paths']>[number];
 export const ME = '*';

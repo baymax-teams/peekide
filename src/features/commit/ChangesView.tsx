@@ -17,7 +17,8 @@ import { addToIgnore, browseFiles, revertResolved } from './files';
 import { GROUP, buildGroups, listGroupId, listOfGroup } from './groups';
 import { partialInfo, setIncluded, useHunksVersion, useInclusion } from './inclusion';
 import { listTree, openConflicts, openMergeFor, previewTab, showDiff, togglePreview, updatePreview } from './view';
-import { useOptions, dateText } from './options';
+import { formatDateTime } from '@/ui/time';
+import { useOptions } from './options';
 
 export const DOUBLE_CLICK = 'commit.doubleClick';
 export const pointAnchor = (e: { x: number; y: number }) => ({ left: e.x, top: e.y, right: e.x, bottom: e.y });
@@ -109,7 +110,7 @@ export function ChangesView() {
       const a = authors[id];
       if (a && (a.author || a.date !== null)) {
         g.suffix = '(i)';
-        g.tooltip = [g.tooltip, a.author && tr(`Author: ${a.author}`, `作者：${a.author}`), a.date !== null && tr(`Date: ${dateText(a.date)}`, `日期：${dateText(a.date)}`)].filter(Boolean).join('\n');
+        g.tooltip = [g.tooltip, a.author && tr(`Author: ${a.author}`, `作者：${a.author}`), a.date !== null && tr(`Date: ${formatDateTime(a.date)}`, `日期：${formatDateTime(a.date)}`)].filter(Boolean).join('\n');
       } else if (loading) g.suffix = tr('updating…', '正在更新…');
     }
     return r;

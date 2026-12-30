@@ -10,7 +10,7 @@ import { useProject } from '@/state/project';
 import { ActionLink, Badge, Checkbox, choose, ComboBox, isIme, openMenuAt, Spinner, tip } from '@/ui';
 import { Tree } from '@/ui/tree';
 import type { NodeView, TreeHandle, TreeState } from '@/ui/tree';
-import { formatDateTime } from '../common';
+import { formatDateTime } from '@/ui/time';
 import { defineRemote } from './DefineRemoteDialog';
 import { cleanBranch, finishBranch, offersUpstream, rowProblem, sourceLabel } from './model';
 import type { PushModel, RepoRow } from './model';

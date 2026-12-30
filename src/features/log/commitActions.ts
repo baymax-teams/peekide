@@ -14,7 +14,8 @@ import { getRepo, useProject } from '@/state/project';
 import { runTask } from '@/state/tasks';
 import { choose } from '@/ui';
 import { editBlocked, type EditKind } from './editCheck';
-import { authorText, formatDate, formatTime, shorten, shortHash } from './format';
+import { formatDate, formatTime } from '@/ui/time';
+import { authorText, shorten, shortHash } from './format';
 import type { LogModel } from './model';
 import { activeLogModel } from './tabs';
 

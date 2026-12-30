@@ -2,13 +2,14 @@
 import { rpc, toRpcError } from '@/api/client';
 import type { FileChange, FileId, LogCommit, LogViewInfo, SideTitle } from '@/api/contract';
 import { useEffect, useMemo, useState } from 'react';
-import { lang, tr } from '@/i18n';
+import { tr } from '@/i18n';
 import { commitDiffFile } from '@/features/diff/request';
 import { type DialogProps, openDialog } from '@/state/dialogs';
 import { currentProject } from '@/state/project';
 import { Banner, Checkbox, Dialog, EmptyState, Spinner, Splitter } from '@/ui';
 import { type ChangeItem, ChangesTree, useChangesTree } from '@/ui/changes';
 import { type Column, type RowSelection, VirtualTable, emptySelection, firstSelected, selectRow } from '@/ui/list';
+import { formatDateTime } from '@/ui/time';
 import { openCompare } from './compare';
 
 interface Props extends DialogProps<void> {
@@ -71,11 +72,10 @@ function SideDetailsDialog({ file, side, title, close }: Props) {
   }, [file, range, hash, byFile]);
 
   const columns = useMemo<Column<LogCommit>[]>(() => {
-    const date = new Intl.DateTimeFormat(lang(), { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     return [
       { id: 'subject', title: tr('Subject', '主题'), flex: true, render: (c) => <span className="ellipsis">{c.subject}</span>, text: (c) => c.subject },
       { id: 'author', title: tr('Author', '作者'), width: 120, render: (c) => <span className="ellipsis">{c.author.name || c.author.email}</span>, text: (c) => c.author.name },
-      { id: 'date', title: tr('Date', '日期'), width: 140, render: (c) => date.format(c.authorTime), text: (c) => date.format(c.authorTime) },
+      { id: 'date', title: tr('Date', '日期'), width: 140, render: (c) => formatDateTime(c.authorTime), text: (c) => formatDateTime(c.authorTime) },
     ];
   }, []);
   const current = commits?.[firstSelected(selection)] ?? null;

@@ -3,7 +3,7 @@ import { rpc } from '@/api/client';
 import type { RepoInfo, Root, RootError } from '@/api/contract';
 import { rootErrorMessage } from '@/api/errorMessage';
 import { guardAction, hasService } from '@/app/serviceUtil';
-import { lang, tr } from '@/i18n';
+import { tr } from '@/i18n';
 import { services } from '@/services';
 import { openGitTab, useLayout } from '@/state/layout';
 import type { NotificationAction } from '@/state/notifications';
@@ -33,10 +33,6 @@ export async function staysUncommitted(root: Root): Promise<boolean> {
 /** 等待之后打开提交窗口：它作用于当前项目，换了项目就不能再动那里的提交消息。 */
 export function openCommitIn(project: string, message?: string) {
   if (hasService('openCommit') && useProject.getState().project?.id === project) services.openCommit(message ? { message } : undefined);
-}
-
-export function formatDateTime(ms: number): string {
-  return new Intl.DateTimeFormat(lang() === 'zh' ? 'zh-CN' : undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(ms);
 }
 
 export function errorText(e: RootError): string {

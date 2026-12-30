@@ -1,6 +1,6 @@
 /** 作者、日期、哈希等文字的显示规则（VcsUserUtil、DateFormatUtil、CommitPresentationUtil）。 */
 import type { CommitDetails, Person } from '@/api/contract';
-import { lang, tr } from '@/i18n';
+import { tr } from '@/i18n';
 
 export const SHORT_HASH = 8;
 export const shortHash = (h: string) => h.slice(0, SHORT_HASH);
@@ -35,41 +35,6 @@ export function userFilterName(p: Person): string {
   const n = userName(p);
   const m = NAME.exec(n);
   return m ? `${cap(m[1])} ${cap(m[2])}` : n;
-}
-
-const formats = new Map<string, { date: Intl.DateTimeFormat; time: Intl.DateTimeFormat }>();
-function intl() {
-  // 界面语言与系统语言同类时用系统区域设置，保留用户的日期次序与 12/24 小时制。
-  const nav = typeof navigator === 'undefined' ? 'en' : navigator.language;
-  const l = nav.toLowerCase().startsWith(lang()) ? nav : lang() === 'zh' ? 'zh-CN' : 'en-US';
-  let f = formats.get(l);
-  if (!f)
-    formats.set(
-      l,
-      (f = {
-        date: new Intl.DateTimeFormat(l, { dateStyle: 'short' }),
-        time: new Intl.DateTimeFormat(l, { timeStyle: 'short' }),
-      }),
-    );
-  return f;
-}
-export const formatDate = (ms: number) => intl().date.format(ms);
-export const formatTime = (ms: number) => intl().time.format(ms);
-
-const MINUTE = 60_000;
-/** 一小时内为相对时间，当天与昨天只显示时刻，更早显示完整日期。 */
-export function prettyDateTime(ms: number, now = Date.now()): string {
-  const delta = now - ms;
-  if (delta >= 0 && delta <= 61 * MINUTE) {
-    const n = Math.round(delta / MINUTE);
-    if (n === 0) return tr('Moments ago', '刚刚');
-    return n === 1 ? tr('A minute ago', '1 分钟前') : tr(`${n} minutes ago`, `${n} 分钟前`);
-  }
-  const day = (t: number) => new Date(t).setHours(0, 0, 0, 0);
-  const today = day(now);
-  if (day(ms) === today) return tr(`Today ${formatTime(ms)}`, `今天 ${formatTime(ms)}`);
-  if (day(ms) === day(today - 1)) return tr(`Yesterday ${formatTime(ms)}`, `昨天 ${formatTime(ms)}`);
-  return `${formatDate(ms)}${lang() === 'zh' ? ' ' : ', '}${formatTime(ms)}`;
 }
 
 /** 超长时保留末尾 suffix 个字符，其余以 … 省略。 */

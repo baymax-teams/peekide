@@ -22,7 +22,8 @@ import { completion } from './completion';
 import { countLegend } from './groups';
 import { isIncluded, useInclusion } from './inclusion';
 import { typeMessage, useCommitInfo, useHistory, useMessage } from './message';
-import { dateText, setAuthor, useAuthor } from './options';
+import { formatDateTime } from '@/ui/time';
+import { setAuthor, useAuthor } from './options';
 import { AuthorPopup, HistoryPopup, OptionsPopup } from './panelPopups';
 import { usePopups } from './popups';
 import { COMMIT_ALL, isCommitAll, useStage } from './stage/store';
@@ -146,7 +147,7 @@ function AuthorLine() {
   const open = usePopups((s) => s.open === 'author');
   if (!a.author && a.date === null) return null;
   const name = a.author.replace(/\s*<.*$/, '');
-  const text = [a.author && tr(`By ${name}`, `作者 ${name}`), a.date !== null && tr(`at ${dateText(a.date)}`, `日期 ${dateText(a.date)}`)].filter(Boolean).join(' ');
+  const text = [a.author && tr(`By ${name}`, `作者 ${name}`), a.date !== null && tr(`at ${formatDateTime(a.date)}`, `日期 ${formatDateTime(a.date)}`)].filter(Boolean).join(' ');
   return (
     <div className="cmt-author" ref={row}>
       <ActionLink onClick={() => usePopups.setState({ open: 'author' })}>

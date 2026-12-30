@@ -5,7 +5,7 @@ import type { IdeProject } from '@/api/contract';
 import { Avatar } from '@/app/Avatar';
 import { assignColors } from '@/app/projectIdentity';
 import { displayPath } from '@/app/paths';
-import { formatDateTime } from '@/features/review/time';
+import { prettyDateTime } from '@/ui/time';
 import { tr } from '@/i18n';
 import type { DialogProps } from '@/state/dialogs';
 import { openDialog } from '@/state/dialogs';
@@ -55,7 +55,7 @@ function ImportProjects({ close }: DialogProps<{ path: string; settings: boolean
                 </div>
                 <div className="ide-from">
                   <div>{p.ide}</div>
-                  <div className="ide-path">{p.opened > 0 && formatDateTime(p.opened)}</div>
+                  <div className="ide-path">{p.opened > 0 && prettyDateTime(p.opened)}</div>
                 </div>
               </div>
             )}

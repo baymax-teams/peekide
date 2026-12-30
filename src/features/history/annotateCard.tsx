@@ -5,7 +5,7 @@ import type { BlameCommit, CommitDetails, RepoPath, Root } from '@/api/contract'
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { ActionLink, openOverlay } from '@/ui';
-import { prettyDateTime } from './format';
+import { prettyDateTime } from '@/ui/time';
 
 interface Card {
   root: Root;

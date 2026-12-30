@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { rpc } from '@/api/client';
 import type { LocalBranch, RepoInfo, Root } from '@/api/contract';
-import { formatDate } from '@/features/log/format';
+import { formatDate } from '@/ui/time';
 import { plural, tr } from '@/i18n';
 import { openDialog } from '@/state/dialogs';
 import type { DialogProps } from '@/state/dialogs';
