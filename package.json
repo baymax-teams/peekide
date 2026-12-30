@@ -1,7 +1,7 @@
 {
   "name": "peekide",
   "private": true,
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Lightweight companion IDE: read, review, run and ship the code AI writes",
   "license": "Apache-2.0",
   "type": "module",
