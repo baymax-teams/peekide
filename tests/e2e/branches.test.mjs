@@ -159,7 +159,8 @@ describe('分支', { concurrency: 1 }, () => {
     await t.page.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
     await until(() => exists('refs/heads/feature/pay') && !exists('refs/heads/feature/payment'));
     assert.ok(exists('refs/remotes/origin/feature/payment'));
-    assert.equal(t.git('for-each-ref', '--format=%(upstream)', 'refs/heads/feature/pay'), '');
+    // 改名之后才取消上游，是两条 git 命令。
+    await until(() => t.git('for-each-ref', '--format=%(upstream)', 'refs/heads/feature/pay') === '');
   });
 
   test('标签：附注创建、推送、删除、恢复', async () => {
