@@ -47,6 +47,8 @@ pub struct Page {
     pub from: u64,
     /// 下次从这里继续读。
     pub next: u64,
+    /// 目前的末尾。比 `next` 大说明还有积压，应当先读完再显示。
+    pub end: u64,
     pub chunks: Vec<Chunk>,
     pub truncated: bool,
 }
@@ -100,7 +102,7 @@ impl Ring {
                 break;
             }
         }
-        Page { from, next, chunks, truncated }
+        Page { from, next, end: self.end, chunks, truncated }
     }
 }
 

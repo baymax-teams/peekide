@@ -244,6 +244,48 @@ test('关闭窗口：有程序在运行时询问、直接停止、每次都问�
     assert.equal(await answer(), true);
   }));
 
+test('日志很长时换走再换回来：直接停在最新一行，不从头滚一遍；颜色、覆盖的行都对', () => {
+  const [a, b] = [temp('日志 甲'), temp('日志 乙')];
+  fs.writeFileSync(path.join(b, 'x.txt'), 'x');
+  fs.writeFileSync(path.join(a, 'app.js'), "for (let i = 0; i < 20000; i++) console.log(`2026-12-30 12:00:00 INFO [main] com.shop.Boot - starting bean number ${i} of the application`);\nconsole.error('warned');\nprocess.stdout.write('10%\\r');\nsetTimeout(() => { process.stdout.write('100%\\n'); setInterval(() => console.log('tick'), 300); }, 300);\n");
+  return openPage(async (page) => {
+    const go = (d) => page.evaluate(async (d) => (await import('/src/app/projects.ts')).openProjectPath(d, 'this'), d);
+    await env().rpc('app.patchSettings', { patch: { ui: { 'doNotAsk.openProject': 'tabs' } } });
+    await go(a);
+    await action(page, 'toolWindow.run');
+    await page.evaluate(async () => void (await import('/src/features/run/store.ts')).start({ config: { name: 'app', type: 'node', program: 'app.js' } }));
+    const content = page.locator('.run-pane:not([hidden]) .cm-content');
+    await content.getByText('tick').first().waitFor({ timeout: 30000 });
+    await go(b);
+    await page.locator('.run-pane').first().waitFor({ state: 'detached' });
+    await page.waitForTimeout(700);
+    await page.evaluate(() => {
+      window.__seen = [];
+      const watch = () => {
+        const e = document.querySelector('.run-pane:not([hidden]) .cm-scroller');
+        const now = e && [e.scrollHeight, Math.round(e.scrollHeight - e.scrollTop - e.clientHeight)];
+        if (now && String(now) !== String(window.__seen.at(-1))) window.__seen.push(now);
+        window.__watch = requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await go(a);
+    await content.getByText('tick').first().waitFor({ timeout: 15000 });
+    await page.waitForTimeout(500);
+    const seen = await page.evaluate(() => (cancelAnimationFrame(window.__watch), window.__seen));
+    const jumps = seen.filter(([h], i) => i && h - seen[i - 1][0] > 1000);
+    assert.equal(jumps.length, 1, `一次显示完：${JSON.stringify(seen)}`);
+    assert.ok(seen.at(-1)[1] <= 1, '停在末尾');
+    // 拼成一次显示，内容与一段段到达时一样：标准错误夹在中间，进度那一行被覆盖。
+    await content.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Copy All' }).click();
+    const text = await page.evaluate(() => navigator.clipboard.readText());
+    assert.match(text.replace(/\r/g, ''), /number 0 of [^]*number 19999 of the application\nwarned\n100%\ntick\n/);
+    const project = await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project.id);
+    for (const x of (await env().rpc('run.list', { project })).sessions) await env().rpc('run.stop', { session: x.id, force: true });
+  });
+});
+
 test('复合配置一起启动、一起停止；启动前先运行另一个配置；读取 .env', () =>
   withProject('run 复合', { '.env': 'WHO=env-file\n', 'show.js': `console.log('who=' + process.env.WHO); setTimeout(() => {}, 60000);` }, async ({ page, id, row, text, sessions }) => {
     const save = (config) => env().rpc('run.save', { project: id, shared: false, config: { id: '', ...config } });

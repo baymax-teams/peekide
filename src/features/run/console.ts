@@ -4,7 +4,7 @@ import type { Extension, Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
 import type { DecorationSet, ViewUpdate } from '@codemirror/view';
 import { rpc } from '@/api/client';
-import type { FileId, RunSession } from '@/api/contract';
+import type { ConsolePage, FileId, RunSession } from '@/api/contract';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { currentProject } from '@/state/project';
@@ -18,8 +18,14 @@ import { noteText } from './text';
 /** 超过上限时从开头裁掉一截。 */
 const MAX_CHARS = 6_000_000;
 const TRIM_TO = 5_000_000;
+/** 补读积压的内容最多花这么久（毫秒），之后先显示出来：程序可能刷得比我们读得快。 */
+const CATCH_UP = 3000;
 
 const BASE = { out: '', err: 'rc-err', info: 'rc-info' } as const;
+interface Part {
+  text: string;
+  stream: keyof typeof BASE;
+}
 
 // ── 样式 ──
 
@@ -302,9 +308,10 @@ export class RunConsole {
         if (view !== this.view) break;
         // 暂停期间到达的内容不显示；位置没有前进，恢复后会重新取到。
         if (this.paused) break;
-        if (page.truncated && this.next > 0) this.append(`\n… ${tr('some output was skipped', '部分输出已略过')} …\n`, 'info');
-        for (const c of page.chunks) this.append(c.stream === 'info' ? noteText(c.text) : c.text, c.stream);
-        this.next = page.next;
+        const parts = await this.catchUp(page);
+        if (view !== this.view || this.paused) break;
+        if (parts.length) this.append(parts);
+        this.next = parts.next;
         if (page.chunks.length) void this.fold();
         else if (page.ended) {
           this.finished = true;
@@ -319,10 +326,40 @@ export class RunConsole {
     if (this.live && !this.paused && !this.finished && this.view) setTimeout(() => void this.pump(), 200);
   }
 
-  private append(text: string, stream: keyof typeof BASE) {
+  /** 换回项目、重新打开窗口时积压着全部输出：读齐了一次显示，直接停在末尾，不能让人看着它从头滚一遍。 */
+  private async catchUp(page: ConsolePage) {
+    const parts: Part[] & { next: number } = Object.assign([], { next: this.next });
+    const until = performance.now() + CATCH_UP;
+    for (let p = page; ; p = await rpc('run.read', { session: this.session.id, from: p.next })) {
+      if (p.truncated && parts.next > 0) parts.push({ text: `\n… ${tr('some output was skipped', '部分输出已略过')} …\n`, stream: 'info' });
+      for (const c of p.chunks) {
+        const text = c.stream === 'info' ? noteText(c.text) : c.text;
+        const last = parts[parts.length - 1];
+        if (last?.stream === c.stream) last.text += text;
+        else parts.push({ text, stream: c.stream });
+      }
+      parts.next = p.next;
+      if (p.next >= p.end || !p.chunks.length || performance.now() > until || !this.live || this.paused) return parts;
+    }
+  }
+
+  private append(parts: readonly Part[]) {
     const v = this.view!;
-    const u = this.ansi.feed(text, BASE[stream]);
-    v.dispatch({ changes: { from: u.from, to: v.state.doc.length, insert: u.text }, effects: addSpans.of({ from: u.from, spans: u.spans }), userEvent: 'external' });
+    // 每一段只会改写上一段的最后一行，拼成一次改动。
+    const text: string[] = [];
+    const spans: Span[] = [];
+    let from = -1;
+    let last = { from: 0, text: '' };
+    for (const p of parts) {
+      const u = this.ansi.feed(p.text, BASE[p.stream]);
+      if (from < 0) from = u.from;
+      else text.push(last.text.slice(0, u.from - last.from));
+      while (spans.length && spans[spans.length - 1].from >= u.from) spans.pop();
+      for (const s of u.spans) spans.push(s);
+      last = u;
+    }
+    text.push(last.text);
+    v.dispatch({ changes: { from, to: v.state.doc.length, insert: text.join('') }, effects: addSpans.of({ from, spans }), userEvent: 'external' });
     const { doc } = v.state;
     if (doc.length > MAX_CHARS) {
       const cut = doc.lineAt(doc.length - TRIM_TO).from;

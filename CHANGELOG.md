@@ -14,6 +14,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Fixed: with several project tabs, edits could be lost when the same file was open in two of them; the file tree was out of date when returning to a project; a commit message, a search or a new review round could get stuck when switching projects in the middle of it
 - Fixed: a program being debugged froze at the next breakpoint once another project was opened in the window. It now runs on, and breakpoints work again when you return. Closing a tool window that is in its own window no longer ends the terminals
 - Fixed: running a program again twice in a row killed the old one without letting it finish and started two copies; stopping one member of a group killed the others that were still finishing; a configuration waiting for a service on a busy port waited forever
+- Fixed: after returning to a project whose program had printed a long log, the console scrolled through all of it from the beginning. It now shows the latest line at once
 - Fixed: change marks beside the text could be drawn twice and then stay out of date
 - Faster: when files change outside the app, only those files are read again, and change marks are computed for the tabs you are looking at. With many tabs open this used to start dozens of git processes for every change
 - Fixed: the settings button sat in the corner of the window when project tabs or a separate main menu are shown
@@ -31,6 +32,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 修复：开着多个项目标签时，同一个文件在两个标签里都开着，编辑可能丢失；换回来的项目文件树是旧的；提交、搜索、开始新一轮审查的途中换项目，会一直卡在那里
 - 修复：正在调试时在窗口里打开别的项目，程序走到下一个断点就卡住。现在接着跑，换回来断点照常生效。关掉放在独立窗口里的工具窗口，不再结束终端
 - 修复：连点两次“重新运行”，旧的会被强行结束、来不及收尾，新的跑出两份；停掉一组里的一个，其余还在收尾的被强行结束；依赖的服务端口被占时，后面的配置一直等下去
+- 修复：程序的日志很长时，换走项目再换回来，控制台会从头滚一遍；现在直接停在最新一行
 - 修复：文本旁边的改动标记有时画了两遍，并且不再更新
 - 更快：文件在外面变化时，只重读变了的文件，改动标记只给正在看的标签算。以前开着很多标签时，每变一次就要启动几十个 git 进程
 - 修复：显示项目标签或主菜单单独占一行时，设置按钮贴在窗口的角上

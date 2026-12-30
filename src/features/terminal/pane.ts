@@ -21,6 +21,8 @@ import './terminal.css';
 export interface TerminalPage {
   chunks: { text: string }[];
   next: number;
+  /** 目前的末尾；比 next 大说明还有积压。 */
+  end: number;
   ended: boolean;
   exit: number | null;
 }
@@ -158,6 +160,9 @@ export class TerminalPane {
     this.busy = false;
     void this.send('');
     let from = 0;
+    // 程序早就在跑、现在才来看（例如换回项目）：先把积压的写完再显示，不让人看着它从头滚一遍。
+    let behind = true;
+    const until = performance.now() + 3000;
     while (!this.disposed) {
       let page: TerminalPage;
       try {
@@ -169,8 +174,13 @@ export class TerminalPane {
       }
       from = page.next;
       // 等写进屏幕再取下一批：输出极快时不会越积越多。
+      if (behind) this.el.classList.toggle('term-behind', page.next < page.end);
       if (page.chunks.length) await new Promise<void>((r) => this.term.write(page.chunks.map((c) => c.text).join(''), r));
-      else if (page.ended) return this.finish(page.exit);
+      if (behind && (page.next >= page.end || performance.now() > until)) {
+        behind = false;
+        this.el.classList.remove('term-behind');
+      }
+      if (!page.chunks.length && page.ended) return this.finish(page.exit);
     }
   }
   private finish(code: number | null) {

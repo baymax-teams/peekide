@@ -20,6 +20,14 @@ it('颜色与复位，样式跨越多段', () => {
   expect(run('\x1b[7minv\x1b[27m').marks).toEqual([['inv', 'an-finv an-binv']]);
 });
 
+it('一直不换行的输出按段断开，不会拼成一行几百万字', () => {
+  const { text } = run('x'.repeat(70_000), 'y'.repeat(10));
+  expect(text.replace(/\n/g, '')).toBe('x'.repeat(70_000) + 'y'.repeat(10));
+  expect(Math.max(...text.split('\n').map((l) => l.length))).toBeLessThanOrEqual(40_000);
+  // 正好一段长、紧跟着换行，不多出空行。
+  expect(run(`${'z'.repeat(20_000)}\nend`).text).toBe(`${'z'.repeat(20_000)}\nend`);
+});
+
 it('标准错误整体着色，程序自己的颜色优先', () => {
   expect(run('out\n', ['err \x1b[32mok\x1b[0m\n', 'rc-err'])).toEqual({ text: 'out\nerr ok\n', marks: [['err ', 'rc-err'], ['ok', 'an-f2']] });
 });

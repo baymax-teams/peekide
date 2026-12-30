@@ -90,12 +90,16 @@ export class AnsiText {
       this.marks = [];
       this.column = 0;
     };
+    let stop = -1;
     while (i < text.length) {
-      const next = nextControl(text, i);
+      if (stop < i) stop = nextControl(text, i);
+      // 一直不换行的输出按段放，超长就断行，免得一行长到编辑器画不动。
+      const next = Math.min(stop, i + MAX_LINE);
       put(text.slice(i, next));
       if (this.line.length > MAX_LINE) newline();
       if (next >= text.length) break;
       i = next;
+      if (next < stop) continue;
       const c = text[i];
       if (c === '\n') {
         newline();

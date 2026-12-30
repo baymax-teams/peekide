@@ -47,6 +47,10 @@
   animation: none !important;
 }
 
+.term-behind .xterm-screen {
+  visibility: hidden;
+}
+
 .term-cursor-off .xterm-cursor-blink {
   background-color: transparent !important;
   color: inherit !important;
