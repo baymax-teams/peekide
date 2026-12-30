@@ -87,8 +87,9 @@ async fn edits_rollbacks_renames_and_deletions_are_kept() {
     l.save("lib/new.txt", "新\n").await;
     l.env.ok("files.trash", json!({"project": l.id, "files": [file("lib")]})).await;
     let v = l.list("lib", true).await;
-    let gone: Vec<&str> = v.iter().filter(|e| e["kind"] == "delete").map(|e| e["file"]["path"].as_str().unwrap()).collect();
-    assert_eq!(gone.len(), 2);
+    let mut gone: Vec<&str> = v.iter().filter(|e| e["kind"] == "delete").map(|e| e["file"]["path"].as_str().unwrap()).collect();
+    gone.sort();
+    assert_eq!(gone, ["lib/a.txt", "lib/new.txt"]);
     let last = v.iter().find(|e| e["kind"] == "delete" && e["file"]["path"] == "lib/new.txt").unwrap();
     assert_eq!(l.text(last).await, "新\n");
 }
@@ -135,4 +136,21 @@ async fn a_refresh_in_the_middle_of_a_move_keeps_the_history() {
     local::observe(&p, root, vec!["src/a.txt".into()]);
     local::observe(&p, root, vec!["lib/a.txt".into()]);
     assert_eq!(kinds(l.list("lib/a.txt", false).await)[0], "delete");
+}
+
+/// 应用写文件时先写一个临时的再改名。恰好这时读了一次 Git 状态，不能把它当成用户的文件记下来，随后又记一条“删除”。
+#[tokio::test(flavor = "multi_thread")]
+async fn half_written_files_are_not_kept() {
+    let l = L::new().await;
+    let tmp = l.r.path.join("src/.peekide-tmp-0123456789");
+    std::fs::write(&tmp, "half").unwrap();
+    l.r.write("src/a.txt", "v2\n");
+    l.refresh().await;
+    l.newest("src/a.txt", "change", "v2\n").await;
+    std::fs::remove_file(&tmp).unwrap();
+    l.r.write("src/a.txt", "v3\n");
+    l.refresh().await;
+    l.newest("src/a.txt", "change", "v3\n").await;
+    let v = l.list("src", true).await;
+    assert!(v.iter().all(|e| e["file"]["path"] == "src/a.txt"), "{v:?}");
 }

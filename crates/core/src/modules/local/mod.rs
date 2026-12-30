@@ -97,9 +97,12 @@ fn object(p: &Project, hash: &str) -> PathBuf {
     dir(p).join("objects").join(&hash[..2]).join(&hash[2..])
 }
 
-/// 密钥一类的文件不留副本。
+/// 密钥一类的文件不留副本；应用写文件时用的临时文件（见 `content::write_worktree`）也不是用户的内容。
 fn secret(path: &str) -> bool {
     let n = path.rsplit('/').next().unwrap_or(path).to_lowercase();
+    if n.starts_with(".peekide-tmp-") {
+        return true;
+    }
     n == ".env" || n.starts_with(".env.") && !n.ends_with(".example") && !n.ends_with(".sample") || [".pem", ".key", ".p12", ".pfx", ".jks", ".keystore", ".kdbx"].iter().any(|e| n.ends_with(e)) || n.starts_with("id_rsa") || n.starts_with("id_ed25519")
 }
 

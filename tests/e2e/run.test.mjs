@@ -276,12 +276,12 @@ test('日志很长时换走再换回来：直接停在最新一行，不从头�
     const jumps = seen.filter(([h], i) => i && h - seen[i - 1][0] > 1000);
     assert.equal(jumps.length, 1, `一次显示完：${JSON.stringify(seen)}`);
     assert.ok(seen.at(-1)[1] <= 1, '停在末尾');
-    // 拼成一次显示，内容与一段段到达时一样：标准错误夹在中间（两条管道谁先到不一定），进度那一行被覆盖。
+    // 拼成一次显示，内容与一段段到达时一样：标准错误夹在中间（两条管道谁先到不一定，可能插在一行当中），进度那一行被覆盖。
     await content.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Copy All' }).click();
     const text = await page.evaluate(() => navigator.clipboard.readText());
     const lines = text.replace(/\r/g, '');
-    assert.equal(lines.split('\n').filter((l) => l === 'warned').length, 1);
+    assert.equal(lines.split('warned\n').length, 2);
     assert.match(lines.replace('warned\n', ''), /number 0 of [^]*number 19999 of the application\n100%\ntick\n/);
     const project = await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().project.id);
     for (const x of (await env().rpc('run.list', { project })).sessions) await env().rpc('run.stop', { session: x.id, force: true });
