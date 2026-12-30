@@ -153,7 +153,12 @@ export const button = (scope, name) => scope.getByRole('button', { name, exact: 
 /** 几个页面同时开着时，浏览器偶尔迟迟不答复测试工具，点击一直等到超时。录过那段时间：页面空闲，按钮就在那里。再点一次即可。 */
 export const act = async (page, title, text) => {
   const link = note(page, title).getByText(text, { exact: true });
-  await link.click({ timeout: 6000 }).catch(() => link.click());
+  // 先单独等它出现：慢的时候 6 秒不够，而且“从没出现”与“点过后收走了”要分得开。
+  await link.waitFor();
+  await link.click({ timeout: 6000 }).catch(async () => {
+    // 也可能点中了只是没答复，提示随即收走，再等就等不到了。有没有真的起作用，由后面的检查判断。
+    if (await link.count()) await link.click();
+  });
 };
 export const shared = (a) => `one\n${a}\nthree\n`;
 
