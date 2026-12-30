@@ -71,6 +71,8 @@ struct Seen {
     modified: Option<SystemTime>,
     len: u64,
     hash: String,
+    /// 内容已经在清理时丢掉。平时看到它不重新存：没提交的文本太多时会一边存一边丢；要改掉、删掉它之前才补存。
+    lost: bool,
 }
 
 #[derive(Default)]
@@ -145,7 +147,7 @@ impl State {
         }
         self.trim(p, MAX_TOTAL, lines);
         for e in &self.entries {
-            self.seen.insert((e.r.clone(), e.p.clone()), Seen { modified: None, len: e.n, hash: e.h.clone() });
+            self.seen.insert((e.r.clone(), e.p.clone()), Seen { modified: None, len: e.n, hash: e.h.clone(), lost: false });
         }
     }
 
@@ -165,9 +167,8 @@ impl State {
             from -= 1;
         }
         self.entries.drain(..from);
-        // 内容已经丢掉的要忘掉，不然文件没再变就不会重新留底。
         let kept: HashSet<&str> = self.entries.iter().map(|e| e.h.as_str()).collect();
-        self.seen.retain(|_, s| kept.contains(s.hash.as_str()));
+        self.seen.values_mut().for_each(|s| s.lost = !kept.contains(s.hash.as_str()));
         if self.entries.len() != lines {
             let text: String = self.entries.iter().filter_map(|e| serde_json::to_string(e).ok()).map(|l| l + "\n").collect();
             if util::write_atomic(&dir(p).join("log.jsonl"), text.as_bytes()).is_ok() {
@@ -203,6 +204,20 @@ impl State {
         Ok(())
     }
 
+    /// 应用要动这个文件，或者刚动过。
+    fn note(&mut self, p: &Project, root: &Path, path: &str, kind: Kind) {
+        let key = (root.to_path_buf(), path.to_string());
+        if self.seen.get(&key).is_some_and(|s| s.lost) {
+            self.seen.remove(&key);
+        }
+        let _ = self.record(p, root, path, kind, true);
+        if kind == Kind::Change {
+            if let Some(e) = self.entries.iter_mut().rev().find(|e| e.p == path && e.r == root) {
+                e.keep = true;
+            }
+        }
+    }
+
     /// 记下磁盘上现在的内容；与上次相同则什么都不做。
     fn record(&mut self, p: &Project, root: &Path, path: &str, kind: Kind, may_replace: bool) -> Result<()> {
         let abs = join_repo_path(root, path)?;
@@ -213,7 +228,7 @@ impl State {
                 return Ok(());
             }
             // 已经不在了：把最后一次见到的内容记成删除。
-            if let Some(s) = self.seen.remove(&key) {
+            if let Some(s) = self.seen.remove(&key).filter(|s| !s.lost) {
                 self.add(p, Entry { t: util::now_ms(), k: Kind::Delete, r: key.0, p: key.1, h: s.hash, n: s.len, f: None, o: false, keep: false }, false)?;
             }
             return Ok(());
@@ -227,10 +242,13 @@ impl State {
         if util::is_binary(&bytes) {
             return Ok(());
         }
+        if self.seen.get(&key).is_some_and(|s| s.lost && s.hash == util::sha1_hex(&bytes)) {
+            return Ok(());
+        }
         let (hash, more) = put(p, &bytes)?;
         self.total += more;
         let same = self.seen.get(&key).is_some_and(|s| s.hash == hash);
-        self.seen.insert(key.clone(), Seen { modified, len: m.len(), hash: hash.clone() });
+        self.seen.insert(key.clone(), Seen { modified, len: m.len(), hash: hash.clone(), lost: false });
         if !same {
             self.add(p, Entry { t: util::now_ms(), k: kind, r: key.0, p: key.1, h: hash, n: bytes.len() as u64, f: None, o: false, keep: false }, may_replace)?;
         }
@@ -264,12 +282,7 @@ pub fn note<'a>(eng: &Engine, root: &Path, paths: impl IntoIterator<Item = &'a s
         let mut st = store.0.lock();
         st.load(&p);
         for f in &paths {
-            let _ = st.record(&p, root, f, kind, true);
-            if kind == Kind::Change {
-                if let Some(e) = st.entries.iter_mut().rev().find(|e| e.p == *f && e.r == root) {
-                    e.keep = true;
-                }
-            }
+            st.note(&p, root, f, kind);
         }
     }
 }
@@ -487,7 +500,7 @@ mod limits {
                 write(&mut st, &p, &format!("v{i}"), Kind::Change);
             }
             if by_app {
-                st.entries.last_mut().unwrap().keep = true;
+                st.note(&p, &p.path.clone(), "a.log", Kind::Change);
                 write(&mut st, &p, "head", Kind::Change);
             } else {
                 std::fs::write(p.path.join("a.log"), "head").unwrap();
@@ -514,9 +527,11 @@ mod limits {
         let one = st.total / 6;
         st.trim(&p, one * 3, usize::MAX);
         assert!(!st.entries.iter().any(|e| e.p == "quiet.txt"));
-        // 文件一直没再变过，下一次看到时要重新留底。
-        st.seen.values_mut().for_each(|s| s.modified = Some(SystemTime::UNIX_EPOCH));
+        // 平时看到它不重新存，否则没提交的内容太多时会一边存一边丢；要改掉它之前补存。
+        let n = st.entries.len();
         st.record(&p, &p.path.clone(), "quiet.txt", Kind::Change, true).unwrap();
+        assert_eq!((st.entries.len(), objects(&p)), (n, st.total));
+        st.note(&p, &p.path.clone(), "quiet.txt", Kind::Change);
         let e = st.entries.last().unwrap();
         assert_eq!((e.p.as_str(), content(&p, &e.h).unwrap().is_some()), ("quiet.txt", true));
     }

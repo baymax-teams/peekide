@@ -328,7 +328,9 @@ async fn flush(eng: &Arc<Engine>, ctx: &Ctx, mut p: Pending) {
         }
     }
     // 语言服务器要知道的是哪些文件变了。暂存区、HEAD 也变了时（切换分支、拉取）界面整个重算，它仍然只重读这些。
-    if p.everything || p.worktree {
+    // 变得太多时只记了目录，说不清是哪些文件。
+    let vague = p.everything || p.worktree || !p.dirs.is_empty();
+    if vague {
         crate::modules::lang::everything_changed(eng, &ctx.root);
     }
     let raw: Vec<String> = p.paths.iter().cloned().collect();
@@ -364,7 +366,7 @@ async fn flush(eng: &Arc<Engine>, ctx: &Ctx, mut p: Pending) {
     // 除引用、贮藏外的 git 内部变化都会影响状态计算，整仓库标脏。
     let whole = whole || p.kinds.iter().any(|k| matches!(k, Index | Head | State | Config));
     let kinds: Vec<RepoChangeKind> = ALL_KINDS.into_iter().filter(|k| p.kinds.contains(k)).collect();
-    if whole && !p.worktree {
+    if whole && !vague {
         crate::modules::lang::files_changed(eng, &ctx.root, &raw);
     }
     paths.sort();

@@ -28,7 +28,7 @@ export function TitleBar({ children, className, top = true }: { children?: React
 
 export function MainToolbar() {
   const Branch = useSlot('branchWidget');
-    const Run = useSlot('runWidget');
+  const Run = useSlot('runWidget');
   const dirty = useProject((s) => s.project?.roots.length ?? 0) > 0;
   // 分支、运行配置都属于当前项目，所以项目标签在它们上面，和菜单同一行。
   const tabs = useProjectTabsShown();

@@ -437,9 +437,22 @@ pub fn ended(eng: &Engine, run: &str) -> Option<i32> {
 }
 /// 项目回到窗口里：离开的这段时间里新启动的进程、新加载的类还没有断点，补一次。
 pub fn project_opened(eng: &Arc<Engine>, p: &Arc<Project>) {
-    if session::of_project(eng, &p.id).iter().any(|s| s.base().live()) {
+    let connecting = |eng: &Engine, id: &str| session::of_project(eng, id).iter().any(|s| s.base().phase() == Phase::Connecting);
+    if session::of_project(eng, &p.id).iter().any(|s| s.base().live()) || connecting(eng, &p.id) {
         let (eng, p) = (eng.clone(), p.clone());
-        tokio::spawn(async move { apply(&eng, &p).await });
+        tokio::spawn(async move {
+            apply(&eng, &p).await;
+            // 正在连的可能刚按“没有断点”设过，连上之后再补。Java 要先编译，可能要等上一阵。
+            for _ in 0..1200 {
+                if !connecting(&eng, &p.id) || eng.project(&p.id).is_err() {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                if !connecting(&eng, &p.id) {
+                    return apply(&eng, &p).await;
+                }
+            }
+        });
     }
 }
 

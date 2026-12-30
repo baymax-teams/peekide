@@ -15,7 +15,6 @@ export type SlotName =
   | 'logTab'
   /** 主工具栏的分支控件。 */
   | 'branchWidget'
-  /** 主工具栏上合并/变基进行中的按钮组；未登记时用外壳按动作表生成的默认实现。 */
   /** 主工具栏右侧的运行控件。 */
   | 'runWidget'
   /** Git 工具窗口固定的 “Console” 标签。 */

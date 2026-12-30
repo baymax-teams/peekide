@@ -553,6 +553,11 @@ async fn application_through_gradle() {
 #[ignore = "needs a JDK 17+, Maven and Spring Boot in the local repository or online"]
 async fn application_through_spring_boot() {
     let d = D::new(|v| majors(v) >= 17).await.unwrap();
+    // 它的插件要 Maven 3.6.3 以上，本机默认的那份可能太旧。
+    let sdks = d.env.ok("sdk.list", json!({})).await["sdks"].clone();
+    let new = |v: &str| v.split('.').map(|x| x.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>() >= vec![3, 6, 3];
+    let maven = sdks.as_array().unwrap().iter().find(|s| s["kind"] == "maven" && new(s["version"].as_str().unwrap())).expect("Maven 3.6.3+")["home"].clone();
+    d.env.ok("sdk.setProject", json!({"project": d.id, "kind": "maven", "spec": maven})).await;
     standard_layout(&d);
     std::fs::write(d.dir.join("pom.xml"), "<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion><parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>3.5.16</version><relativePath/></parent><groupId>t</groupId><artifactId>t</artifactId><version>1</version><properties><java.version>17</java.version><start-class>demo.App</start-class></properties><dependencies><dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter</artifactId></dependency></dependencies><build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build></project>").unwrap();
     std::fs::write(d.dir.join("src/main/java/demo/App.java"), "package demo;\nimport org.springframework.boot.*;\nimport org.springframework.boot.autoconfigure.SpringBootApplication;\nimport org.springframework.context.annotation.Bean;\n@SpringBootApplication\npublic class App {\n    public static void main(String[] a) { SpringApplication.run(App.class, a); }\n    @Bean CommandLineRunner hello() {\n        return args -> {\n            String who = \"boot\";\n            System.out.println(\"hello \" + who);\n        };\n    }\n}\n").unwrap();
@@ -598,4 +603,61 @@ async fn changing_other_breakpoints_misses_nothing() {
     let events = d.env.events_named("debug.changed").len() - before;
     println!("通知了 {events} 次");
     assert!(events < 60);
+}
+
+/// 主程序一直调用另一个包里的 `Worker`，每一轮往 `ticks.txt` 里写一个字。
+async fn worker() -> D {
+    let d = D::new(|v| majors(v) >= 11).await.unwrap();
+    std::fs::create_dir_all(d.dir.join("src/shop")).unwrap();
+    std::fs::write(d.dir.join("src/demo/Main.java"), "package demo;\npublic class Main {\n    public static void main(String[] a) throws Exception {\n        for (int i = 0; i < 3000; i++) { shop.Worker.turn(i); Thread.sleep(30); }\n    }\n}\n").unwrap();
+    std::fs::write(d.dir.join("src/shop/Worker.java"), "package shop;\nimport java.nio.file.*;\npublic class Worker {\n    public static void turn(int i) throws Exception {\n        Files.writeString(Path.of(\"ticks.txt\"), \"x\", StandardOpenOption.CREATE, StandardOpenOption.APPEND);\n    }\n}\n").unwrap();
+    d.compile_all(&["-g"], &["src/demo/Main.java", "src/shop/Worker.java"]);
+    d
+}
+impl D {
+    async fn ticks(&self, more: u64) {
+        let size = || std::fs::metadata(self.dir.join("ticks.txt")).map_or(0, |m| m.len());
+        let (from, end) = (size(), Instant::now() + Duration::from_secs(30));
+        while size() < from + more {
+            assert!(Instant::now() < end, "程序没有在跑：{}", self.output().await);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+    async fn break_in_worker(&self) {
+        self.env.ok("debug.setBreakpoint", json!({"project": self.id, "breakpoint": {"file": {"root": self.dir, "path": "src/shop/Worker.java"}, "line": 4}})).await;
+    }
+    async fn stops_in_worker(&self) {
+        self.until("stop in Worker", |s| s["phase"] == "suspended").await;
+        let run = self.env.ok("run.list", json!({"project": self.id})).await["sessions"].as_array().unwrap().last().unwrap()["id"].clone();
+        self.env.ok("run.stop", json!({"session": run, "force": true})).await;
+    }
+}
+
+/// 不带断点启动，跑起来之后才在一个从没打过断点的包里打第一个：类早就加载了，也要认得出来。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a JDK"]
+async fn the_first_breakpoint_may_come_after_the_start() {
+    let d = worker().await;
+    d.start().await;
+    d.until("connect", |s| s["phase"] == "running").await;
+    d.ticks(5).await;
+    d.break_in_worker().await;
+    d.stops_in_worker().await;
+}
+
+/// 刚点了调试、还没连上就去看别的项目：程序照常跑，回来之后断点管用。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a JDK"]
+async fn leaving_before_the_debugger_connects() {
+    let d = worker().await;
+    d.break_in_worker().await;
+    d.start().await;
+    d.env.ok("project.close", json!({"project": d.id, "keepTerminals": true})).await;
+    let end = Instant::now() + Duration::from_secs(30);
+    while std::fs::metadata(d.dir.join("ticks.txt")).map_or(0, |m| m.len()) < 5 {
+        assert!(Instant::now() < end, "程序没有跑起来");
+        tokio::time::sleep(Duration::from_millis(30)).await;
+    }
+    d.env.ok("project.open", json!({"path": d.dir})).await;
+    d.stops_in_worker().await;
 }

@@ -401,6 +401,10 @@ impl Session {
     async fn watch_class(&self, jvm: &Jvm, pattern: &str) -> Result<()> {
         if self.st.lock().patterns.insert(pattern.to_string()) {
             jvm.request(event::CLASS_PREPARE, Suspend::Thread, &[Modifier::ClassMatch(pattern.into())]).await?;
+            // 程序跑了一阵才在这个包里打第一个断点：登记之前加载的类没有通知过，补上。
+            for c in jvm.classes().await? {
+                self.remember(c);
+            }
         }
         Ok(())
     }

@@ -15,7 +15,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Easier to read: gray text in the log, values beside the code while debugging, and Markdown notes in the dark theme. New icons for Maven and Notifications. Shortcut hints follow your own key bindings
 - Faster: when files change outside the app, only those files are read again, and change marks are computed for the tabs you are looking at. With many tabs open this used to start dozens of git processes for every change
 - Fixed, several project tabs: closing one in the background could replace the whole window with an error page; edits could be lost when the same file was open in two of them; the file tree was out of date after returning; a commit message, a search or a review round could get stuck when switching in the middle of it
-- Fixed, debugging: a program froze at the next breakpoint once another project was opened in the window; changing one breakpoint let the program run past the others for a moment; breakpoints got lost when a branch switch moved several of them; starting was slow in packages with thousands of classes; a value changed from the context menu of the Evaluate window still showed the old one
+- Fixed, debugging: a program froze at the next breakpoint once another project was opened in the window, and debugging ended if that happened before it had connected; in Java, the first breakpoint in a package did nothing when it was set after the program had started; changing one breakpoint let the program run past the others for a moment; breakpoints got lost when a branch switch moved several of them; starting was slow in packages with thousands of classes; a value changed from the context menu of the Evaluate window still showed the old one
 - Fixed, running programs: starting one again twice in a row killed it without letting it finish and left two copies; stopping one member of a group killed the others; a configuration waiting for a service on a busy port waited forever; a program that ended at once could stay shown as running; a long log scrolled through from the beginning after returning to its project
 - Fixed, completion and Go to Definition kept answering from the old contents after switching branches or when another program changed files
 - Fixed, files: on Windows a file or folder too large for the Recycle Bin was deleted for good without a word, it is now kept, with a message; moving a folder to another disk lost the repositories inside it; saving a file that another program was reading could leave it half written; Local History grew without limit while the app stayed open
@@ -35,7 +35,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 更容易看清：日志里的灰字、调试时代码旁边的变量值、深色主题下 Markdown 的提示块。Maven 和通知换了新图标。快捷键提示跟着你改过的键走。Git 的 tag 一律叫“标记”，checkout 叫“签出”，cherry-pick 叫“拣选”
 - 更快：文件在外面变化时，只重读变了的文件，改动标记只给正在看的标签算。以前开着很多标签时，每变一次就要启动几十个 git 进程
 - 修复（多个项目标签）：关掉后台的标签，整个窗口可能变成出错页面；同一个文件在两个标签里都开着，编辑可能丢失；换回来的文件树是旧的；提交、搜索、审查的途中换项目，会一直卡在那里
-- 修复（调试）：在窗口里打开别的项目后，程序走到下一个断点就卡住；改动一个断点时，程序会趁那一瞬间从别的断点溜过去；切换分支让多个断点一起移动时会丢；包里有上千个类时启动很慢；“求值”窗口里用右键菜单改了值，显示的还是旧值
+- 修复（调试）：在窗口里打开别的项目后，程序走到下一个断点就卡住，调试器还没连上时换走则直接断开；Java 程序跑起来之后，在一个包里打的第一个断点不生效；改动一个断点时，程序会趁那一瞬间从别的断点溜过去；切换分支让多个断点一起移动时会丢；包里有上千个类时启动很慢；“求值”窗口里用右键菜单改了值，显示的还是旧值
 - 修复（运行）：连点两次“重新运行”，旧的来不及收尾就被强行结束，新的跑出两份；停掉一组里的一个，其余的被强行结束；依赖的服务端口被占时，后面的配置一直等下去；一闪而过的程序可能一直显示成在运行；日志很长时，换走项目再换回来会从头滚一遍
 - 修复（补全、转到定义）：切换分支后，或者别的程序改了文件之后，还按旧内容回答
 - 修复（文件）：在 Windows 上删除回收站放不下的文件或目录，会不声不响地永久删除，现在不删，并说明原因；把目录移到另一块磁盘，里面的仓库会丢；保存的文件正被别的程序读取时，可能只写了一半；应用一直开着时，本地历史只增不减
