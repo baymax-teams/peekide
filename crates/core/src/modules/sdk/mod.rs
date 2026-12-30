@@ -241,6 +241,11 @@ fn add(eng: &Engine, kind: Option<Kind>, path: &Path) -> Result<Sdk> {
     Ok(sdk)
 }
 
+/// 在项目目录里，可能是跟着仓库来的。
+fn inside(p: &Project, home: &Path) -> bool {
+    home.starts_with(&p.path) || p.roots.read().iter().any(|r| home.starts_with(r))
+}
+
 /// 从别处带来的选择。项目已经选过这一种就不动，返回 None；认识的直接用，不重复登记成手动添加的。
 pub async fn adopt_for_project(eng: &Arc<Engine>, p: &Project, kind: Kind, home: &Path) -> Result<Option<Sdk>> {
     let mut choices = project_choices(p)?;
@@ -250,6 +255,12 @@ pub async fn adopt_for_project(eng: &Arc<Engine>, p: &Project, kind: Kind, home:
     let found = known(eng).await?.into_iter().find(|s| s.kind == kind && crate::modules::project::roots::same_path(&s.home, home));
     let sdk = match found {
         Some(s) => s,
+        // 跟着项目来的：只记在这个项目里，也不为了问版本去运行它。
+        None if inside(p, home) => {
+            let Ok((kind, home)) = identify(Some(kind), home) else { return Ok(None) };
+            let Some((version, vendor)) = detect::describe_quietly(kind, &home) else { return Ok(None) };
+            detect::make(kind, home, version, vendor, "detected")
+        }
         None => {
             // 问版本要启动程序。
             let (eng, home) = (eng.clone(), home.to_path_buf());
@@ -299,8 +310,7 @@ impl Resolved {
 pub async fn resolve(eng: &Arc<Engine>, p: &Project, dir: &Path, kind: Kind, explicit: Option<&str>) -> Result<Resolved> {
     let list = known(eng).await?;
     let of = || list.iter().filter(|s| s.kind == kind);
-    let inside = |home: &Path| home.starts_with(&p.path) || p.roots.read().iter().any(|r| home.starts_with(r));
-    let describe = |home: &Path| if inside(home) { detect::describe_quietly(kind, home) } else { detect::describe(kind, home) };
+    let describe = |home: &Path| if inside(p, home) { detect::describe_quietly(kind, home) } else { detect::describe(kind, home) };
     let by_spec = |spec: &str| -> Option<Sdk> {
         let path = Path::new(spec);
         if path.is_absolute() {

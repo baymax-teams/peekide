@@ -103,5 +103,18 @@ async fn tools_that_came_with_the_project_are_not_run() {
     let l = env.ok("lang.status", json!({"project": p})).await;
     let s = l.as_array().unwrap().iter().find(|x| x["server"] == "python").unwrap();
     assert_eq!((&s["state"], &s["found"]["source"], &s["found"]["version"]), (&json!("ask"), &json!("project"), &json!("")));
+    // 从其他 IDE 的设置里带入时也一样，并且只记在这个项目里。
+    let tools = dir.join("tools");
+    std::fs::create_dir_all(tools.join("bin")).unwrap();
+    let own = if windows { tools.join("node.exe") } else { tools.join("bin/node") };
+    std::fs::copy(if windows { far.join("node.exe") } else { far.join("bin/node") }, &own).unwrap();
+    std::fs::create_dir_all(dir.join(".idea")).unwrap();
+    let place = if windows { "node.exe" } else { "bin/node" };
+    std::fs::write(dir.join(".idea/workspace.xml"), format!(r#"<project version="4"><component name="PropertiesComponent">{{"keyToString": {{"nodejs_interpreter_path": "$PROJECT_DIR$/tools/{place}"}}}}</component></project>"#)).unwrap();
+    env.ok("ide.import", json!({"project": p, "skip": []})).await;
+    let v = env.ok("sdk.project", json!({"project": p})).await;
+    let node = v["resolved"].as_array().unwrap().iter().find(|r| r["kind"] == "node").unwrap().clone();
+    assert_eq!((&node["origin"], &node["sdk"]["home"]), (&json!("project"), &json!(tools)));
+    assert!(!env.ok("sdk.list", json!({})).await["sdks"].as_array().unwrap().iter().any(|s| s["home"] == json!(tools)));
     assert!(!mark.exists(), "{}", std::fs::read_to_string(&mark).unwrap_or_default());
 }
