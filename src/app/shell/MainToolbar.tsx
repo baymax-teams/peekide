@@ -36,7 +36,9 @@ export function MainToolbar() {
   const dirty = useProject((s) => s.project?.roots.length ?? 0) > 0;
   // 分支、运行配置都属于当前项目，所以项目标签在它们上面，和菜单同一行。
   const tabs = useProjectTabsShown();
-  const above = tabs || (useMenuMode() === 'separate' && !isMac);
+  // 两个都要先取出来：写进 `||` 里，前一个变了，后一个 hook 就时有时无，界面会整个出错。
+  const menu = useMenuMode();
+  const above = tabs || (menu === 'separate' && !isMac);
   useEffect(alignWindowButtons, [above]);
   const toolbar = (
     <TitleBar top={!above}>

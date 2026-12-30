@@ -104,14 +104,6 @@ export function FilesView() {
   const { trees, active } = useTrees();
   const projectId = useProject((s) => s.project?.id);
   useEffect(() => () => useTreeTarget.setState({ target: null }), []);
-  // 换项目后旧仓库的内容全部作废。
-  const last = useRef(projectId);
-  if (last.current !== projectId) {
-    last.current = projectId;
-    project.source.use.setState({ dirs: new Map() });
-    project.state = new TreeState();
-    queueMicrotask(() => useTrees.setState({ trees: [], active: 'project' }));
-  }
   return (
     <div className="files-view">
       {trees.length > 0 && (
@@ -239,6 +231,8 @@ function ProjectTree({ active }: { active: boolean }) {
     const mine = (e: { project: string }) => e.project === useProject.getState().project?.id;
     const off = [on('repo.changed', (e) => mine(e) && e.kinds.includes('worktree') && later()), on('files.changed', (e) => mine(e) && later())];
     window.addEventListener('focus', later);
+    // 项目留在后台时没有人听这些事件，换回来先对一遍。
+    refresh();
     return () => {
       later.cancel();
       off.forEach((f) => f());

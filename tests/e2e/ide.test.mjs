@@ -141,6 +141,20 @@ test('在同一个窗口里换项目：标签、光标、终端都还在；项�
     await until(async () => (await env().rpc('run.list', { project: id })).sessions.some((x) => x.phase !== 'exited'), 'still running');
     for (const x of (await env().rpc('run.list', { project: id })).sessions) await env().rpc('run.stop', { session: x.id, force: true });
 
+    // 在后台的这段时间里文件变了，换回来就要看到。
+    await page.evaluate(async () => (await import('/src/state/layout.ts')).setToolWindowVisible('files', true));
+    const entry = (name) => page.locator('[data-files-tree]').getByRole('treeitem', { name });
+    fs.writeFileSync(path.join(a, '旧的.js'), '1');
+    await entry('旧的.js').waitFor({ timeout: 15000 });
+    await strip.getByRole('tab').nth(1).click();
+    await until(async () => (await project(page)) === path.basename(b), 'second, to change files behind it');
+    fs.writeFileSync(path.join(a, '后台新建.js'), '1');
+    fs.rmSync(path.join(a, '旧的.js'));
+    await page.waitForTimeout(1500);
+    await strip.getByRole('tab').first().click();
+    await entry('后台新建.js').waitFor({ timeout: 3000 });
+    await entry('旧的.js').waitFor({ state: 'detached', timeout: 3000 });
+
     // 关掉不在眼前的那个；只剩一个就收起来。
     await strip.getByRole('tab').nth(1).hover();
     await strip.getByRole('tab').nth(1).getByRole('button', { name: 'Close' }).click();
@@ -149,6 +163,9 @@ test('在同一个窗口里换项目：标签、光标、终端都还在；项�
     await button(page, 'Close').click();
     await strip.waitFor({ state: 'detached' });
     assert.equal(await project(page), path.basename(a));
+    // 标签条没了不等于一切正常：界面整个出错时它也不在。
+    await page.locator('.titlebar [data-icon=settings_20]').waitFor();
+    assert.ok(await page.locator('[data-editor-area]').isVisible());
     await env().rpc('app.patchSettings', { patch: { appearance: { restoreTabs: false }, ui: { 'doNotAsk.openProject': null, 'shell.projectTabs': null } } });
   });
 });
@@ -244,7 +261,7 @@ test('设置的分组：外观只管外观，其余各归其位', () =>
   open(async (page) => {
     await action(page, 'app.settings');
     await dialog(page).getByText('Compact mode').waitFor();
-    assert.deepEqual(await nav(page), ['Appearance & Behavior', 'Appearance', 'System', 'Keymap', 'Confirmation', 'Editor', 'Font', 'Code Intelligence', 'Diff & Merge', 'Build and Run', 'SDK', 'Version Control', 'Git', 'Commit', 'Changelists', 'Shelf', 'Log', 'Directory Mappings', 'Tools', 'Opening Files', 'AI Access']);
+    assert.deepEqual(await nav(page), ['Appearance & Behavior', 'Appearance', 'System', 'Keymap', 'Confirmation', 'Editor', 'Font and Scrolling', 'Code Intelligence', 'Diff & Merge', 'Build and Run', 'SDK', 'Version Control', 'Git', 'Commit', 'Changelists', 'Shelf', 'Log', 'Directory Mappings', 'Tools', 'Opening Files', 'AI Access']);
     await shot(page, 'settings-appearance');
     const go = (name) => dialog(page).getByRole('treeitem', { name, exact: true }).click();
     await go('System');
