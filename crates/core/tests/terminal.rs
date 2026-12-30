@@ -58,14 +58,14 @@ async fn session_lifecycle() {
     {
         let t = open().await;
         let (mut from, mut all) = (0, String::new());
-        env.ok("terminal.write", json!({"id": t["id"], "data": "sleep 98765 & echo job-$!-\r"})).await;
-        // 回显的命令里也有 `job-`，后面跟着的不是数字。
+        env.ok("terminal.write", json!({"id": t["id"], "data": "sleep 98765 & echo job-$! end\r"})).await;
+        // 回显的命令里也有 `job-`，后面跟着的不是数字。`$!` 后面要空一格：macOS 自带的老版本 bash 会把 `!-` 当成历史命令。
         let job: i32 = loop {
-            until(&env, &t["id"], &mut from, &mut all, "job-").await;
-            if let Some(n) = all.split("job-").filter_map(|x| x.split('-').next()?.parse().ok()).next() {
+            until(&env, &t["id"], &mut from, &mut all, " end").await;
+            if let Some(n) = all.split("job-").filter_map(|x| x.split_once(" end")?.0.parse().ok()).next() {
                 break n;
             }
-            all = all.rsplit_once("job-").map_or(String::new(), |x| x.1.into());
+            all = all.rsplit_once(" end").map_or(String::new(), |x| x.1.into());
         };
         let alive = || std::process::Command::new("kill").args(["-0", &job.to_string()]).output().unwrap().status.success();
         assert!(alive());
