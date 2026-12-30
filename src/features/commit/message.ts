@@ -39,7 +39,8 @@ export const useMessage = create<State>(() => initial);
 export const useCommitInfo = create<{ info: CommitPreparation | null }>(() => ({ info: null }));
 // 先放回消息与草稿，再放回仓库信息：放回后者时会按来源核对一遍消息，那时更改、列表、草稿都要已经是这个项目的。
 keepPerProject<{ message: State; drafts: Map<string, string> }>({
-  take: () => ({ message: useMessage.getState(), drafts: new Map(drafts) }),
+  // 还冻结着，说明正在提交：它完成时解冻的是那时的当前项目，轮不到这里。
+  take: () => ({ message: { ...useMessage.getState(), frozen: false }, drafts: new Map(drafts) }),
   put: (kept) => {
     useMessage.setState(kept.message);
     kept.drafts.forEach((text, id) => drafts.set(id, text));

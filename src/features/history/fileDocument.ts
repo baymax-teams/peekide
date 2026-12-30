@@ -196,8 +196,16 @@ export class FileDocument {
 }
 
 const docs = new Map<string, FileDocument>();
+/** 哪些项目的标签开着这个文件。两个项目标签可以开着同一个仓库，关掉一个，另一个里的还要接着存。 */
+const owners = new Map<string, Set<string>>();
 
-/** 标签打开时取得文档；closeDocument 对应释放。 */
+/** 项目 `owner` 里开了这个文件的标签；`closeDocument` 对应释放。 */
+export function ownDocument(file: FileId, owner: string) {
+  const key = fileKey(file);
+  owners.set(key, (owners.get(key) ?? new Set()).add(owner));
+}
+
+/** 取得文档，没有就新建。 */
 export function openDocument(file: FileId): FileDocument {
   const key = fileKey(file);
   let d = docs.get(key);
@@ -239,9 +247,13 @@ export const keepDocument = (file: FileId) => {
 };
 
 /** 标签关闭前调用。返回 false 阻止关闭。 */
-export async function closeDocument(file: FileId): Promise<boolean> {
+export async function closeDocument(file: FileId, owner = ''): Promise<boolean> {
   if (!(await settleDocument(file))) return false;
   const key = fileKey(file);
+  const left = owners.get(key);
+  left?.delete(owner);
+  if (left?.size) return true;
+  owners.delete(key);
   docs.get(key)?.dispose();
   docs.delete(key);
   return true;

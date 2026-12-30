@@ -162,7 +162,7 @@ export async function commit(o: { push?: boolean; checksOnly?: boolean; rebase?:
   } finally {
     setAmendBusy(false);
     // amend 载入的消息在关闭 amend 前不随列表切换。
-    if (!done && !useAmend.getState().on) freezeMessage(false);
+    if (!done && !useAmend.getState().on && isCurrentProject(project)) freezeMessage(false);
     if (useFlow.getState().phase !== 'idle') useFlow.setState(IDLE);
   }
 }

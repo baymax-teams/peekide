@@ -72,7 +72,8 @@ export function startIncomingChecks() {
     clearInterval(timer);
     useIncoming.setState({ unfetched: {}, lastCheck: null });
     if (!id) return;
-    void check();
+    // 从后台换回来的，紧接着会放回上次的结果；没到时间就不再去问远程。
+    queueMicrotask(() => id === current && Date.now() - (useIncoming.getState().lastCheck ?? 0) >= INTERVAL && void check());
     timer = setInterval(() => void check(), INTERVAL);
   };
   useProject.subscribe(restart);

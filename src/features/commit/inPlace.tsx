@@ -75,7 +75,7 @@ async function commitHunk({ file, listId, hunk, workHash }: HunkTarget, message:
     return { ok: false, error: err.canceled ? undefined : err.code === 'staleSelection' ? tr('The file was modified. Review the change and try again.', '文件已被修改，请核对后重试。') : err.message };
   } finally {
     useFlow.setState({ phase: 'idle', taskId: null });
-    if (!wasFrozen) freezeMessage(false);
+    if (!wasFrozen && !left()) freezeMessage(false);
   }
 }
 

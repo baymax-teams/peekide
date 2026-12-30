@@ -6,7 +6,7 @@ const confirm = vi.hoisted(() => vi.fn());
 vi.mock('@/ui', () => ({ confirm }));
 const [notify, removeNotification] = vi.hoisted(() => [vi.fn(), vi.fn()]);
 vi.mock('@/state/notifications', () => ({ notify, notifyError: vi.fn(), removeNotification }));
-const { closeDocument, keepDocument, openDocument, saveAllDocuments, saveLeaving, settleDocument } = await import('./fileDocument');
+const { closeDocument, keepDocument, openDocument, ownDocument, saveAllDocuments, saveLeaving, settleDocument } = await import('./fileDocument');
 
 const file = { root: '/r', path: 'f' };
 let disk = '';
@@ -68,6 +68,22 @@ it('先问后关：同意放弃的不再问第二遍，决定留下后要重新�
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(await closeDocument(file)).toBe(true);
   expect(confirm).toHaveBeenCalledTimes(2);
+});
+
+it('两个项目标签开着同一个文件：关掉一个，另一个里接着改的照样存', async () => {
+  const d = await open();
+  ownDocument(file, 'whole');
+  ownDocument(file, 'part');
+  ownDocument(file, 'part');
+  d.edit('two');
+  expect(await closeDocument(file, 'part')).toBe(true);
+  expect(disk).toBe('two');
+  expect(openDocument(file)).toBe(d);
+  d.edit('three');
+  expect(await closeDocument(file, 'whole')).toBe(true);
+  expect(disk).toBe('three');
+  expect(openDocument(file)).not.toBe(d);
+  await closeDocument(file);
 });
 
 /** 由别的程序提供页面时才会有：连不上服务器。 */

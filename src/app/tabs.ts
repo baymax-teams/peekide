@@ -80,9 +80,15 @@ keepPerProject<{ project: string; area: Area }>({
 });
 /** 关掉留在后台的项目之前：有没存下来的编辑就问。 */
 export async function mayDropTabs(project: string): Promise<boolean> {
-  for (const e of areas.get(project)?.editors ?? []) if (e.mayClose && !(await e.mayClose())) return false;
+  for (const e of areas.get(project)?.editors ?? [])
+    if (e.mayClose && !(await e.mayClose())) {
+      keepParkedTabs();
+      return false;
+    }
   return true;
 }
+/** 问过之后又决定都留下：前面同意放弃的编辑恢复自动保存，下次关闭重新问。 */
+export const keepParkedTabs = () => areas.forEach((a) => a.editors.forEach((e) => e.onStay?.()));
 
 /** 进入项目后调用。打不开的跳过，不为此打扰用户。 */
 export async function restoreTabs(p: ProjectInfo) {

@@ -116,9 +116,8 @@ const parked = new Map<string, Parked>();
 
 /** 登记的先后就是放回去的先后：依赖别人的要排在后面。 */
 export const keepPerProject = <T>(k: Keeper<T>) => void keepers.push(k);
-/** 整个 store 或其中几项随项目走。 */
-export function keepStore<S extends object>(store: StoreApi<S>, ...keys: (keyof S)[]) {
-  const pick = (s: S) => Object.fromEntries((keys.length ? keys : (Object.keys(s) as (keyof S)[])).map((k) => [k, s[k]])) as Partial<S>;
+/** 整个 store 随项目走。`pick` 只留其中几项，或把“正在忙”这类状态还原：换走之后那件事就作废了，没有人会来收尾。 */
+export function keepStore<S extends object>(store: StoreApi<S>, pick: (s: S) => Partial<S> = (s) => ({ ...s })) {
   keepPerProject<Partial<S>>({ take: () => pick(store.getState()), put: (kept) => store.setState(kept) });
 }
 

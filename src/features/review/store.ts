@@ -27,7 +27,7 @@ interface State {
 }
 const EMPTY: State = { rounds: [], comments: [], picked: null, files: null, error: null, busy: false };
 export const useReview = create<State>(() => EMPTY);
-keepStore(useReview);
+keepStore(useReview, (s) => ({ ...s, busy: false }));
 export const currentRound = (s: State) => s.rounds.find((r) => r.id === s.picked) ?? s.rounds[0];
 export const roundTitle = (r: ReviewRound) => (r.title ? `${r.title} · ${formatDateTime(r.time)}` : formatDateTime(r.time));
 
@@ -69,16 +69,19 @@ export async function reload(files = true) {
 }
 
 export async function startRound() {
+  const project = currentProject().id;
+  const here = () => useProject.getState().project?.id === project;
   useReview.setState({ busy: true });
   try {
-    const { id } = await rpc('review.start', { project: currentProject().id });
+    const { id } = await rpc('review.start', { project });
+    if (!here()) return;
     useReview.setState({ picked: id });
     await reload();
   } catch (e) {
     const err = toRpcError(e);
     notifyError(tr('Cannot Start a Round', '无法开始新一轮'), err.code === 'unmerged' ? { ...err, code: 'x', message: tr('Resolve the merge conflicts first', '请先解决合并冲突') } : err);
   } finally {
-    useReview.setState({ busy: false });
+    if (here()) useReview.setState({ busy: false });
   }
 }
 export const pickRound = (id: string) => (useReview.setState({ picked: id, files: null }), loadFiles());

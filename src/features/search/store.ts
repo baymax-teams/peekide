@@ -29,7 +29,8 @@ interface State {
 
 const initial: State = { query: { text: '' }, replacing: false, replacement: '', result: null, shown: null, busy: false, error: null, excluded: new Set(), focus: 0, usages: null };
 export const useSearch = create<State>(() => initial);
-keepStore(useSearch);
+// 搜到一半换走：那次搜索已经取消，换回来重新搜。
+keepStore(useSearch, (s) => (s.busy ? { ...s, busy: false, result: null, shown: null } : s));
 
 export const matchKey = (f: FileId, m: Pick<SearchMatch, 'line' | 'column'>) => `${fileKey(f)}\u0000${m.line}:${m.column}`;
 export const setQuery = (q: Partial<SearchQuery>) => useSearch.setState((s) => ({ query: { ...s.query, ...q } }));
@@ -76,6 +77,7 @@ export async function runSearch() {
   useSearch.setState({ busy: true });
   try {
     await saveAllDocuments();
+    if (running !== taskId) return;
     const result = await rpc('search.text', { project, query, taskId, replacement: replacing ? replacement : undefined });
     if (running === taskId) useSearch.setState({ result, shown: query, busy: false, error: null, excluded: new Set() });
   } catch (e) {
@@ -121,6 +123,8 @@ export function initSearch() {
   useProject.subscribe((s) => {
     if (s.project?.id === last) return;
     last = s.project?.id;
+    if (running) void rpc('app.cancelTask', { taskId: running }).catch(() => {});
+    running = null;
     useSearch.setState((x) => ({ ...initial, query: { ...x.query, dir: undefined } }));
   });
 }

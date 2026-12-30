@@ -24,7 +24,7 @@ import { setHome } from './paths';
 import { panelId } from '@/state/viewMode';
 import { initOutside, useLoose } from './loose';
 import { initProjectTabs } from './projectTabs';
-import { initTabs } from './tabs';
+import { initTabs, keepParkedTabs } from './tabs';
 import { closePanel, initPanels, panelReady } from './panelWindows';
 import { LAST_PROJECT, closeAllParked, confirmLeave, mayCloseParked, openForPanel, openProjectPath, reloadRecent } from './projects';
 import { initRootWatch } from './rootWatch';
@@ -49,7 +49,8 @@ export function bootstrap(): Promise<void> {
 async function beforeClose(): Promise<boolean> {
   if (panelId) return closePanel();
   // 先问完再动手：确认离开时当前项目的标签就关了，之后不能再有人说不。
-  if (!(await mayCloseParked()) || !(await confirmLeave('window'))) return false;
+  if (!(await mayCloseParked())) return false;
+  if (!(await confirmLeave('window'))) return keepParkedTabs(), false;
   await closeAllParked();
   await flushUiState().catch(() => {});
   await refreshWindows();

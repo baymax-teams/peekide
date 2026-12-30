@@ -6,7 +6,7 @@ import { closeEditor, openEditor, useLayout } from '@/state/layout';
 import { getRepo, plainRoot, useProject } from '@/state/project';
 import { fileIcon } from '@/ui';
 import { FileTab } from './FileTab';
-import { closeDocument, keepDocument, openDocument, settleDocument } from './fileDocument';
+import { closeDocument, keepDocument, openDocument, ownDocument, settleDocument } from './fileDocument';
 import { fileName } from './format';
 
 const isHash = (rev: string) => /^[0-9a-f]{40}([0-9a-f]{24})?$/.test(rev);
@@ -22,7 +22,8 @@ export const openFile: Services['openFile'] = ({ ref, line, column, annotate, ex
   const rev = ref.kind === 'revision' ? ref.rev : undefined;
   const id = `file:${file.root}:${file.path}${rev ? `@${rev}` : ''}`;
   const name = fileName(file.path);
-  if (!rev) openDocument(file);
+  const owner = useProject.getState().project?.id ?? '';
+  if (!rev) (openDocument(file), ownDocument(file, owner));
   const request = ++seq;
   openEditor({
     id,
@@ -33,7 +34,7 @@ export const openFile: Services['openFile'] = ({ ref, line, column, annotate, ex
     props: { id, file, rev, external, go: line === undefined ? undefined : { line, column, request }, focus: request, annotate: annotate ? request : undefined },
     mayClose: rev ? undefined : () => settleDocument(file),
     onStay: rev ? undefined : () => keepDocument(file),
-    beforeClose: rev ? undefined : () => closeDocument(file),
+    beforeClose: rev ? undefined : () => closeDocument(file, owner),
   });
 };
 

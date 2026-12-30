@@ -13,7 +13,7 @@ interface State {
 }
 
 export const useChanges = create<State>(() => ({ snapshot: null, loading: false }));
-keepStore(useChanges, 'snapshot');
+keepStore(useChanges, ({ snapshot }) => ({ snapshot }));
 
 /** 文件在各处（选择集、展开状态等）的稳定键。 */
 export const fileKey = (f: FileId) => `${f.root}\u0000${f.path}`;
