@@ -90,7 +90,7 @@ async fn stored_privately_unless_shared() {
     let id = r.save(shell("a", "echo 1")).await;
     assert!(!r.dir.join(".peekide").exists(), "nothing is written to the project by default");
     // 共享：写进项目，保留手写的注释之外的其他内容与读不懂的条目。
-    r.write(".peekide/launch.json", "{\n // c\n \"version\": 1, \"x\": 5,\n \"configurations\": [{\"name\": \"odd\", \"type\": \"future\"}, {\"name\": \"dev\", \"type\": \"npm\", \"script\": \"dev\", \"port\": 5173},]\n}");
+    r.write(".peekide/launch.json", "{\n // c\n \"version\": 1, \"x\": 5,\n \"configurations\": [{\"name\": \"odd\", \"type\": \"npm\", \"port\": \"x\"}, {\"name\": \"dev\", \"type\": \"npm\", \"script\": \"dev\", \"port\": 5173},]\n}");
     let mut c = shell("b", "echo 2");
     c["id"] = r.save(c.clone()).await;
     let shared = r.env.ok("run.save", json!({"project": r.id, "config": c, "shared": true})).await;
@@ -99,7 +99,7 @@ async fn stored_privately_unless_shared() {
     assert_eq!(names(&v), ["a", "dev*", "b*"]);
     assert!(v["problems"][0].as_str().unwrap().contains("odd"));
     let file: Value = serde_json::from_str(&std::fs::read_to_string(r.dir.join(".peekide/launch.json")).unwrap()).unwrap();
-    assert_eq!((&file["x"], &file["configurations"][0]["type"], &file["configurations"][2]), (&json!(5), &json!("future"), &json!({"name": "b", "type": "shell", "command": "echo 2"})));
+    assert_eq!((&file["x"], &file["configurations"][0]["port"], &file["configurations"][2]), (&json!(5), &json!("x"), &json!({"name": "b", "type": "shell", "command": "echo 2"})));
     // 同名时个人的优先；删掉后团队那份又出现。
     let mine = r.env.rpc("run.save", json!({"project": r.id, "config": {"name": "dev", "type": "npm", "script": "dev", "port": 9}, "shared": false})).await;
     assert_eq!(mine.unwrap_err().code, "nameExists");
