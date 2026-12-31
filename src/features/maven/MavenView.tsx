@@ -2,15 +2,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { on, rpc } from '@/api/client';
-import type { MavenDependency, MavenModule } from '@/api/contract';
+import type { MavenDependency, MavenModule, MavenOptions } from '@/api/contract';
 import { joinPath } from '@/app/paths';
 import { splitArgs } from '@/features/run/args';
 import { editConfig } from '@/features/run/editor';
 import { start } from '@/features/run/store';
 import { tr } from '@/i18n';
 import { services } from '@/services';
+import { notifyError } from '@/state/notifications';
 import { keepPerProject, useProject } from '@/state/project';
-import { useUiState } from '@/state/settings';
+import { getSettings, setUiState } from '@/state/settings';
 import { runTask } from '@/state/tasks';
 import { registerToolWindow } from '@/state/toolWindows';
 import { Button, Checkbox, Dialog, EmptyState, fileIcon, SearchField, Spinner, Toolbar, openMenuAt, prompt } from '@/ui';
@@ -20,15 +21,16 @@ import { settled } from '@/state/settled';
 import { Tree, TreeState } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
 import { PHASES, asXml, configOf, coordinates, countConflicts, filterTree, goalsOf, updateConfig } from './model';
-import type { Options } from './model';
 import './maven.css';
 
 interface State {
   project: string | null;
   modules: MavenModule[];
   profiles: string[];
+  options: MavenOptions;
 }
-export const useMaven = create<State>(() => ({ project: null, modules: [], profiles: [] }));
+const DEFAULTS: MavenOptions = { profiles: [], skipTests: false, offline: false, alsoMake: true };
+export const useMaven = create<State>(() => ({ project: null, modules: [], profiles: [], options: DEFAULTS }));
 
 /** 项目里有 pom.xml 时窗口才出现。 */
 const register = () =>
@@ -37,14 +39,39 @@ const register = () =>
     available: (p) => useMaven.getState().project === p.id && useMaven.getState().modules.length > 0,
   });
 
+/** 0.7.3 及以前存在界面状态里，后端看不到；第一次读到时搬过去。 */
+async function readOptions(project: string): Promise<MavenOptions> {
+  const saved = await rpc('maven.options', { project });
+  if (saved) return saved;
+  const key = `maven.options:${useProject.getState().project?.path}`;
+  const old = getSettings().ui[key] as Partial<MavenOptions> | undefined;
+  if (!old) return DEFAULTS;
+  const options = { ...DEFAULTS, ...old };
+  await rpc('maven.setOptions', { project, options });
+  setUiState(key, undefined);
+  return options;
+}
+
+/** 依次写：连着勾两下，后一次不能先到。 */
+let writing: Promise<unknown> = Promise.resolve();
+function setOptions(options: MavenOptions) {
+  const { project } = useMaven.getState();
+  if (!project) return;
+  useMaven.setState({ options });
+  writing = writing.then(() => rpc('maven.setOptions', { project, options })).catch((e) => void notifyError('Maven', e));
+}
+
 async function load() {
   const project = useProject.getState().project?.id;
   if (!project) return;
-  const had = useMaven.getState().project === project && useMaven.getState().modules.length > 0;
+  const before = useMaven.getState();
+  const had = before.project === project && before.modules.length > 0;
   try {
-    const r = await rpc('maven.projects', { project });
+    const [r, options] = await Promise.all([rpc('maven.projects', { project }), readOptions(project)]);
     if (useProject.getState().project?.id !== project) return;
-    useMaven.setState({ project, ...r });
+    // 读的时候又勾了别的，以勾的为准。
+    const now = useMaven.getState();
+    useMaven.setState({ project, ...r, options: now.project === project && now.options !== before.options ? now.options : options });
     if (r.modules.length > 0 !== had) register();
   } catch (e) {
     console.error(e);
@@ -79,14 +106,9 @@ interface Node extends TreeNodeLike<Node> {
   goal?: string;
 }
 
-const optionsKey = (path: string) => `maven.options:${path}`;
-const DEFAULTS: Options = { profiles: [], skipTests: false, offline: false, alsoMake: true };
 
 export function MavenView() {
-  const { modules, profiles: own } = useMaven();
-  const path = useProject((s) => s.project?.path ?? '');
-  const [saved, setSaved] = useUiState<Partial<Options>>(optionsKey(path), {});
-  const o: Options = { ...DEFAULTS, ...saved };
+  const { modules, profiles: own, options: o } = useMaven();
   const [state] = useState(() => new TreeState());
   const [picked, setPicked] = useState<Node[]>([]);
   const latest = useRef(o);
@@ -112,7 +134,7 @@ export function MavenView() {
     return [{ id: 'profiles', kind: 'group', title: 'Profiles', children: profiles.map((p): Node => ({ id: `p:${p}`, kind: 'profile', title: p })) } satisfies Node, ...tops];
   }, [modules, profiles]);
 
-  const toggle = (p: string) => setSaved({ ...o, profiles: o.profiles.includes(p) ? o.profiles.filter((x) => x !== p) : [...o.profiles, p] });
+  const toggle = (p: string) => setOptions({ ...o, profiles: o.profiles.includes(p) ? o.profiles.filter((x) => x !== p) : [...o.profiles, p] });
   const run = (m: MavenModule, goals: string[]) => void start({ config: configOf(useMaven.getState().modules, m, goals, latest.current) });
   const view = useCallback(
     (n: Node): NodeView => {
@@ -172,9 +194,9 @@ export function MavenView() {
         ]}
       />
       <div className="mvn-options">
-        <Checkbox checked={o.skipTests} onChange={(skipTests) => setSaved({ ...o, skipTests })}>{tr('Skip tests', '跳过测试')}</Checkbox>
-        <Checkbox checked={o.offline} onChange={(offline) => setSaved({ ...o, offline })}>{tr('Offline', '离线')}</Checkbox>
-        <Checkbox checked={o.alsoMake} onChange={(alsoMake) => setSaved({ ...o, alsoMake })}>{tr('With required modules', '连同依赖的模块')}</Checkbox>
+        <Checkbox checked={o.skipTests} onChange={(skipTests) => setOptions({ ...o, skipTests })}>{tr('Skip tests', '跳过测试')}</Checkbox>
+        <Checkbox checked={o.offline} onChange={(offline) => setOptions({ ...o, offline })}>{tr('Offline', '离线')}</Checkbox>
+        <Checkbox checked={o.alsoMake} onChange={(alsoMake) => setOptions({ ...o, alsoMake })}>{tr('With required modules', '连同依赖的模块')}</Checkbox>
       </div>
       <div className="mvn-tree">
         <Tree<Node>
@@ -215,7 +237,7 @@ interface DepNode extends TreeNodeLike<DepNode> {
   dep: MavenDependency;
 }
 
-function DependencyDialog({ module: m, options }: { module: MavenModule; options: Options; close: () => void }) {
+function DependencyDialog({ module: m, options }: { module: MavenModule; options: MavenOptions; close: () => void }) {
   const [list, setList] = useState<MavenDependency[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');

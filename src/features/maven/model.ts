@@ -1,5 +1,5 @@
 /** Maven 面板的数据整理。纯函数。 */
-import type { MavenDependency, MavenModule, RunConfig } from '@/api/contract';
+import type { MavenDependency, MavenModule, MavenOptions, RunConfig } from '@/api/contract';
 
 export const PHASES = ['clean', 'validate', 'compile', 'test', 'package', 'verify', 'install', 'deploy'];
 
@@ -13,14 +13,6 @@ const GOALS: Record<string, string[]> = {
   tomcat7: ['run'], jetty: ['run'], quarkus: ['dev', 'build'], checkstyle: ['check'], spotless: ['check', 'apply'], jacoco: ['report'], protobuf: ['compile'], antlr4: ['antlr4'], 'build-helper': [], resources: ['resources'], install: ['install'], deploy: ['deploy'], clean: ['clean'],
 };
 export const goalsOf = (plugin: string) => (GOALS[plugin] ?? []).map((g) => `${plugin}:${g}`);
-
-export interface Options {
-  profiles: string[];
-  skipTests: boolean;
-  offline: boolean;
-  /** 同时构建依赖的模块。 */
-  alsoMake: boolean;
-}
 
 /** 顶层工程的目录。 */
 export function rootOf(modules: readonly MavenModule[], dir: string): string {
@@ -36,7 +28,7 @@ export function rootOf(modules: readonly MavenModule[], dir: string): string {
 }
 
 /** 在顶层工程里用 `-pl` 指定模块，同一工程的其他模块不必先安装到本地仓库。 */
-export function configOf(modules: readonly MavenModule[], m: MavenModule, goals: string[], o: Options): Omit<RunConfig, 'id'> {
+export function configOf(modules: readonly MavenModule[], m: MavenModule, goals: string[], o: MavenOptions): Omit<RunConfig, 'id'> {
   const root = rootOf(modules, m.dir);
   const rel = m.dir === root ? '' : root ? m.dir.slice(root.length + 1) : m.dir;
   return {
@@ -52,7 +44,7 @@ export function configOf(modules: readonly MavenModule[], m: MavenModule, goals:
 }
 
 /** 更新整个工程的依赖。编译一遍，同一工程的模块才能互相找到；后端见到 -U 会忘掉以前解析好的依赖。 */
-export function updateConfig(modules: readonly MavenModule[], m: MavenModule, o: Options, title: string): Omit<RunConfig, 'id'> {
+export function updateConfig(modules: readonly MavenModule[], m: MavenModule, o: MavenOptions, title: string): Omit<RunConfig, 'id'> {
   const dir = rootOf(modules, m.dir);
   const top = modules.find((x) => x.dir === dir) ?? m;
   return { ...configOf(modules, top, ['test-compile'], o), name: `${top.artifactId} [${title}]`, updateSnapshots: true };

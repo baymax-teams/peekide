@@ -211,9 +211,12 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
             if goals.is_empty() {
                 return Err(missing("goals"));
             }
+            // 自己没写 Profile 的，跟着“Maven”窗口里勾选的。
+            let window = super::maven::options(ctx.project)?;
+            let profiles = if profiles.is_empty() { &window.profiles } else { profiles };
             let mut a: Vec<OsString> = vec![];
             let mut flag = |on: bool, s: &str| on.then(|| a.push(s.into()));
-            flag(*offline, "-o");
+            flag(*offline || window.offline, "-o");
             flag(*update_snapshots, "-U");
             flag(*skip_tests, "-DskipTests");
             flag(*also_make && !modules.is_empty(), "-am");

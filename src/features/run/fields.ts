@@ -46,7 +46,7 @@ function own(t: RunType): FieldDef[] {
         { key: 'module', kind: 'module', label: tr('Module:', '模块：'), comment: tr('Decides the class path. Leave empty to find it by the main class', '决定 classpath；留空时按主类自动查找') },
         sdk('java', 'JDK：'),
         vmArgs(), args(),
-        { key: 'profiles', kind: 'words', label: tr('Active profiles:', '激活的 Profile：'), placeholder: 'dev, local', comment: 'Spring' },
+        { key: 'profiles', kind: 'words', label: tr('Spring profiles:', 'Spring Profile：'), placeholder: 'dev, local', comment: tr('Maven profiles are chosen in the Maven window; the build before launch uses them', 'Maven 的 Profile 在“Maven”窗口里勾选，启动前的编译会带上') },
         { key: 'build', kind: 'check', on: true, more: true, label: tr('Build before launch', '启动前编译'), comment: tr('Skipped automatically when sources have not changed', '源码没有改动时会自动跳过') },
         utf8(),
         { key: 'includeProvided', kind: 'check', more: true, label: tr('Include “provided” dependencies', '包含 provided 范围的依赖') },
@@ -56,7 +56,7 @@ function own(t: RunType): FieldDef[] {
       return [
         { key: 'goals', kind: 'args', label: tr('Goals:', '目标：'), placeholder: 'clean package', required: true },
         { key: 'skipTests', kind: 'check', label: tr('Skip tests', '跳过测试') },
-        { key: 'profiles', kind: 'words', label: tr('Profiles:', 'Profile：'), placeholder: 'dev' },
+        { key: 'profiles', kind: 'words', label: tr('Profiles:', 'Profile：'), placeholder: tr('As chosen in the Maven window', '同“Maven”窗口里勾选的') },
         { key: 'modules', kind: 'words', label: tr('Modules (-pl):', '模块（-pl）：'), placeholder: 'app, core' },
         { key: 'alsoMake', kind: 'check', label: tr('Also build what they depend on (-am)', '同时构建它们依赖的模块（-am）') },
         sdk('java', 'JDK：'),

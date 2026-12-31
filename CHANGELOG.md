@@ -2,6 +2,14 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
+## 0.7.4
+
+- Maven: the profiles you tick in the Maven window now also apply when you run or debug a Java program, not only to goals started from that window. The build before launch uses them for dependencies, resource folders and filtered values, and after switching profiles the files of the other one are replaced. Work Offline applies as well. Maven configurations without profiles of their own follow the window. The field in Java configurations is now called “Spring profiles”, because that is what it sets
+
+---
+
+- Maven：在“Maven”窗口里勾选的 Profile，现在运行和调试 Java 程序时也生效，不再只对从这个窗口执行的目标有效。启动前的编译会按它选依赖、资源目录和填进资源的值；换了 Profile，同名的资源文件会换成对应的那一份。“离线”同样有效。没有自己写 Profile 的 Maven 配置也跟着窗口。Java 配置里的那一栏改叫“Spring Profile”，因为它设的是 Spring 的
+
 ## 0.7.3
 
 - Tool windows at the bottom can take the whole middle. Run, Debug and Terminal now do what Git already did: with no file open they fill the space instead of leaving an empty editor above them. With files open, use the new Maximize button in the header of a tool window. Only the editor makes room; Project, Commit, Structure and AI Review on the left stay within reach. Opening a file, or stopping at a breakpoint, brings the editor back, and closing it returns to the maximized view

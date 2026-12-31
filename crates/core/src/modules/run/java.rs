@@ -89,6 +89,9 @@ struct Cached {
     entries: Vec<PathBuf>,
     /// 上次编译成功的时刻（毫秒）。
     built: u64,
+    /// 上次编译时用的 Maven Profile。
+    #[serde(default)]
+    profiles: Vec<String>,
 }
 
 fn modified(p: &Path) -> u64 {
@@ -191,7 +194,14 @@ async fn plan_inner(ctx: &mut Context<'_>, m: &Module, sdk: &Option<String>, bui
         }
         return Ok(Plan::Run(Box::new(Prepare { command: gradle_command(ctx, &None, args).await?, after: After::Gradle { done } })));
     }
+    // “Maven”窗口里勾选的 Profile 决定依赖、资源目录和资源里填的值，编译时要带上。
+    let maven = super::maven::options(ctx.project)?;
+    let mut profiles = maven.profiles;
+    profiles.sort();
     let mut text = format!("provided={provided}\n");
+    if !profiles.is_empty() {
+        text.push_str(&format!("profiles={}\n", profiles.join(",")));
+    }
     for p in poms(&m.root) {
         text.push_str(&std::fs::read_to_string(&p).unwrap_or_default());
     }
@@ -206,6 +216,16 @@ async fn plan_inner(ctx: &mut Context<'_>, m: &Module, sdk: &Option<String>, bui
     }
     // 要下载依赖时照常输出；只是重新编译时不必。
     let mut args: Vec<OsString> = vec![if fresh { "-q" } else { "-B" }.into()];
+    if maven.offline {
+        args.push("-o".into());
+    }
+    if !profiles.is_empty() {
+        args.extend(["-P".into(), profiles.join(",").into()]);
+    }
+    if cached.built > 0 && cached.profiles != profiles {
+        // 换了 Profile，同名的资源要换成另一份；Maven 默认只在源文件更新时才覆盖。
+        args.push("-Dmaven.resources.overwrite=true".into());
+    }
     if !rel.is_empty() {
         args.extend(["-pl".into(), rel.into(), "-am".into()]);
     }
@@ -225,6 +245,7 @@ async fn plan_inner(ctx: &mut Context<'_>, m: &Module, sdk: &Option<String>, bui
         Some(f)
     };
     cached.key = key;
+    cached.profiles = profiles;
     let started = util::now_ms() as u64;
     let command = maven_command(ctx, sdk, &None, &[], args).await?;
     Ok(Plan::Run(Box::new(Prepare { command, after: After::Maven { file, cache, cached, started } })))

@@ -64,6 +64,37 @@ test('模块、选项与执行；依赖窗口', () => {
   });
 });
 
+test('勾选的 Profile 交给后端，换个地方也看得到；旧版本里的选择带过来（issue 6）', () => {
+  const dir = temp('maven profile');
+  write(dir, { 'a.txt': 'x' });
+  return open(async (page) => {
+    await openDir(page, dir);
+    await page.locator('[data-files-tree]').getByRole('treeitem').first().waitFor({ timeout: 15000 });
+    const id = await page.evaluate(async () => {
+      const { id, path } = (await import('/src/state/project.ts')).useProject.getState().project;
+      (await import('/src/state/settings.ts')).setUiState(`maven.options:${path}`, { profiles: ['dev'], skipTests: true });
+      return id;
+    });
+    write(dir, { 'pom.xml': POM('<groupId>demo</groupId><artifactId>shop</artifactId><version>1.0</version><profiles><profile><id>dev</id></profile><profile><id>staging</id></profile></profiles>') });
+    await page.locator('.stripe').getByRole('button', { name: 'Maven' }).waitFor({ timeout: 15000 });
+    await action(page, 'toolWindow.maven');
+    const row = (t) => page.locator('[data-tool-window=maven]').getByRole('treeitem').filter({ has: page.getByText(t, { exact: true }) });
+    const chosen = () => env().rpc('maven.options', { project: id });
+    assert.deepEqual(await chosen(), { profiles: ['dev'], skipTests: true, offline: false, alsoMake: true });
+    assert.deepEqual(await page.evaluate(async () => Object.entries((await import('/src/state/settings.ts')).getSettings().ui).filter(([k, v]) => k.startsWith('maven.options:') && v !== undefined)), []);
+    await row('Profiles').dblclick();
+    // 连着点，最后一次的算数；外面改了文件、重新读取时不能退回去。
+    await row('dev').dblclick();
+    await row('staging').dblclick();
+    await until(async () => (await chosen()).profiles.join() === 'staging', 'saved');
+    write(dir, { 'pom.xml': fs.readFileSync(path.join(dir, 'pom.xml'), 'utf8').replace('<id>dev</id>', '<id>dev</id></profile><profile><id>prod</id>') });
+    await row('prod').waitFor({ timeout: 15000 });
+    assert.equal((await chosen()).profiles.join(), 'staging');
+    assert.deepEqual([await row('staging').getAttribute('aria-checked'), await row('dev').getAttribute('aria-checked')], ['true', 'false']);
+    await shot(page, 'maven-profiles');
+  });
+});
+
 test('测试结果：失败的在前、看原因、跳到源码、只重跑失败的', async (t) => {
   const { sdks } = await env().rpc('sdk.list');
   if (!sdks.some((s) => s.kind === 'maven') || !sdks.some((s) => s.kind === 'java')) return t.skip('没有 Maven');

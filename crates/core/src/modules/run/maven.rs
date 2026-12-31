@@ -118,8 +118,44 @@ fn more(f: &Files, args: &[OsString]) -> Vec<OsString> {
     out
 }
 
+/// “Maven”窗口里的选项。Profile 与离线不只用于从窗口里运行的目标，启动 Java 程序之前的编译、自己没写 Profile 的配置也跟着它。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Options {
+    pub profiles: Vec<String>,
+    pub skip_tests: bool,
+    pub offline: bool,
+    pub also_make: bool,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Self { profiles: vec![], skip_tests: false, offline: false, also_make: true }
+    }
+}
+fn options_at(p: &Project) -> std::path::PathBuf {
+    p.data_dir.join("maven-options.json")
+}
+/// 没有选过时为 None。
+fn chosen(p: &Project) -> Result<Option<Options>> {
+    crate::util::read_json(&options_at(p))
+}
+pub fn options(p: &Project) -> Result<Options> {
+    Ok(chosen(p)?.unwrap_or_default())
+}
+
 pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
     match cmd {
+        "maven.options" => rpc::ok(chosen(&*eng.project(&rpc::args::<ProjectArgs>(a)?.project)?)?),
+        "maven.setOptions" => {
+            #[derive(Deserialize)]
+            struct A {
+                project: String,
+                options: Options,
+            }
+            let a: A = rpc::args(a)?;
+            util::write_atomic(&options_at(&*eng.project(&a.project)?), &serde_json::to_vec_pretty(&a.options)?)?;
+            Ok(Value::Null)
+        }
         "maven.files" => rpc::ok(files(&*eng.project(&rpc::args::<ProjectArgs>(a)?.project)?)?),
         "maven.setFiles" => {
             #[derive(Deserialize)]

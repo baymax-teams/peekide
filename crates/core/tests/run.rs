@@ -411,6 +411,38 @@ async fn a_restart_that_needs_an_answer_leaves_the_old_one_running() {
     r.env.ok("run.stop", json!({"session": s, "force": true})).await;
 }
 
+/// issue 6：“Maven”窗口里勾选的 Profile 要用于启动前的编译，和自己没写 Profile 的 Maven 配置。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a JDK and Maven"]
+async fn profiles_chosen_in_the_window_apply_to_runs() {
+    let _one = MAVEN.lock().await;
+    let r = R::new().await;
+    let profile = |id: &str, default: bool| format!("<profile><id>{id}</id><activation><activeByDefault>{default}</activeByDefault></activation><properties><env>{id}</env></properties><build><resources><resource><directory>res/{id}</directory></resource><resource><directory>src/main/resources</directory><filtering>true</filtering></resource></resources></build></profile>");
+    r.write("pom.xml", &format!("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion><groupId>t</groupId><artifactId>p</artifactId><version>1</version><properties><maven.compiler.source>8</maven.compiler.source><maven.compiler.target>8</maven.compiler.target><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties><profiles>{}{}</profiles></project>", profile("dev", true), profile("test", false)));
+    r.write("src/main/resources/filled.txt", "${env}");
+    r.write("res/test/same.txt", "of-test");
+    r.write("res/dev/same.txt", "of-dev");
+    r.write("src/main/java/demo/Main.java", "package demo; public class Main { static String read(String n) { return new java.util.Scanner(Main.class.getResourceAsStream(n)).next(); } public static void main(String[] a) { System.out.println(read(\"/filled.txt\") + \" \" + read(\"/same.txt\")); } }");
+    let java = json!({"name": "Main", "type": "java", "mainClass": "demo.Main"});
+    let choose = |p: Value| r.env.ok("maven.setOptions", json!({"project": r.id, "options": {"profiles": p, "skipTests": true}}));
+
+    assert_eq!(r.env.ok("maven.options", json!({"project": r.id})).await, Value::Null);
+    let (code, out) = r.run(java.clone()).await;
+    assert!(code == 0 && out.contains("dev of-dev"), "{out}");
+    // 换过去、再换回来：两边的文件都比编译结果旧，也要换成对应的那一份。
+    for (p, want) in [(json!(["test"]), "test of-test"), (json!([]), "dev of-dev"), (json!(["test"]), "test of-test")] {
+        choose(p).await;
+        let (code, out) = r.run(java.clone()).await;
+        assert!(code == 0 && out.contains(want), "{want}: {out}");
+    }
+    assert_eq!(r.env.ok("maven.options", json!({"project": r.id})).await, json!({"profiles": ["test"], "skipTests": true, "offline": false, "alsoMake": true}));
+    // 自己写了 Profile 的 Maven 配置用自己的，没写的跟着窗口。
+    for (own, want) in [(json!(["dev"]), "dev"), (json!([]), "test")] {
+        let (code, out) = r.run(json!({"name": "m", "type": "maven", "goals": ["process-resources"], "profiles": own})).await;
+        assert_eq!((code, std::fs::read_to_string(r.dir.join("target/classes/filled.txt")).unwrap()), (json!(0), want.to_string()), "{out}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a JDK and Maven"]
 async fn maven_modules_and_dependency_tree() {

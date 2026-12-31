@@ -33,7 +33,19 @@ export interface MavenFiles {
   localRepository?: string;
 }
 
+/** “Maven”窗口里勾选的。Profile 与离线对启动 Java 程序之前的编译、没有自己写 Profile 的配置同样有效。 */
+export interface MavenOptions {
+  profiles: string[];
+  skipTests: boolean;
+  offline: boolean;
+  /** 连同依赖的模块。 */
+  alsoMake: boolean;
+}
+
 export interface MavenCommands {
+  /** 没有选过时为 null。 */
+  'maven.options': { args: { project: ProjectId }; result: MavenOptions | null };
+  'maven.setOptions': { args: { project: ProjectId; options: MavenOptions }; result: null };
   'maven.files': { args: { project: ProjectId }; result: MavenFiles };
   'maven.setFiles': { args: { project: ProjectId; files: MavenFiles }; result: null };
   'maven.projects': { args: { project: ProjectId }; result: { modules: MavenModule[]; /** 用户 settings.xml 里的 Profile。 */ profiles: string[] } };
