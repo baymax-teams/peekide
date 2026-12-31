@@ -321,7 +321,7 @@ fn execute(e: &Entry, p: Plan, wrote: &mut bool) -> Result<()> {
             write_file(&abs, &w)?;
             if let Ok(m) = std::fs::metadata(work_path(&e.root, old)?) {
                 if w.exec.is_none() && !w.link {
-                    let _ = std::fs::set_permissions(&abs, m.permissions());
+                    let _ = crate::util::set_permissions(&abs, m.permissions());
                 }
             }
             remove_file(&e.root, old).inspect_err(|_| {
@@ -351,7 +351,7 @@ fn write_file(abs: &Path, w: &Write) -> Result<()> {
     let old = std::fs::symlink_metadata(abs).ok().filter(|m| m.is_file()).map(|m| m.permissions());
     crate::modules::content::write_worktree(abs, &w.bytes)?;
     if let Some(p) = old {
-        std::fs::set_permissions(abs, p)?;
+        crate::util::set_permissions(abs, p)?;
     }
     if let Some(x) = w.exec {
         set_exec(abs, x)?;
@@ -389,7 +389,7 @@ fn set_exec(abs: &Path, x: bool) -> Result<()> {
     let mut p = std::fs::metadata(abs)?.permissions();
     let m = p.mode();
     p.set_mode(if x { m | ((m & 0o444) >> 2) } else { m & !0o111 });
-    Ok(std::fs::set_permissions(abs, p)?)
+    Ok(crate::util::set_permissions(abs, p)?)
 }
 #[cfg(not(unix))]
 fn set_exec(_: &Path, _: bool) -> Result<()> {

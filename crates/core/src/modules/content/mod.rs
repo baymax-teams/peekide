@@ -446,18 +446,25 @@ fn save(a: &SaveArgs) -> Result<String> {
 
 /// 覆盖工作区文件：先写同目录临时文件再改名，并保留原权限位。
 /// Windows 上目标一直被其他程序打开而无法改名时退回原地写入。
+/// 文件归别的用户所有时直接原地写入：改名会把它变成自己的，原来的人也许就不能再改了。符号链接除外，不能顺着它写到别处去。
 pub fn write_worktree(abs: &Path, data: &[u8]) -> Result<()> {
     let dir = abs.parent().ok_or_else(|| RpcError::invalid("No parent directory"))?;
     std::fs::create_dir_all(dir)?;
     let tmp: PathBuf = dir.join(format!(".peekide-tmp-{}", crate::util::random_id()));
-    let staged = std::fs::write(&tmp, data).and_then(|_| match std::fs::metadata(abs) {
-        Ok(m) => std::fs::set_permissions(&tmp, m.permissions()),
-        Err(_) => Ok(()),
+    let old = std::fs::metadata(abs).ok();
+    let staged = std::fs::write(&tmp, data).and_then(|_| match &old {
+        Some(m) => crate::util::set_permissions(&tmp, m.permissions()),
+        None => Ok(()),
     });
     // 临时文件都写不下（如磁盘已满）时绝不能去截断原文件。
     if let Err(e) = staged {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());
+    }
+    #[cfg(unix)]
+    if std::fs::symlink_metadata(abs).is_ok_and(|m| m.is_file() && std::os::unix::fs::MetadataExt::uid(&m) != unsafe { libc::geteuid() }) && std::fs::write(abs, data).is_ok() {
+        let _ = std::fs::remove_file(&tmp);
+        return Ok(());
     }
     // 有别的办法可退，不值得久等：一次可能要写很多个文件。
     if crate::util::replace_file_within(&tmp, abs, &[10, 30, 60]).is_err() {

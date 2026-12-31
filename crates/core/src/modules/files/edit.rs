@@ -187,7 +187,7 @@ fn copy_whole(from: &Path, to: &Path) -> io::Result<()> {
         let e = e?;
         copy_whole(&e.path(), &to.join(e.file_name()))?;
     }
-    std::fs::set_permissions(to, meta.permissions())
+    crate::util::set_permissions(to, meta.permissions())
 }
 
 fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {

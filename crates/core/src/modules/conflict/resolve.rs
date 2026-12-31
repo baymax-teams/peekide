@@ -188,7 +188,7 @@ fn keep_line_endings(old_raw: &str, new: &str) -> String {
 fn restore_mode(path: &Path, old: Option<&std::fs::Metadata>, u: &Unmerged) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     if let Some(m) = old {
-        std::fs::set_permissions(path, m.permissions())?;
+        crate::util::set_permissions(path, m.permissions())?;
     } else if u.has_mode("100755") {
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
     }

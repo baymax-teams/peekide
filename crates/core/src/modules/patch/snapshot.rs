@@ -391,7 +391,7 @@ fn restore(root: &Path, f: &FileSnapshot) -> Result<bool> {
                 std::fs::remove_file(&abs)?;
             }
             crate::modules::content::write_worktree(&abs, b)?;
-            std::fs::set_permissions(&abs, perm.clone())?;
+            crate::util::set_permissions(&abs, perm.clone())?;
         }
         Content::Link(target) => {
             if std::fs::read_link(&abs).is_ok_and(|t| t == *target) {

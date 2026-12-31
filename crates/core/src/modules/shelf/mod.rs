@@ -507,7 +507,7 @@ async fn rollback(eng: &Arc<Engine>, items: &[CommitItem], saved: &[Captured]) -
                     let abs = capture::work_path(&e.root, &e.path)?;
                     let perm = std::fs::metadata(&abs)?.permissions();
                     crate::modules::content::write_worktree(&abs, &rest)?;
-                    std::fs::set_permissions(&abs, perm)?;
+                    crate::util::set_permissions(&abs, perm)?;
                     continue;
                 }
             }

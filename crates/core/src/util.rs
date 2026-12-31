@@ -187,13 +187,27 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
     #[cfg(unix)]
     if let Ok(m) = std::fs::metadata(path) {
         // 改名会换掉 inode，需带上原权限，否则可执行位丢失。
-        let _ = std::fs::set_permissions(&tmp, m.permissions());
+        let _ = set_permissions(&tmp, m.permissions());
     }
     if let Err(e) = replace_file(&tmp, path) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());
     }
     Ok(())
+}
+
+/// 权限已经一样时不去碰它。有的文件系统（如飞牛 NAS 的）把 chmod 当成改写整份访问控制，
+/// 从上级目录继承来的授权会全部丢掉，别的用户和程序就进不来了。
+pub fn set_permissions(path: &Path, want: std::fs::Permissions) -> std::io::Result<()> {
+    let now = std::fs::metadata(path)?.permissions();
+    #[cfg(unix)]
+    let same = {
+        use std::os::unix::fs::PermissionsExt;
+        (now.mode() ^ want.mode()) & 0o7777 == 0
+    };
+    #[cfg(not(unix))]
+    let same = now == want;
+    if same { Ok(()) } else { std::fs::set_permissions(path, want) }
 }
 
 /// 改名覆盖目标。Windows 上杀毒、索引等程序会短暂占用文件，此时稍等再试（合计约 1 秒）。
@@ -332,6 +346,24 @@ pub fn own_exe() -> std::path::PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 一样时连 chmod 都不能调用：状态改变时间不动。
+    #[cfg(unix)]
+    #[test]
+    fn permissions_alike_are_left_alone() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("f");
+        std::fs::write(&f, "x").unwrap();
+        std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o640)).unwrap();
+        let state = || std::fs::metadata(&f).map(|m| (m.mode() & 0o7777, m.ctime(), m.ctime_nsec())).unwrap();
+        let before = state();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        set_permissions(&f, std::fs::Permissions::from_mode(0o640)).unwrap();
+        assert_eq!(state(), before);
+        set_permissions(&f, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(state().0, 0o600);
+    }
 
     #[test]
     fn text_roundtrip() {

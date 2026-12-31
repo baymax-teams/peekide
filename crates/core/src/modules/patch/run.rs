@@ -671,7 +671,7 @@ fn write_keep_mode(path: &Path, bytes: &[u8]) -> Result<()> {
     let perm = std::fs::metadata(path).map(|m| m.permissions());
     write_worktree(path, bytes)?;
     if let (true, Ok(p)) = (cfg!(unix), perm) {
-        std::fs::set_permissions(path, p)?;
+        crate::util::set_permissions(path, p)?;
     }
     Ok(())
 }
