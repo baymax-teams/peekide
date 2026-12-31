@@ -12,6 +12,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Dates and times are written the same way in all windows, following the format of your system
 - Safer: OpenSSH before 8.5 passes on what a server says without marking it, so a server could pose as Git and receive a password remembered for another site. Questions that come through SSH no longer get such passwords, and with such an old version your answers are not remembered
 - A little smaller: the clipboard no longer brings image formats along, and libraries that were included twice are included once
+- The licence texts of all libraries come with the app, in the folder `licenses`
 
 ---
 
@@ -23,6 +24,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 日期和时间在各个窗口里写法一致，跟随系统的格式
 - 更安全：8.5 之前的 OpenSSH 会原样转交服务器说的话，服务器可以冒充 Git，拿走为别的网站记住的密码。现在经 SSH 来的提问拿不到这些密码；用这么旧的版本时，输入的内容也不会记住
 - 体积略小：剪贴板不再带着图片格式的支持，重复打包了两份的库只留一份
+- 安装目录的 `licenses` 里补上了全部第三方库的许可原文
 
 ## 0.7.2
 

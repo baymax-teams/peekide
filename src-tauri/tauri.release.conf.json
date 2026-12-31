@@ -1,3 +1,6 @@
 {
-  "bundle": { "createUpdaterArtifacts": true }
+  "bundle": {
+    "createUpdaterArtifacts": true,
+    "resources": { "../target/licenses/libraries.txt": "licenses/libraries.txt" }
+  }
 }

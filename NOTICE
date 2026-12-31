@@ -33,4 +33,5 @@ It contains or builds on the work listed below. Thank you to everyone who made i
      - Tokio (MIT), https://tokio.rs
    The complete list, with versions, is in Cargo.lock and package-lock.json.
 
-The full licence texts of 1 and 2 are installed with the application, in the folder "licenses".
+The full licence texts are installed with the application, in the folder "licenses":
+those of 1 and 2 in files of their own, those of all libraries in "libraries.txt".

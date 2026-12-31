@@ -64,6 +64,8 @@ jobs:
       - run: npm ci
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - uses: Swatinem/rust-cache@v2
+      # 第三方库的许可原文，随安装包带上。
+      - run: node scripts/licenses.mjs
       # macOS 在这里只做临时签名（tauri.conf.json 里的 signingIdentity），正式签名在后面。
       - name: Build installers
         env:
