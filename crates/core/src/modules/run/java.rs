@@ -7,6 +7,7 @@ use crate::util;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::ffi::OsString;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -89,9 +90,34 @@ struct Cached {
     entries: Vec<PathBuf>,
     /// 上次编译成功的时刻（毫秒）。
     built: u64,
-    /// 上次编译时用的 Maven Profile。
-    #[serde(default)]
+}
+
+/// 上次在这里编译完时，一个模块的 `target/classes` 是什么样、用的哪些 Maven Profile。
+/// 同一工程的几个程序共用模块，所以按模块记，不跟着程序记。
+#[derive(PartialEq, Serialize, Deserialize)]
+struct Built {
     profiles: Vec<String>,
+    files: u64,
+}
+impl Built {
+    fn file(cache: &Path, module: &Path) -> PathBuf {
+        cache.join(format!("{}.built", &util::sha1_hex(module.to_string_lossy().as_bytes())[..16]))
+    }
+    /// 现在的样子：每个文件的路径、大小、修改时间。
+    fn now(module: &Path, profiles: &[String]) -> Self {
+        let root = module.join("target/classes");
+        let files = ignore::WalkBuilder::new(&root).standard_filters(false).build().flatten().filter_map(|e| {
+            let m = e.metadata().ok().filter(|m| m.is_file())?;
+            let mut h = DefaultHasher::new();
+            (e.path().strip_prefix(&root).ok()?, m.len(), m.modified().ok()?).hash(&mut h);
+            Some(h.finish())
+        });
+        Self { profiles: profiles.to_vec(), files: files.fold(0, u64::wrapping_add) }
+    }
+    /// 已有的结果不是这里用这些 Profile 编出来的：换过 Profile，或者在“Maven”窗口、终端、别的工具里编译过。
+    fn foreign(cache: &Path, module: &Path, profiles: &[String]) -> bool {
+        module.join("target/classes").is_dir() && util::read_json::<Self>(&Self::file(cache, module)).ok().flatten() != Some(Self::now(module, profiles))
+    }
 }
 
 fn modified(p: &Path) -> u64 {
@@ -133,10 +159,14 @@ pub fn forget(data_dir: &Path, root: &Path) {
     }
 }
 
-/// 自上次编译以来源码有没有变。只看 classpath 里属于本工程的模块。
+/// classpath 里属于本工程的模块。第一项总是主类所在的模块。
+fn own<'a>(entries: &'a [PathBuf], m: &'a Module) -> impl Iterator<Item = &'a Path> {
+    entries.iter().filter(|e| e.starts_with(&m.root) && e.ends_with("target/classes")).filter_map(|e| e.ancestors().nth(2))
+}
+
+/// 自上次编译以来源码有没有变。
 fn stale(c: &Cached, m: &Module) -> bool {
-    let own = std::iter::once(m.dir.clone()).chain(c.entries.iter().filter(|e| e.starts_with(&m.root) && e.ends_with("target/classes")).filter_map(|e| e.ancestors().nth(2)).map(Path::to_path_buf));
-    own.into_iter().any(|d| !d.join("target/classes").is_dir() || newest(&d.join("src/main")) > c.built)
+    own(&c.entries, m).any(|d| !d.join("target/classes").is_dir() || newest(&d.join("src/main")) > c.built)
 }
 
 /// 一步准备工作：命令，以及成功之后要做的事。
@@ -145,7 +175,7 @@ pub struct Prepare {
     after: After,
 }
 enum After {
-    Maven { file: Option<PathBuf>, cache: PathBuf, cached: Cached, started: u64 },
+    Maven { file: Option<PathBuf>, cache: PathBuf, cached: Cached, profiles: Vec<String>, started: u64 },
     /// `done` 存在说明依赖已经准备过一次。
     Gradle { done: PathBuf },
 }
@@ -202,8 +232,9 @@ async fn plan_inner(ctx: &mut Context<'_>, m: &Module, sdk: &Option<String>, bui
     if !profiles.is_empty() {
         text.push_str(&format!("profiles={}\n", profiles.join(",")));
     }
-    for p in poms(&m.root) {
-        text.push_str(&std::fs::read_to_string(&p).unwrap_or_default());
+    let poms = poms(&m.root);
+    for p in &poms {
+        text.push_str(&std::fs::read_to_string(p).unwrap_or_default());
     }
     let key = util::sha1_hex(text.as_bytes());
     let dir = ctx.eng.data_dir.join("classpath");
@@ -211,7 +242,10 @@ async fn plan_inner(ctx: &mut Context<'_>, m: &Module, sdk: &Option<String>, bui
     let mut cached: Cached = util::read_json(&cache).ok().flatten().unwrap_or_default();
     // 本地仓库可能被清理过，缺了任何一个都要重新解析。
     let fresh = cached.key == key && !cached.entries.is_empty() && cached.entries.iter().all(|e| e.exists());
-    if fresh && (!build || !stale(&cached, m)) {
+    // 没有 Profile 的工程，谁编译结果都一样，不必核对。
+    let foreign = |d: &Path| Built::foreign(&dir, d, &profiles);
+    let other = (!profiles.is_empty() || text.contains("<profile>")) && if fresh { build && own(&cached.entries, m).any(foreign) } else { poms.iter().filter_map(|p| p.parent()).any(foreign) };
+    if fresh && !other && (!build || !stale(&cached, m)) {
         return Ok(Plan::Ready(cached.entries));
     }
     // 要下载依赖时照常输出；只是重新编译时不必。
@@ -222,8 +256,8 @@ async fn plan_inner(ctx: &mut Context<'_>, m: &Module, sdk: &Option<String>, bui
     if !profiles.is_empty() {
         args.extend(["-P".into(), profiles.join(",").into()]);
     }
-    if cached.built > 0 && cached.profiles != profiles {
-        // 换了 Profile，同名的资源要换成另一份；Maven 默认只在源文件更新时才覆盖。
+    if other {
+        // 同名的资源要换成现在这一份；Maven 默认只在源文件更新时才覆盖。
         args.push("-Dmaven.resources.overwrite=true".into());
     }
     if !rel.is_empty() {
@@ -245,10 +279,9 @@ async fn plan_inner(ctx: &mut Context<'_>, m: &Module, sdk: &Option<String>, bui
         Some(f)
     };
     cached.key = key;
-    cached.profiles = profiles;
     let started = util::now_ms() as u64;
     let command = maven_command(ctx, sdk, &None, &[], args).await?;
-    Ok(Plan::Run(Box::new(Prepare { command, after: After::Maven { file, cache, cached, started } })))
+    Ok(Plan::Run(Box::new(Prepare { command, after: After::Maven { file, cache, cached, profiles, started } })))
 }
 
 impl Prepare {
@@ -262,7 +295,7 @@ impl Prepare {
                 }
                 Ok(std::env::split_paths(line).collect())
             }
-            After::Maven { file, cache, mut cached, started } => {
+            After::Maven { file, cache, mut cached, profiles, started } => {
                 if let Some(f) = file {
                     // Maven 按 JVM 的默认编码写文件，中文路径可能是 GBK。
                     let b = std::fs::read(&f).map_err(|e| RpcError::new("noClasspath", format!("Cannot read {}: {e}", f.display())))?;
@@ -271,6 +304,10 @@ impl Prepare {
                     let _ = std::fs::remove_file(f);
                 }
                 cached.built = started;
+                let dir = cache.parent().unwrap_or(&cache);
+                for d in own(&cached.entries, m) {
+                    util::write_atomic(&Built::file(dir, d), &serde_json::to_vec(&Built::now(d, &profiles))?)?;
+                }
                 util::write_atomic(&cache, &serde_json::to_vec(&cached)?)?;
                 Ok(cached.entries)
             }

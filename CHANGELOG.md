@@ -5,12 +5,12 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 ## 0.7.4
 
 - Flutter: apps found in the project can be run with one click. Choose the device once and it is remembered on this computer; Hot Reload and Hot Restart are in the header of the console and save your files first. Tests can be started from the icon beside them, results open at the right line, and failed ones can be run again on their own. The SDK is found automatically, also when FVM picks one for each project; one that came with a project is only run after you agree. Debugging and completion for Dart are to follow
-- Maven: the profiles you tick in the Maven window now also apply when you run or debug a Java program, not only to goals started from that window. The build before launch uses them for dependencies, resource folders and filtered values, and after switching profiles the files of the other one are replaced. Work Offline applies as well. Maven configurations without profiles of their own follow the window. The field in Java configurations is now called “Spring profiles”, because that is what it sets
+- Maven: the profiles you tick in the Maven window now also apply when you run or debug a Java program, not only to goals started from that window. The build before launch uses them for dependencies, resource folders and filtered values, and output built with other profiles, by another program, by a goal or in a terminal, is replaced first. Work Offline applies as well. Maven configurations without profiles of their own follow the window. The field in Java configurations is now called “Spring profiles”, because that is what it sets
 
 ---
 
 - Flutter：项目里的应用会自动认出来，点一下就能运行。设备选一次，记在本机；控制台标题栏上有“热重载”和“热重启”，点的时候先保存文件。测试可以点旁边的图标运行，结果点开到那一行，失败的可以单独重跑。SDK 自动查找，用 FVM 给每个项目定版本的也认得；跟着项目来的 SDK，你同意了才会运行。Dart 的调试和补全之后再做
-- Maven：在“Maven”窗口里勾选的 Profile，现在运行和调试 Java 程序时也生效，不再只对从这个窗口执行的目标有效。启动前的编译会按它选依赖、资源目录和填进资源的值；换了 Profile，同名的资源文件会换成对应的那一份。“离线”同样有效。没有自己写 Profile 的 Maven 配置也跟着窗口。Java 配置里的那一栏改叫“Spring Profile”，因为它设的是 Spring 的
+- Maven：在“Maven”窗口里勾选的 Profile，现在运行和调试 Java 程序时也生效，不再只对从这个窗口执行的目标有效。启动前的编译会按它选依赖、资源目录和填进资源的值；已有的编译结果是用别的 Profile 编出来的（换过 Profile、运行过另一个程序、在窗口或终端里打过包），启动前会换成对应的那一份。“离线”同样有效。没有自己写 Profile 的 Maven 配置也跟着窗口。Java 配置里的那一栏改叫“Spring Profile”，因为它设的是 Spring 的
 
 ## 0.7.3
 

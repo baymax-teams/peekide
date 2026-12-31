@@ -443,6 +443,52 @@ async fn profiles_chosen_in_the_window_apply_to_runs() {
     }
 }
 
+/// 编译结果可能是用别的 Profile 编出来的：运行过另一个程序，或者从“Maven”窗口、终端里打过包。换回来运行时不能拿着那一份（issue 6）。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a JDK and Maven"]
+async fn output_built_with_other_profiles_is_built_again() {
+    let _one = MAVEN.lock().await;
+    let r = R::new().await;
+    let pom = |a: &str, extra: &str| format!("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion><parent><groupId>t</groupId><artifactId>p</artifactId><version>1</version></parent><artifactId>{a}</artifactId>{extra}</project>");
+    let profile = |id: &str| format!("<profile><id>{id}</id><properties><env>{id}</env></properties></profile>");
+    r.write("pom.xml", &format!("<project xmlns=\"http://maven.apache.org/POM/4.0.0\"><modelVersion>4.0.0</modelVersion><groupId>t</groupId><artifactId>p</artifactId><version>1</version><packaging>pom</packaging><modules><module>core</module><module>one</module><module>two</module></modules><properties><env>none</env><maven.compiler.source>8</maven.compiler.source><maven.compiler.target>8</maven.compiler.target><project.build.sourceEncoding>UTF-8</project.build.sourceEncoding></properties><build><resources><resource><directory>src/main/resources</directory><filtering>true</filtering></resource></resources></build><profiles>{}{}</profiles></project>", profile("test"), profile("prod")));
+    r.write("core/pom.xml", &pom("core", ""));
+    r.write("core/src/main/resources/env.txt", "${env}");
+    r.write("core/src/main/java/demo/Env.java", "package demo; public class Env { public static String read() { return new java.util.Scanner(Env.class.getResourceAsStream(\"/env.txt\")).next(); } }");
+    for (dir, class) in [("one", "One"), ("two", "Two")] {
+        r.write(&format!("{dir}/pom.xml"), &pom(dir, "<dependencies><dependency><groupId>t</groupId><artifactId>core</artifactId><version>1</version></dependency></dependencies>"));
+        r.write(&format!("{dir}/src/main/java/demo/{class}.java"), &format!("package demo; public class {class} {{ public static void main(String[] a) {{ System.out.println(\"{class}=\" + Env.read()); }} }}"));
+    }
+    // 程序读到的值，以及启动前有没有编译。
+    let run = async |profile: &str, class: &str| {
+        r.env.ok("maven.setOptions", json!({"project": r.id, "options": {"profiles": [profile]}})).await;
+        let s = r.temp(json!({"name": class, "type": "java", "mainClass": format!("demo.{class}")}), json!({})).await.unwrap();
+        r.until(&s, "exited").await;
+        let page = r.env.ok("run.read", json!({"session": s, "from": 0})).await;
+        let all: String = page["chunks"].as_array().unwrap().iter().map(|c| c["text"].as_str().unwrap()).collect();
+        let value = all.split_once(&format!("{class}=")).unwrap_or_else(|| panic!("{all}")).1.split_whitespace().next().unwrap().to_string();
+        (value, all.contains(" -P "))
+    };
+    let was = |v: &str, built: bool| (v.to_string(), built);
+
+    assert_eq!(run("test", "One").await, was("test", true));
+    // 两个程序共用 core：运行 Two 时 core 换成了 prod 的，回来运行 One 要换回去。
+    assert_eq!(run("prod", "Two").await, was("prod", true));
+    assert_eq!(run("test", "One").await, was("test", true));
+    // 什么都没变就直接启动，两个程序轮着运行也一样。
+    assert_eq!(run("test", "Two").await.0, "test");
+    for class in ["One", "Two", "One"] {
+        assert_eq!(run("test", class).await, was("test", false), "{class}");
+    }
+    // 用 prod 打过包，带不带 clean 都要换回来，而且只多编译这一次。
+    for goals in [json!(["clean", "compile"]), json!(["compile", "-Dmaven.resources.overwrite=true"])] {
+        let (code, out) = r.run(json!({"name": "m", "type": "maven", "goals": goals, "profiles": ["prod"]})).await;
+        assert_eq!((code, std::fs::read_to_string(r.dir.join("core/target/classes/env.txt")).unwrap()), (json!(0), "prod".to_string()), "{out}");
+        assert_eq!(run("test", "One").await, was("test", true));
+        assert_eq!(run("test", "One").await, was("test", false));
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a JDK and Maven"]
 async fn maven_modules_and_dependency_tree() {
