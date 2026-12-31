@@ -148,6 +148,9 @@ pub struct Field {
     pub key: String,
     pub kind: FieldKind,
     pub label: Text,
+    /// 请用户选的时候怎么称呼它；没写就用 `label`。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<Text>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
     /// 收在“更多选项”里。
@@ -283,7 +286,7 @@ pub struct RunKind {
     #[serde(default)]
     pub summary: Option<String>,
     /// 输出里出现这句话就算就绪，按钮从这时起能点。
-    #[serde(default, skip_serializing)]
+    #[serde(default)]
     pub ready: Option<String>,
     #[serde(default, skip_serializing)]
     pub stop: Stop,

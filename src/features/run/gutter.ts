@@ -5,6 +5,7 @@ import type { FileId, RunConfig } from '@/api/contract';
 import { addFileGutter, addFileMenu } from '@/app/fileHooks';
 import type { FileContext } from '@/app/fileHooks';
 import { tr } from '@/i18n';
+import { maybeRunnable } from '@/state/extensions';
 import { notifyError } from '@/state/notifications';
 import { currentProject, useProject } from '@/state/project';
 import { openMenuAt } from '@/ui';
@@ -22,7 +23,7 @@ const RUNNABLE = /\.(java|kt|py|go|rs|js|mjs|cjs|ts|mts|cts|jar|sh|bat|cmd|ps1)$
 function useRunGutter({ file, rev, text }: FileContext): GutterSlot | null {
   const project = useProject((s) => s.project?.id);
   const [found, setFound] = useState<Found[]>([]);
-  const on = !rev && !!project && CANDIDATE.test(file.path);
+  const on = !rev && !!project && (CANDIDATE.test(file.path) || maybeRunnable(file.path));
   useEffect(() => {
     if (!on) return setFound([]);
     let live = true;
@@ -72,7 +73,7 @@ export function registerRunGutter() {
   addFileGutter(useRunGutter);
   addFileMenu((files) => {
     const [f] = files;
-    if (files.length !== 1 || f.isDirectory || !RUNNABLE.test(f.path)) return [];
+    if (files.length !== 1 || f.isDirectory || !(RUNNABLE.test(f.path) || maybeRunnable(f.path))) return [];
     const name = f.path.split('/').pop();
     return [{ text: tr(`Run “${name}”`, `运行“${name}”`), icon: 'run', run: () => runFile(f) }, '-'];
   });

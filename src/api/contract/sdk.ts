@@ -1,6 +1,8 @@
 import type { ProjectId, Root } from './common';
 
-export type SdkKind = 'java' | 'maven' | 'gradle' | 'node' | 'python' | 'go' | 'rust';
+/** 主程序自己认识的；其余的由清单说明，见 ext.list。 */
+export type BuiltInSdk = 'java' | 'maven' | 'gradle' | 'node' | 'python' | 'go' | 'rust';
+export type SdkKind = BuiltInSdk | (string & {});
 
 export interface Sdk {
   id: string;
@@ -36,6 +38,8 @@ export interface SdkCommands {
   'sdk.add': { args: { path: string; kind?: SdkKind }; result: Sdk };
   /** 只移除记录，不删文件；以后扫描到也不再列出，除非手动添加。 */
   'sdk.remove': { args: { id: string }; result: null };
+  /** 用户看过位置，同意运行这里的程序。只对清单里说明的种类有用。 */
+  'sdk.approve': { args: { path: string }; result: null };
   'sdk.setDefault': { args: { kind: SdkKind; id: string | null }; result: null };
   /** 从本机 IDEA 的 SDK 表导入 JDK、Python 与 Go。 */
   'sdk.importIdea': { args: {}; result: { added: number } };

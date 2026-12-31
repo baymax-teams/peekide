@@ -5,6 +5,7 @@ export * from './changes';
 export * from './log';
 export * from './debug';
 export * from './diff';
+export * from './ext';
 export * from './files';
 export * from './branch';
 export * from './http';
@@ -27,6 +28,7 @@ import type { BranchCommands } from './branch';
 import type { ChangesCommands, ChangesEvents } from './changes';
 import type { DebugCommands, DebugEvents } from './debug';
 import type { DiffCommands } from './diff';
+import type { ExtCommands } from './ext';
 import type { FilesCommands, FilesEvents } from './files';
 import type { LogCommands, LogEvents } from './log';
 import type { HttpCommands } from './http';
@@ -58,6 +60,7 @@ export interface Commands
     McpCommands,
     DebugCommands,
     DiffCommands,
+    ExtCommands,
     FilesCommands,
     BranchCommands,
     RunCommands,

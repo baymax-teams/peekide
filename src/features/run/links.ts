@@ -25,6 +25,8 @@ const FRAME = /^\s*at (?:[\w.$@-]+\/{1,2})*([\w.$]+)\.[\w$<>]+\(([\w$]+\.(?:java
 const PYTHON = /File "([^"<>]+)", line (\d+)/;
 /** 编译器：C:/x/Foo.java:[12,34]、src/a.ts(12,5)。 */
 const BRACKET = /((?:[A-Za-z]:)?[^\s:"'()[\]<>|*?]+\.[A-Za-z]\w{0,9})(?::\[(\d+),\d+\]|\((\d+),\d+\))/g;
+/** 位置在前、所在函数在后，中间空着：`test/cart_test.dart 10:7    main.<fn>`、`package:shop/cart.dart 3:5  Cart.add`。 */
+const SPACED = /^\s*(?:package:[\w.]+\/)?((?:[A-Za-z]:[\\/])?[^\s:"'()[\]<>|*?=,;]+\.[A-Za-z]\w{0,9}) (\d+):\d+(?=\s{2}|\s*$)/;
 const PLAIN = /((?:[A-Za-z]:[\\/])?[^\s:"'()[\]<>|*?=,;]*\.[A-Za-z]\w{0,9}):(\d+)(?::\d+)?/g;
 
 const isFrameLine = /^\s*at [\w.$<>@/-]+\(.*\)/;
@@ -51,6 +53,12 @@ export function findLinks(line: string): Link[] {
   }
   const py = PYTHON.exec(line);
   if (py) out.push({ kind: 'file', from: py.index + 6, to: py.index + 6 + py[1].length, file: py[1], line: Number(py[2]) - 1 });
+  const spaced = SPACED.exec(line);
+  if (spaced) {
+    const at = line.indexOf(spaced[1]);
+    // 包里的路径从 lib 算起；别的包不在项目里，后端找不到就不会变成链接。
+    out.push({ kind: 'file', from: at, to: spaced[0].length, file: spaced[0].trimStart().startsWith('package:') ? `lib/${spaced[1]}` : spaced[1], line: Number(spaced[2]) - 1 });
+  }
   for (const m of line.matchAll(BRACKET)) if (free(m.index, m.index + m[0].length)) out.push({ kind: 'file', from: m.index, to: m.index + m[0].length, file: m[1], line: Number(m[2] ?? m[3]) - 1 });
   for (const m of line.matchAll(PLAIN)) if (free(m.index, m.index + m[0].length)) out.push({ kind: 'file', from: m.index, to: m.index + m[0].length, file: m[1], line: Number(m[2]) - 1 });
   return out.sort((a, b) => a.from - b.from);

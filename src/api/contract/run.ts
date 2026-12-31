@@ -1,9 +1,11 @@
 import type { FoundConfig, UnsupportedConfig } from './ide';
 import type { FileId } from './changes';
-import type { ProjectId } from './common';
+import type { ProjectId, TaskArg } from './common';
 import type { ResolvedSdk } from './sdk';
 
-export type RunType = 'java' | 'jar' | 'maven' | 'gradle' | 'npm' | 'node' | 'python' | 'go' | 'cargo' | 'shell' | 'compound';
+/** 主程序自己会做的；其余的由清单说明，见 ext.list。 */
+export type BuiltInRun = 'java' | 'jar' | 'maven' | 'gradle' | 'npm' | 'node' | 'python' | 'go' | 'cargo' | 'shell' | 'compound';
+export type RunType = BuiltInRun | (string & {});
 
 /** 启动前任务：运行另一个配置，或执行一条命令。 */
 export type RunStep = { config: string } | { command: string };
@@ -64,6 +66,20 @@ export interface RunSession {
   command: string;
   /** 用到的 SDK 与选它的依据，准备阶段就有。 */
   sdks: ResolvedSdk[];
+  /** 运行前临时选的，例如哪台设备。 */
+  choices: RunChosen[];
+  /** 运行时有哪些按钮，phase 为 ready 时才能点；名字和图标见 ext.list。 */
+  controls: string[];
+}
+export interface RunChosen {
+  field: string;
+  value: string;
+  text: string;
+}
+export interface RunChoice {
+  value: string;
+  text: string;
+  note?: string;
 }
 
 export interface ConsolePage {
@@ -95,6 +111,8 @@ export interface TestCase {
   time: number;
   message?: string;
   detail?: string;
+  /** 写在哪里，行、列从 0 起；结果里没有说明时缺省。 */
+  at?: { file: FileId; line: number; column: number };
 }
 export interface TestSuite {
   name: string;
@@ -114,7 +132,8 @@ export interface RunCommands {
    * 需要用户决定的情况以错误返回，确认后带对应选项重试：
    * untrustedRun（details={configs}，先调用 run.trust）、portBusy（{port, owner, name} → ignorePort）、
    * dependenciesMissing（{kind, path, command, name} → install 或 ignoreDependencies）、
-   * debuggerMissing（{kind, name, path} → installDebugger，下载到 path；kind 为 debugpy、delve 或 codelldb）。
+   * debuggerMissing（{kind, name, path} → installDebugger，下载到 path；kind 为 debugpy、delve 或 codelldb）、
+   * untrustedSdk（{kind, path}，用户同意后调用 sdk.approve）、choiceNeeded（{config, field}，用 run.choices 取选项、run.choose 记住）。
    */
   'run.start': {
     /** keep：留下一份临时配置，内容与已有的相同时就用已有的。 */
@@ -131,8 +150,13 @@ export interface RunCommands {
   /** 写入标准输入；data 为 null 表示输入结束。 */
   'run.write': { args: { session: string; data: string | null }; result: null };
   'run.resize': { args: { session: string; cols: number; rows: number }; result: null };
-  /** 从项目文件猜出可以运行的内容。只读文件，不执行。 */
-  /** 运行结束后的测试结果，来自 Maven、Gradle 留下的报告；没有时为空。 */
+  /** 运行清单里的命令，得到这一栏可以选什么。可能要几秒，可取消。会有 untrustedSdk、sdkMissing、choicesFailed（message 为程序的输出）。 */
+  'run.choices': { args: { project: ProjectId; config: RunConfig; field: string } & TaskArg; result: RunChoice[] };
+  /** 记住选择，按类型和工作目录分开，不写进配置；value 为空表示忘掉。 */
+  'run.choose': { args: { project: ProjectId; config: RunConfig; field: string; value: string; text: string }; result: null };
+  /** 点了运行中的按钮。 */
+  'run.control': { args: { session: string; id: string }; result: null };
+  /** 运行结束后的测试结果，来自 Maven、Gradle 留下的报告，或清单里说明的结果文件；没有时为空。 */
   'run.tests': { args: { session: string }; result: TestSuite[] };
   /** JVM 的线程转储；只对直接启动的 Java 程序有效。错误码 notRunning、notJava、noJstack、timeout、dumpFailed。 */
   'run.threadDump': { args: { session: string }; result: string };

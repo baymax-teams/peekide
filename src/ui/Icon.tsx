@@ -12,6 +12,8 @@ export const useThemeKind = create<{ dark: boolean }>(() => ({ dark: true }));
 function load(name: string, dark: boolean) {
   const key = `${name}:${dark}`;
   let hit = cache.get(key);
+  // 清单里自带的图标，直接是一张图。
+  if (!hit && name.startsWith('data:image/')) cache.set(key, (hit = { url: `url("${name}")`, w: 16, h: 16 }));
   if (!hit) {
     let svg = (dark && raw.get(`${name}_dark`)) || raw.get(name);
     if (!svg) {
@@ -43,7 +45,7 @@ export function Icon({ name, size, disabled, title, className, style }: IconProp
   return (
     <span
       className={className ? `icon ${className}` : 'icon'}
-      data-icon={name}
+      data-icon={name.startsWith('data:') ? undefined : name}
       role={title ? 'img' : undefined}
       aria-label={title}
       aria-hidden={title ? undefined : true}
@@ -74,10 +76,14 @@ const EXT: Record<string, string> = {
 };
 const NAME: Record<string, string> = { '.gitignore': 'ft_gitignore', '.gitattributes': 'ft_gitignore', '.editorconfig': 'ft_editorConfig', 'manifest.mf': 'ft_manifest' };
 
+let declared: { test: (name: string) => boolean; icon: string }[] = [];
+/** 清单里说明的文件类型；内置的优先。 */
+export const setFileIcons = (list: typeof declared) => void (declared = list);
+
 /** 按文件名取文件类型图标。 */
 export function fileIcon(path: string): string {
   const n = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
-  return NAME[n] ?? EXT[n.slice(n.lastIndexOf('.') + 1)] ?? 'ft_anyType';
+  return NAME[n] ?? EXT[n.slice(n.lastIndexOf('.') + 1)] ?? declared.find((d) => d.test(n))?.icon ?? 'ft_anyType';
 }
 
 export function FileIcon({ path, className }: { path: string; className?: string }) {

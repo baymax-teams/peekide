@@ -15,6 +15,7 @@ import { panelId } from '@/state/viewMode';
 import { getSettings, setUiState } from '@/state/settings';
 import { confirm, openExternal } from '@/ui';
 import type { ConfirmOptions } from '@/ui';
+import { askChoice, confirmSdk } from './choices';
 import { confirmTrust } from './TrustDialog';
 import { portQuestion } from './text';
 
@@ -184,6 +185,10 @@ export async function start(target: Target, options: StartOptions = {}): Promise
         });
         if (!r) return false;
         options = { ...options, ...(r === 'extra' ? { ignoreDependencies: true } : { install: true }) };
+      } else if (err.code === 'untrustedSdk') {
+        if (!(await confirmSdk(d as { kind: string; path: string }))) return false;
+      } else if (err.code === 'choiceNeeded') {
+        if (!(await askChoice(d.config, d.field))) return false;
       } else if (err.code === 'debuggerMissing') {
         const r = await confirm(debuggerQuestion(d));
         if (!r) return false;
@@ -201,6 +206,12 @@ export const restart = (s: RunSession, options?: StartOptions) => {
   const saved = useRuns.getState().configs.some((c) => c.id === s.configId);
   return start(saved ? { id: s.configId } : { config: s.config }, options ?? { debug: s.debug });
 };
+
+/** 运行中的按钮，例如热重载：先把改动存下，否则用的是旧内容。 */
+export async function control(s: RunSession, id: string) {
+  await saveAllDocuments();
+  await rpc('run.control', { session: s.id, id });
+}
 
 export async function stop(list: readonly RunSession[]) {
   await Promise.all(list.filter(isLive).map((s) => rpc('run.stop', { session: s.id }).catch(() => {})));

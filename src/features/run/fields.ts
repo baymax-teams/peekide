@@ -1,6 +1,8 @@
 /** 各类型运行配置的表单描述。字段名与后端 `modules/run/config.rs` 一致。 */
 import type { RunConfig, RunType, SdkKind } from '@/api/contract';
 import { tr } from '@/i18n';
+import { declaredRun, extText } from '@/state/extensions';
+import { isKnown } from './text';
 
 export type FieldKind =
   | 'text' | 'number' | 'check' | 'select'
@@ -11,6 +13,8 @@ export type FieldKind =
   /** 多行命令。 */
   | 'script'
   | 'file' | 'dir'
+  /** 选项要运行一条命令才知道，也可以自己写。 */
+  | 'choice'
   | 'sdk' | 'env' | 'mainClass' | 'module' | 'npmScript' | 'configs' | 'steps';
 
 export interface FieldDef {
@@ -112,11 +116,17 @@ function own(t: RunType): FieldDef[] {
         { key: 'command', kind: 'script', label: tr('Command:', '命令：'), required: true },
         { key: 'shell', kind: 'select', label: tr('Run with:', '执行方式：'), options: [{ value: '', label: tr('System default', '系统默认') }, { value: 'cmd', label: 'cmd' }, { value: 'powershell', label: 'PowerShell' }, { value: 'bash', label: 'Bash' }, { value: 'sh', label: 'sh' }] },
       ];
-    default:
+    case 'compound':
       return [
         { key: 'configurations', kind: 'configs', label: tr('Start together:', '一起启动：'), required: true },
         { key: 'stopAll', kind: 'check', label: tr('Stop all of them when one is stopped', '停掉其中一个时全部停止') },
       ];
+    default:
+      return (declaredRun(t)?.fields ?? []).map((f) => ({
+        key: f.key, kind: f.kind, label: extText(f.label), more: f.more, placeholder: f.placeholder, sdk: f.sdk,
+        // 第一项是缺省值，不写进配置。
+        options: f.kind === 'select' ? f.options?.map((o, i) => ({ value: i ? o : '', label: o })) : undefined,
+      }));
   }
 }
 
@@ -157,6 +167,8 @@ export const isSet = (c: RunConfig, f: FieldDef) => (f.kind === 'check' ? (f.on 
 
 /** 去掉缺省值与不属于该类型的字段，存下来的文件才简洁。 */
 export function clean(c: RunConfig): RunConfig {
+  // 不认识的类型是别的版本写下的，一个字也不能丢。
+  if (!isKnown(c.type)) return { ...c, name: c.name.trim() };
   const out: RunConfig = { id: c.id, name: c.name.trim(), type: c.type };
   if (c.folder?.trim()) out.folder = c.folder.trim();
   for (const s of sections(c.type)) for (const f of s.fields) if (isSet(c, f)) out[f.key] = typeof c[f.key] === 'string' ? c[f.key].trim() || undefined : c[f.key];

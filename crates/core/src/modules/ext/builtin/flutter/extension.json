@@ -51,7 +51,7 @@
         { "key": "target", "kind": "file", "label": { "en": "Entry file:", "zh": "入口文件：" }, "placeholder": "lib/main.dart" },
         {
           "key": "device", "kind": "choice", "ask": true, "more": true,
-          "label": { "en": "Always use device:", "zh": "固定用这个设备：" },
+          "label": { "en": "Always use device:", "zh": "固定用这个设备：" }, "title": { "en": "Device", "zh": "设备" },
           "from": { "program": "flutter", "args": ["devices", "--machine"], "value": "id", "text": "name", "note": "targetPlatform", "timeout": 60 }
         },
         { "key": "mode", "kind": "select", "label": { "en": "Mode:", "zh": "模式：" }, "options": ["debug", "profile", "release"] },
@@ -78,7 +78,7 @@
       "stop": { "send": "q\n" },
       "controls": [
         { "id": "reload", "name": { "en": "Hot Reload", "zh": "热重载" }, "icon": "hotSwap", "if": "mode", "is": ["debug"], "send": "r\n" },
-        { "id": "restart", "name": { "en": "Hot Restart", "zh": "热重启" }, "icon": "rerun", "if": "mode", "is": ["debug"], "send": "R\n" }
+        { "id": "restart", "name": { "en": "Hot Restart", "zh": "热重启" }, "icon": "hotRestart", "if": "mode", "is": ["debug"], "send": "R\n" }
       ],
       "suggest": [{ "file": "lib/main.dart", "name": "${project}" }],
       "gutter": [

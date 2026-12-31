@@ -7,6 +7,7 @@ import { cancelInteractions, initInteractions } from '@/features/credentials/reg
 import { loadFeatures } from '@/features';
 import { initChanges } from '@/state/changes';
 import { initLayout, useLayout } from '@/state/layout';
+import { initExtensions, loadExtensions } from '@/state/extensions';
 import { initProject } from '@/state/project';
 import { flushUiState, getSettings, loadSettings } from '@/state/settings';
 import { initTasks } from '@/state/tasks';
@@ -61,7 +62,7 @@ async function beforeClose(): Promise<boolean> {
 async function start() {
   logUncaught();
   mark('script');
-  await loadSettings();
+  await Promise.all([loadSettings(), loadExtensions()]);
   mark('settings');
   await loadFeatures();
   mark('features');
@@ -74,6 +75,7 @@ async function start() {
   // 以下都是同步登记，不会失败；可能失败的步骤必须放在前面，否则重试会重复登记。
   registerGitToolWindows();
   initProject();
+  initExtensions();
   initChanges();
   initLayout();
   initTabs();

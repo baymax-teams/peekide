@@ -248,7 +248,7 @@ async fn conditions_goroutines_and_panics() {
     assert!(threads.as_array().unwrap().len() >= 2 && threads.as_array().unwrap().iter().any(|t| t["current"] == true && t["name"].as_str().unwrap().contains("main.work")), "{threads}");
     a.resume().await;
     let a = d.stopped(a.seq).await;
-    assert_eq!((&a.reason["kind"], &a.reason["class"], &a.reason["caught"]), (&json!("exception"), &json!("panic"), &json!(false)));
+    assert_eq!((&a.reason["kind"], &a.reason["class"], &a.reason["caught"]), (&json!("exception"), &json!("panic"), &json!(false)), "{}", a.reason);
     assert!(a.reason["message"].as_str().unwrap().contains("integer divide by zero"), "{}", a.reason);
     let f = a.frames().await;
     assert_eq!(f.iter().find(|f| !f["file"].is_null()).unwrap()["line"], d.line("app/calc/calc.go", "div"));

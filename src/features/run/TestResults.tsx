@@ -4,6 +4,7 @@ import type { RunSession, TestCase, TestSuite } from '@/api/contract';
 import { tr } from '@/i18n';
 import { jump } from '@/features/search/nav';
 import { services } from '@/services';
+import { declaredRun } from '@/state/extensions';
 import { Button, Checkbox, openMenuAt } from '@/ui';
 import { Tree } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
@@ -29,6 +30,7 @@ export function TestResults({ session, suites, onPick }: { session: RunSession; 
       .sort((a, b) => Number(!a.suite.cases.some(isBad)) - Number(!b.suite.cases.some(isBad)));
   }, [suites, onlyBad]);
   const open = async ({ suite, test }: Node) => {
+    if (test?.at) return jump(test.at.file, test.at.line, test.at.column);
     if (!suite.file) return;
     if (!test) return jump(suite.file);
     // 报告里没有行号：在源文件里找这个方法。
@@ -41,9 +43,9 @@ export function TestResults({ session, suites, onPick }: { session: RunSession; 
   const view = useCallback(({ suite: s, test: t }: Node): NodeView => {
     if (t) return { icon: ICON[t.status], text: [{ text: t.name, main: true }, { text: `  ${t.message?.split('\n')[0] ?? ''}`, gray: true }], right: <span className="secondary">{secs(t.time)}</span> };
     const bad = s.cases.filter(isBad).length;
-    return { icon: bad ? 'stateFailed' : 'stateReady', text: [{ text: s.name.split('.').pop()!, main: true }, { text: bad ? tr(`  ${bad} of ${s.cases.length} failed`, `  ${s.cases.length} 个中 ${bad} 个失败`) : `  ${s.cases.length}`, gray: true }], right: <span className="secondary">{secs(s.time)}</span>, tooltip: s.name };
+    return { icon: bad ? 'stateFailed' : 'stateReady', text: [{ text: s.name.split(s.name.includes('/') ? '/' : '.').pop()!, main: true }, { text: bad ? tr(`  ${bad} of ${s.cases.length} failed`, `  ${s.cases.length} 个中 ${bad} 个失败`) : `  ${s.cases.length}`, gray: true }], right: <span className="secondary">{secs(s.time)}</span>, tooltip: s.name };
   }, []);
-  const again = rerunFailed(session.config, suites);
+  const again = rerunFailed(session.config, suites, declaredRun(session.config.type)?.results?.again);
   return (
     <div className="tests">
       <div className="tests-bar">
@@ -59,7 +61,7 @@ export function TestResults({ session, suites, onPick }: { session: RunSession; 
         onSelectionChange={([x]) => onPick(x?.test ?? null)}
         onActivate={(x) => (x.test || !x.children ? (void open(x), true) : false)}
         onContextMenu={({ x, y, node }) => node && openMenuAt({ left: x, right: x, top: y, bottom: y }, [
-          { text: tr('Go to Source', '跳到源码'), disabled: !node.suite.file, run: () => open(node) },
+          { text: tr('Go to Source', '跳到源码'), disabled: !node.suite.file && !node.test?.at, run: () => open(node) },
           { text: tr('Copy Message', '复制失败原因'), icon: 'copy', disabled: !node.test?.detail, run: () => services.copyToClipboard(node.test!.detail!) },
         ])}
       />

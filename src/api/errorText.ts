@@ -210,6 +210,11 @@ const TEXT: Record<string, string> = {
   'A primitive value has no methods': '基本类型没有方法',
   'Cannot cast to {}': '不能转换为 {}',
   'Incompatible argument': '参数类型不符',
+  // 由清单说明的运行类型
+  'This version of PeekIDE does not know the type “{}”': '这个版本的 PeekIDE 不认识“{}”类型',
+  '“{}” needs a value for “{}”': '“{}”还没有选“{}”',
+  '{} has not been confirmed': '还没有同意运行 {}',
+
   'Incompatible types: {} is required': '类型不符，需要 {}',
   'No matching constructor in {}': '{} 没有合适的构造方法',
   'No value': '没有值',

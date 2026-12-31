@@ -11,8 +11,18 @@ export function countTests(suites: readonly TestSuite[]) {
 /** 参数化测试的名字带着参数：`each(int)[1]`、`each[1]`，按方法名重跑。 */
 export const methodOf = (name: string) => /^[\w$]+/.exec(name)?.[0] ?? name;
 
-/** 只重跑失败的；没有失败的返回 null。 */
-export function rerunFailed(c: RunConfig, suites: readonly TestSuite[]): Omit<RunConfig, 'id'> | null {
+/** 正则里有含义的字符都当成“任意一个字符”，这样也不用管命令行怎么转义；与后端一致。 */
+export const asPattern = (name: string) => name.replace(/[^\p{L}\p{N} _]/gu, '.');
+
+/** 只重跑失败的；没有失败的返回 null。`again` 是由清单说明的类型里，把名字写成正则的那一栏。 */
+export function rerunFailed(c: RunConfig, suites: readonly TestSuite[], again?: string): Omit<RunConfig, 'id'> | null {
+  if (c.type !== 'maven' && c.type !== 'gradle') {
+    // 没有位置的不是测试，是整个文件没能运行，按名字找不到它。
+    const names = suites.flatMap((s) => s.cases.filter((t) => isBad(t) && t.at).map((t) => `${asPattern(t.name)}$`));
+    if (!again || !names.length) return null;
+    const { id: _, ...own } = c;
+    return { ...own, [again]: [...new Set(names)].join('|') };
+  }
   const by = new Map<string, Set<string>>();
   for (const s of suites) for (const t of s.cases.filter(isBad)) by.set(t.class || s.name, (by.get(t.class || s.name) ?? new Set()).add(methodOf(t.name)));
   if (!by.size) return null;

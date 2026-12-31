@@ -17,10 +17,11 @@ import { canDebug } from '@/features/debug/store';
 import { TerminalHost } from '@/features/terminal/TerminalHost';
 import { TerminalPane } from '@/features/terminal/pane';
 import { kindTitle } from '@/features/sdk/model';
-import { SdkChip, chooseSdk, mainSdk } from './SdkChip';
+import { ChoiceChips, SdkChip, chooseSdk, mainSdk } from './SdkChip';
 import { RunConsole } from './console';
 import { editConfig, importConfigs } from './editor';
-import { chooseConfig, discover, isLive, isRun, keepConfig, reloadRuns, remove, restart, sessionOf, start, stop, useRuns } from './store';
+import { declaredRun, extText } from '@/state/extensions';
+import { chooseConfig, control, discover, isLive, isRun, keepConfig, reloadRuns, remove, restart, sessionOf, start, stop, useRuns } from './store';
 import type { Target } from './store';
 import { duration, noteText, phaseText, runError, stateIcon, summary, typeIcon } from './text';
 import { StackText, openStack } from './StackTab';
@@ -286,6 +287,7 @@ function SessionHead({ session: s, items }: { session: RunSession; items?: Toolb
         items={[
           { icon: live ? 'rerun' : 'run', text: live ? tr('Rerun', '重新运行') : tr('Run', '运行'), run: () => void restart(s) },
           { icon: 'stopSquare', text: s.phase === 'stopping' ? tr('Force Stop', '强制停止') : tr('Stop', '停止'), disabled: !live, run: () => void stop([s]) },
+          ...(live ? (declaredRun(s.config.type)?.controls ?? []).filter((c) => s.controls?.includes(c.id)).map((c) => ({ icon: c.icon, text: extText(c.name), disabled: s.phase !== 'ready', run: () => guard(control(s, c.id)) })) : []),
           ...(java ? [{ icon: 'showAsTree', text: tr('Thread Dump', '线程转储'), run: () => guard(dump()) }] : []),
         ]}
       />
@@ -294,6 +296,7 @@ function SessionHead({ session: s, items }: { session: RunSession; items?: Toolb
       <span className="secondary run-phase">{phaseText(s)}</span>
       <Elapsed session={s} />
       <SdkChip session={s} />
+      <ChoiceChips session={s} />
       {s.url && live && <Link href={s.url}>{s.url.replace(/^https?:\/\//, '')}</Link>}
       {s.debugPort && live && <span className="secondary">{tr(`debug port ${s.debugPort}`, `调试端口 ${s.debugPort}`)}</span>}
       <span className="tw-spacer" />
@@ -314,7 +317,7 @@ function SessionPane({ session: s, visible, hidden }: { session: RunSession; vis
   const [picked, setPicked] = useState<TestCase | null>(null);
   const live = isLive(s);
   useEffect(() => {
-    if (s.phase === 'exited' && (s.config.type === 'maven' || s.config.type === 'gradle')) rpc('run.tests', { session: s.id }).then(setSuites, () => {});
+    if (s.phase === 'exited' && (s.config.type === 'maven' || s.config.type === 'gradle' || declaredRun(s.config.type)?.results)) rpc('run.tests', { session: s.id }).then(setSuites, () => {});
   }, [s.id, s.phase]);
   useEffect(() => {
     c.show(visible);

@@ -1,20 +1,23 @@
 /** 这次运行用的是哪份 SDK、为什么是它，以及当场换一份。 */
-import type { ResolvedSdk, RunSession, RunType, SdkKind } from '@/api/contract';
+import type { ResolvedSdk, RunSession, SdkKind } from '@/api/contract';
 import { rpc } from '@/api/client';
 import { kindTitle, homeText, originText, sdkName, shortVersion, specFor } from '@/features/sdk/model';
 import { tr } from '@/i18n';
 import { services } from '@/services';
+import { declaredRun } from '@/state/extensions';
 import { notify, notifyError } from '@/state/notifications';
 import { useProject } from '@/state/project';
 import { getSettings, setUiState } from '@/state/settings';
 import { ActionLink, choose, tip } from '@/ui';
+import { askChoice, choiceTitle } from './choices';
 import { editConfig } from './editor';
 import { isLive, restart, useRuns } from './store';
 
-const KIND: Partial<Record<RunType, SdkKind>> = { java: 'java', jar: 'java', maven: 'java', gradle: 'java', npm: 'node', node: 'node', python: 'python', go: 'go', cargo: 'rust' };
+const KIND: Record<string, SdkKind> = { java: 'java', jar: 'java', maven: 'java', gradle: 'java', npm: 'node', node: 'node', python: 'python', go: 'go', cargo: 'rust' };
+const kindOf = (type: string) => KIND[type] ?? declaredRun(type)?.fields.find((f) => f.kind === 'sdk')?.sdk;
 
 /** 与程序语言对应的那一份；Maven 之类只是工具，不显示。 */
-export const mainSdk = (s: RunSession): ResolvedSdk | undefined => s.sdks?.find((r) => r.kind === KIND[s.config.type] && r.sdk);
+export const mainSdk = (s: RunSession): ResolvedSdk | undefined => s.sdks?.find((r) => r.kind === kindOf(s.config.type) && r.sdk);
 
 /** 为项目选一份；选完重新运行才生效。 */
 export async function chooseSdk(kind: SdkKind, session?: RunSession) {
@@ -37,10 +40,28 @@ export async function chooseSdk(kind: SdkKind, session?: RunSession) {
     if (picked === '*') return services.openSettings('sdk');
     await rpc('sdk.setProject', { project: project.id, kind, spec: picked || null });
     const s = session && useRuns.getState().sessions.find((x) => x.id === session.id);
-    if (s && isLive(s)) notify({ key: 'run.sdk', content: tr(`The new ${title} is used from the next start`, `新选的 ${title} 从下次启动起生效`), actions: [{ text: tr('Rerun', '重新运行'), run: () => void restart(s) }] });
+    if (s && isLive(s)) usedNext(s, title);
   } catch (e) {
     notifyError(tr('Cannot Update SDKs', '无法更新 SDK'), e);
   }
+}
+
+const usedNext = (s: RunSession, title: string) => notify({ key: 'run.sdk', content: tr(`The new ${title} is used from the next start`, `新选的${/^[\w.]/.test(title) ? ` ${title} ` : title}从下次启动起生效`), actions: [{ text: tr('Rerun', '重新运行'), run: () => void restart(s) }] });
+
+/** 这次运行临时选的，例如哪台设备；点一下换一个。 */
+export function ChoiceChips({ session: s }: { session: RunSession }) {
+  const change = async (field: string, now: string) => {
+    try {
+      if ((await askChoice(s.config, field, now)) && isLive(s)) usedNext(s, choiceTitle(s.config.type, field));
+    } catch (e) {
+      notifyError(tr('Cannot Save', '无法保存'), e);
+    }
+  };
+  return s.choices?.map((c) => (
+    <span key={c.field} className="run-choice ellipsis" {...tip(`${choiceTitle(s.config.type, c.field)}: ${c.value}`)}>
+      <ActionLink onClick={() => void change(c.field, c.value)}>{c.text}</ActionLink>
+    </span>
+  ));
 }
 
 export function SdkChip({ session: s }: { session: RunSession }) {

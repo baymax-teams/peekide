@@ -19,7 +19,8 @@ import { envText, joinArgs, parseEnv, secretNames, splitArgs } from './args';
 import { clean, isSet, problem, sections } from './fields';
 import type { FieldDef } from './fields';
 import { chooseConfig, reloadRuns, start, useRuns } from './store';
-import { RUN_TYPES, summary, typeIcon, typeTitle } from './text';
+import { pickChoice } from './choices';
+import { isKnown, runTypes, summary, typeIcon, typeTitle } from './text';
 import './run.css';
 
 interface Draft {
@@ -78,7 +79,7 @@ function ConfigDialog({ id, template, close }: DialogProps<void> & { id: string 
   };
   const roots = useMemo<Node[]>(() => drafts.map((draft) => ({ id: draft.key, draft })), [drafts]);
   const view = useMemo(() => ({ draft: d }: Node): NodeView => ({ icon: typeIcon(d.config.type), text: [{ text: d.config.name || tr('Unnamed', '未命名'), main: true, italic: !d.original }], right: d.shared ? <Icon name="folder" title={tr('Stored in the project', '存在项目中')} /> : undefined }), []);
-  const chooseType = (at: Element) => openMenuAt(at, () => RUN_TYPES.map((t) => ({ text: typeTitle(t), icon: typeIcon(t), run: () => add({ type: t }) })));
+  const chooseType = (at: Element) => openMenuAt(at, () => runTypes().map((t) => ({ text: typeTitle(t), icon: typeIcon(t), run: () => add({ type: t }) })));
 
   const apply = async (): Promise<RunItem[] | null> => {
     const changed = drafts.filter((d) => print(d.config, d.shared) !== d.original);
@@ -182,14 +183,18 @@ function Form({ draft: d, others, error, update }: { draft: Draft; others: strin
   const list = sections(c.type);
   const [more, setMore] = useState(() => list.some((s) => s.fields.some((f) => f.more && isSet(c, f))));
   const secrets = d.shared ? secretNames(c.env) : [];
+  const known = isKnown(c.type);
+  // 这个项目用不上、但已经选着的类型也要列出来。
+  const types = [...new Set([...runTypes(), c.type])];
   return (
     <div className="rce-form">
       {error && <Banner type="error">{error}</Banner>}
+      {!known && <Banner type="warning">{tr(`This version does not know the type “${c.type}”. Its settings are kept as they are and cannot be changed here.`, `这个版本不认识“${c.type}”类型。它的设置原样保留，在这里不能改。`)}</Banner>}
       <Row label={tr('Name:', '名称：')}>
         <TextField value={c.name} width="100%" autoFocus={!d.original} selectOnFocus onChange={(v) => set('name', v)} aria-label={tr('Name:', '名称：')} />
       </Row>
       <Row label={tr('Type:', '类型：')}>
-        <Select value={c.type} options={RUN_TYPES.map((t) => ({ value: t, label: typeTitle(t) }))} onChange={(type) => set('type', type)} aria-label={tr('Type:', '类型：')} />
+        <Select value={c.type} disabled={!known} options={types.map((t) => ({ value: t, label: typeTitle(t) }))} onChange={(type) => set('type', type)} aria-label={tr('Type:', '类型：')} />
       </Row>
       {list.map((s, i) => {
         const shown = s.fields.filter((f) => !f.more || more || isSet(c, f));
@@ -210,7 +215,7 @@ function Form({ draft: d, others, error, update }: { draft: Draft; others: strin
           </section>
         );
       })}
-      {!more && <Row><Button variant="link" onClick={() => setMore(true)}>{tr('More options', '更多选项')}</Button></Row>}
+      {!more && known && <Row><Button variant="link" onClick={() => setMore(true)}>{tr('More options', '更多选项')}</Button></Row>}
       <section>
         <div className="set-group-title"><span>{tr('Storage', '保存')}</span></div>
         <Row>
@@ -259,6 +264,13 @@ function Control({ f, c, others, set, patch }: { f: FieldDef; c: RunConfig; othe
     case 'script': return <TextArea value={(v as string) ?? ''} onChange={set} mono rows={5} className="rce-wide" aria-label={label} />;
     case 'env': return <EnvField value={v as Record<string, string>} set={set} placeholder={f.placeholder} label={label} />;
     case 'sdk': return <SdkSelect kind={f.sdk!} value={(v as string) ?? ''} sdks={sdks} onChange={(x) => set(x || undefined)} />;
+    case 'choice': {
+      const pick = async (at: Element) => {
+        const x = await pickChoice(c, f.key, v as string, at);
+        if (x) set(x.value);
+      };
+      return <TextField value={(v as string) ?? ''} width="100%" mono placeholder={f.placeholder ?? tr('Ask when starting, then remember', '启动时问一次，然后记住')} aria-label={label} onChange={(x) => set(x || undefined)} suffix={<IconButton size="inline" icon="chevronDown" text={tr('Choose…', '选择…')} onClick={(e) => void pick(e.currentTarget)} />} />;
+    }
     case 'mainClass':
       return (
         <ComboBox

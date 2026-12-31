@@ -1,12 +1,17 @@
 /** SDK 的名称与版本要求写法。 */
-import type { ResolvedSdk, Sdk, SdkKind } from '@/api/contract';
+import type { BuiltInSdk, ResolvedSdk, Sdk, SdkKind } from '@/api/contract';
 import { tr } from '@/i18n';
+import { declaredSdk, declaredSdkKinds } from '@/state/extensions';
+import { fileIcon } from '@/ui/Icon';
 import { displayPath } from '@/app/paths';
 
-export const SDK_KINDS: SdkKind[] = ['java', 'maven', 'gradle', 'node', 'python', 'go', 'rust'];
-export const kindTitle = (k: SdkKind) => ({ java: 'JDK', maven: 'Maven', gradle: 'Gradle', node: 'Node.js', python: 'Python', go: 'Go', rust: 'Rust' })[k];
-/** 借用对应语言的文件图标。 */
-export const KIND_FILE: Record<SdkKind, string> = { java: 'A.java', maven: 'pom.xml', gradle: 'build.gradle', node: 'a.js', python: 'a.py', go: 'a.go', rust: 'a.rs' };
+const OWN: BuiltInSdk[] = ['java', 'maven', 'gradle', 'node', 'python', 'go', 'rust'];
+export const sdkKinds = (): SdkKind[] => [...OWN, ...declaredSdkKinds()];
+const TITLE: Record<string, string> = { java: 'JDK', maven: 'Maven', gradle: 'Gradle', node: 'Node.js', python: 'Python', go: 'Go', rust: 'Rust' };
+export const kindTitle = (k: SdkKind): string => TITLE[k] ?? declaredSdk(k)?.title ?? k;
+const KIND_FILE: Record<string, string> = { java: 'A.java', maven: 'pom.xml', gradle: 'build.gradle', node: 'a.js', python: 'a.py', go: 'a.go', rust: 'a.rs' };
+/** 内置的借用对应语言的文件图标。 */
+export const kindIcon = (k: SdkKind) => (KIND_FILE[k] ? fileIcon(KIND_FILE[k]) : (declaredSdk(k)?.image ?? 'ft_anyType'));
 
 const numbers = (kind: SdkKind, v: string) => {
   const n = (/\d+(?:[._]\d+)*/.exec(v)?.[0] ?? '').split(/[._]/).filter(Boolean).map(Number);

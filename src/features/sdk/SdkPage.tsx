@@ -7,11 +7,12 @@ import { pickDirectory, pickFile } from '@/app/pickers';
 import { without } from '@/host';
 import { tr } from '@/i18n';
 import { notifyError } from '@/state/notifications';
+import { declaredSdk } from '@/state/extensions';
 import { useProject } from '@/state/project';
-import { Banner, Icon, IconButton, Select, Spinner, TextField, Toolbar, fileIcon, messageBox, tip } from '@/ui';
+import { Banner, Icon, IconButton, Select, Spinner, TextField, Toolbar, messageBox, tip } from '@/ui';
 import { Tree, TreeState } from '@/ui/tree';
 import type { NodeView, TreeNodeLike } from '@/ui/tree';
-import { KIND_FILE, SDK_KINDS, homeText, kindTitle, missingText, originText, sdkName, specFor } from './model';
+import { homeText, kindIcon, kindTitle, missingText, originText, sdkKinds, sdkName, specFor } from './model';
 import { rescanSdks, useSdkList } from './store';
 import './sdk.css';
 
@@ -28,14 +29,14 @@ export function SdkPage() {
   const [state] = useState(() => new TreeState());
   const [selected, setSelected] = useState<Node | null>(null);
   const roots = useMemo<Node[]>(
-    () => SDK_KINDS.map((kind) => ({ id: kind, kind, children: sdks.filter((s) => s.kind === kind).map((sdk) => ({ id: sdk.id, kind, sdk })) })).filter((n) => n.children.length),
+    () => sdkKinds().map((kind) => ({ id: kind, kind, children: sdks.filter((s) => s.kind === kind).map((sdk) => ({ id: sdk.id, kind, sdk })) })).filter((n) => n.children.length),
     [sdks],
   );
   const sdk = selected?.sdk && sdks.find((s) => s.id === selected.sdk!.id);
   const isDefault = !!sdk && defaults[sdk.kind] === sdk.id;
 
   const add = async () => {
-    const path = await pickDirectory({ outside: true, title: tr('Select SDK Home', '选择 SDK 安装目录'), message: tr('Installation folder of a JDK, Maven, Gradle, Node.js, Python or Go:', 'JDK、Maven、Gradle、Node.js、Python 或 Go 的安装目录：') });
+    const path = await pickDirectory({ outside: true, title: tr('Select SDK Home', '选择 SDK 安装目录'), message: tr(`Installation folder. Supported: ${sdkKinds().map(kindTitle).join(', ')}`, `安装目录，支持 ${sdkKinds().map(kindTitle).join('、')}`) });
     if (!path) return;
     const s = await rpc('sdk.add', { path });
     state.setExpanded([s.kind], true);
@@ -50,7 +51,7 @@ export function SdkPage() {
   const view = useMemo(
     () =>
       (n: Node): NodeView => {
-        if (!n.sdk) return { icon: fileIcon(KIND_FILE[n.kind]), text: [{ text: kindTitle(n.kind), bold: true, main: true }, { text: `  ${n.children!.length}`, gray: true }] };
+        if (!n.sdk) return { icon: kindIcon(n.kind), text: [{ text: kindTitle(n.kind), bold: true, main: true }, { text: `  ${n.children!.length}`, gray: true }] };
         const on = defaults[n.kind] === n.sdk.id;
         return { text: [{ text: sdkName(n.sdk), main: true }, ...(on ? [{ text: `  ${tr('default', '默认')}`, color: 'var(--link)' }] : []), { text: `  ${homeText(n.sdk)}`, gray: true }], tooltip: n.sdk.home };
       },
@@ -82,7 +83,7 @@ export function SdkPage() {
       {project && (
         <section className="sdk-project" aria-label={tr('Used by This Project', '此项目使用')}>
           <div className="set-group-title"><span>{tr(`Used by “${project.name}”`, `“${project.name}”使用`)}</span></div>
-          {resolved.filter((r) => r.sdk || r.spec).map((r) => (
+          {resolved.filter((r) => r.sdk || r.spec || declaredSdk(r.kind)).map((r) => (
             <ProjectRow key={r.kind} r={r} choice={choices[r.kind]} sdks={sdks} onChange={(spec) => guard(failed, () => rpc('sdk.setProject', { project: project.id, kind: r.kind, spec }))} />
           ))}
           {resolved.some((r) => r.kind === 'maven' && r.sdk) && <MavenFilesRows key={project.id} project={project.id} />}
@@ -121,7 +122,7 @@ const AUTO = '';
 function ProjectRow({ r, choice, sdks, onChange }: { r: ResolvedSdk; choice?: string; sdks: Sdk[]; onChange: (spec: string | null) => void }) {
   return (
     <div className="sdk-row">
-      <span className="sdk-kind"><Icon name={fileIcon(KIND_FILE[r.kind])} /> {kindTitle(r.kind)}</span>
+      <span className="sdk-kind"><Icon name={kindIcon(r.kind)} /> {kindTitle(r.kind)}</span>
       <SdkSelect kind={r.kind} value={choice ?? AUTO} sdks={sdks} onChange={(v) => onChange(v || null)} />
       <span className={r.sdk ? 'secondary ellipsis' : 'set-error ellipsis'} {...tip(r.sdk?.home ?? '')}>
         {r.sdk ? [r.sdk.version, originText(r)].filter(Boolean).join(' · ') : `${missingText(r)} · ${originText(r)}`}

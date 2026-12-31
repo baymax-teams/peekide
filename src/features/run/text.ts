@@ -1,23 +1,38 @@
 /** 运行相关的文案：类型名称、状态、错误说明。 */
-import type { RunConfig, RunSession, RunType } from '@/api/contract';
+import type { BuiltInRun, RunConfig, RunSession, RunType } from '@/api/contract';
 import { translateError } from '@/api/errorText';
 import { displayPath } from '@/app/paths';
 import { kindTitle } from '@/features/sdk/model';
 import { tr } from '@/i18n';
+import { appliesHere, declaredRun, declaredRuns, extText } from '@/state/extensions';
 import { fileIcon } from '@/ui';
 import type { ConfirmOptions } from '@/ui';
 import { joinArgs } from './args';
 
-export const RUN_TYPES: RunType[] = ['java', 'jar', 'maven', 'gradle', 'npm', 'node', 'python', 'go', 'cargo', 'shell', 'compound'];
+/** 主程序自己会做的类型。 */
+export const RUN_TYPES: BuiltInRun[] = ['java', 'jar', 'maven', 'gradle', 'npm', 'node', 'python', 'go', 'cargo', 'shell', 'compound'];
 
-export const typeTitle = (t: RunType): string =>
-  ({
+/** 新建时可以选的：内置的，加上这个项目用得上的。 */
+export const runTypes = (): RunType[] => {
+  const more = declaredRuns().filter(appliesHere).map((r) => r.type);
+  // 用得上的放在前面：这种项目里多半就是要它。
+  return [...more, ...RUN_TYPES];
+};
+/** 这个版本会不会做；不会的只能看，不能改内容。 */
+export const isKnown = (t: RunType) => (RUN_TYPES as RunType[]).includes(t) || !!declaredRun(t);
+
+export const typeTitle = (t: RunType): string => {
+  const d = declaredRun(t);
+  if (d) return extText(d.name);
+  const own: Record<string, string> = {
     java: tr('Java Class', 'Java 类'), jar: tr('JAR File', 'JAR 文件'), maven: 'Maven', gradle: 'Gradle', npm: 'npm', node: 'Node.js', python: 'Python',
     go: 'Go', cargo: 'Cargo', shell: tr('Command', '命令'), compound: tr('Compound', '复合'),
-  })[t] ?? t;
+  };
+  return own[t] ?? t;
+};
 
-export const typeIcon = (t: RunType): string =>
-  t === 'shell' ? 'terminal' : t === 'compound' ? 'folders' : fileIcon({ java: 'A.java', jar: 'a.jar', maven: 'pom.xml', gradle: 'build.gradle', npm: 'package.json', node: 'a.js', python: 'a.py', go: 'a.go', cargo: 'a.rs' }[t] ?? 'a');
+const SAMPLE: Record<string, string> = { java: 'A.java', jar: 'a.jar', maven: 'pom.xml', gradle: 'build.gradle', npm: 'package.json', node: 'a.js', python: 'a.py', go: 'a.go', cargo: 'a.rs' };
+export const typeIcon = (t: RunType): string => declaredRun(t)?.image ?? (t === 'shell' ? 'terminal' : t === 'compound' ? 'folders' : fileIcon(SAMPLE[t] ?? 'a'));
 
 /** 一行话说明会运行什么。 */
 export function summary(c: Omit<RunConfig, 'id'>): string {
@@ -33,8 +48,15 @@ export function summary(c: Omit<RunConfig, 'id'>): string {
     case 'cargo': return ['cargo', c.command ?? 'run', c.package && `-p ${c.package}`, c.bin && `--bin ${c.bin}`].filter(Boolean).join(' ');
     case 'shell': return (c.command ?? '').split('\n')[0];
     case 'compound': return (c.configurations ?? []).join(' + ');
-    default: return '';
+    default: return declaredSummary(c);
   }
+}
+
+/** 清单里的一行说明：`${栏}`、`${栏:缺省}`。路径去掉工作目录那一段。 */
+function declaredSummary(c: Omit<RunConfig, 'id'>): string {
+  const own = `${c.cwd ?? ''}/`;
+  const value = (k: string) => (typeof c[k] === 'string' ? (own !== '/' && c[k].startsWith(own) ? c[k].slice(own.length) : c[k]) : '');
+  return (declaredRun(c.type)?.summary ?? '').replace(/\$\{(\w+)(?::([^}]*))?\}/g, (_, k: string, usual?: string) => value(k) || usual || '').trim();
 }
 
 export function duration(ms: number): string {
@@ -49,7 +71,7 @@ export function duration(ms: number): string {
 export function phaseText(s: RunSession): string {
   switch (s.phase) {
     case 'preparing': return s.config.type === 'java' ? tr('Compiling and resolving dependencies…', '正在编译、准备依赖…') : tr('Preparing…', '准备中…');
-    case 'running': return s.port ? tr('Starting…', '启动中…') : tr('Running', '运行中');
+    case 'running': return s.port || declaredRun(s.config.type)?.ready ? tr('Starting…', '启动中…') : tr('Running', '运行中');
     case 'ready': return tr('Ready', '就绪');
     case 'stopping': return tr('Stopping…', '正在停止…');
     default: return s.error ? tr('Failed to start', '启动失败') : s.exitCode === null ? tr('Stopped', '已停止') : s.exitCode === 0 ? tr('Finished', '已结束') : tr(`Exited with code ${s.exitCode}`, `已退出，代码 ${s.exitCode}`);
