@@ -289,7 +289,7 @@ pub fn everything_changed(eng: &Engine, root: &Path) {
 // ── 应答的换算 ──
 
 /// `file:` 地址 → 路径，盘符的大小写与项目一致。
-fn path_of(uri: &str, p: &Project) -> Option<PathBuf> {
+pub fn path_of(uri: &str, p: &Project) -> Option<PathBuf> {
     let path = crate::modules::debug::node::path_of_url(uri)?;
     let (s, root) = (path.to_string_lossy().into_owned(), p.path.to_string_lossy().into_owned());
     let same = cfg!(windows) && s.len() > 1 && root.len() > 1 && s.as_bytes()[1] == b':' && s[..1].eq_ignore_ascii_case(&root[..1]);

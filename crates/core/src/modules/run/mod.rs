@@ -192,7 +192,8 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
         "run.tests" => {
             let s = session::get(eng, &rpc::args::<SessionArgs>(a)?.session)?;
             let p = eng.project(&s.project)?;
-            rpc::ok(tokio::task::spawn_blocking(move || results::read(&p, &s)).await.map_err(|e| RpcError::internal(e.to_string()))?)
+            let scratch = session::scratch(eng, &s.id);
+            rpc::ok(tokio::task::spawn_blocking(move || results::read(&p, &s, &scratch)).await.map_err(|e| RpcError::internal(e.to_string()))?)
         }
         "run.write" => {
             let a: WriteArgs = rpc::args(a)?;

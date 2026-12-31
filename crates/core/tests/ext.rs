@@ -187,6 +187,10 @@ console.log('ARGS ' + JSON.stringify(a) + ' CWD ' + path.basename(process.cwd())
 if (a[0] === 'devices') {
   console.error('Mirror in use');
   console.log(fs.readdirSync('.').length ? '[]' : JSON.stringify([{ id: 'windows', name: 'Windows', targetPlatform: 'windows-x64' }, { id: 'web', name: 'Web 服务' }], null, 2));
+} else if (a[0] === 'test') {
+  const sample = fs.readFileSync(process.env.SAMPLE, 'utf8'), root = process.cwd().replace(/\\/g, '/');
+  fs.writeFileSync(a[2].slice(5), sample.replaceAll('@ROOT@', root).replaceAll('@URL@', encodeURI(root)));
+  process.exit(1);
 } else if (a[0] === 'run') {
   setTimeout(() => process.stdout.write('Flutter run key'), 100);
   setTimeout(() => process.stdout.write(' commands.\n'), 200);
@@ -316,4 +320,39 @@ async fn single_tests_are_offered() {
         json!({"line": line, "config": c})
     };
     assert_eq!(v, json!([c(1, "cart_test.dart", Value::Null), c(2, "购物车 (a+b)", json!("购物车 .a.b.")), c(3, "adds 'one' item", json!("adds .one. item$"))]));
+}
+
+/// 结果样例是真的跑出来的：过的、失败的、抛异常的、跳过的、打印的、编译不过的、界面测试各有一个。
+#[tokio::test(flavor = "multi_thread")]
+async fn test_results_say_where_each_test_is() {
+    let x = X::new().await;
+    x.write("apps/shop/pubspec.yaml", &app("shop"));
+    let home = runnable(&x, "sdk");
+    x.env.ok("sdk.add", json!({"path": home})).await;
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/dart-tests.json");
+    let c = json!({"name": "all", "type": "flutterTest", "cwd": "apps/shop", "test": "adds .one. item$", "env": {"SAMPLE": sample}});
+    let s = x.start(&c).await.unwrap();
+    let end = x.exited(&s).await;
+    assert_eq!((&end["exitCode"], &end["error"]), (&json!(1), &Value::Null), "{}", x.text(&s).await);
+    assert!(x.text(&s).await.contains(r#","--name","adds .one. item$"]"#), "{}", x.text(&s).await);
+    let v = x.env.ok("run.tests", json!({"session": s})).await;
+    let brief: Vec<String> = v.as_array().unwrap().iter().flat_map(|s| s["cases"].as_array().unwrap().iter().map(|c| format!("{} | {} | {} | {}:{}", s["name"].as_str().unwrap(), c["name"].as_str().unwrap(), c["status"].as_str().unwrap(), c["at"]["file"]["path"].as_str().unwrap_or("-"), c["at"]["line"])).collect::<Vec<_>>()).collect();
+    assert_eq!(brief, [
+        "apps/shop/test/broken_test.dart | loading apps/shop/test/broken_test.dart | error | -:null",
+        "apps/shop/test/cart_test.dart | cart adds one item | passed | apps/shop/test/cart_test.dart:6",
+        "apps/shop/test/cart_test.dart | cart adds \"two\" 100% items | passed | apps/shop/test/cart_test.dart:7",
+        "apps/shop/test/cart_test.dart | cart is wrong | failed | apps/shop/test/cart_test.dart:8",
+        "apps/shop/test/cart_test.dart | cart later | skipped | apps/shop/test/cart_test.dart:11",
+        "apps/shop/test/extra_test.dart | throws | error | apps/shop/test/extra_test.dart:3",
+        "apps/shop/test/extra_test.dart | prints | passed | apps/shop/test/extra_test.dart:4",
+        "apps/shop/test/widget_test.dart | Counter increments smoke test | passed | apps/shop/test/widget_test.dart:13",
+    ]);
+    let case = |i: usize, j: usize| &v[i]["cases"][j];
+    assert_eq!((&case(1, 2)["message"], &case(1, 3)["message"], &case(2, 1)["detail"]), (&json!("Expected: <3>\n  Actual: <2>"), &json!("Skip: not yet"), &json!("hello 你好")));
+    assert!(case(1, 2)["detail"].as_str().unwrap().contains("cart_test.dart 10:7") && case(0, 0)["message"].as_str().unwrap().contains("Method not found: 'nothing'"));
+    // 会话去掉之后，它的目录也不留。
+    let dir = x.env.eng.data_dir.join("tmp/run").join(s.as_str().unwrap());
+    assert!(dir.is_dir());
+    x.env.ok("run.remove", json!({"session": s})).await;
+    assert!(!dir.exists());
 }

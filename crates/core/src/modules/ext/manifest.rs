@@ -245,6 +245,9 @@ pub struct Results {
     pub format: String,
     #[serde(skip_serializing)]
     pub file: String,
+    /// 重跑其中几个时，名字拼成正则写进哪一栏。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub again: Option<String>,
 }
 
 /// 写出去的是界面要用的部分。
@@ -498,6 +501,9 @@ fn check_run(m: &Manifest, r: &RunKind) -> Result<(), String> {
     }
     if r.results.as_ref().is_some_and(|x| x.format != "dart-json" || !x.file.starts_with("${out}/")) {
         return Err("results: unknown format, or the file is not in ${out}".into());
+    }
+    if let Some(f) = r.results.as_ref().and_then(|x| x.again.as_ref()) {
+        field(f)?;
     }
     for c in &r.controls {
         if let Some(f) = &c.field {

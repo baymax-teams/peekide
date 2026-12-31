@@ -1,0 +1,39 @@
+{"protocolVersion":"0.1.1","runnerVersion":null,"pid":1,"type":"start","time":0}
+{"suite":{"id":0,"platform":"vm","path":"@ROOT@/test/broken_test.dart"},"type":"suite","time":0}
+{"test":{"id":1,"name":"loading @ROOT@/test/broken_test.dart","suiteID":0,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":0}
+{"suite":{"id":2,"platform":"vm","path":"@ROOT@/test/cart_test.dart"},"type":"suite","time":2}
+{"test":{"id":3,"name":"loading @ROOT@/test/cart_test.dart","suiteID":2,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":2}
+{"suite":{"id":4,"platform":"vm","path":"@ROOT@/test/extra_test.dart"},"type":"suite","time":2}
+{"test":{"id":5,"name":"loading @ROOT@/test/extra_test.dart","suiteID":4,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":2}
+{"suite":{"id":6,"platform":"vm","path":"@ROOT@/test/widget_test.dart"},"type":"suite","time":3}
+{"test":{"id":7,"name":"loading @ROOT@/test/widget_test.dart","suiteID":6,"groupIDs":[],"metadata":{"skip":false,"skipReason":null},"line":null,"column":null,"url":null},"type":"testStart","time":3}
+{"count":4,"time":3,"type":"allSuites"}
+{"testID":1,"error":"Failed to load \"@ROOT@/test/broken_test.dart\":\nCompilation failed for testPath=@ROOT@/test/broken_test.dart: test/broken_test.dart:2:35: Error: Method not found: 'nothing'.\nvoid main() { test('never', () => nothing()); }\n                                  ^^^^^^^\n.","stackTrace":"","isFailure":false,"type":"error","time":11467}
+{"testID":1,"result":"error","skipped":false,"hidden":false,"type":"testDone","time":11468}
+{"testID":1,"error":"Error: The Dart compiler exited unexpectedly.","stackTrace":"package:flutter_tools/src/base/common.dart 36:3  throwToolExit\npackage:flutter_tools/src/compile.dart 1029:11   DefaultResidentCompiler._compile.<fn>\ndart:async/future_impl.dart 961:45               Future._propagateToListeners.handleValueCallback\n","isFailure":false,"type":"error","time":11483}
+{"testID":3,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":12842}
+{"group":{"id":8,"suiteID":2,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":4,"line":null,"column":null,"url":null},"type":"group","time":12844}
+{"group":{"id":9,"suiteID":2,"parentID":8,"name":"cart","metadata":{"skip":false,"skipReason":null},"testCount":4,"line":6,"column":3,"url":"file:///@URL@/test/cart_test.dart"},"type":"group","time":12844}
+{"test":{"id":10,"name":"cart adds one item","suiteID":2,"groupIDs":[8,9],"metadata":{"skip":false,"skipReason":null},"line":7,"column":5,"url":"file:///@URL@/test/cart_test.dart"},"type":"testStart","time":12844}
+{"testID":10,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":12857}
+{"test":{"id":11,"name":"cart adds \"two\" 100% items","suiteID":2,"groupIDs":[8,9],"metadata":{"skip":false,"skipReason":null},"line":8,"column":5,"url":"file:///@URL@/test/cart_test.dart"},"type":"testStart","time":12858}
+{"testID":5,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":12860}
+{"group":{"id":12,"suiteID":4,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":2,"line":null,"column":null,"url":null},"type":"group","time":12861}
+{"test":{"id":13,"name":"throws","suiteID":4,"groupIDs":[12],"metadata":{"skip":false,"skipReason":null},"line":4,"column":3,"url":"file:///@URL@/test/extra_test.dart"},"type":"testStart","time":12861}
+{"testID":11,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":12862}
+{"test":{"id":14,"name":"cart is wrong","suiteID":2,"groupIDs":[8,9],"metadata":{"skip":false,"skipReason":null},"line":9,"column":5,"url":"file:///@URL@/test/cart_test.dart"},"type":"testStart","time":12862}
+{"testID":14,"error":"Expected: <3>\n  Actual: <2>\n","stackTrace":"package:matcher                                     expect\npackage:flutter_test/src/widget_tester.dart 473:18  expect\ntest\\cart_test.dart 10:7                            main.<fn>.<fn>\n","isFailure":true,"type":"error","time":12874}
+{"testID":14,"result":"failure","skipped":false,"hidden":false,"type":"testDone","time":12874}
+{"test":{"id":15,"name":"cart later","suiteID":2,"groupIDs":[8,9],"metadata":{"skip":true,"skipReason":"not yet"},"line":12,"column":5,"url":"file:///@URL@/test/cart_test.dart"},"type":"testStart","time":12875}
+{"testID":15,"messageType":"skip","message":"Skip: not yet","type":"print","time":12875}
+{"testID":15,"result":"success","skipped":true,"hidden":false,"type":"testDone","time":12875}
+{"testID":13,"error":"Bad state: no stock","stackTrace":"test\\extra_test.dart 4:24  main.<fn>\n","isFailure":false,"type":"error","time":12879}
+{"testID":13,"result":"error","skipped":false,"hidden":false,"type":"testDone","time":12879}
+{"test":{"id":16,"name":"prints","suiteID":4,"groupIDs":[12],"metadata":{"skip":false,"skipReason":null},"line":5,"column":3,"url":"file:///@URL@/test/extra_test.dart"},"type":"testStart","time":12880}
+{"testID":16,"messageType":"print","message":"hello 你好","type":"print","time":12883}
+{"testID":16,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":12884}
+{"testID":7,"result":"success","skipped":false,"hidden":true,"type":"testDone","time":19983}
+{"group":{"id":17,"suiteID":6,"parentID":null,"name":"","metadata":{"skip":false,"skipReason":null},"testCount":1,"line":null,"column":null,"url":null},"type":"group","time":19984}
+{"test":{"id":18,"name":"Counter increments smoke test","suiteID":6,"groupIDs":[17],"metadata":{"skip":false,"skipReason":null},"line":174,"column":5,"url":"package:flutter_test/src/widget_tester.dart","root_line":14,"root_column":3,"root_url":"file:///@URL@/test/widget_test.dart"},"type":"testStart","time":19984}
+{"testID":18,"result":"success","skipped":false,"hidden":false,"type":"testDone","time":20425}
+{"success":false,"type":"done","time":20451}

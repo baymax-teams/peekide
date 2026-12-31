@@ -270,7 +270,10 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
             let mut l = list.0.lock();
             // 新的接替旧的位置，列表不会越来越长。
             match l.iter().position(|x| x.project == p.id && x.config.id == s.config.id && x.ended()) {
-                Some(i) => l[i] = s.clone(),
+                Some(i) => {
+                    let _ = std::fs::remove_dir_all(scratch(eng, &l[i].id));
+                    l[i] = s.clone();
+                }
                 None => l.push(s.clone()),
             }
         }
@@ -661,7 +664,7 @@ fn leave(s: &Session, p: Arc<Proc>, grace: Duration, listening: bool) {
 }
 
 /// 这次运行专用的目录，例如放测试结果。
-fn scratch(eng: &Engine, id: &str) -> PathBuf {
+pub(super) fn scratch(eng: &Engine, id: &str) -> PathBuf {
     eng.data_dir.join("tmp").join("run").join(id)
 }
 
@@ -734,6 +737,7 @@ pub fn remove(eng: &Engine, id: &str) {
         !gone
     });
     if let Some(p) = project {
+        let _ = std::fs::remove_dir_all(scratch(eng, id));
         emit(eng, &p);
     }
 }

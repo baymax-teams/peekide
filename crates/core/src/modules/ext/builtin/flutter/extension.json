@@ -101,7 +101,7 @@
         { "all": "toolArgs" },
         { "if": "path", "add": ["${path}"] }
       ],
-      "results": { "format": "dart-json", "file": "${out}/tests.json" }
+      "results": { "format": "dart-json", "file": "${out}/tests.json", "again": "test" }
     }
   ],
 

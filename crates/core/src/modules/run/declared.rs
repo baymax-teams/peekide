@@ -182,6 +182,11 @@ pub fn ready(c: &Config) -> Option<&'static str> {
 pub fn farewell(c: &Config) -> Option<&'static str> {
     of(c)?.1.stop.send.as_deref()
 }
+/// 测试结果写在哪里。`out` 与拼命令时的是同一个目录。
+pub fn results(c: &Config, out: &Path) -> Option<PathBuf> {
+    let f = &of(c)?.1.results.as_ref()?.file;
+    f.strip_prefix("${out}/").map(|f| f.split('/').fold(out.to_path_buf(), |d, n| d.join(n)))
+}
 /// 这项配置运行时有哪些按钮。
 pub fn controls(c: &Config) -> Vec<&'static Control> {
     let Some((_, r, fields)) = of(c) else { return vec![] };
