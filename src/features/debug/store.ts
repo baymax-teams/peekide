@@ -45,11 +45,20 @@ const fail = (title: string) => (e: unknown) => void (quiet(e) || notifyError(ti
 
 // ── 断点 ──
 
+let reading = 0;
+/** 监视改过几次（存好也算一次），以及还有几次没存好。 */
+let watchEdits = 0;
+let savingWatches = 0;
 async function loadPoints() {
   const project = useProject.getState().project?.id;
   if (!project) return;
+  const [turn, edits] = [++reading, watchEdits];
   const r = await rpc('debug.points', { project }).catch(() => null);
-  if (r && useProject.getState().project?.id === project) useDebug.setState(r);
+  // 先发的后到，用后发的。
+  if (!r || turn !== reading || useProject.getState().project?.id !== project) return;
+  const { watches, ...points } = r;
+  // 读的时候监视又改过，回答里的是旧的，不能盖回来。
+  useDebug.setState(edits === watchEdits && !savingWatches ? { ...points, watches } : points);
 }
 
 const LANGUAGES: [RegExp, DebugLanguage][] = [
@@ -86,8 +95,10 @@ export function saveBreakpoint(b: BreakpointState) {
 export const removePoints = (ids: string[]) => change(rpc('debug.removeBreakpoints', { project: currentProject().id, ids })).catch(fail(tr('Cannot Remove the Breakpoint', '无法删除断点')));
 export const setMuted = (muted: boolean) => change(rpc('debug.setMuted', { project: currentProject().id, muted })).catch(fail(tr('Breakpoints', '断点')));
 export function setWatches(watches: string[]) {
+  watchEdits++;
+  savingWatches++;
   useDebug.setState((s) => ({ watches, version: s.version + 1 }));
-  void rpc('debug.setWatches', { project: currentProject().id, watches }).catch(() => {});
+  void rpc('debug.setWatches', { project: currentProject().id, watches }).catch(() => {}).finally(() => (watchEdits++, savingWatches--));
 }
 
 export const describeBreakpoint = (b: BreakpointState) => `${b.file.path.split('/').pop()}:${b.line + 1}`;

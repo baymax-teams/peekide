@@ -9,6 +9,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Linux and macOS: saving a file that belongs to another user no longer makes it yours, and permissions inherited from the folder above are kept
 - Fixed: with Git 2.47 or later, a commit could stay at “Committing…” for minutes although it was already done, and the push after it did not start, because PeekIDE waited for Git to tidy up the repository. That now happens in the background. A “Commit and Push” made while another push is still running is no longer dropped, it is pushed next
 - Fixed: in Settings, the pages AI Access, Code Intelligence and SDK could not be scrolled when the window was too low for them, so the end was out of reach
+- Fixed: an expression just added to the watches could disappear while debugging
 
 ---
 
@@ -17,6 +18,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Linux 和 macOS：保存别的用户的文件，不再变成自己的；从上级目录继承来的授权也不会丢
 - 修复：用 Git 2.47 或更新的版本时，提交早已完成，却可能几分钟一直显示“正在提交…”，后面的推送也不开始，因为在等 Git 整理仓库。现在整理放到后台进行。上一次推送还没完时又点“提交并推送”，这一次不会再丢掉，会接着推送
 - 修复：设置里的“AI 接入”“代码理解”“SDK”三页，窗口放不下时不能滚动，看不到后面的内容
+- 修复：调试时刚加的监视可能会自己消失
 
 ## 0.7.3
 
