@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { RpcError, toRpcError } from '@/api/client';
 import { translateError } from '@/api/errorText';
-import { host } from '@/host';
+import { host, hostLink } from '@/host';
 import { tr } from '@/i18n';
 import type { DialogProps } from '@/state/dialogs';
-import { Dialog, FileIcon, Icon, IconButton, Spinner, TextField } from '@/ui';
+import { Button, Dialog, FileIcon, Icon, IconButton, Spinner, TextField } from '@/ui';
 import { VirtualList, selectedRows, type RowSelection } from '@/ui/list';
 import { baseName, displayPath, joinPath, splitPath, writtenPath } from './paths';
 import './hostPicker.css';
@@ -69,6 +69,17 @@ export function HostPicker({ close, title, message, mode, defaultPath, extension
   };
   useEffect(() => void go(mode === 'save' && defaultPath ? splitPath(defaultPath).parent : (defaultPath ?? ''), true), []);
 
+  const { grant, places } = hostLink();
+  /** 刚放开的只有一个时直接进去，多半就是要打开它。 */
+  const more = async () => {
+    try {
+      const l = await grant!();
+      if (l.length) await go(l.length === 1 ? l[0] : '');
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const rows = (folder?.entries ?? []).filter((e) => e.directory || (mode !== 'directory' && (!extensions?.length || extensions.some((x) => e.name.toLowerCase().endsWith(`.${x.toLowerCase()}`)))));
   const chosen = selection ? rows[selectedRows(selection)[0]] : undefined;
   /** 输入了路径又没按回车：以输入的为准，能不能用由后端判断。 */
@@ -93,7 +104,8 @@ export function HostPicker({ close, title, message, mode, defaultPath, extension
         {message && <div className="hostpick-message">{message}</div>}
         <div className="hostpick-bar">
           <IconButton icon="up" text={tr('Parent Folder', '上级目录')} disabled={!folder || folder.parent === null} onClick={() => void go(folder!.parent!)} />
-          <TextField value={typed} onChange={(v) => ((edited.current = true), setTyped(v))} mono placeholder={tr('Workspaces', '工作区')} aria-label={tr('Folder', '目录')} error={error || undefined} onEnter={() => void enter()} data-no-autofocus style={{ flex: 1 }} />
+          <TextField value={typed} onChange={(v) => ((edited.current = true), setTyped(v))} mono placeholder={places ?? (grant ? tr('Authorized folders', '已授权的目录') : tr('Workspaces', '工作区'))} aria-label={tr('Folder', '目录')} error={error || undefined} onEnter={() => void enter()} data-no-autofocus style={{ flex: 1 }} />
+          {grant && <Button onClick={() => void more()}>{tr('Authorize a Folder…', '授权目录…')}</Button>}
         </div>
         {!folder ? <div className="hostpick-list hostpick-wait"><Spinner /></div> : (
           <VirtualList<Entry>
@@ -110,7 +122,7 @@ export function HostPicker({ close, title, message, mode, defaultPath, extension
             onActivate={(i) => (rows[i].directory ? void go(rows[i].path) : mode === 'file' && close(rows[i].path))}
             speedSearchText={(i) => rows[i].name}
             ariaLabel={title}
-            empty={tr('Nothing here', '这里是空的')}
+            empty={grant && !folder.path ? tr('No folder has been authorized yet', '还没有授权的目录') : tr('Nothing here', '这里是空的')}
             renderRow={(e) => e && (
               <div className="vl-content hostpick-row">
                 {e.directory ? <Icon name="folder" /> : <FileIcon path={e.name} />}

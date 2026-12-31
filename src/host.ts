@@ -52,6 +52,10 @@ export interface HostLink {
   onOpen?(open: (file: HostFile) => void): void;
   /** 页面正在消失，它自己发出的请求会一起取消：最后这几个命令（没存的编辑、写了一半的提交说明）交给那个程序去送，送到为止。 */
   keep?(call: { cmd: string; args: unknown }): void;
+  /** 能去的目录由那个程序授权时：请用户多放开几个。返回新放开的；取消时为空。 */
+  grant?(): Promise<string[]>;
+  /** 选目录时最上层叫什么；省略时是“工作区”。 */
+  places?: string;
   /** 可以收下文字的 AI 对话。 */
   chats?: {
     /** 与这个项目目录有关的，当前的在前，其次是最近的。 */
@@ -63,7 +67,8 @@ export interface HostLink {
 }
 export interface HostFile {
   project: string;
-  path: string;
+  /** 省略时只打开项目。 */
+  path?: string;
   line?: number;
 }
 export const hostLink = (): HostLink => (host && (window as { peekideHost?: HostLink }).peekideHost) || {};

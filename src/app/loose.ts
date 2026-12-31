@@ -157,8 +157,10 @@ const belongs = (path: string) => {
 let turn: Promise<unknown> = Promise.resolve();
 /** 提供页面的程序要求打开的文件：当前项目里有就直接打开，否则先换到它的项目。一个一个来，换项目时可能要问用户。 */
 const openFromHost = (f: HostFile) => (turn = turn.then(async () => {
-  if (!belongs(f.path)) await openProjectPath(f.project, 'this');
-  if (belongs(f.path)) openAt(f);
+  const { path, line } = f;
+  if (path === undefined) return openProjectPath(f.project, 'this');
+  if (!belongs(path)) await openProjectPath(f.project, 'this');
+  if (belongs(path)) openAt({ path, line });
 }).catch(() => {}));
 
 /** 窗口可以打开文件之后调用：取走启动时带来的，以后有新的再取。 */
