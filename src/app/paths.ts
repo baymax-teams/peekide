@@ -36,9 +36,11 @@ export function splitPath(p: string, win = isWindows): { parent: string; name: s
   return { parent: parent === '' ? s[i] : /^[a-z]:$/i.test(parent) ? parent + s[i] : parent, name: s.slice(i + 1) };
 }
 
+/** name 可以是项目里的相对路径；它总用 `/`，在 Windows 上换成反斜杠，免得复制出去的路径两种混用。 */
 export function joinPath(dir: string, name: string, win = isWindows): string {
   if (!dir) return name;
-  return /[\\/]$/.test(dir) ? dir + name : dir + (win ? '\\' : '/') + name;
+  const n = win ? name.replace(/\//g, '\\') : name;
+  return /[\\/]$/.test(dir) ? dir + n : dir + (win ? '\\' : '/') + n;
 }
 
 export const isAbsolute = (p: string, win = isWindows) => (win ? /^([a-z]:[\\/]|[\\/]{2}[^\\/])/i.test(p) : p.startsWith('/'));

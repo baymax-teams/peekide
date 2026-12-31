@@ -28,6 +28,7 @@ describe('paths', () => {
   });
   it('拼接与绝对路径判断', () => {
     expect(joinPath('C:\\', 'a', true)).toBe('C:\\a');
+    expect(joinPath('C:\\a', 'src/b.txt', true)).toBe('C:\\a\\src\\b.txt');
     expect(joinPath('/a', 'b', false)).toBe('/a/b');
     expect(isAbsolute('C:/a', true)).toBe(true);
     expect(isAbsolute('\\\\srv\\share', true)).toBe(true);

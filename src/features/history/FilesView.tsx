@@ -13,7 +13,6 @@ import { ToolWindowActions } from '@/app/toolWindowContext';
 import { hasService } from '@/app/serviceUtil';
 import { without } from '@/host';
 import { tr } from '@/i18n';
-import { isWindows } from '@/platform';
 import { services } from '@/services';
 import { fileKey, useChanges } from '@/state/changes';
 import { activateToolWindow, useLayout } from '@/state/layout';
@@ -167,7 +166,7 @@ const view = (n: FileNode, color?: string, right?: string): NodeView => {
   return { icon, text: [{ text: n.name, main: true, bold: n.kind === 'root', color }, ...(right ? [{ text: `\u00a0\u00a0${right}`, gray: true }] : [])] };
 };
 
-const absolutePath = (n: FileNode) => (n.path ? joinPath(n.root, isWindows ? n.path.replace(/\//g, '\\') : n.path) : n.root);
+const absolutePath = (n: FileNode) => (n.path ? joinPath(n.root, n.path) : n.root);
 const fileOf = (n: FileNode): FileId => ({ root: n.root, path: n.path });
 const real = (n: FileNode) => n.kind !== 'loading' && n.kind !== 'error';
 const itemOf = (n: FileNode) => ({ ...fileOf(n), isDirectory: isDirectory(n) });
