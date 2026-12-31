@@ -64,12 +64,16 @@
           { "if": "device", "add": ["-d", "${device}"] },
           { "if": "mode", "is": ["profile", "release"], "add": ["--${mode}"] },
           { "if": "flavor", "add": ["--flavor", "${flavor}"] },
+          { "if": "device", "is": ["chrome", "edge"], "system": "windows", "add": ["--web-browser-flag=--user-data-dir=${out}/browser"] },
           { "all": "toolArgs" }
         ]
       },
       "program": "flutter",
       "args": ["run", { "set": "tool" }, { "if": "target", "add": ["--target", "${target}"] }],
       "summary": "${target:lib/main.dart}",
+      "prepare": [
+        { "file": "${out}/browser/Local State", "text": "{\"password_manager\":{\"os_password_blank\":false,\"os_password_last_changed\":\"15746918400000000\"}}" }
+      ],
       "ready": "Flutter run key commands",
       "stop": { "send": "q\n" },
       "controls": [

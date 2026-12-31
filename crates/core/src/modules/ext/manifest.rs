@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const FORMAT: u32 = 1;
+const SYSTEM: &str = if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" };
 /// 认得的能力与版本。
 const PARTS: [(&str, u32); 6] = [("files", 1), ("projects", 1), ("sdks", 1), ("programs", 1), ("runs", 1), ("tests", 1)];
 /// 配置里公共的、以及由主程序给出的名字，扩展的字段不能重名：否则能借“启动前任务”之类塞进别的命令。
@@ -34,10 +35,9 @@ pub enum BySystem {
 }
 impl BySystem {
     pub fn here(&self) -> &str {
-        let system = if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" };
         match self {
             Self::Same(s) => s,
-            Self::By(m) => m.get(system).or_else(|| m.get("default")).map_or("", String::as_str),
+            Self::By(m) => m.get(SYSTEM).or_else(|| m.get("default")).map_or("", String::as_str),
         }
     }
     fn all(&self) -> Vec<&str> {
@@ -191,12 +191,21 @@ pub enum Arg {
         field: String,
         #[serde(default)]
         is: Vec<String>,
+        /// 只在这个系统上：windows、macos、linux。
+        #[serde(default)]
+        system: Option<String>,
         add: Vec<String>,
     },
     /// 展开一栏参数。
     All { all: String },
     /// 展开 `sets` 里的一段。
     Set { set: String },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Prepare {
+    pub file: String,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -268,6 +277,9 @@ pub struct RunKind {
     pub program: String,
     #[serde(skip_serializing)]
     pub args: Vec<Arg>,
+    /// 启动前写好的文件，只能在 `${out}` 里。
+    #[serde(default, skip_serializing)]
+    pub prepare: Vec<Prepare>,
     #[serde(default)]
     pub summary: Option<String>,
     /// 输出里出现这句话就算就绪，按钮从这时起能点。
@@ -487,8 +499,11 @@ fn check_run(m: &Manifest, r: &RunKind) -> Result<(), String> {
     for (i, a) in r.sets.values().map(|v| (true, v)).chain([(false, &r.args)]).flat_map(|(i, v)| v.iter().map(move |a| (i, a))) {
         match a {
             Arg::Plain(s) => text(s)?,
-            Arg::If { field: f, add, .. } => {
+            Arg::If { field: f, system, add, .. } => {
                 field(f)?;
+                if system.as_deref().is_some_and(|s| !["windows", "macos", "linux"].contains(&s)) {
+                    return Err("unknown system".into());
+                }
                 add.iter().try_for_each(|s| text(s))?;
             }
             Arg::All { all } => field(all)?,
@@ -498,6 +513,9 @@ fn check_run(m: &Manifest, r: &RunKind) -> Result<(), String> {
     }
     for s in r.summary.iter().chain(r.results.iter().map(|x| &x.file)) {
         text(s)?;
+    }
+    if let Some(p) = r.prepare.iter().find(|p| !p.file.strip_prefix("${out}/").is_some_and(inside)) {
+        return Err(format!("prepare: “{}” is not in ${{out}}", p.file));
     }
     if r.results.as_ref().is_some_and(|x| x.format != "dart-json" || !x.file.starts_with("${out}/")) {
         return Err("results: unknown format, or the file is not in ${out}".into());
@@ -543,8 +561,8 @@ impl RunKind {
         for a in args {
             match a {
                 Arg::Plain(s) => out.push(self.fill(s, fields, given)),
-                Arg::If { field, is, add } => {
-                    if self.holds(field, is, fields) {
+                Arg::If { field, is, system, add } => {
+                    if system.as_deref().is_none_or(|s| s == SYSTEM) && self.holds(field, is, fields) {
                         out.extend(add.iter().map(|s| self.fill(s, fields, given)));
                     }
                 }
@@ -630,7 +648,10 @@ mod tests {
 
     #[test]
     fn a_manifest_cannot_reach_beyond_what_it_declares() {
-        let bad: [(&str, Box<dyn FnOnce(&mut Value)>); 12] = [
+        type Change = Box<dyn FnOnce(&mut Value)>;
+        let bad: [(&str, Change); 14] = [
+            ("not in", Box::new(|v| v["runs"][0]["prepare"] = json!([{"file": "/etc/x", "text": ""}]))),
+            ("not in", Box::new(|v| v["runs"][0]["prepare"] = json!([{"file": "${out}/../x", "text": ""}]))),
             ("not a field", Box::new(|v| v["tests"][0]["whole"]["fields"] = json!({"before": "x"}))),
             ("not a field", Box::new(|v| v["runs"][0]["gutter"] = json!([{"files": ["*"], "line": "x", "fields": {"env": "${file}"}}]))),
             ("taken", Box::new(|v| v["runs"][0]["fields"][0]["key"] = "before".into())),

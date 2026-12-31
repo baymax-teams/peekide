@@ -301,6 +301,14 @@ async fn runs_follow_the_manifest() {
     assert!(x.text(&s).await.contains(r#"["run","-d","windows","--release"]"#));
     x.env.ok("run.stop", json!({"session": s, "force": true})).await;
     x.exited(&s).await;
+    // Windows 上用浏览器时，给它一个写好了 Local State 的新目录：全新的目录会让浏览器用空密码试登录一次 Windows。
+    let s = x.start(&json!({"name": "c", "type": "flutter", "cwd": "apps/shop", "device": "chrome", "sdk": home})).await.unwrap();
+    x.phase(&s, "ready").await;
+    let own = x.env.eng.data_dir.join("tmp/run").join(s.as_str().unwrap()).join("browser");
+    assert!(std::fs::read_to_string(own.join("Local State")).unwrap().contains("os_password_last_changed"));
+    assert_eq!(x.text(&s).await.contains("--web-browser-flag=--user-data-dir="), cfg!(windows));
+    x.env.ok("run.stop", json!({"session": s})).await;
+    x.exited(&s).await;
     // 另一个工程没有选过。
     let e = x.start(&json!({"name": "d", "type": "flutter", "cwd": "apps/desk", "sdk": home})).await.unwrap_err();
     assert_eq!(e.code, "choiceNeeded");

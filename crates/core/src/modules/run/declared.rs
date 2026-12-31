@@ -117,6 +117,11 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config, out: &Path) -> Result<Co
     ctx.chosen = required(c, asked(ctx.project, c, r, fields)?)?;
     filled.extend(ctx.chosen.iter().map(|x| (x.field.clone(), json!(x.value))));
     std::fs::create_dir_all(out)?;
+    for f in &r.prepare {
+        let to = inside(out, &f.file);
+        std::fs::create_dir_all(to.parent().unwrap_or(out))?;
+        std::fs::write(to, &f.text)?;
+    }
     let text = |p: &Path| p.to_string_lossy().into_owned();
     let given = BTreeMap::from([("out", text(out)), ("cwd", text(&ctx.cwd)), ("sdkHome", ctx.sdk_home.as_deref().map(text).unwrap_or_default()), ("app", "PeekIDE".to_string())]);
     let args = r.arguments(&filled, &given).into_iter().map(OsString::from).collect();
@@ -184,8 +189,11 @@ pub fn farewell(c: &Config) -> Option<&'static str> {
 }
 /// 测试结果写在哪里。`out` 与拼命令时的是同一个目录。
 pub fn results(c: &Config, out: &Path) -> Option<PathBuf> {
-    let f = &of(c)?.1.results.as_ref()?.file;
-    f.strip_prefix("${out}/").map(|f| f.split('/').fold(out.to_path_buf(), |d, n| d.join(n)))
+    Some(inside(out, &of(c)?.1.results.as_ref()?.file))
+}
+/// `${out}/a/b` → 实际位置。清单检查过，都以 `${out}/` 开头。
+fn inside(out: &Path, file: &str) -> PathBuf {
+    file.trim_start_matches("${out}/").split('/').fold(out.to_path_buf(), |d, n| d.join(n))
 }
 /// 这项配置运行时有哪些按钮。
 pub fn controls(c: &Config) -> Vec<&'static Control> {

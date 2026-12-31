@@ -212,6 +212,8 @@ fn explain(e: &RpcError) -> String {
         "untrustedRun" => "This configuration came with the project and the user has not approved it yet. Ask the user to run it once in PeekIDE.".into(),
         "portBusy" => format!("Port {} is already in use by {}.", d["port"], d["owner"]["program"].as_str().unwrap_or("another program")),
         "dependenciesMissing" => format!("Dependencies are not installed. Run `{}` in {} first.", d["command"].as_str().unwrap_or(""), d["path"].as_str().unwrap_or("")),
+        "untrustedSdk" => format!("The SDK at {} is not registered on this computer and the user has not approved it yet. Ask the user to run the configuration once in PeekIDE.", d["path"].as_str().unwrap_or("")),
+        "choiceNeeded" => format!("“{}” has not been chosen for this configuration. Ask the user to run it once in PeekIDE and choose, or set the field “{0}” in the configuration.", d["field"].as_str().unwrap_or("")),
         _ => e.message.clone(),
     }
 }
@@ -226,7 +228,7 @@ fn tools() -> Value {
         tool("start", "Start a run configuration, or restart it when it is already running. Waits until it is ready or has exited, then returns its state and the latest output.", json!({"project": project, "name": name, "debug": {"type": "boolean", "description": "Start with the debugger attached (Java, Node.js, Python, Go and Rust)."}, "wait_seconds": {"type": "integer", "minimum": 0, "maximum": 120, "description": "How long to wait for it to become ready or to exit. Default 20."}}), &["name"], false),
         tool("stop", "Stop a running configuration.", json!({"project": project, "name": name}), &["name"], false),
         tool("read_output", "Read the console output of a configuration's latest run.", json!({"project": project, "name": name, "lines": {"type": "integer", "description": "Number of lines from the end. Default 200."}, "contains": {"type": "string", "description": "Only lines containing this text, ignoring case."}}), &["name"], true),
-        tool("test_results", "Results of the tests run by a Maven or Gradle configuration, with failure messages.", json!({"project": project, "name": name}), &["name"], true),
+        tool("test_results", "Results of the tests run by a configuration that reports them, such as Maven or Gradle, with failure messages.", json!({"project": project, "name": name}), &["name"], true),
         tool("list_changes", "List files with uncommitted changes.", json!({"project": project}), &[], true),
         tool("diff", "Unified diff of uncommitted changes compared with the last commit.", json!({"project": project, "path": {"type": "string", "description": "Limit to this file or directory, relative to the repository."}}), &[], true),
         tool("open", "Bring PeekIDE to the front and show the user something: the changes to review, or a file at a line. A project that is not open yet is opened when its absolute path is given.", json!({"project": {"type": "string", "description": "Project name, or its absolute path. May be omitted when only one project is open."}, "path": {"type": "string", "description": "A file, relative to the project or absolute. Omit to show all changes."}, "line": {"type": "integer", "minimum": 1}, "changes": {"type": "boolean", "description": "Show the changes in the file rather than the file itself. Default false."}}), &[], false),
