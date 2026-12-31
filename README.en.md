@@ -12,11 +12,16 @@ That one peek still has to tell you what matters: what changed, whether the serv
 
 You don't need to launch a whole memory-hungry IDE for that. You need its Git window, its Run window and a light editor.
 
-**That's PeekIDE.** The commit graph, line-by-line blame, side-by-side diffs, three-way merge, changelists and interactive rebase you already know, together with run configurations, a debugger for Java, Node.js, Python, Go and Rust, a terminal and search. Let AI write the code. Keep the history in your own hands.
+**That's PeekIDE.** Start a round before the AI gets to work, and everything it changes is listed for you. You also get the commit graph, line-by-line blame, side-by-side diffs, three-way merge, changelists and interactive rebase you already know, together with run configurations, a debugger for Java, Node.js, Python, Go and Rust, a terminal and search. Let AI write the code. Keep the history in your own hands.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/main-en-dark.png">
   <img src="docs/images/main-en-light.png" alt="PeekIDE main window: changes, blame annotations and the commit graph">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/review-en-dark.png">
+  <img src="docs/images/review-en-light.png" alt="AI Review: the files changed in this round, comments for the AI and its answer">
 </picture>
 
 <picture>
@@ -26,36 +31,54 @@ You don't need to launch a whole memory-hungry IDE for that. You need its Git wi
 
 ## Features
 
+### See what the AI changed
+
+- **Round by round**: start a round before you let the AI work, then see everything it changed since, committed or not. Your index, branches and history are left alone
+- **Comment and hand it back**: right-click a line in the editor or in a diff, write what you think, and copy all comments for the AI in one go. Connected through MCP, the AI can pick them up itself and note what it did about each one
+- **An MCP server for AI clients**: Claude Code, Codex and others can start your saved configurations, read output and test results, look at changes, search the code, or open a file for you. Local only and off by default. It cannot write files, and it only starts configurations you have approved
+- **Jump in from AI tools**: add PeekIDE to the “Open in” menu of Codex; `peekide --review` goes straight to your uncommitted changes
+
 ### Git
 
 - **Audit history**: commit graph with filters by branch, author, date, path and text; file, directory and selection history; Annotate with Git Blame; browse the repository at any revision
-- **Review changes**: side-by-side and unified diffs with word-level highlighting; compare branches, revisions and local files
+- **Review changes**: side-by-side and unified diffs with word-level highlighting, editable as you read; compare branches, revisions and local files
 - **Commit precisely**: changelists or the staging area; commit selected chunks and lines; amend, fixup and squash; pre-commit checks; GPG signing
 - **Rewrite history**: interactive rebase, reword, squash, drop, cherry-pick, revert, reset and undo commit
 - **Resolve conflicts**: three-way merge that can apply non-conflicting changes for you
-- **Branches and remotes**: branch popup with favorites, compare, cleanup, worktrees, tags; fetch, pull, push and Update Project across several repositories
+- **Branches and remotes**: branch popup with favorites, compare, merge, rebase and cleanup; worktrees, tags and submodules; fetch, pull, push and Update Project across several repositories. Before a force push, you see which commits will disappear from the remote
 - **Set work aside**: shelf, stash, and patch export and import
-- **At home on every system**: a calm interface that follows the Apple design guidelines on Windows, macOS and Linux alike; light and dark themes; English and Simplified Chinese
+- **Commands in plain sight**: the console lists the Git commands run for you and how they went
 
 ### Run and debug
 
-- **Run configurations**: Java main classes, JARs, Maven, Gradle, npm, Node.js, Python, Go, Cargo, shell commands, and compounds that start several at once. Found automatically, imported from `.idea`, `.vscode` or `.claude`, or started from the icon beside `main`
-- **Debugger** for Java, Node.js (JavaScript and TypeScript), Python, Go and Rust: conditional, logging and exception breakpoints; stepping, call stacks, variables, watches and evaluate; data frames, arrays and lists of records open as tables; npm scripts and child processes; attach to a running program; hot swap for Java
-- **Console**: links from stack traces to source, folded framework frames, port readiness, test results, thread dumps, and finding out what is using a port
-- **Maven**: lifecycle phases, profiles, skip tests, offline mode and the dependency tree
+- **Run configurations**: Java main classes, JARs, Maven, Gradle, npm (also yarn, pnpm and bun), Node.js, Python, Go, Cargo, shell commands, and compounds that start several at once. Found automatically, imported from `.idea`, `.vscode` or `.claude`, or started from the icon beside `main` or a test
+- **Debugger** for Java, Node.js (JavaScript and TypeScript), Python, Go and Rust: conditional, logging and exception breakpoints; stepping, call stacks, variables, watches and evaluate; npm scripts and child processes. Hot swap for Java, and attach to a running program in every language except Rust
+- **Data as tables**: while debugging Python or JavaScript, open data frames, arrays and lists of records as tables
+- **Console**: links from stack traces to source, folded framework frames, port readiness, Maven and Gradle test results, thread dumps, and finding out what is using a port
+- **Maven**: lifecycle phases, profiles, skip tests, offline mode, updating dependencies and the dependency tree
 - **SDKs**: finds the JDKs, Maven, Gradle, Node.js, Python, Go and Rust you have installed, and lets each project choose its versions
 
 ### Edit and find
 
-- **Light editor**: syntax highlighting, folding, outline, Markdown preview, a file tree with file operations, and local history
-- **Search**: text across files with replace, files by name
-- **Code intelligence**: go to the right definition and complete members by following types in your source files. For full precision, turn on a language server for Java, TypeScript, Python, Go or Rust; they are off by default, installed only when you ask, and stop when idle
+- **Light editor**: syntax highlighting, folding, outline, Markdown preview, auto-save, and a file tree with file operations
+- **Local history**: uncommitted versions are kept for 10 days, so a bad edit or a deleted file can be brought back
+- **Search**: text across files with replace; files, classes and methods by name
+- **Code intelligence**: go to the right definition, find usages and complete members by following types in your source files. For full precision, turn on a language server for Java, TypeScript, Python, Go or Rust; they are off by default, installed only when you ask, and stop when idle
 - **Terminal and HTTP requests**: a built-in terminal; send requests straight from `.http` files, with environments
-- **Arrange it your way**: dock tool windows, let them hide or float, or give Find, Run, Terminal, Git and Maven a window of their own on another screen
-- **AI review**: start a round before you let the AI work, then see everything it changed since, committed or not. Leave comments on lines and hand them back in one go
+
+### Feels like home
+
 - **Bring your projects along**: pick a project you have opened in IDEA, PyCharm, GoLand, WebStorm and others, and it opens with its SDKs, Maven settings and run configurations
+- **Several projects at once**: in windows of their own, or as tabs in one window. Programs keep running while you are elsewhere, and your files, cursor positions and terminals are there when you return
+- **Arrange it your way**: dock tool windows, let them hide or float, or give Find, Run, Terminal, Git and Maven a window of their own on another screen
 - **Opens from anywhere**: pick PeekIDE under “Open with”, run `peekide file:line`, or follow a `peekide://` link. A single file opens in a small window, and one click opens its project
-- **For AI clients**: an optional local MCP server lets Claude Code and others start your saved configurations, read their output, see changes, pick up your review comments and search. Off by default
+- **At home on every system**: a calm interface that follows the Apple design guidelines on Windows, macOS and Linux alike; light and dark themes; English and Simplified Chinese; a keymap you can change
+
+### Small, and careful
+
+- **Small**: the Windows and macOS installers are under 20 MB. Debuggers and language servers are not bundled; you are asked before one is downloaded
+- **No data collection**: no account, no telemetry. Your code stays on your computer
+- **Asks before it runs anything**: if a repository from someone else brings settings or hooks that would execute commands, you decide whether to trust it first. A run configuration that came with a project is shown to you before its first run
 
 ## Download
 
@@ -95,7 +118,7 @@ Built with Tauri 2, Rust, React and TypeScript.
 
 ## Status
 
-This is an early release (0.7.2). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Bug reports are welcome in [Issues](https://github.com/baymax-teams/peekide/issues).
+This is an early release (0.7.2). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Rust cannot be debugged on Windows for ARM yet. Bug reports are welcome in [Issues](https://github.com/baymax-teams/peekide/issues).
 
 ## License
 

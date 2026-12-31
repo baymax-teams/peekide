@@ -146,6 +146,8 @@ if (!only || only === 'review') {
     if (await page.locator('.tw-header').count()) await action('toolWindow.hideAll');
     await page.locator('.tw-header').first().waitFor({ state: 'hidden' });
     await page.evaluate(async () => (await import('/src/features/review/store.ts')).showReview());
+    // 差异里的“共几个文件”以打开那一刻的列表为准，先等它读完。
+    await page.locator('.review-sum').getByText(zh ? '6 个文件' : '6 files').waitFor();
     await page.locator('.review').getByText('EvaluateDialog.tsx', { exact: true }).dblclick();
     await page.locator('[data-editor-active] .cm-line').first().waitFor();
     await page.waitForTimeout(1500);
