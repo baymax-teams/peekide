@@ -207,7 +207,11 @@ async fn a_real_app_is_debugged() {
     assert!(made.success());
     std::fs::write(d.dir.join("app/lib/main.dart"), MAIN).unwrap();
     std::fs::write(d.dir.join("app/test/widget_test.dart"), TEST).unwrap();
-    let config = json!({"name": "app", "type": "flutter", "cwd": "app", "device": device});
+    // 手机、模拟器的编号是一长串，按平台找。
+    let blank = json!({"name": "app", "type": "flutter", "cwd": "app"});
+    let list = d.env.ok("run.choices", json!({"project": d.id, "config": blank, "field": "device"})).await;
+    let found = list.as_array().unwrap().iter().find(|x| x["value"] == device.as_str() || x["note"].as_str().is_some_and(|n| n.starts_with(&device))).unwrap_or_else(|| panic!("no {device}: {list}"));
+    let config = json!({"name": "app", "type": "flutter", "cwd": "app", "device": found["value"]});
 
     let first = d.point(FILE, "sum", json!({})).await;
     let began = Instant::now();
