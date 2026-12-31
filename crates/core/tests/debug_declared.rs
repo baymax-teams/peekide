@@ -166,7 +166,9 @@ async fn an_adapter_is_attached_to_an_ordinary_run() {
     assert_eq!(a.reason, json!({"kind": "exception", "class": "StateError", "message": "Bad state: x (1)", "caught": false}));
 
     // 停着时重新启动应用：那一次作废，新的线程上断点照样管用。
-    assert_eq!(a.eval("restart").await, "ok");
+    // 回答和重新启动谁先到不一定，后者先到时回答就作废了。
+    let r = a.eval("restart").await;
+    assert!(r == "ok" || r.starts_with("resumed"), "{r}");
     let a = d.stopped(a.seq).await;
     assert_eq!(a.reason["id"], p10.as_str());
     a.resume().await;
