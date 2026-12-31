@@ -362,6 +362,7 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
             }
             shell_command(ctx, command, shell.as_deref())
         }
+        Target::Declared { kind, .. } => Err(RpcError::new("unknownRunType", format!("This version of PeekIDE does not know the type “{kind}”")).with(json!({"type": kind}))),
     }
 }
 

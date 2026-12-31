@@ -1,0 +1,115 @@
+{
+  "format": 1,
+  "id": "peekide.flutter",
+  "version": "0.1.0",
+  "name": "Flutter",
+  "description": { "en": "Run, hot reload and test Flutter apps.", "zh": "运行、热重载和测试 Flutter 应用。" },
+  "author": "PeekIDE",
+  "license": "Apache-2.0",
+
+  "parts": { "files": 1, "projects": 1, "sdks": 1, "programs": 1, "runs": 1, "tests": 1 },
+  "needs": ["projects", "sdks", "programs", "runs"],
+
+  "files": [{ "id": "dart", "name": "Dart", "match": ["*.dart"], "icon": "icons/dart.svg" }],
+
+  "projects": [
+    {
+      "id": "flutter", "name": "Flutter", "icon": "icons/flutter.svg", "file": "pubspec.yaml",
+      "contains": "(?m)^\\s+sdk:\\s*['\"]?flutter['\"]?\\s*(#.*)?$",
+      "title": "(?m)^name:\\s*['\"]?([\\w.-]+)"
+    }
+  ],
+
+  "sdks": [
+    {
+      "id": "flutter", "name": "Flutter", "icon": "icons/flutter.svg",
+      "proof": [{ "windows": "bin/flutter.bat", "default": "bin/flutter" }, "packages/flutter_tools"],
+      "version": [{ "file": "bin/cache/flutter.version.json", "json": "frameworkVersion" }, { "file": "version" }],
+      "note": { "file": "bin/cache/flutter.version.json", "json": "channel" },
+      "path": ["bin"],
+      "find": {
+        "onPath": ["flutter"],
+        "env": ["FLUTTER_ROOT"],
+        "dirs": ["~/flutter", "~/development/flutter", "~/fvm/versions/*", "~/fvm/default", "${env:FVM_CACHE_PATH}/versions/*"],
+        "project": [".fvm/flutter_sdk"]
+      }
+    }
+  ],
+
+  "programs": {
+    "flutter": {
+      "sdk": "flutter", "file": { "windows": "bin/flutter.bat", "default": "bin/flutter" },
+      "for": { "en": "run and test your app, list devices", "zh": "运行、测试你的应用，列出设备" }
+    }
+  },
+
+  "runs": [
+    {
+      "type": "flutter", "name": "Flutter", "icon": "icons/flutter.svg", "project": "flutter",
+      "fields": [
+        { "key": "target", "kind": "file", "label": { "en": "Entry file:", "zh": "入口文件：" }, "placeholder": "lib/main.dart" },
+        {
+          "key": "device", "kind": "choice", "ask": true, "more": true,
+          "label": { "en": "Always use device:", "zh": "固定用这个设备：" },
+          "from": { "program": "flutter", "args": ["devices", "--machine"], "value": "id", "text": "name", "note": "targetPlatform", "timeout": 60 }
+        },
+        { "key": "mode", "kind": "select", "label": { "en": "Mode:", "zh": "模式：" }, "options": ["debug", "profile", "release"] },
+        { "key": "flavor", "kind": "text", "more": true, "label": { "en": "Flavor:", "zh": "Flavor：" } },
+        { "key": "toolArgs", "kind": "args", "more": true, "label": { "en": "Flutter arguments:", "zh": "flutter 参数：" }, "placeholder": "--dart-define=ENV=dev" },
+        { "key": "sdk", "kind": "sdk", "sdk": "flutter", "more": true, "label": { "en": "Flutter SDK:", "zh": "Flutter SDK：" } }
+      ],
+      "sets": {
+        "tool": [
+          { "if": "device", "add": ["-d", "${device}"] },
+          { "if": "mode", "is": ["profile", "release"], "add": ["--${mode}"] },
+          { "if": "flavor", "add": ["--flavor", "${flavor}"] },
+          { "all": "toolArgs" }
+        ]
+      },
+      "program": "flutter",
+      "args": ["run", { "set": "tool" }, { "if": "target", "add": ["--target", "${target}"] }],
+      "summary": "${target:lib/main.dart}",
+      "ready": "Flutter run key commands",
+      "stop": { "send": "q\n", "leave": ["adb"] },
+      "controls": [
+        { "id": "reload", "name": { "en": "Hot Reload", "zh": "热重载" }, "icon": "hotSwap", "if": "mode", "is": ["debug"], "send": "r\n" },
+        { "id": "restart", "name": { "en": "Hot Restart", "zh": "热重启" }, "icon": "rerun", "if": "mode", "is": ["debug"], "send": "R\n" }
+      ],
+      "suggest": [{ "file": "lib/main.dart", "name": "${project}" }],
+      "gutter": [
+        {
+          "files": ["*.dart"], "not": ["*_test.dart"],
+          "line": "^\\s*(?:void\\s+|Future<void>\\s+)?main\\s*\\(",
+          "fields": { "target": "${file}" }
+        }
+      ]
+    },
+    {
+      "type": "flutterTest", "name": { "en": "Flutter Test", "zh": "Flutter 测试" }, "icon": "icons/flutter.svg", "project": "flutter",
+      "fields": [
+        { "key": "path", "kind": "file", "label": { "en": "File or folder:", "zh": "文件或目录：" }, "placeholder": "test" },
+        { "key": "test", "kind": "text", "label": { "en": "Only tests whose name matches:", "zh": "只跑名字匹配的：" }, "placeholder": "adds one item|removes it" },
+        { "key": "toolArgs", "kind": "args", "more": true, "label": { "en": "Flutter arguments:", "zh": "flutter 参数：" } },
+        { "key": "sdk", "kind": "sdk", "sdk": "flutter", "more": true, "label": { "en": "Flutter SDK:", "zh": "Flutter SDK：" } }
+      ],
+      "summary": "${path:test} ${test}",
+      "program": "flutter",
+      "args": [
+        "test", "--file-reporter", "json:${out}/tests.json",
+        { "if": "test", "add": ["--name", "${test}"] },
+        { "all": "toolArgs" },
+        { "if": "path", "add": ["${path}"] }
+      ],
+      "results": { "format": "dart-json", "file": "${out}/tests.json" }
+    }
+  ],
+
+  "tests": [
+    {
+      "files": ["*_test.dart"], "project": "flutter", "run": "flutterTest", "escape": "regex",
+      "whole": { "path": "${file}" },
+      "lines": ["^\\s*(?:test|testWidgets|group)\\(\\s*r?'([^'\\\\$]+)'\\s*,", "^\\s*(?:test|testWidgets|group)\\(\\s*r?\"([^\"\\\\$]+)\"\\s*,"],
+      "one": { "path": "${file}", "test": "${1}" }
+    }
+  ]
+}

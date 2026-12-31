@@ -6,7 +6,7 @@ use crate::engine::Project;
 use crate::error::{Result, RpcError};
 use crate::util;
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -81,9 +81,16 @@ pub enum Step {
     Command { command: String },
 }
 
+/// 主程序自己会做的类型。
+pub const BUILT_IN: [&str; 11] = ["java", "jar", "maven", "gradle", "npm", "node", "python", "go", "cargo", "shell", "compound"];
+
+/// 读写都经过下面手写的 `Serialize`、`Deserialize`：派生的那份只认内置的类型。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+#[serde(remote = "Self", tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Target {
+    /// 其余类型由扩展的清单说明。没有对应的扩展时也原样留着，不能丢内容，也不能被同名的盖掉。
+    #[serde(skip)]
+    Declared { kind: String, fields: Map<String, Value> },
     Java {
         /// 完整类名；以 `.java` 结尾时按单个源文件运行（JDK 11 起）。
         #[serde(default)]
@@ -248,6 +255,33 @@ pub enum Target {
         #[serde(default, skip_serializing_if = "is_false")]
         stop_all: bool,
     },
+}
+
+impl Serialize for Target {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        let Self::Declared { kind, fields } = self else { return Self::serialize(self, s) };
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(Some(fields.len() + 1))?;
+        m.serialize_entry("type", kind)?;
+        for (k, v) in fields {
+            m.serialize_entry(k, v)?;
+        }
+        m.end()
+    }
+}
+impl<'de> Deserialize<'de> for Target {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        use serde::de::Error;
+        let mut m = Map::deserialize(d)?;
+        match m.get("type") {
+            Some(Value::String(t)) if !BUILT_IN.contains(&t.as_str()) => {
+                let kind = t.clone();
+                m.remove("type");
+                Ok(Self::Declared { kind, fields: m })
+            }
+            _ => Self::deserialize(Value::Object(m)).map_err(D::Error::custom),
+        }
+    }
 }
 
 /// 一项配置以及它存在哪里。
@@ -470,6 +504,23 @@ mod tests {
         assert!(c.inherit_env && matches!(&c.target, Target::Java { utf8: true, build: true, .. }));
         assert_eq!(c.before, [Step::Config { config: "db".into() }, Step::Command { command: "x".into() }]);
         assert_eq!(serde_json::to_value(&c).unwrap(), v);
-        assert!(serde_json::from_value::<Config>(json!({"name": "x", "type": "nope"})).is_err());
+        for bad in [json!({"name": "x"}), json!({"name": "x", "type": 1}), json!({"name": "x", "type": "maven", "goals": 1})] {
+            assert!(serde_json::from_value::<Config>(bad).is_err());
+        }
+    }
+
+    /// 别的版本或扩展的类型：内容一个字不动。
+    #[test]
+    fn unknown_types_keep_their_fields() {
+        let v = json!({"name": "x", "type": "someone.zig/run", "cwd": "a", "target": "src/main.zig", "deep": {"a": [1, null]}, "port": 80});
+        let c: Config = serde_json::from_value(v.clone()).unwrap();
+        let Target::Declared { kind, fields } = &c.target else { panic!() };
+        assert_eq!((kind.as_str(), fields.len(), c.port), ("someone.zig/run", 2, Some(80)));
+        assert_eq!(serde_json::to_value(&c).unwrap(), v);
+        // 常量和派生的写法要一致，否则内置的会被当成不认识的。
+        for t in BUILT_IN {
+            let t = serde_json::from_value::<Config>(json!({"name": "x", "type": t})).unwrap().target;
+            assert!(!matches!(t, Target::Declared { .. }));
+        }
     }
 }

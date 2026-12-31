@@ -74,6 +74,7 @@ export function runError(e: { code: string; message: string; details?: any }): s
     case 'noClasspath': return tr(`Cannot obtain the class path: ${e.message}`, `无法取得 classpath：${e.message}`);
     case 'noPackageJson': return tr(`package.json not found in ${displayPath(d.path ?? '')}`, `${displayPath(d.path ?? '')} 中没有 package.json`);
     case 'sourceLaunch': return tr(`Running a single source file requires JDK 11 or later (selected: ${d.version})`, `直接运行单个源文件需要 JDK 11 或更高版本（当前选用 ${d.version}）`);
+    case 'unknownRunType': return tr(`This version of PeekIDE does not know the type “${d.type}”. It was probably written by a newer version`, `这个版本的 PeekIDE 不认识“${d.type}”类型，可能是更新的版本写下的`);
     case 'incomplete': return tr(`The configuration is incomplete: ${d.field}`, `配置不完整：缺少 ${d.field}`);
     default: return e.message;
   }
