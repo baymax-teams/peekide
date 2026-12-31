@@ -1,4 +1,4 @@
-// SDK 设置页：用假的安装目录，不依赖本机装了什么。
+// SDK 设置页：用假的安装目录和现实里没有的版本号，不受本机装了什么影响。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,17 +14,13 @@ const jdk = (version) => {
   return home;
 };
 
-before(async () => {
-  await setup();
-  // 表里已有扫描时间，就不会去扫描本机。
-  fs.writeFileSync(path.join(env().dir, 'data', 'sdks.json'), JSON.stringify({ scanned: 1 }));
-});
+before(setup);
 after(teardown);
 
 test('添加 JDK，项目按版本文件选用；缺少时说明，可改为指定的版本', async () => {
-  const [a, b] = [jdk('17.0.2'), jdk('1.8.0_191')];
+  const [a, b] = [jdk('98.0.2'), jdk('96.0.1')];
   const project = temp('sdk project');
-  fs.writeFileSync(path.join(project, '.java-version'), '21\n');
+  fs.writeFileSync(path.join(project, '.java-version'), '97\n');
   await env().rpc('app.patchSettings', { patch: { ui: { 'layout.visible': null } } });
   await open(async (page) => {
     const p = await env().rpc('project.open', { path: project });
@@ -39,16 +35,16 @@ test('添加 JDK，项目按版本文件选用；缺少时说明，可改为指�
     await add(a);
     await add(b);
     const row = dialog(page).locator('.sdk-row').filter({ hasText: 'JDK' });
-    await row.getByText('JDK 21 is not installed').waitFor();
+    await row.getByText('JDK 97 is not installed').waitFor();
     await shot(page, 'sdk-missing');
     await row.getByRole('combobox').or(row.locator('button')).first().click();
-    await page.getByRole('option', { name: '1.8.0_191' }).click();
-    await row.getByText('1.8.0_191 · set for this project').waitFor();
-    assert.deepEqual((await env().rpc('sdk.project', { project: p.id })).choices, { java: '8' });
+    await page.getByRole('option', { name: '96.0.1' }).click();
+    await row.getByText('96.0.1 · set for this project').waitFor();
+    assert.deepEqual((await env().rpc('sdk.project', { project: p.id })).choices, { java: '96' });
     // 移除只去掉记录，不碰文件。
-    await dialog(page).getByRole('treeitem', { name: /17\.0\.2/ }).click();
+    await dialog(page).getByRole('treeitem', { name: /98\.0\.2/ }).click();
     await page.getByRole('button', { name: 'Remove from List' }).click();
-    await until(async () => (await env().rpc('sdk.list')).sdks.length === 1, 'removed');
+    await until(async () => !(await env().rpc('sdk.list')).sdks.some((s) => s.version === '98.0.2'), 'removed');
     assert.ok(fs.existsSync(a));
     await button(page, 'Cancel').click();
   });

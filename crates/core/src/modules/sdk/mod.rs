@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -155,9 +156,6 @@ struct Table {
     /// 主程序的修改时间；没变就不必再问版本。
     stamps: BTreeMap<String, u64>,
     scanned: i64,
-    /// 已经找过的、由清单说明的种类。新加的种类不在里面，要补找一次。
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    seen: Vec<Kind>,
     /// 用户同意运行的、不在清单里的位置（真实路径）。只是允许运行，不会因此被别的项目自动选上。
     #[serde(skip_serializing_if = "Vec::is_empty")]
     approved: Vec<PathBuf>,
@@ -170,7 +168,7 @@ impl Table {
         let (defaults, own_defaults) = std::mem::take(&mut self.defaults).into_iter().partition(|(k, _)| ext(k));
         let (environment, own_environment) = std::mem::take(&mut self.environment).into_iter().partition(|(k, _)| ext(k));
         let (known, own_known) = std::mem::take(&mut self.known).into_iter().partition(|s| ext(&s.kind));
-        let other = Self { manual, defaults, environment, known, seen: std::mem::take(&mut self.seen), approved: std::mem::take(&mut self.approved), ..Self::default() };
+        let other = Self { manual, defaults, environment, known, approved: std::mem::take(&mut self.approved), ..Self::default() };
         (Self { manual: own_manual, defaults: own_defaults, environment: own_environment, known: own_known, ..self }, other)
     }
     fn join(mut self, o: Self) -> Self {
@@ -178,7 +176,7 @@ impl Table {
         self.defaults.extend(o.defaults);
         self.environment.extend(o.environment);
         self.known.extend(o.known);
-        Self { seen: o.seen, approved: o.approved, ..self }
+        Self { approved: o.approved, ..self }
     }
 }
 
@@ -186,6 +184,8 @@ impl Table {
 struct State {
     table: Mutex<Option<Table>>,
     scanning: tokio::sync::Mutex<()>,
+    /// 这次启动之后找过了。
+    fresh: AtomicBool,
 }
 
 fn file(eng: &Engine) -> PathBuf {
@@ -232,14 +232,10 @@ fn sorted(mut v: Vec<Sdk>) -> Vec<Sdk> {
 
 /// 重新寻找本机全部 SDK。各语言并行，版本没有变化的不再启动程序询问。
 pub async fn scan(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
-    scan_kinds(eng, kinds()).await
-}
-
-/// 只找这几种，其余的保持原样。
-async fn scan_kinds(eng: &Arc<Engine>, which: Vec<Kind>) -> Result<Vec<Sdk>> {
     let st = eng.state.get::<State>();
     let _g = st.scanning.lock().await;
     let old = table(eng)?;
+    let which = kinds();
     let kinds = which.clone();
     let (found, environment) = tokio::task::spawn_blocking(move || {
         let env = detect::Env::current();
@@ -284,7 +280,8 @@ async fn scan_kinds(eng: &Arc<Engine>, which: Vec<Kind>) -> Result<Vec<Sdk>> {
     })
     .await
     .map_err(|e| RpcError::internal(e.to_string()))?;
-    update(eng, |t| {
+    let known = update(eng, |t| {
+        // 登记表里没有的种类是别的版本写下的，留着。
         let others = |k: &Kind| !which.contains(k);
         t.known.retain(|s| others(&s.kind));
         t.environment.retain(|k, _| others(k));
@@ -293,24 +290,29 @@ async fn scan_kinds(eng: &Arc<Engine>, which: Vec<Kind>) -> Result<Vec<Sdk>> {
         t.known.extend(found.into_iter().map(|f| f.0));
         t.known = sorted(std::mem::take(&mut t.known));
         t.environment.extend(environment);
-        t.seen.extend(which.iter().filter(|k| matches!(k, Kind::Declared(_)) && !t.seen.contains(k)).copied().collect::<Vec<_>>());
-        if KINDS.iter().all(|k| which.contains(k)) {
-            t.scanned = util::now_ms();
-        }
+        t.scanned = util::now_ms();
         t.known.clone()
-    })
+    })?;
+    st.fresh.store(true, Ordering::Relaxed);
+    Ok(known)
 }
 
-/// 已知的 SDK；从未扫描过时先扫描一次，升级后新增的种类补找一次。
+/// 当作已经找过。给测试用：不去碰这台电脑上真正装着的。
+pub fn settled(eng: &Engine) {
+    eng.state.get::<State>().fresh.store(true, Ordering::Relaxed);
+}
+
+/// 已知的 SDK。每次启动后第一次用到时找一遍：新装了一份、改了 PATH，不用手动去点“重新扫描”。
+/// 没有变化的不再启动程序问版本，几十个也只要几十毫秒。
 pub async fn known(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
-    let t = table(eng)?;
-    let new: Vec<Kind> = kinds().into_iter().filter(|k| matches!(k, Kind::Declared(_)) && !t.seen.contains(k)).collect();
-    let mut all = if t.scanned == 0 {
-        scan(eng).await?
-    } else if !new.is_empty() {
-        scan_kinds(eng, new).await?
+    let cached = table(eng)?.known;
+    let mut all = if eng.state.get::<State>().fresh.load(Ordering::Relaxed) {
+        cached
     } else {
-        t.known
+        match scan(eng).await {
+            Err(_) if !cached.is_empty() => cached,
+            r => r?,
+        }
     };
     // 登记表里没有的种类留在文件里，但用不上。
     all.retain(|s| KINDS.contains(&s.kind) || s.kind.declared().is_some());

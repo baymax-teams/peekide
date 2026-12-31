@@ -161,19 +161,17 @@ async fn sdks_follow_the_project_and_unknown_ones_are_asked_about() {
     assert!(all.as_array().unwrap().iter().all(|s| s["version"] != "9.9.9" && s["version"] != "3.9.0"), "{all}");
 }
 
-/// 从 0.7.3 升上来：SDK 早就扫过一遍，新种类要自己补找；别的版本写下的种类原样留着。
+/// 别的版本写下的种类原样留着；每次启动后重新找，已经不在的不再列出。
 #[tokio::test(flavor = "multi_thread")]
-async fn a_new_kind_is_looked_for_after_an_upgrade() {
+async fn kinds_from_other_versions_are_kept() {
     let env = TestEnv::new().await;
     let data = env.eng.data_dir.clone();
-    std::fs::write(data.join("sdks.json"), r#"{"scanned": 5, "known": [{"id": "x", "kind": "go", "version": "1.2", "home": "/go", "source": "manual"}]}"#).unwrap();
+    std::fs::write(data.join("sdks.json"), r#"{"scanned": 5, "known": [{"id": "x", "kind": "go", "version": "1.2", "home": "/gone", "source": "manual"}]}"#).unwrap();
     std::fs::write(data.join("sdks-ext.json"), r#"{"known": [{"id": "z", "kind": "zig", "version": "0.1", "home": "/zig", "source": "manual"}], "seen": ["zig"]}"#).unwrap();
     let list = env.ok("sdk.list", json!({})).await["sdks"].take();
-    assert_eq!(list.as_array().unwrap().iter().filter(|s| s["kind"] != "flutter").map(|s| s["id"].as_str().unwrap()).collect::<Vec<_>>(), ["x"]);
+    assert!(list.as_array().unwrap().iter().all(|s| s["id"] != "x" && s["id"] != "z"), "{list}");
     let ext: Value = serde_json::from_slice(&std::fs::read(data.join("sdks-ext.json")).unwrap()).unwrap();
-    assert!(ext["seen"].as_array().unwrap().contains(&json!("flutter")) && ext["known"].as_array().unwrap().iter().any(|s| s["kind"] == "zig"), "{ext}");
-    let own: Value = serde_json::from_slice(&std::fs::read(data.join("sdks.json")).unwrap()).unwrap();
-    assert_eq!((&own["scanned"], own["known"].as_array().unwrap().len()), (&json!(5), 1));
+    assert!(ext["known"].as_array().unwrap().iter().any(|s| s["kind"] == "zig"), "{ext}");
 }
 
 /// 假的 SDK 里放一个能跑的程序：把收到的参数和输入原样打出来，像真的那样等按键。

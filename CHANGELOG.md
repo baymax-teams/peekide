@@ -4,11 +4,13 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 
 ## 0.7.5
 
+- SDKs installed or added to PATH since the last start are found by themselves, without Scan Again
 - Fixed: in the terminal, the last character of a full line was partly cut off
 - Fixed: the project menu stayed open behind the dialog after choosing Open, Clone Repository or New Repository
 
 ---
 
+- 新装的或新加进 PATH 的 SDK，重新启动后自动认出来，不用再点“重新扫描”
 - 修复：终端里写满一行时，最后一个字被切掉一部分
 - 修复：在项目菜单里点“打开…”“克隆仓库…”“新建仓库…”之后，菜单留在对话框后面不收起
 

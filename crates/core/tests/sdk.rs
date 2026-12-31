@@ -19,9 +19,9 @@ fn jdk(dir: &Path, version: &str) -> PathBuf {
 #[tokio::test(flavor = "multi_thread")]
 async fn projects_pick_their_own_sdk() {
     let env = TestEnv::new().await;
-    // 真扫描会碰到本机的 SDK，这里只登记自己造的；预置表格表示已经扫描过。
+    // 真扫描会碰到本机的 SDK，这里只登记自己造的；当作已经找过。
     std::fs::create_dir_all(&env.eng.data_dir).unwrap();
-    std::fs::write(env.eng.data_dir.join("sdks.json"), "{\"scanned\":1}").unwrap();
+    peekide_core::modules::sdk::settled(&env.eng);
     let homes: Vec<PathBuf> = ["1.8.0_191", "17.0.2", "21.0.1"].iter().map(|v| jdk(&env.root_dir().join("java"), v)).collect();
     // 选中 bin 目录或可执行文件都行。
     let ids: Vec<Value> = {
@@ -62,7 +62,7 @@ async fn projects_pick_their_own_sdk() {
 async fn project_virtual_environment_wins() {
     let env = TestEnv::new().await;
     std::fs::create_dir_all(&env.eng.data_dir).unwrap();
-    std::fs::write(env.eng.data_dir.join("sdks.json"), "{\"scanned\":1}").unwrap();
+    peekide_core::modules::sdk::settled(&env.eng);
     let dir = native(env.root_dir(), "py");
     let bin = dir.join(".venv").join(if cfg!(windows) { "Scripts" } else { "bin" });
     std::fs::create_dir_all(&bin).unwrap();
@@ -80,7 +80,7 @@ async fn project_virtual_environment_wins() {
 async fn tools_that_came_with_the_project_are_not_run() {
     let env = TestEnv::new().await;
     std::fs::create_dir_all(&env.eng.data_dir).unwrap();
-    std::fs::write(env.eng.data_dir.join("sdks.json"), "{\"scanned\":1}").unwrap();
+    peekide_core::modules::sdk::settled(&env.eng);
     let (dir, far, mark) = (native(env.root_dir(), "py"), native(env.root_dir(), "far"), env.root_dir().join("mark"));
     let windows = cfg!(windows);
     let bin = dir.join(".venv").join(if windows { "Scripts" } else { "bin" });
