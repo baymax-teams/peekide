@@ -24,6 +24,8 @@ function apply(s: Settings) {
 export async function loadSettings() {
   apply(await rpc('app.settings', {}));
   on('settings.changed', (s) => patches || apply(s));
+  // 断线期间别处改过的，补读一次。
+  on('server.missed', () => void rpc('app.settings', {}).then((s) => patches || apply(s), () => {}));
 }
 
 export function getSettings(): Settings {
