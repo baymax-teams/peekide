@@ -600,7 +600,10 @@ async fn watcher_classifies_external_changes() {
     r.write(".git/MERGE_HEAD", &r.head());
     until("state", || has(from, "state")).await;
     assert_eq!(info(&env, &r).await["state"], "merging");
+    // 删掉它也会通知一次，等到了再往下，否则慢的机器上会算到下一步头上。
+    let from = quiet(&env).await;
     std::fs::remove_file(r.path.join(".git/MERGE_HEAD")).unwrap();
+    until("state cleared", || has(from, "state")).await;
 
     // 忽略目录与 objects 不触发刷新，但其中已跟踪的文件要触发。
     let from = quiet(&env).await;
