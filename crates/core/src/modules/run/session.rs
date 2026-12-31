@@ -652,13 +652,16 @@ async fn service(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, item: It
     Ok(())
 }
 
-/// 请程序退出：能用它自己的办法就先用，不行再发信号；一共不超过 `grace`。
+/// 用了程序自己的办法还不退出，再发信号之后等多久。加上宽限时间，要在 [`stop_old_and_pick_port`] 肯等的上限之内。
+const LAST_CALL: Duration = Duration::from_secs(4);
+
+/// 请程序退出：能用它自己的办法就先用，`grace` 之内还没退出再发信号。它正在收尾时不能去催，手机上的应用就停得慢，一催反而成了异常退出。
 fn leave(s: &Session, p: Arc<Proc>, grace: Duration, listening: bool) {
     let Some(word) = declared::farewell(&s.config).filter(|_| listening) else { return p.stop(grace) };
     p.write(word.as_bytes());
     tokio::spawn(async move {
-        if tokio::time::timeout(grace / 2, p.wait()).await.is_err() {
-            p.stop(grace / 2);
+        if tokio::time::timeout(grace, p.wait()).await.is_err() {
+            p.stop(LAST_CALL);
         }
     });
 }

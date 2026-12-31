@@ -197,7 +197,7 @@ if (a[0] === 'devices') {
   process.stdin.on('data', (d) => {
     const s = d.toString();
     console.log('KEY ' + JSON.stringify(s));
-    if (s.trim() === 'q') process.exit(0);
+    if (s.trim() === 'q') setTimeout(() => process.exit(0), Number(process.env.SLOW || 0));
   });
 }
 "#
@@ -312,6 +312,21 @@ async fn runs_follow_the_manifest() {
     // 另一个工程没有选过。
     let e = x.start(&json!({"name": "d", "type": "flutter", "cwd": "apps/desk", "sdk": home})).await.unwrap_err();
     assert_eq!(e.code, "choiceNeeded");
+}
+
+/// 手机上的应用停得慢：它正在自己收尾时不能再发信号去催，催了就变成异常退出。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_goodbye_is_not_interrupted() {
+    let x = X::new().await;
+    x.write("pubspec.yaml", &app("shop"));
+    let home = runnable(&x, "sdk");
+    x.env.ok("sdk.add", json!({"path": home})).await;
+    let s = x.start(&json!({"name": "s", "type": "flutter", "device": "phone", "env": {"SLOW": "6500"}})).await.unwrap();
+    x.phase(&s, "ready").await;
+    let t = std::time::Instant::now();
+    x.env.ok("run.stop", json!({"session": s})).await;
+    let end = x.exited(&s).await;
+    assert!(end["exitCode"] == 0 && t.elapsed().as_millis() > 6000, "{:?} {end}", t.elapsed());
 }
 
 #[tokio::test(flavor = "multi_thread")]
