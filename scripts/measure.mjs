@@ -80,7 +80,7 @@ function sample(dir) {
   // Windows 版 git 打不开 \\.\nul，用一个真的空文件。
   const empty = `${dir}.gitconfig`;
   fs.writeFileSync(empty, '');
-  const git = (...a) => execFileSync('git', a, { cwd: dir, stdio: 'ignore', env: { ...process.env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'Sample', GIT_AUTHOR_EMAIL: 's@example.com', GIT_COMMITTER_NAME: 'Sample', GIT_COMMITTER_EMAIL: 's@example.com' } });
+  const git = (...a) => execFileSync('git', ['-c', 'gc.auto=0', '-c', 'maintenance.auto=false', ...a], { cwd: dir, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 'Sample', GIT_AUTHOR_EMAIL: 's@example.com', GIT_COMMITTER_NAME: 'Sample', GIT_COMMITTER_EMAIL: 's@example.com' } });
   fs.mkdirSync(dir, { recursive: true });
   git('init', '-q', '-b', 'main');
   for (let c = 0; c < 40; c++) {
