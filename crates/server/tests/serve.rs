@@ -38,18 +38,23 @@ fn only_for_me(socket: &Path) {
 /// 权限里只有一条，给的是当前用户。
 #[cfg(windows)]
 fn only_for_me(pipe: &Path) {
-    use std::{os::windows::io::AsRawHandle, ptr::null_mut};
+    use std::{ffi::c_void, os::windows::io::AsRawHandle, ptr::null_mut};
     use windows_sys::Win32::Security::{Authorization::*, DACL_SECURITY_INFORMATION};
-    let f = connect(pipe);
-    let text = unsafe {
-        let (mut d, mut s, mut n) = (null_mut(), null_mut(), 0);
-        assert_eq!(GetSecurityInfo(f.as_raw_handle(), SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, null_mut(), null_mut(), null_mut(), null_mut(), &mut d), 0);
+    let text = |d: *mut c_void| unsafe {
+        let (mut s, mut n) = (null_mut(), 0);
         assert_ne!(ConvertSecurityDescriptorToStringSecurityDescriptorW(d, SDDL_REVISION_1, DACL_SECURITY_INFORMATION, &mut s, &mut n), 0);
         String::from_utf16_lossy(std::slice::from_raw_parts(s, n as usize)).trim_end_matches('\0').to_owned()
     };
+    let f = connect(pipe);
+    let mut real = null_mut();
+    assert_eq!(unsafe { GetSecurityInfo(f.as_raw_handle(), SE_KERNEL_OBJECT, DACL_SECURITY_INFORMATION, null_mut(), null_mut(), null_mut(), null_mut(), &mut real) }, 0);
     let me = Command::new("whoami").args(["/user", "/fo", "csv", "/nh"]).output().unwrap().stdout;
     let me = String::from_utf8_lossy(&me).trim().rsplit('"').nth(1).unwrap().to_owned();
-    assert_eq!(text, format!("D:P(A;;FA;;;{me})"));
+    // 有的账号会显示成缩写（自带的管理员是 LA），期望的也照系统的写法转一遍再比。
+    let mut wanted = null_mut();
+    let sddl: Vec<u16> = format!("D:P(A;;FA;;;{me})").encode_utf16().chain([0]).collect();
+    assert_ne!(unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl.as_ptr(), SDDL_REVISION_1, &mut wanted, null_mut()) }, 0);
+    assert_eq!(text(real), text(wanted));
 }
 
 fn post(socket: &Path, body: &str) -> String {
