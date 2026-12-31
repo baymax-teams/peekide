@@ -358,6 +358,7 @@
 /* ── 编辑对话框 ── */
 
 .rce {
+  --tree-bg: var(--bg-dialog);
   height: 100%;
 }
 
