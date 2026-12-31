@@ -404,7 +404,7 @@ async fn commit_root(eng: &Arc<Engine>, p: &Arc<Project>, root: &Path, items: &[
         finished(eng, root, plan.items.len()).await
     })
     .await;
-    maintain(eng, root).await;
+    maintain(eng, root);
     done
 }
 
@@ -540,17 +540,23 @@ async fn landed(eng: &Arc<Engine>, root: &Path, before: Option<&str>, amend: boo
     Ok(o.ok() && o.text().trim() == tree)
 }
 
-/// 代替 `git commit` 末尾的自动清理，见 [`git_commit`]。此时真实索引已同步。失败或被取消都不影响提交结果。
-async fn maintain(eng: &Arc<Engine>, root: &Path) {
-    let off = |v: &str| matches!(v.to_ascii_lowercase().as_str(), "false" | "no" | "off" | "0");
-    if prepare::Config::read(eng, root).await.map_or(true, |c| c.get("maintenance.auto").is_some_and(off)) {
-        return;
-    }
-    let auto = |cmd: &str, args: &[&str]| GitCmd::new(eng, root, cmd).args(args.iter().copied()).silent().run();
-    // git 2.29 起由 maintenance 负责，之前是 gc。
-    if auto("maintenance", &["run", "--auto", "--quiet"]).await.is_ok_and(|o| o.stderr.contains("is not a git command")) {
-        let _ = auto("gc", &["--auto", "--quiet"]).await;
-    }
+/// 代替 `git commit` 末尾的自动清理，见 [`git_commit`]。此时真实索引已同步。失败不影响提交结果。
+///
+/// 提交不等它：git 2.47 起，直接执行的 `maintenance run` 留在前台，大仓库要几分钟，
+/// 等着的话提交早已完成却一直显示“正在提交”，推送也迟迟不开始。同时来几个时，git 自己只让一个做。
+fn maintain(eng: &Arc<Engine>, root: &Path) {
+    let (eng, root) = (eng.clone(), root.to_path_buf());
+    tokio::spawn(async move {
+        let off = |v: &str| matches!(v.to_ascii_lowercase().as_str(), "false" | "no" | "off" | "0");
+        if prepare::Config::read(&eng, &root).await.map_or(true, |c| c.get("maintenance.auto").is_some_and(off)) {
+            return;
+        }
+        let auto = |cmd: &str, args: &[&str]| GitCmd::new(&eng, &root, cmd).args(args.iter().copied()).silent().run();
+        // git 2.29 起由 maintenance 负责，之前是 gc。
+        if auto("maintenance", &["run", "--auto", "--quiet"]).await.is_ok_and(|o| o.stderr.contains("is not a git command")) {
+            let _ = auto("gc", &["--auto", "--quiet"]).await;
+        }
+    });
 }
 
 pub(crate) async fn finished(eng: &Arc<Engine>, root: &Path, files_count: usize) -> Result<Done> {
@@ -720,7 +726,7 @@ async fn staged_root(eng: &Arc<Engine>, root: &Path, message: &str, opts: &Commi
         finished(eng, root, staged.max(all.len())).await
     })
     .await;
-    maintain(eng, root).await;
+    maintain(eng, root);
     done
 }
 

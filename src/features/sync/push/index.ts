@@ -6,11 +6,10 @@ import { getSettings } from '@/state/settings';
 import { allRepos } from '../common';
 import { prohibited, pushBlocked, PushModel, specsOf } from './model';
 import { PushDialog } from './PushDialog';
-import { executePush, isPushing } from './run';
+import { executePush } from './run';
 import type { PushRequest } from './run';
 
 export async function openPush(o: { roots?: Root[]; upTo?: { root: Root; hash: Hash }; branch?: string; afterCommit?: boolean } = {}): Promise<void> {
-  if (isPushing()) return;
   const all = allRepos();
   const repos = o.upTo
     ? all.filter((r) => r.root === o.upTo!.root)

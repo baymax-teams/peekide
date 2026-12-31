@@ -58,6 +58,23 @@ it.each(['sync.push', 'repo.list', 'sync.update'])('%s 期间换了项目：不�
   expect(notify.mock.calls.some(([n]) => n.key === 'sync.push' && n.type === 'warning')).toBe(true);
 });
 
+it('推送途中又来两次一样的：等它完了再推一次，不丢也不重复', async () => {
+  enter('A');
+  const done: (() => void)[] = [];
+  rpc.mockImplementation((cmd: string) => (cmd === 'sync.push' ? new Promise((r) => done.push(() => r({ results: [{ ...rejected.results[0], status: 'success' }], output: '' }))) : Promise.resolve(null)));
+  const go = (expected: string) => executePush({ specs: [{ ...spec, expected }], force: false, tags: 'none', noVerify: false });
+  const all = [go('1')];
+  await vi.waitFor(() => expect(done).toHaveLength(1));
+  all.push(go('1'), go('2'));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(calls('sync.push')).toHaveLength(1);
+  done[0]();
+  await vi.waitFor(() => expect(done).toHaveLength(2));
+  done[1]();
+  await Promise.all(all);
+  expect(calls('sync.push')).toHaveLength(2);
+});
+
 it('未开启自动更新：换了项目就不再询问', async () => {
   git.autoUpdateIfPushRejected = false;
   await push('sync.push');

@@ -1097,11 +1097,51 @@ async fn auto_gc_keeps_unrelated_staged_objects() {
     }
     t.r.write("a", "2\n");
     assert_eq!(t.run(t.items(&["a"]), "m").await["errors"], json!([]));
-    // 清理照常发生，只是要看到真实索引。
-    assert!(std::fs::read_dir(t.r.path.join(".git/objects/pack")).unwrap().flatten().any(|f| f.path().extension().is_some_and(|e| e == "pack")));
+    // 清理照常发生，只是要看到真实索引。提交不等它，这里等它做完。
+    let packed = || std::fs::read_dir(t.r.path.join(".git/objects/pack")).unwrap().flatten().any(|f| f.path().extension().is_some_and(|e| e == "pack"));
+    let running = || [".git/gc.pid", ".git/objects/maintenance.lock"].iter().any(|f| t.r.path.join(f).exists());
+    for _ in 0..400 {
+        if packed() && !running() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(packed() && !running());
     assert_eq!(t.r.git(&["cat-file", "-p", &blob]), "local settings");
     assert_eq!(t.status(), "A  local.conf");
     t.r.git(&["write-tree"]);
+}
+
+/// 整理仓库可能要几分钟，提交已经做完了就不等它。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_commit_does_not_wait_for_cleanup() {
+    let t = T::new().await;
+    t.r.commit("a", "1\n", "a");
+    // 对象 17/ 下有一个就够触发，见 auto_gc_keeps_unrelated_staged_objects。
+    let junk = (0..).map(|i| format!("j{i}\n")).filter(|c| peekide_core::util::sha1_hex(format!("blob {}\0{c}", c.len()).as_bytes()).starts_with("17")).take(6);
+    for c in junk {
+        t.r.write(".git/junk", &c);
+        t.r.git(&["hash-object", "--no-filters", "-w", ".git/junk"]);
+    }
+    for kv in [["maintenance.strategy", "gc"], ["gc.auto", "1"]] {
+        t.r.git(&["config", kv[0], kv[1]]);
+    }
+    hook(&t.r, "pre-auto-gc", "touch .git/cleaning\ni=0; while [ ! -e .git/gate ] && [ $i -lt 600 ]; do sleep 0.05; i=$((i+1)); done\nexit 1");
+    let cleaning = || t.r.path.join(".git/cleaning").exists();
+    for text in ["2\n", "3\n"] {
+        t.r.write("a", text);
+        let v = tokio::time::timeout(std::time::Duration::from_secs(20), t.run(t.items(&["a"]), text)).await.expect("the commit waits for the cleanup");
+        assert_eq!(v["errors"], json!([]));
+    }
+    for _ in 0..200 {
+        if cleaning() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert!(cleaning(), "no cleanup at all");
+    t.r.write(".git/gate", "");
+    assert_eq!(t.r.git(&["log", "--format=%s"]), "3\n2\na");
 }
 
 /// 有的 git 版本签名时不带 `--status-fd`：仍要认出是在调用 gpg，不能当成询问密码而一直等下去。

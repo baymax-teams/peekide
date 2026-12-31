@@ -206,6 +206,28 @@ describe('push', () => {
     });
   });
 
+  it('推送还没完又提交并推送：排在后面，不会丢', async () => {
+    reset();
+    upToRemote();
+    const [hook, started] = [file('shop-app.git', 'hooks/pre-receive'), file('shop-app.git', 'started')];
+    fs.writeFileSync(hook, '#!/bin/sh\ntouch started\nsleep 2\n', { mode: 0o755 });
+    try {
+      await withPage(async (page) => {
+        const root = await page.evaluate(async () => (await import('/src/state/project.ts')).useProject.getState().repos[0].root);
+        await call(page, 'openPush', { roots: [root], afterCommit: true });
+        await until(() => fs.existsSync(started), 'first push is running');
+        app('commit', '-q', '--allow-empty', '-m', 'second');
+        await call(page, 'openPush', { roots: [root], afterCommit: true });
+        await toast(page, /Pushed 2 commits/);
+        await toast(page, /Pushed 1 commit /);
+        assert.equal(bare('rev-parse', 'main'), app('rev-parse', 'main'));
+      }, { git: { previewPushOnCommitAndPush: false } });
+    } finally {
+      fs.rmSync(hook);
+      fs.rmSync(started, { force: true });
+    }
+  });
+
   it('多仓库：定义远程后可推送，钩子拒绝时显示原因', async () => {
     reset();
     upToRemote();

@@ -2,7 +2,7 @@
 import { createElement } from 'react';
 import { create } from 'zustand';
 import { rpc } from '@/api/client';
-import type { PushResult, PushSpec } from '@/api/contract';
+import type { PushResult, PushSpec, Root } from '@/api/contract';
 import { plural, tr } from '@/i18n';
 import { openDialog } from '@/state/dialogs';
 import { notify, notifyError } from '@/state/notifications';
@@ -61,14 +61,35 @@ async function forceAnyway(req: PushRequest, stale: PushSpec[]) {
   }
 }
 
-export async function executePush(req: PushRequest): Promise<void> {
-  if (isPushing()) return;
+let last: Promise<void> = Promise.resolve();
+/** 排着队还没开始的。 */
+const waiting = new Map<string, Promise<void>>();
+
+/**
+ * 一次只推一个，前一次没完就排在后面：接连几次“提交并推送”，哪一次都不能丢。
+ * 推的是分支，轮到时有多少提交就推多少，所以一样的只排一次。
+ */
+export function executePush(req: PushRequest): Promise<void> {
+  // 等待与推送期间可能换了项目：更新只能针对发起推送的那些仓库，换走之后只报告被拒。
+  const project = currentProject().id;
+  const roots = allRepos().map((r) => r.root);
+  const key = JSON.stringify({ ...req, specs: req.specs.map((s) => (req.force ? s : { ...s, expected: undefined })) });
+  let turn = waiting.get(key);
+  if (!turn) {
+    turn = last.then(() => {
+      waiting.delete(key);
+      return pushNow(req, project, roots);
+    });
+    last = turn.catch(() => {});
+    waiting.set(key, turn);
+  }
+  return turn;
+}
+
+async function pushNow(req: PushRequest, project: string, roots: Root[]): Promise<void> {
   usePushing.setState({ running: true });
   refreshActions();
   try {
-    // 推送期间可能换了项目：更新只能针对发起推送的那些仓库，换走之后只报告被拒。
-    const project = currentProject().id;
-    const roots = allRepos().map((r) => r.root);
     const here = () => useProject.getState().project?.id === project;
     const outcome = await pushLoop(req.specs, req.force, {
       push: (specs) =>
