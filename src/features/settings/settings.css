@@ -47,10 +47,10 @@
   overflow: auto;
 }
 
+/* 列表撑满剩下的高度，自己滚动；没有列表、或窗口太矮放不下时，仍由整页滚动。 */
 .set-page-fill {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
 }
 
 .set-group + .set-group {

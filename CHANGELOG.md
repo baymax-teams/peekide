@@ -8,6 +8,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Maven: the profiles you tick in the Maven window now also apply when you run or debug a Java program, not only to goals started from that window. The build before launch uses them for dependencies, resource folders and filtered values, and output built with other profiles, by another program, by a goal or in a terminal, is replaced first. Work Offline applies as well. Maven configurations without profiles of their own follow the window. The field in Java configurations is now called “Spring profiles”, because that is what it sets
 - Linux and macOS: saving a file that belongs to another user no longer makes it yours, and permissions inherited from the folder above are kept
 - Fixed: with Git 2.47 or later, a commit could stay at “Committing…” for minutes although it was already done, and the push after it did not start, because PeekIDE waited for Git to tidy up the repository. That now happens in the background. A “Commit and Push” made while another push is still running is no longer dropped, it is pushed next
+- Fixed: in Settings, the pages AI Access, Code Intelligence and SDK could not be scrolled when the window was too low for them, so the end was out of reach
 
 ---
 
@@ -15,6 +16,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Maven：在“Maven”窗口里勾选的 Profile，现在运行和调试 Java 程序时也生效，不再只对从这个窗口执行的目标有效。启动前的编译会按它选依赖、资源目录和填进资源的值；已有的编译结果是用别的 Profile 编出来的（换过 Profile、运行过另一个程序、在窗口或终端里打过包），启动前会换成对应的那一份。“离线”同样有效。没有自己写 Profile 的 Maven 配置也跟着窗口。Java 配置里的那一栏改叫“Spring Profile”，因为它设的是 Spring 的
 - Linux 和 macOS：保存别的用户的文件，不再变成自己的；从上级目录继承来的授权也不会丢
 - 修复：用 Git 2.47 或更新的版本时，提交早已完成，却可能几分钟一直显示“正在提交…”，后面的推送也不开始，因为在等 Git 整理仓库。现在整理放到后台进行。上一次推送还没完时又点“提交并推送”，这一次不会再丢掉，会接着推送
+- 修复：设置里的“AI 接入”“代码理解”“SDK”三页，窗口放不下时不能滚动，看不到后面的内容
 
 ## 0.7.3
 
