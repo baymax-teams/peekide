@@ -240,10 +240,10 @@ async fn conditions_goroutines_and_panics() {
     d.remove(&bad).await;
     a.resume().await;
     let a = d.stopped(a.seq).await;
-    assert_eq!((&a.reason["id"], a.eval("n").await), (&json!(hits), "1".into()));
+    assert_eq!((&a.reason["id"], a.eval("n").await), (&json!(hits), "1".into()), "{}", a.reason);
     a.resume().await;
     let a = d.stopped(a.seq).await;
-    assert_eq!((&a.reason["id"], a.eval("n").await), (&json!(work), "2".into()));
+    assert_eq!((&a.reason["id"], a.eval("n").await), (&json!(work), "2".into()), "{}", a.reason);
     let threads = d.env.ok("debug.threads", json!({"session": a.s})).await;
     assert!(threads.as_array().unwrap().len() >= 2 && threads.as_array().unwrap().iter().any(|t| t["current"] == true && t["name"].as_str().unwrap().contains("main.work")), "{threads}");
     a.resume().await;
