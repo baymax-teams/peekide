@@ -3164,6 +3164,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-stream",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
