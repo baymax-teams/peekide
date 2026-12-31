@@ -396,7 +396,11 @@ async fn a_real_app_is_run_reloaded_and_tested() {
     let r = x.env.ok("sdk.project", json!({"project": x.id})).await["resolved"].take();
     println!("sdk: {}", r.as_array().unwrap().iter().find(|r| r["kind"] == "flutter").unwrap());
 
-    let c = x.env.ok("run.discover", json!({"project": x.id})).await[0].take();
+    let mut c = x.env.ok("run.discover", json!({"project": x.id})).await[0].take();
+    // 想知道它自己退出要多久时，把宽限时间放长。
+    if let Ok(s) = std::env::var("PEEKIDE_STOP") {
+        c["stopTimeout"] = json!(s.parse::<u32>().unwrap());
+    }
     let list = x.env.ok("run.choices", json!({"project": x.id, "config": c, "field": "device"})).await;
     println!("devices: {list}");
     let d = list.as_array().unwrap().iter().find(|d| d["value"] == device.as_str() || d["note"].as_str().is_some_and(|n| n.starts_with(&device))).unwrap_or_else(|| panic!("no {device}"));
@@ -429,6 +433,7 @@ async fn a_real_app_is_run_reloaded_and_tested() {
     }
     let t = std::time::Instant::now();
     x.env.ok("run.stop", json!({"session": s})).await;
+    until("exited", usize::MAX).await;
     let end = x.exited(&s).await;
     println!("stopped after {:?}: {}", t.elapsed(), end["exitCode"]);
     assert_eq!((&end["exitCode"], &end["error"]), (&json!(0), &Value::Null), "{}", x.text(&s).await);
