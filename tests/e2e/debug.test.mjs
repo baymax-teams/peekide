@@ -122,7 +122,8 @@ test('在行号旁设断点、停下、单步、看变量、监视、改值、�
     await page.keyboard.press('F2');
     await dialog(page).locator('input').fill('n + 41');
     await page.keyboard.press('Enter');
-    await value('count + next * 10').getByText('420', { exact: true }).waitFor();
+    // 偶尔等不到（2026-12-31 在流水线上见过一次），那时要看得到窗口里是什么。
+    await value('count + next * 10').getByText('420', { exact: true }).waitFor().catch(async (e) => { throw new Error(`${e.message}\n${await win.innerText()}`); });
 
     // 鼠标停在变量上。
     const at = await line(10).getByText('next').first().boundingBox().catch(() => null) ?? (await line(10).boundingBox());
