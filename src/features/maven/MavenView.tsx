@@ -39,7 +39,7 @@ const register = () =>
     available: (p) => useMaven.getState().project === p.id && useMaven.getState().modules.length > 0,
   });
 
-/** 0.7.3 及以前存在界面状态里，后端看不到；第一次读到时搬过去。 */
+/** 0.7.3 及以前存在界面状态里，后端看不到；第一次读到时搬过去。页面由别的程序提供时，它可能不许用这个命令。 */
 async function readOptions(project: string): Promise<MavenOptions> {
   const saved = await rpc('maven.options', { project });
   if (saved) return saved;
@@ -67,7 +67,7 @@ async function load() {
   const before = useMaven.getState();
   const had = before.project === project && before.modules.length > 0;
   try {
-    const [r, options] = await Promise.all([rpc('maven.projects', { project }), readOptions(project)]);
+    const [r, options] = await Promise.all([rpc('maven.projects', { project }), readOptions(project).catch((e) => (console.error(e), DEFAULTS))]);
     if (useProject.getState().project?.id !== project) return;
     // 读的时候又勾了别的，以勾的为准。
     const now = useMaven.getState();

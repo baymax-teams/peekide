@@ -22,6 +22,7 @@ const textsIn = (dir) =>
 
 /**
  * 排成一篇：相同的原文只印一次，写明是哪些库的。自己没带原文的列出作者与地址，再附上对应许可的标准文本。
+ * DSH 在线版的打包脚本也用它（list、standard 两个参数），要改先告诉那边。
  * list: { name, version, license, texts, authors?, home? }[]；standard: 许可代号 → 标准文本。
  */
 export function render(list, standard = {}) {
