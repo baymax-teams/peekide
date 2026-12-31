@@ -396,7 +396,7 @@ async fn a_declared_server_comes_with_its_sdk() {
     assert!(all.as_array().unwrap().iter().all(|s| s["server"] != "dart"), "{all}");
 
     const SERVER: &str = r#"
-let buf = Buffer.alloc(0), asked = null, said = {};
+let buf = Buffer.alloc(0), asked = null, said = { changes: 0 };
 const send = (m) => { const b = JSON.stringify({ jsonrpc: '2.0', ...m }); process.stdout.write(`Content-Length: ${Buffer.byteLength(b)}\r\n\r\n${b}`); };
 process.stdin.on('data', (d) => {
   buf = Buffer.concat([buf, d]);
@@ -408,6 +408,7 @@ process.stdin.on('data', (d) => {
     else if (m.method === 'initialized') send({ id: 'c', method: 'workspace/configuration', params: { items: [{ section: 'dart' }] } });
     else if (m.id === 'c') asked = m.result;
     else if (m.method === 'textDocument/didOpen') { said.language = m.params.textDocument.languageId; said.opened = Date.now(); }
+    else if (m.method === 'textDocument/didChange') { said.now = m.params.contentChanges[0].text.split('\n')[0]; said.changes++; }
     else if (m.method === 'textDocument/definition') send({ id: m.id, result: asked && [{ uri: m.params.textDocument.uri, range: { start: { line: 1, character: 5 }, end: { line: 1, character: 8 } } }] });
     else if (m.method === 'textDocument/hover') send({ id: m.id, result: { contents: { kind: 'plaintext', value: JSON.stringify({ asked, ...said, waited: Date.now() - said.opened > 700, args: process.argv.slice(2) }) } } });
     else if (m.id !== undefined) send({ id: m.id, result: null });
@@ -442,6 +443,13 @@ process.stdin.on('data', (d) => {
     tokio::time::sleep(Duration::from_millis(900)).await;
     assert_eq!(l.definition("app/lib/main.dart", "=> §add").await, "main.dart: void add() {}");
     let said = l.env.ok("lang.hover", l.find("app/lib/main.dart", "=> §add")).await["markdown"].as_str().unwrap().to_string();
+    // 打开的通知带着当时的内容，可能比打字之后的提问还晚到：不能把新的盖回旧的。
+    let typed = main.replacen("add()", "adds()", 1);
+    let ask = l.at("app/lib/main.dart", &format!("§{typed}"));
+    l.env.ok("lang.hover", ask).await;
+    l.env.ok("lang.open", open).await;
+    let now = l.env.ok("lang.hover", l.at("app/lib/main.dart", &format!("§{typed}"))).await["markdown"].as_str().unwrap().to_string();
+    assert!(now.contains("=> adds();") && now.contains("\"changes\":1"), "{now}");
     for part in ["\"language\":\"dart\"", "showTodos", "onlyAnalyzeProjectsWithOpenFiles", "--protocol=lsp", "\"waited\":true"] {
         assert!(said.contains(part), "{part}: {said}");
     }

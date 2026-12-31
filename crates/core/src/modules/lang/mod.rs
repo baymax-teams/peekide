@@ -613,7 +613,8 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             eng.state.get::<Opening>().0.lock().insert(key.clone(), util::to_lf(&a.text).into_owned());
             if let Some(c) = ready(eng, &p, &path, Duration::ZERO).await {
                 if let Some(text) = eng.state.get::<Opening>().0.lock().remove(&key) {
-                    c.sync(&path, &text);
+                    // 带着的是打开时的内容，可能比打字之后的提问晚到。
+                    c.open(&path, &text);
                 }
             }
             Ok(Json::Null)

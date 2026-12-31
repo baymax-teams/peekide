@@ -9,7 +9,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - Languages you do not use can be turned off in Settings | Build and Run | Languages: their SDKs are no longer looked for, and they no longer appear among run configurations, suggestions and the buttons next to line numbers
 - When adding a run configuration, the types your project uses come first
 - SDKs installed or added to PATH since the last start are found by themselves, without Scan Again
-- Fixed: a language server that was still starting when a file was opened heard about the file only at the first question, which could then come back empty
+- Fixed: completion or Go to Definition could come back empty right after a file was opened, because the language server heard of the file too late or was given its older text
 - Fixed: while debugging Python, Go or Rust, Run to Cursor could run past the cursor and Pause could do nothing if the program was just passing a stop that is not shown
 - Fixed: in the terminal, the last character of a full line was partly cut off
 - Fixed: the project menu stayed open behind the dialog after choosing Open, Clone Repository or New Repository
@@ -21,7 +21,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 - 用不着的语言可以在“设置 | 构建与运行 | 语言”里关掉：不再查找它的 SDK，运行配置、建议和行号旁的按钮里也不再出现
 - 新建运行配置时，项目用得上的类型排在前面
 - 新装的或新加进 PATH 的 SDK，重新启动后自动认出来，不用再点“重新扫描”
-- 修复：打开文件时语言服务器还在启动，要到第一次提问才知道有这个文件，那一次可能什么都答不上来
+- 修复：刚打开文件时，补全和跳转可能什么都答不上来，因为语言服务器知道得太晚，或者拿到的是旧内容
 - 修复：调试 Python、Go、Rust 时，程序恰好经过一处不用停的地方，“运行到光标处”可能跑过头，“暂停”可能没反应
 - 修复：终端里写满一行时，最后一个字被切掉一部分
 - 修复：在项目菜单里点“打开…”“克隆仓库…”“新建仓库…”之后，菜单留在对话框后面不收起
