@@ -7,7 +7,7 @@ import { followText, tr } from '@/i18n';
 import { isMac } from '@/platform';
 import { services } from '@/services';
 import { reloadChanges } from '@/state/changes';
-import { activateEditor, closeEditor, closeGitTab, toggleToolWindow, useLayout } from '@/state/layout';
+import { activateEditor, closeEditor, closeGitTab, showEditors, toggleToolWindow, useLayout } from '@/state/layout';
 import { reloadRepos, useProject } from '@/state/project';
 import { getSettings, patchSettings, setUiState } from '@/state/settings';
 import { eachToolWindow, isToolWindowAvailable } from '@/state/toolWindows';
@@ -65,6 +65,8 @@ function stepTab(d: 1 | -1) {
 }
 async function closeActiveEditor() {
   const s = useLayout.getState();
+  // 标签正被放大的窗口挤掉，用户看不见：先让出来，不在暗处关。
+  if (s.activeEditor && s.maximized) return showEditors();
   if (s.activeEditor && (await closeEditor(s.activeEditor))) requestAnimationFrame(() => focusEditor());
 }
 async function closeTab() {

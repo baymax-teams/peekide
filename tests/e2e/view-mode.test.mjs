@@ -237,3 +237,65 @@ test('Git 日志放进独立窗口：差异在主窗口打开', () =>
     assert.equal(await win.locator('[data-editor-area] [role=tab]').count(), 0);
     await win.close();
   }, { project: shop() }));
+
+test('放大：底部的只挤掉编辑区，两侧照常；没有打开文件时底部的占满', () =>
+  open(async (page) => {
+    const editor = page.locator('[data-editor-area]');
+    const [git, run, files, commit] = ['git', 'run', 'files', 'commit'].map((id) => tool(page, id));
+    const stripe = (name) => page.locator('.stripe').getByRole('button', { name, exact: true }).click();
+    const grow = (w) => w.locator('.tw-buttons').getByRole('button', { name: 'Maximize', exact: true });
+    const tall = async (w) => (await box(w)).height > 600;
+
+    // 没有打开文件：运行窗口和 Git 一样占满，不留空的编辑区，也就没有“最大化”。
+    await stripe('Run');
+    await run.waitFor();
+    assert.ok(!(await editor.isVisible()) && (await tall(run)));
+    await run.hover();
+    assert.equal(await grow(run).count(), 0);
+    await shot(page, 'max-empty');
+
+    // 打开文件后上下各半；放大运行窗口，左边的提交、项目照样能开。
+    const go = (file) => page.evaluate(async (f) => { const { services } = await import('/src/services.ts'); const { useProject } = await import('/src/state/project.ts'); services.openFile({ ref: { kind: 'worktree', root: useProject.getState().project.path, path: f } }); }, file);
+    await go('README.md');
+    await editor.locator('.cm-content').waitFor();
+    assert.ok(!(await tall(run)) && (await commit.isVisible()));
+    await run.evaluate((e) => (e.mark = 'same'));
+    await run.hover();
+    await grow(run).click();
+    await editor.waitFor({ state: 'hidden' });
+    assert.ok((await tall(run)) && (await commit.isVisible()), '左边的还在');
+    const width = (await box(run)).width;
+    await stripe('Project');
+    await files.waitFor();
+    await commit.waitFor({ state: 'hidden' });
+    assert.ok((await tall(run)) && Math.abs((await box(run)).width - width) < 3);
+    await shot(page, 'max-run');
+
+    // 换到 Git 仍是放大的；从项目里打开文件，编辑区自己回来，关掉以后又放大。
+    await stripe('Git');
+    await git.waitFor();
+    assert.ok((await tall(git)) && !(await editor.isVisible()));
+    await go('package.json');
+    await editor.getByRole('tab', { name: 'package.json' }).waitFor();
+    assert.ok(!(await tall(git)));
+    await editor.locator('.cm-content:visible').click();
+    await page.keyboard.press('Control+F4');
+    await editor.waitFor({ state: 'hidden' });
+    assert.ok(await tall(git));
+
+    // 看不见的标签不会被关掉，先让出来。
+    await files.locator('[role=tree]').focus();
+    await page.keyboard.press('Control+F4');
+    await editor.waitFor();
+    assert.equal(await editor.getByRole('tab').count(), 1);
+
+    // 放大左边的：中间整列让给它；点底部的就还原。
+    await files.hover();
+    await grow(files).click();
+    await editor.waitFor({ state: 'hidden' });
+    assert.ok((await box(files)).width > 1000 && !(await git.isVisible()));
+    await stripe('Run');
+    await run.waitFor();
+    assert.ok((await editor.isVisible()) && (await box(files)).width < 700);
+    assert.equal(await run.evaluate((e) => e.mark), 'same', '内容没有重新加载');
+  }, { project: shop() }));

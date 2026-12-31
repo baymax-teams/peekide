@@ -140,10 +140,15 @@ test('外观：跟随系统主题、激活态、选中失焦变灰、双击头�
     assert.equal(await icon('Commit'), ACCENT);
     assert.notEqual(await icon('Git'), ACCENT);
 
+    // 放大只挤掉编辑区，左边的提交窗口还在。
+    const editor = page.locator('[data-editor-area]');
+    await page.evaluate(async () => { const root = (await import('/src/state/project.ts')).useProject.getState().project.path; (await import('/src/services.ts')).services.openFile({ ref: { kind: 'worktree', root, path: 'package.json' } }); });
+    await editor.locator('.cm-content').waitFor();
     await log.locator('.tw-title, .tw-header').first().dblclick();
-    await until(async () => !(await page.locator('[data-tool-window="commit"]').isVisible()), 'maximized');
+    await editor.waitFor({ state: 'hidden' });
+    assert.ok(await page.locator('[data-tool-window="commit"]').isVisible());
     await log.locator('.tw-title, .tw-header').first().dblclick();
-    await until(() => page.locator('[data-tool-window="commit"]').isVisible(), 'restored');
+    await editor.waitFor();
 
     await page.evaluate(async () => {
       const { runTask } = await import('/src/state/tasks.ts');

@@ -53,18 +53,18 @@ export async function holdTabs(): Promise<() => void> {
 export const releaseTabs = () => void (held = false);
 
 /** 留在后台的编辑区。重新显示时编辑器是新建的，光标要自己带回去。 */
-type Area = Pick<ReturnType<typeof useLayout.getState>, 'visible' | 'maximized' | 'editors' | 'activeEditor' | 'gitTabs' | 'activeGitTab' | 'commitTab'>;
+type Area = Pick<ReturnType<typeof useLayout.getState>, 'visible' | 'maximized' | 'yielded' | 'editors' | 'activeEditor' | 'gitTabs' | 'activeGitTab' | 'commitTab'>;
 const areas = new Map<string, Area>();
 let turn = 0;
 keepPerProject<{ project: string; area: Area }>({
   take: (project) => {
-    const { visible, maximized, editors, activeEditor, gitTabs, activeGitTab, commitTab } = useLayout.getState();
+    const { visible, maximized, yielded, editors, activeEditor, gitTabs, activeGitTab, commitTab } = useLayout.getState();
     const { status } = useEditorStatusStore.getState();
     const here = (e: EditorTab): EditorTab => {
       const at = status[e.id];
       return at?.line && 'go' in e.props ? { ...e, props: { ...e.props, go: { line: at.line - 1, column: (at.column ?? 1) - 1, request: `back:${++turn}` } } } : e;
     };
-    const area = { visible, maximized, editors: editors.map(here), activeEditor, gitTabs, activeGitTab, commitTab };
+    const area = { visible, maximized, yielded, editors: editors.map(here), activeEditor, gitTabs, activeGitTab, commitTab };
     areas.set(project, area);
     return { project, area };
   },

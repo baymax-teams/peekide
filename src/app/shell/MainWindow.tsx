@@ -68,35 +68,42 @@ function Islands() {
   const windows = useToolWindows();
   const modeOf = useViewModes();
   // 最大化的窗口在换到另一种项目后可能不再可用。
-  const full = maximized && windows.some((d) => d.id === maximized) ? maximized : null;
-  const shown = (edge: Edge) => windows.find((d) => d.edge === edge && (full ? d.id === full : visible[d.id] && isDocked(modeOf(d.id))));
-  const [left, right, bottom] = [shown('left'), shown('right'), shown('bottom')];
-  const editor = !full && (hasEditors || !bottom?.fill);
+  const full = windows.find((d) => d.id === maximized);
+  const shown = (edge: Edge) => (full?.edge === edge ? full : windows.find((d) => d.edge === edge && visible[d.id] && isDocked(modeOf(d.id))));
+  // 放大的是左边或右边的：中间整列让给它。放大的是底部的：只挤掉编辑区，两侧照常。
+  const wide = full && full.edge !== 'bottom' ? full.edge : null;
+  const [left, right, bottom] = [shown('left'), shown('right'), wide ? undefined : shown('bottom')];
+  // 没有打开文件时，底部的窗口占满中间，不留一块空的编辑区。
+  const editor = !full && (hasEditors || !bottom);
   const both = !!bottom && editor;
 
-  const style: CSSProperties = full
-    ? { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr)' }
-    : {
-        gridTemplateColumns: `${left ? `minmax(200px, ${pct(leftWeight)}) var(--gap-island)` : '0 0'} minmax(0, 1fr) ${right ? `var(--gap-island) minmax(200px, ${pct(rightWeight)})` : '0 0'}`,
-        gridTemplateRows: both ? `minmax(0, 1fr) var(--gap-island) minmax(100px, ${pct(bottomWeight)})` : editor ? 'minmax(0, 1fr) 0 0' : '0 0 minmax(0, 1fr)',
-      };
-  const at = (col: string, row: string, shown: boolean): CSSProperties => ({ gridColumn: full ? '1' : col, gridRow: full ? '1' : row, display: shown ? undefined : 'none' });
+  const side = (on: boolean, w: number) => (on ? `minmax(200px, ${pct(w)})` : '0');
+  const gap = (on: boolean) => (on ? 'var(--gap-island)' : '0');
+  const rest = 'minmax(0, 1fr)';
+  const style: CSSProperties = {
+    gridTemplateColumns:
+      wide === 'left' ? `${rest} 0 0 ${gap(!!right)} ${side(!!right, rightWeight)}`
+      : wide === 'right' ? `${side(!!left, leftWeight)} ${gap(!!left)} 0 0 ${rest}`
+      : `${side(!!left, leftWeight)} ${gap(!!left)} ${rest} ${gap(!!right)} ${side(!!right, rightWeight)}`,
+    gridTemplateRows: both ? `${rest} var(--gap-island) minmax(100px, ${pct(bottomWeight)})` : bottom ? `0 0 ${rest}` : `${rest} 0 0`,
+  };
+  const at = (col: string, row: string, shown: boolean): CSSProperties => ({ gridColumn: col, gridRow: row, display: shown ? undefined : 'none' });
   const PLACE: Record<Edge, [string, string]> = { left: ['1', '1 / 4'], right: ['5', '1 / 4'], bottom: ['3', '3'] };
   return (
     <div className="islands" ref={grid} style={style}>
       {windows.map((d) => {
         // 在独立窗口里的，这边不留着，免得两边各查各的。
         if (modeOf(d.id) === 'window') return null;
-        const over = !full && !isDocked(modeOf(d.id));
+        const over = d !== full && !isDocked(modeOf(d.id));
         // 浮着的不进网格，位置由它自己决定；换模式时仍是同一个元素，内容不重新加载。
         if (over) return <RegisteredToolWindow key={d.id} def={d} shown={!!visible[d.id]} style={visible[d.id] ? {} : { display: 'none' }} />;
         const on = d === left || d === right || d === bottom;
         return <RegisteredToolWindow key={d.id} def={d} shown={on} style={at(...PLACE[d.edge], on)} />;
       })}
-      {left && !full && <Sash edge="left" grid={grid} style={{ gridColumn: '2', gridRow: '1 / 4' }} />}
+      {left && wide !== 'left' && <Sash edge="left" grid={grid} style={{ gridColumn: '2', gridRow: '1 / 4' }} />}
       <EditorArea style={at('3', '1', editor)} />
       {both && <Sash edge="bottom" grid={grid} style={{ gridColumn: '3', gridRow: '2' }} />}
-      {right && !full && <Sash edge="right" grid={grid} style={{ gridColumn: '4', gridRow: '1 / 4' }} />}
+      {right && wide !== 'right' && <Sash edge="right" grid={grid} style={{ gridColumn: '4', gridRow: '1 / 4' }} />}
     </div>
   );
 }

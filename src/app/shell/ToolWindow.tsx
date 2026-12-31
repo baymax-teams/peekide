@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { getAction, shortcutText } from '@/actions/registry';
 import { tr } from '@/i18n';
-import { toggleMaximized, useLayout } from '@/state/layout';
+import { canMaximize, toggleMaximized, useLayout } from '@/state/layout';
 import type { ToolWindowId } from '@/state/layout';
 import { IconButton, Tabs, cx, openContextMenu, openMenuAt } from '@/ui';
 import type { MenuEntry, TabItem } from '@/ui';
@@ -35,6 +35,7 @@ interface Props {
 export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectTab, onCloseTab, showTitle, render }: Props) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const maximized = useLayout((s) => s.maximized === id);
+  const growable = useLayout((s) => canMaximize(s, id));
   const edge = edgeOf(id);
   const mode = useViewMode(id);
   const layer = maximized ? 'pinned' : mode;
@@ -49,13 +50,15 @@ export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectT
   if (shown && !seen.has(current)) setSeen(new Set([...seen, current]));
   const ids = tabs?.length ? tabs.map((t) => t.id) : [''];
 
+  const sizeText = maximized ? tr('Restore Size', '还原大小') : tr('Maximize', '最大化');
+
   const windowMenu = (): MenuEntry[] => [
     { text: tr('View Mode', '视图模式'), submenu: viewModesFor(id).map((m) => ({ text: viewModeText(m), checked: m === (alone ? 'window' : mode), run: () => (alone ? returnToMain(m) : setViewMode(id, m)) })) },
     ...(alone ? [] : sizeMenu()),
   ];
   const sizeMenu = (): MenuEntry[] => [
     '-',
-    { text: maximized ? tr('Restore Size', '还原大小') : tr('Maximize', '最大化'), shortcut: shortcutText('toolWindow.maximize'), run: () => toggleMaximized(id) },
+    growable && { text: sizeText, shortcut: shortcutText('toolWindow.maximize'), run: () => toggleMaximized(id) },
     layer !== 'float' && {
       text: tr('Resize', '调整大小'),
       submenu: edge === 'bottom' ? ['toolWindow.stretchTop', 'toolWindow.stretchBottom'] : ['toolWindow.stretchLeft', 'toolWindow.stretchRight'],
@@ -80,6 +83,7 @@ export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectT
       style={shown && layer === 'float' ? { ...style, ...floating, zIndex: front ? 31 : 30 } : shown && layer === 'undock' ? { ...style, ...overlay, zIndex: 20 } : style}
       data-tool-window={id}
       data-view-mode={alone ? 'window' : layer}
+      data-maximized={maximized || undefined}
       data-context={`toolWindow ${id}ToolWindow`}
       aria-label={title}
       tabIndex={-1}
@@ -102,6 +106,7 @@ export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectT
         <div className="tw-buttons">
           <div className="tw-actions" ref={setSlot} />
           <IconButton icon="moreVertical" text={tr('Options', '选项')} onClick={(e) => openMenuAt(e.currentTarget, windowMenu, { placement: 'bottom-end' })} />
+          {!alone && growable && <IconButton icon={maximized ? 'shrink' : 'grow'} text={sizeText} shortcut={shortcutText('toolWindow.maximize')} onClick={() => toggleMaximized(id)} />}
           {!alone && <IconButton icon="hide" text={tr('Hide', '隐藏')} shortcut={getAction('toolWindow.hideActive') && shortcutText('toolWindow.hideActive')} onClick={() => hideToolWindow(id)} />}
         </div>
         {alone && !isMac && <WindowControls />}

@@ -58,7 +58,7 @@ function leftFor(t: Element) {
   for (const o of Object.keys(visible)) {
     if (o === id || !visible[o] || !autoHides(viewModeOf(o))) continue;
     // 没有打开文件时它占满中央，收起来只剩一片空白。
-    if (viewModeOf(o) === 'unpinned' && getToolWindow(o)?.fill && !editors.length) continue;
+    if (viewModeOf(o) === 'unpinned' && edgeOf(o) === 'bottom' && !editors.length) continue;
     setToolWindowVisible(o, false);
   }
 }
@@ -86,8 +86,9 @@ export function setViewMode(id: ToolWindowId, mode: ViewMode) {
   else activateToolWindow(id);
 }
 
-/** 焦点交给编辑区；没有编辑器时返回 false。 */
+/** 焦点交给编辑区；没有编辑器、或它正被放大的窗口挤掉时返回 false。 */
 export function focusEditor(): boolean {
+  if (useLayout.getState().maximized) return false;
   const area = document.querySelector<HTMLElement>('[data-editor-area] [data-editor-active]');
   if (!area) return false;
   const target = area.querySelector<HTMLElement>('[data-editor-focus], .cm-content, [tabindex="0"]') ?? area;

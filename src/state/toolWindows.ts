@@ -29,8 +29,6 @@ export interface ToolWindowDef {
   shortcut?: Shortcut;
   /** 从未调整过布局时是否显示。 */
   visible?: boolean;
-  /** 没有打开的编辑器标签时占满中央。 */
-  fill?: boolean;
   /** 在当前项目里是否有意义；返回 false 时条带、菜单里都不出现。 */
   available?: (p: ProjectInfo) => boolean;
   /** 条带图标上的圆点，作为 hook 调用。 */

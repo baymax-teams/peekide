@@ -522,8 +522,10 @@
   opacity: 0;
 }
 
+/* 放大之后“还原”要一直看得见。 */
 .tw:hover .tw-buttons,
-.tw:focus-within .tw-buttons {
+.tw:focus-within .tw-buttons,
+.tw[data-maximized] .tw-buttons {
   opacity: 1;
 }
 

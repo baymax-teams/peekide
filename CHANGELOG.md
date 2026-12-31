@@ -4,6 +4,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 
 ## 0.7.3
 
+- Tool windows at the bottom can take the whole middle. Run, Debug and Terminal now do what Git already did: with no file open they fill the space instead of leaving an empty editor above them. With files open, use the new Maximize button in the header of a tool window. Only the editor makes room; Project, Commit, Structure and AI Review on the left stay within reach. Opening a file, or stopping at a breakpoint, brings the editor back, and closing it returns to the maximized view
 - Project tabs: while one project is still committing, for example in a slow hook, you can commit in another. If a commit finishes while you are elsewhere, a notification names the project, and the rest, such as the push window, waits until you return to it. A commit you canceled by leaving during its checks no longer goes through when you come back quickly
 - Fixed: the current project tab could not be closed when the folder of the tab beside it was gone; the headline of the comments in AI Review was broken into two lines in a narrow window
 - View as Table evaluates the expression once. Scrolling reads further rows of the same value, so `df.sample(500)` no longer changes between pages and calls with side effects are not repeated
@@ -14,6 +15,7 @@ Each version has an English part and, after the divider, the same in Chinese. Th
 
 ---
 
+- 底部的工具窗口可以占满中间。运行、调试、终端现在和 Git 一样：没有打开文件时直接占满，上面不再留一块空的编辑区；打开着文件时，点工具窗口标题栏上新加的“最大化”。它只挤掉编辑区，左边的项目、提交、结构、AI 审查照常能开。打开文件或停在断点上时编辑区会自己回来，关掉以后又恢复放大
 - 项目标签：一个项目还在提交时（例如钩子很慢），可以在另一个项目里提交。换走期间提交完成的，通知里写明是哪个项目；推送窗口这类后续步骤，等你换回去再接着做。检查途中换走并选了“取消提交”的，很快换回来也不会再被提交
 - 修复：旁边那个项目的目录已经删掉时，当前的项目标签关不掉；“AI 审查”窗口很窄时，“意见”两个字竖着排
 - “看成表格”只执行一次表达式。往下滚动读的是同一个值的后面几行，`df.sample(500)` 前后页不会再对不上，有副作用的调用也不会重复执行
