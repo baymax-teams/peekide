@@ -4,7 +4,7 @@ import type { StashEntry } from '@/api/contract';
 import { cleanBranchName } from '@/features/branches/names';
 import { validateBranchName } from '@/features/branches/nameValidation';
 import { tr } from '@/i18n';
-import { isMac, isWindows } from '@/platform';
+import { ignoresCase } from '@/platform';
 import type { DialogProps } from '@/state/dialogs';
 import { useProject } from '@/state/project';
 import { Checkbox, Dialog, TextField } from '@/ui';
@@ -23,7 +23,7 @@ export function UnstashDialog({ entry, close }: DialogProps<UnstashChoice> & { e
   const [pop, setPop] = useState(false);
   const [index, setIndex] = useState(false);
   const branch = cleanBranchName(text);
-  const issue = branch && repo ? validateBranchName({ text, repos: [repo], operation: 'create', overwrite: false, canOverwrite: false, allowPartial: false, onApply: true, ignoreCase: isMac || isWindows }) : null;
+  const issue = branch && repo ? validateBranchName({ text, repos: [repo], operation: 'create', overwrite: false, canOverwrite: false, allowPartial: false, onApply: true, ignoreCase: ignoresCase }) : null;
   const error = issue?.level === 'error' ? issue.lines.join('\n') : undefined;
   return (
     <Dialog

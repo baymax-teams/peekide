@@ -16,6 +16,7 @@ function detect(): Platform {
 export const platform: Platform = detect();
 export const isMac = platform === 'macos';
 /** 项目所在的系统，决定路径怎么写。页面由别的程序提供时，它是那台服务器的系统，与看网页的这台电脑无关。 */
-export const isWindows = (host?.platform ?? platform) === 'windows';
+export const projectPlatform: Platform = host?.platform ?? platform;
+export const isWindows = projectPlatform === 'windows';
 /** 项目所在的系统通常不区分文件名大小写。 */
-export const ignoresCase = (host?.platform ?? platform) !== 'linux';
+export const ignoresCase = projectPlatform !== 'linux';

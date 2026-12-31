@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { rpc } from '@/api/client';
 import type { CommitItem, CommitOptions, CommitWarning, FileId, Root } from '@/api/contract';
 import { tr } from '@/i18n';
-import { isWindows } from '@/platform';
+import { isMac, isWindows } from '@/platform';
 import { openDialog, type DialogProps } from '@/state/dialogs';
 import { notify, notifyError } from '@/state/notifications';
 import { getRepo } from '@/state/project';
@@ -143,7 +143,7 @@ function CrlfDialog({ close }: DialogProps<{ fix: boolean; dontWarn: boolean }>)
       footer={
         <div className="dlg-footer">
           <span className="dlg-footer-gap" />
-          {isWindows ? [fix, asIs, cancel] : [cancel, asIs, fix]}
+          {isMac ? [cancel, asIs, fix] : [fix, asIs, cancel]}
         </div>
       }
     >
