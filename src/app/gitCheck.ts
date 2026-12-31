@@ -15,24 +15,25 @@ const KEY = 'git.executable';
 /** 当前已提示的问题；同一问题不重复弹出。 */
 let shown: string | null = null;
 
-const configure = (): NotificationAction => ({ text: tr('Configure…', '配置…'), run: () => services.openSettings('git') });
+/** 网页版的设置里没有 Git 程序的位置，去了也改不了。 */
+const configure = (): NotificationAction[] => (without('desktop') ? [] : [{ text: tr('Configure…', '配置…'), run: () => services.openSettings('git') }]);
 const download = (): NotificationAction => ({ text: tr('Download Git…', '下载 Git…'), keepOpen: true, run: () => openExternal(`https://git-scm.com/downloads/${{ macos: 'mac', windows: 'win', linux: 'linux' }[projectPlatform]}`) });
 
 export function gitProblem(git: GitInfo): Pick<NotificationInput, 'title' | 'content' | 'actions'> | null {
-  if (git.tooOld) return { title: tr(`Unsupported Git Version ${git.version}`, `不支持的 Git 版本 ${git.version}`), content: tr('At least 2.19 is required', '至少需要 2.19'), actions: [download(), configure()] };
+  if (git.tooOld) return { title: tr(`Unsupported Git Version ${git.version}`, `不支持的 Git 版本 ${git.version}`), content: tr('At least 2.19 is required', '至少需要 2.19'), actions: [download(), ...configure()] };
   if (git.ok) return null;
   const error = git.error ?? '';
   if (/xcodebuild -license|Xcode license/i.test(error))
-    return { title: tr('Accept XCode/iOS License to Run Git', '接受 XCode/iOS 许可后才能运行 Git'), content: tr('Run “sudo xcodebuild -license” and retry (admin rights required)', '请在终端运行 “sudo xcodebuild -license” 后重试（需要管理员权限）'), actions: [configure()] };
+    return { title: tr('Accept XCode/iOS License to Run Git', '接受 XCode/iOS 许可后才能运行 Git'), content: tr('Run “sudo xcodebuild -license” and retry (admin rights required)', '请在终端运行 “sudo xcodebuild -license” 后重试（需要管理员权限）'), actions: [...configure()] };
   if (/invalid active developer path|no developer tools were found|xcode-select/i.test(error))
     return {
       title: tr('Git is not installed', '未安装 Git'),
       content: tr('Command Line Tools for Xcode are missing.', '缺少 Xcode 命令行工具。'),
       // 安装窗口开在服务器上，看网页的人看不到。
-      actions: [...(without('desktop') ? [] : [{ text: tr('Install…', '安装…'), keepOpen: true, run: async () => void (await rpc('app.installCommandLineTools', {})) }]), download(), configure()],
+      actions: [...(without('desktop') ? [] : [{ text: tr('Install…', '安装…'), keepOpen: true, run: async () => void (await rpc('app.installCommandLineTools', {})) }]), download(), ...configure()],
     };
-  if (/no such file|cannot find the (file|path)|not found|os error [23]\b/i.test(error)) return { title: tr('Git is not installed', '未安装 Git'), content: git.path, actions: [download(), configure()] };
-  return { title: tr('Cannot Run Git', '无法运行 Git'), content: error, actions: [configure(), download()] };
+  if (/no such file|cannot find the (file|path)|not found|os error [23]\b/i.test(error)) return { title: tr('Git is not installed', '未安装 Git'), content: git.path, actions: [download(), ...configure()] };
+  return { title: tr('Cannot Run Git', '无法运行 Git'), content: error, actions: [...configure(), download()] };
 }
 
 async function check() {

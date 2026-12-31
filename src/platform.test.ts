@@ -37,3 +37,15 @@ it('下载 Git 的链接给的是服务器那种系统的', async () => {
   vi.doUnmock('@/ui');
   expect(openExternal).toHaveBeenCalledWith('https://git-scm.com/downloads/win');
 });
+
+it('没有桌面时，不给只能在服务器上做的办法', async () => {
+  const git = { path: 'git', version: '', ok: false, tooOld: false, error: 'xcrun: error: invalid active developer path' };
+  const actions = async (without: string[]) => {
+    await on(MAC, 'macos');
+    document.head.innerHTML = `<meta name="peekide-host" content='${JSON.stringify({ base: '/x', platform: 'macos', without })}'>`;
+    vi.resetModules();
+    return (await import('./app/gitCheck')).gitProblem(git)!.actions!.map((a) => a.text);
+  };
+  expect(await actions(['desktop'])).toEqual(['Download Git…']);
+  expect(await actions([])).toEqual(['Install…', 'Download Git…', 'Configure…']);
+}, 20000);
