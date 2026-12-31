@@ -1,6 +1,6 @@
 /** 编辑区的文件标签：工作区文件可编辑，历史版本只读；两者都能显示注解。 */
 import { EditorView } from '@codemirror/view';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { formatShortcut } from '@/actions/registry';
 import { rpc, toRpcError } from '@/api/client';
@@ -166,11 +166,15 @@ function Content({ id, file, rev, go, focus, annotate, payload, text, readOnly, 
   useEffect(() => {
     if (annotate) setAnnotated(true);
   }, [annotate]);
+  // 光标马上放好：编辑器一出来就能打字，等到下一帧的话，手快或电脑忙时，字会落在文件开头。
+  useLayoutEffect(() => {
+    if (go) handle?.setCursor(go.line, go.column);
+  }, [handle, go?.request]);
   useEffect(() => {
     if (!handle || !go) return;
     // 刚创建的编辑器尚未测量，下一帧再滚动才能居中。
     const f = requestAnimationFrame(() => {
-      handle.scrollToLine(go.line, { align: 'center', column: go.column });
+      handle.scrollToLine(go.line, { align: 'center', column: go.column, moveCursor: false });
       handle.focus();
     });
     return () => cancelAnimationFrame(f);

@@ -25,6 +25,39 @@ async function start(page, dir, file) {
   return { editor, goto, options: () => page.locator('.cm-tooltip-autocomplete li .cm-completionLabel').allTextContents(), tab: () => page.locator('[role=tab][aria-selected=true]').first().textContent() };
 }
 
+test('跳到一个文件后马上打字：字落在要去的地方，不在文件开头，也不在原来的位置', async () => {
+  const dir = temp('跳转 打字');
+  write(dir, 'a.txt', 'a0\na1\na2\n');
+  write(dir, 'b.txt', 'b0\nb1\nb2\n');
+  const { id } = await env().rpc('project.open', { path: dir });
+  await open(async (page) => {
+    const e = await start(page, dir, 'a.txt');
+    // 电脑忙的时候，下一帧来得很慢。
+    await page.evaluate(() => {
+      const next = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (f) => setTimeout(() => next(f), 400);
+    });
+    const text = async () => (await e.editor.locator('.cm-line').allTextContents()).slice(0, 3).join('|');
+    const go = async (f, line, column) => {
+      await page.evaluate(async ([root, path, line, column]) => (await import('/src/features/search/nav.ts')).jump({ root, path }, line, column), [dir, f, line, column]);
+      await page.locator('[role=tab][aria-selected=true]', { hasText: f }).waitFor();
+      await e.editor.locator('.cm-content:focus').waitFor();
+    };
+    await go('b.txt', 1, 1);
+    await page.keyboard.type('X');
+    assert.equal(await text(), 'b0|bX1|b2');
+    // 已经开着的文件换个位置，也一样。
+    await go('b.txt', 2, 2);
+    await page.keyboard.type('Y');
+    assert.equal(await text(), 'b0|bX1|b2Y');
+    // 晚到的那一帧只管滚动，不能把光标又挪走。
+    await page.waitForTimeout(700);
+    await page.keyboard.type('Z');
+    assert.equal(await text(), 'b0|bX1|b2YZ');
+  });
+  await env().rpc('project.close', { project: id });
+});
+
 test('没有语言服务器：点号后列出成员，跳到类型对的那个定义', async () => {
   const dir = temp('理解 java');
   write(dir, 'src/shop/Order.java', 'package shop;\n\npublic class Order {\n    private int qty;\n    public int total(int times) { return qty * times; }\n    public Order copy() { return this; }\n}\n');
@@ -86,7 +119,8 @@ test('语言服务器：在设置里打开，补全与自动导入、悬停、�
     // 对话框关闭之前它不会返回。
     await page.evaluate(() => void import('/src/services.ts').then((m) => m.services.openSettings('lang')));
     const dialog = page.getByRole('dialog');
-    await dialog.getByText('TypeScript 7').first().waitFor();
+    // 全新的数据目录，要实际运行几个程序问版本；电脑忙时要好几秒。
+    await dialog.getByText('TypeScript 7').first().waitFor({ timeout: 20000 });
     const box = dialog.getByRole('checkbox', { name: 'JavaScript / TypeScript' });
     await box.click();
     await dialog.getByText(/TypeScript 7\.[\d.]+ · from the project · (Running|Starting|Starts)/).waitFor({ timeout: 20000 });
@@ -94,16 +128,7 @@ test('语言服务器：在设置里打开，补全与自动导入、悬停、�
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
 
-    // 泛型推出来的成员。
-    await e.goto('main.ts', 3, 0);
-    await page.keyboard.type('got[0].', { delay: 30 });
-    await until(async () => (await e.options()).slice().sort().join() === 'made,qty', 'generic members', 20000);
-    await page.keyboard.press('Escape');
-    for (let i = 0; i < 7; i++) await page.keyboard.press('Backspace');
-
-    // 自动导入。
-    await e.goto('other.ts', 1, 0);
-    // 在流水线上偶尔等不到：把服务器每次怎么回答的留下来。
+    // 等不到时把服务器每次怎么回答的写出来。
     const said = [];
     const note = async (r) => {
       const q = r.url().endsWith('/rpc') && r.request().postDataJSON();
@@ -112,11 +137,27 @@ test('语言服务器：在设置里打开，补全与自动导入、悬停、�
       said.push(`${q.cmd} ${q.args.file.path} “${q.args.typed ?? ''}” ${Math.round(t.responseEnd)}ms → ${a?.items ? `${a.items.length}${a.incomplete ? ' incomplete' : ''} ${a.items.slice(0, 3).map((i) => i.label)}` : a}`);
     };
     page.on('response', note);
+    const listed = (ok, what) =>
+      until(async () => ok(await e.options()), what, 20000).catch(async (x) => {
+        const now = await e.editor.locator('.cm-content').innerText();
+        const more = `\n${said.join('\n') || '一次也没有问'}\n编辑器里：${JSON.stringify(now)}，列表里：${(await e.options()).slice(0, 8)}`;
+        // 报告打印的是 stack，它在创建时就定下了。
+        x.message += more;
+        x.stack += more;
+        throw x;
+      });
+
+    // 泛型推出来的成员。
+    await e.goto('main.ts', 3, 0);
+    await page.keyboard.type('got[0].', { delay: 30 });
+    await listed((l) => l.slice().sort().join() === 'made,qty', 'generic members');
+    await page.keyboard.press('Escape');
+    for (let i = 0; i < 7; i++) await page.keyboard.press('Backspace');
+
+    // 自动导入。
+    await e.goto('other.ts', 1, 0);
     await page.keyboard.type('inSto', { delay: 40 });
-    await until(async () => (await e.options()).includes('inStock'), 'auto import candidate').catch((x) => {
-      x.message += `\n${said.join('\n')}`;
-      throw x;
-    });
+    await listed((l) => l.includes('inStock'), 'auto import candidate');
     page.off('response', note);
     await page.waitForTimeout(150);
     await shot(page, 'lang-import');

@@ -238,6 +238,11 @@ fn sorted(mut v: Vec<Sdk>) -> Vec<Sdk> {
 pub async fn scan(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
     let st = eng.state.get::<State>();
     let _g = st.scanning.lock().await;
+    scan_now(eng).await
+}
+/// 调用的人已经占着 `scanning`。
+async fn scan_now(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
+    let st = eng.state.get::<State>();
     let old = table(eng)?;
     let off = languages::off(eng);
     let which: Vec<Kind> = kinds().into_iter().filter(|k| !is_off(*k, &off)).collect();
@@ -310,16 +315,20 @@ pub fn settled(eng: &Engine) {
 /// 已知的 SDK。每次启动后第一次用到时找一遍：新装了一份、改了 PATH，不用手动去点“重新扫描”。
 /// 没有变化的不再启动程序问版本，几十个也只要几十毫秒。
 pub async fn known(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
-    let cached = table(eng)?.known;
-    let off = languages::off(eng);
-    let mut all = if eng.state.get::<State>().fresh.lock().as_ref() == Some(&off) {
-        cached
-    } else {
-        match scan(eng).await {
-            Err(_) if !cached.is_empty() => cached,
-            r => r?,
+    let (st, off) = (eng.state.get::<State>(), languages::off(eng));
+    let fresh = || st.fresh.lock().as_ref() == Some(&off);
+    if !fresh() {
+        let _g = st.scanning.lock().await;
+        // 几处同时来问时，等前一个找完就有了，不用各找一遍。
+        if !fresh() {
+            if let Err(e) = scan_now(eng).await {
+                if table(eng)?.known.is_empty() {
+                    return Err(e);
+                }
+            }
         }
-    };
+    }
+    let mut all = table(eng)?.known;
     // 登记表里没有的种类留在文件里，但用不上。
     all.retain(|s| (KINDS.contains(&s.kind) || s.kind.declared().is_some()) && !is_off(s.kind, &off));
     for s in all.iter_mut().filter(|s| s.kind.declared().is_some()) {
