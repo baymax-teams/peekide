@@ -9,6 +9,7 @@ pub mod framed;
 pub mod git;
 mod gpg;
 pub mod helper;
+pub mod languages;
 pub mod migrate;
 pub mod modules;
 pub mod platform;

@@ -66,6 +66,8 @@ export interface LangItem {
 export interface LangCommands {
   /** all：没打开的也查装没装（要运行几个程序，设置页才需要）；否则它们的 found、lacks 都是 null。 */
   'lang.status': { args: { project: ProjectId; all?: boolean }; result: LangStatus[] };
+  /** 整种语言打开或关掉：java、node、python、go、rust，或者扩展的编号。 */
+  'lang.turn': { args: { language: string; on: boolean }; result: null };
   /** 给出 project 时同时算作同意在这个项目里使用。 */
   'lang.setEnabled': { args: { server: LangServer; enabled: boolean; project?: ProjectId }; result: null };
   /** 服务器会执行项目自带的程序与构建脚本，每个项目问一次。 */

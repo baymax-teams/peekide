@@ -3,6 +3,7 @@ pub mod detect;
 pub mod version;
 
 use crate::engine::{Engine, Project};
+use crate::languages;
 use crate::error::{Result, RpcError, RpcResult};
 use crate::modules::files::check_root;
 use crate::proc::{prepend_path, set_env};
@@ -14,7 +15,6 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -76,6 +76,10 @@ impl<'de> Deserialize<'de> for Kind {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         Ok(Self::named(&String::deserialize(d)?))
     }
+}
+
+fn is_off(k: Kind, off: &[String]) -> bool {
+    !off.is_empty() && languages::of_sdk(k).is_some_and(|l| off.iter().any(|o| o == l))
 }
 
 /// 现在能找的全部种类：内置的，加上登记表里的。
@@ -184,8 +188,8 @@ impl Table {
 struct State {
     table: Mutex<Option<Table>>,
     scanning: tokio::sync::Mutex<()>,
-    /// 这次启动之后找过了。
-    fresh: AtomicBool,
+    /// 这次启动之后找过了；里面是当时关着哪些语言，改过就要重新找。
+    fresh: Mutex<Option<Vec<String>>>,
 }
 
 fn file(eng: &Engine) -> PathBuf {
@@ -235,7 +239,8 @@ pub async fn scan(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
     let st = eng.state.get::<State>();
     let _g = st.scanning.lock().await;
     let old = table(eng)?;
-    let which = kinds();
+    let off = languages::off(eng);
+    let which: Vec<Kind> = kinds().into_iter().filter(|k| !is_off(*k, &off)).collect();
     let kinds = which.clone();
     let (found, environment) = tokio::task::spawn_blocking(move || {
         let env = detect::Env::current();
@@ -293,20 +298,21 @@ pub async fn scan(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
         t.scanned = util::now_ms();
         t.known.clone()
     })?;
-    st.fresh.store(true, Ordering::Relaxed);
+    *st.fresh.lock() = Some(off);
     Ok(known)
 }
 
 /// 当作已经找过。给测试用：不去碰这台电脑上真正装着的。
 pub fn settled(eng: &Engine) {
-    eng.state.get::<State>().fresh.store(true, Ordering::Relaxed);
+    *eng.state.get::<State>().fresh.lock() = Some(languages::off(eng));
 }
 
 /// 已知的 SDK。每次启动后第一次用到时找一遍：新装了一份、改了 PATH，不用手动去点“重新扫描”。
 /// 没有变化的不再启动程序问版本，几十个也只要几十毫秒。
 pub async fn known(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
     let cached = table(eng)?.known;
-    let mut all = if eng.state.get::<State>().fresh.load(Ordering::Relaxed) {
+    let off = languages::off(eng);
+    let mut all = if eng.state.get::<State>().fresh.lock().as_ref() == Some(&off) {
         cached
     } else {
         match scan(eng).await {
@@ -315,7 +321,7 @@ pub async fn known(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
         }
     };
     // 登记表里没有的种类留在文件里，但用不上。
-    all.retain(|s| KINDS.contains(&s.kind) || s.kind.declared().is_some());
+    all.retain(|s| (KINDS.contains(&s.kind) || s.kind.declared().is_some()) && !is_off(s.kind, &off));
     for s in all.iter_mut().filter(|s| s.kind.declared().is_some()) {
         if let Some((version, vendor)) = detect::describe_quietly(s.kind, &s.home) {
             (s.version, s.vendor) = (version, vendor);
@@ -608,7 +614,8 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
             // 清单里说明的，项目里有那种工程才列。
             let q = p.clone();
             let used = tokio::task::spawn_blocking(move || crate::modules::ext::sdks_of(&crate::modules::ext::projects(&q))).await.map_err(|e| RpcError::internal(e.to_string()))?;
-            for k in KINDS.into_iter().chain(used.into_iter().map(Kind::Declared)) {
+            let off = languages::off(eng);
+            for k in KINDS.into_iter().chain(used.into_iter().map(Kind::Declared)).filter(|k| !is_off(*k, &off)) {
                 v.push(resolve(eng, &p, &dir, k, None).await?);
             }
             Ok(json!({"resolved": v, "choices": project_choices(&p)?}))

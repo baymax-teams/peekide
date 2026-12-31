@@ -145,6 +145,8 @@ section!(AppearanceSettings {
 section!(LanguageSettings {
     /// 打开了哪些语言的服务器：java、typescript、python、go、rust。默认都不开。
     servers: Vec<String> = vec![],
+    /// 用不着、关掉的语言，见 [`crate::languages`]。
+    off: Vec<String> = vec![],
     /// 闲置多少分钟后停掉；0 为一直开着。
     idle_minutes: u32 = 15,
 });

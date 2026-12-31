@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import type { DebugVar } from '@/api/contract';
 import { inlineValues, pathAt } from './editor';
+import { runTypes } from '@/features/run/text';
 import { setExtensions } from '@/state/extensions';
+import { useSettingsStore } from '@/state/settings';
 import { canDebug, debugLanguage } from './store';
 import { buildVars, flatten } from './variables';
 
@@ -50,5 +52,11 @@ it('由清单说明的语言和类型：问登记表，不写死', () => {
   setExtensions([{ id: 'a.demo', version: '1', name: 'Demo', description: '', icons: {}, files: [], projects: [], sdks: [], tests: [], skipped: [], debuggers: [{ id: 'dem', name: 'Dem', files: ['*.dem'] }], servers: [], runs: [{ ...run, type: 'demo', fields, debug: { if: 'mode', is: ['debug'] } }, { ...run, type: 'demoTest', fields: [], debug: { is: [] } }, { ...run, type: 'plain', fields: [], debug: null }] }]);
   expect([debugLanguage('a/x.dem'), debugLanguage('a/x.py'), debugLanguage('a/x.txt')]).toEqual(['dem', 'python', null]);
   expect([{ type: 'demo' }, { type: 'demo', mode: 'release' }, { type: 'demoTest' }, { type: 'plain' }].map((c) => canDebug(c as any))).toEqual([true, false, true, false]);
+  // 关掉的语言：不能打断点，新建配置时不列；项目用得上的类型排在前面。
+  expect(runTypes(['go', 'shell']).slice(0, 5)).toEqual(['demo', 'demoTest', 'plain', 'go', 'shell']);
+  useSettingsStore.setState({ settings: { languages: { servers: [], idleMinutes: 15, off: ['a.demo', 'go'] } } as any });
+  expect([debugLanguage('a/x.dem'), debugLanguage('a/x.go'), debugLanguage('a/x.py')]).toEqual([null, null, 'python']);
+  expect(runTypes(['go'])).toEqual(['java', 'jar', 'maven', 'gradle', 'npm', 'node', 'python', 'cargo', 'shell', 'compound']);
+  useSettingsStore.setState({ settings: null });
   setExtensions([]);
 });

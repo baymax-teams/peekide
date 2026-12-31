@@ -449,3 +449,41 @@ async fn a_real_app_is_run_reloaded_and_tested() {
     println!("tests: {v}");
     assert_eq!((&v[0]["cases"][0]["status"], &v[0]["cases"][0]["at"]["file"]["path"]), (&json!("passed"), &json!("apps/demo/test/widget_test.dart")), "{}", x.text(&s).await);
 }
+
+/// 关掉的语言：不找 SDK，不给建议、按钮和语言服务器；存下的配置还在，运行时说明是关着的。
+#[tokio::test(flavor = "multi_thread")]
+async fn languages_can_be_turned_off() {
+    let x = X::new().await;
+    x.write("svc/go.mod", "module svc\n\ngo 1.21\n");
+    x.write("svc/main.go", "package main\n\nfunc main() {}\n");
+    x.write("shop/pubspec.yaml", &app("shop"));
+    x.write("shop/lib/main.dart", "void main() {}\n");
+    sdk(&x.dir.join("shop/.fvm/flutter_sdk"), "3.50.4");
+    x.env.ok("run.save", json!({"project": x.id, "config": {"name": "svc", "type": "go", "package": ".", "cwd": "svc"}, "shared": false})).await;
+    let seen = async || {
+        let types = |v: Value| v.as_array().unwrap().iter().map(|c| c["type"].as_str().unwrap_or(c["config"]["type"].as_str().unwrap_or_default()).to_string()).collect::<Vec<_>>();
+        let gutter = async |path: &str| types(x.env.ok("run.gutter", json!({"project": x.id, "file": {"root": x.dir, "path": path}})).await);
+        let kinds: Vec<String> = x.env.ok("sdk.project", json!({"project": x.id})).await["resolved"].as_array().unwrap().iter().map(|r| r["kind"].as_str().unwrap().into()).collect();
+        let servers: Vec<String> = x.env.ok("lang.status", json!({"project": x.id})).await.as_array().unwrap().iter().map(|s| s["server"].as_str().unwrap().into()).collect();
+        let mut found = types(x.env.ok("run.discover", json!({"project": x.id})).await);
+        found.sort();
+        let has = |l: &[String], n: &str| l.iter().any(|x| x == n);
+        (found, gutter("svc/main.go").await, gutter("shop/lib/main.dart").await, [has(&kinds, "go"), has(&kinds, "flutter"), has(&servers, "go"), has(&servers, "dart"), has(&kinds, "java")])
+    };
+    let s = |l: &[&str]| l.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(seen().await, (s(&["flutter", "go"]), s(&["go"]), s(&["flutter"]), [true; 5]));
+    for l in ["go", "peekide.flutter"] {
+        x.env.ok("lang.turn", json!({"language": l, "on": false})).await;
+    }
+    assert_eq!(seen().await, (vec![], vec![], vec![], [false, false, false, false, true]));
+    assert!(x.env.ok("sdk.list", json!({})).await["sdks"].as_array().unwrap().iter().all(|s| s["kind"] != "go" && s["kind"] != "flutter"));
+    let list = x.env.ok("run.list", json!({"project": x.id})).await;
+    assert_eq!(list["configs"][0]["name"], "svc");
+    let e = x.env.rpc("run.start", json!({"project": x.id, "id": list["configs"][0]["id"]})).await.unwrap_err();
+    assert_eq!((e.code.as_str(), &e.details.unwrap()["language"]), ("languageOff", &json!("go")));
+    assert_eq!(x.env.rpc("lang.turn", json!({"language": "cobol", "on": false})).await.unwrap_err().code, "invalidArgs");
+    // 再打开，马上又都有了。
+    x.env.ok("lang.turn", json!({"language": "go", "on": true})).await;
+    assert_eq!(seen().await.0, s(&["go"]));
+    assert_eq!(x.env.ok("app.settings", json!({})).await["languages"]["off"], json!(["peekide.flutter"]));
+}

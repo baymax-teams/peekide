@@ -18,7 +18,7 @@ import type { NodeView, TreeNodeLike } from '@/ui/tree';
 import { envText, joinArgs, parseEnv, secretNames, splitArgs } from './args';
 import { clean, isSet, problem, sections } from './fields';
 import type { FieldDef } from './fields';
-import { chooseConfig, reloadRuns, start, useRuns } from './store';
+import { chooseConfig, reloadRuns, start, usedTypes, useRuns } from './store';
 import { pickChoice } from './choices';
 import { isKnown, runTypes, summary, typeIcon, typeTitle } from './text';
 import './run.css';
@@ -79,7 +79,7 @@ function ConfigDialog({ id, template, close }: DialogProps<void> & { id: string 
   };
   const roots = useMemo<Node[]>(() => drafts.map((draft) => ({ id: draft.key, draft })), [drafts]);
   const view = useMemo(() => ({ draft: d }: Node): NodeView => ({ icon: typeIcon(d.config.type), text: [{ text: d.config.name || tr('Unnamed', '未命名'), main: true, italic: !d.original }], right: d.shared ? <Icon name="folder" title={tr('Stored in the project', '存在项目中')} /> : undefined }), []);
-  const chooseType = (at: Element) => openMenuAt(at, () => runTypes().map((t) => ({ text: typeTitle(t), icon: typeIcon(t), run: () => add({ type: t }) })));
+  const chooseType = (at: Element) => openMenuAt(at, () => runTypes(usedTypes()).map((t) => ({ text: typeTitle(t), icon: typeIcon(t), run: () => add({ type: t }) })));
 
   const apply = async (): Promise<RunItem[] | null> => {
     const changed = drafts.filter((d) => print(d.config, d.shared) !== d.original);
@@ -185,7 +185,7 @@ function Form({ draft: d, others, error, update }: { draft: Draft; others: strin
   const secrets = d.shared ? secretNames(c.env) : [];
   const known = isKnown(c.type);
   // 这个项目用不上、但已经选着的类型也要列出来。
-  const types = [...new Set([...runTypes(), c.type])];
+  const types = [...new Set([...runTypes(usedTypes()), c.type])];
   return (
     <div className="rce-form">
       {error && <Banner type="error">{error}</Banner>}

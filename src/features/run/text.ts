@@ -5,6 +5,7 @@ import { displayPath } from '@/app/paths';
 import { kindTitle } from '@/features/sdk/model';
 import { tr } from '@/i18n';
 import { appliesHere, declaredRun, declaredRuns, extText } from '@/state/extensions';
+import { runTypeOn } from '@/state/languages';
 import { fileIcon } from '@/ui';
 import type { ConfirmOptions } from '@/ui';
 import { joinArgs } from './args';
@@ -12,11 +13,12 @@ import { joinArgs } from './args';
 /** 主程序自己会做的类型。 */
 export const RUN_TYPES: BuiltInRun[] = ['java', 'jar', 'maven', 'gradle', 'npm', 'node', 'python', 'go', 'cargo', 'shell', 'compound'];
 
-/** 新建时可以选的：内置的，加上这个项目用得上的。 */
-export const runTypes = (): RunType[] => {
+/** 新建时可以选的：内置的，加上这个项目用得上的；关掉的语言不列。`used`：项目里已经有的、建议过的类型，放在前面。 */
+export const runTypes = (used: readonly string[] = []): RunType[] => {
   const more = declaredRuns().filter(appliesHere).map((r) => r.type);
-  // 用得上的放在前面：这种项目里多半就是要它。
-  return [...more, ...RUN_TYPES];
+  const all = [...more, ...RUN_TYPES].filter(runTypeOn);
+  const first = all.filter((t) => more.includes(t) || used.includes(t));
+  return [...first, ...all.filter((t) => !first.includes(t))];
 };
 /** 这个版本会不会做；不会的只能看，不能改内容。 */
 export const isKnown = (t: RunType) => (RUN_TYPES as RunType[]).includes(t) || !!declaredRun(t);

@@ -6,6 +6,7 @@ import type { FileId } from '@/api/contract';
 import { addFileExtension } from '@/app/fileHooks';
 import { registerSlot } from '@/app/slots';
 import { semantic } from '@/features/editing/extension';
+import { useLanguagesOff } from '@/state/languages';
 import { useProject } from '@/state/project';
 import { LangProgress } from './LangProgress';
 import { semanticSource } from './complete';
@@ -34,12 +35,13 @@ const attach = (file: FileId) =>
     };
   });
 
-addFileExtension(({ file, rev }) =>
-  useMemo(() => {
+addFileExtension(({ file, rev }) => {
+  const off = useLanguagesOff();
+  return useMemo(() => {
     if (rev || (!inferable(file.path) && !serverOf(file.path))) return null;
     const f = { root: file.root, path: file.path };
     return [semantic.of(semanticSource(f)), langHover(f), attach(f)];
-  }, [file.root, file.path, rev]),
-);
+  }, [file.root, file.path, rev, off]);
+});
 registerSlot('statusItem', LangProgress);
 initLang();

@@ -132,8 +132,8 @@ export interface Settings {
   diff: DiffSettings;
   log: LogSettings;
   appearance: AppearanceSettings;
-  /** servers 为打开了哪些语言的服务器；idleMinutes 为闲置多久后停掉，0 为一直开着。 */
-  languages: { servers: string[]; idleMinutes: number };
+  /** servers 为打开了哪些语言的服务器；idleMinutes 为闲置多久后停掉，0 为一直开着；off 为关掉的语言，用 lang.turn 改。 */
+  languages: { servers: string[]; idleMinutes: number; off: string[] };
   ui: Record<string, any>;
 }
 

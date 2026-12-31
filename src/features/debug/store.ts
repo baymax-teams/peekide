@@ -8,6 +8,7 @@ import { fileKey } from '@/state/changes';
 import { activateToolWindow, setToolWindowVisible, useLayout } from '@/state/layout';
 import { notify, notifyError } from '@/state/notifications';
 import { declaredDebuggable, declaredDebugger } from '@/state/extensions';
+import { languageOn } from '@/state/languages';
 import { currentProject, keepStore, useProject } from '@/state/project';
 import { settled } from '@/state/settled';
 import { confirm } from '@/ui';
@@ -70,7 +71,10 @@ const LANGUAGES: [RegExp, OwnDebugLanguage][] = [
   [/\.rs$/i, 'rust'],
 ];
 /** 文件归哪种语言的调试器管；不能打断点的为 null。 */
-export const debugLanguage = (path: string): DebugLanguage | null => LANGUAGES.find(([re]) => re.test(path))?.[1] ?? declaredDebugger(path) ?? null;
+export function debugLanguage(path: string): DebugLanguage | null {
+  const l = LANGUAGES.find(([re]) => re.test(path))?.[1] ?? declaredDebugger(path);
+  return l && languageOn(l) ? l : null;
+}
 
 /** 正在生效的断点改动。刚删掉断点就按继续时要等它，否则程序又停在同一处。 */
 let changing: Promise<unknown> = Promise.resolve();

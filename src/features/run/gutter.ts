@@ -6,6 +6,7 @@ import { addFileGutter, addFileMenu } from '@/app/fileHooks';
 import type { FileContext } from '@/app/fileHooks';
 import { tr } from '@/i18n';
 import { maybeRunnable } from '@/state/extensions';
+import { useLanguagesOff } from '@/state/languages';
 import { notifyError } from '@/state/notifications';
 import { currentProject, useProject } from '@/state/project';
 import { openMenuAt } from '@/ui';
@@ -21,6 +22,7 @@ const CANDIDATE = /(\.(java|kt|py|go|rs)|\.(test|spec)\.[cm]?[jt]sx?|(^|\/)__tes
 const RUNNABLE = /\.(java|kt|py|go|rs|js|mjs|cjs|ts|mts|cts|jar|sh|bat|cmd|ps1)$/i;
 
 function useRunGutter({ file, rev, text }: FileContext): GutterSlot | null {
+  const off = useLanguagesOff();
   const project = useProject((s) => s.project?.id);
   const [found, setFound] = useState<Found[]>([]);
   const on = !rev && !!project && (CANDIDATE.test(file.path) || maybeRunnable(file.path));
@@ -35,7 +37,7 @@ function useRunGutter({ file, rev, text }: FileContext): GutterSlot | null {
       live = false;
       clearTimeout(t);
     };
-  }, [on, project, file.root, file.path, text]);
+  }, [on, project, file.root, file.path, text, off]);
   return useMemo(() => {
     if (!found.length) return null;
     const at = new Map(found.map((f) => [f.line, f.config]));

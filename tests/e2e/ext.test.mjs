@@ -234,3 +234,38 @@ test('新建时把用得上的类型放在前面，设备可以在表单里选�
       { name: 'kept', type: 'someone.zig/run', target: 'src/main.zig', shared: true },
     ]);
   }));
+
+test('关掉用不着的语言：新建配置时不再出现，已有的配置运行时可以就地打开', () =>
+  withApp('ext 语言', { 'svc/go.mod': 'module svc\n\ngo 1.21\n', 'svc/main.go': 'package main\n\nfunc main() {}\n' }, async ({ page, id, row }) => {
+    await env().rpc('run.save', { project: id, shared: false, config: { id: '', name: 'server', type: 'go', package: '.', cwd: 'svc' } });
+    await row('server').waitFor({ timeout: 15000 });
+    const settings = async () => {
+      await page.evaluate(async () => void (await import('/src/services.ts')).services.openSettings('languages'));
+      await dialog(page).getByText('Turn off the languages you do not use').waitFor();
+    };
+    const types = async () => {
+      await action(page, 'run.edit');
+      await dialog(page).getByRole('button', { name: 'New Configuration' }).click();
+      const list = await page.getByRole('menuitem').allInnerTexts();
+      await page.keyboard.press('Escape');
+      await button(page, 'Cancel').click();
+      return list.map((t) => t.trim());
+    };
+    // 项目用得上的排在前面。
+    assert.deepEqual((await types()).slice(0, 3), ['Flutter', 'Flutter Test', 'Go']);
+    await settings();
+    await shot(page, 'languages');
+    await dialog(page).getByRole('checkbox', { name: 'Go', exact: true }).click();
+    await until(async () => (await env().rpc('app.settings', {})).languages.off.includes('go'), 'off');
+    await dialog(page).getByRole('checkbox', { name: 'Flutter' }).click();
+    await until(async () => (await env().rpc('app.settings', {})).languages.off.length === 2, 'both off');
+    await button(page, 'Cancel').click();
+    const left = await types();
+    assert.ok(!left.includes('Go') && !left.includes('Flutter') && left.includes('Python'), String(left));
+    await row('server').dblclick();
+    await dialog(page).getByText('which you turned off in Settings').waitFor();
+    await shot(page, 'language-off');
+    await button(page, 'Cancel').click();
+    await env().rpc('lang.turn', { language: 'go', on: true });
+    await env().rpc('lang.turn', { language: 'peekide.flutter', on: true });
+  }));

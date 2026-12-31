@@ -1,3 +1,4 @@
+import { LanguagesPage } from './LanguagesPage';
 import { LangPage } from '@/features/lang/LangPage';
 import { McpPage } from '@/features/mcp/McpPage';
 import { SdkPage } from '@/features/sdk/SdkPage';
@@ -13,7 +14,7 @@ import { hasSystemMenu, isMac, isWindows } from '@/platform';
 const DESKTOP_PATHS = ['appearance.externalEditor', 'appearance.openFilesIn', 'appearance.openWith', 'appearance.folderMenu', 'appearance.commandLine', 'ui.update.autoCheck', 'git.executable'];
 const DESKTOP_FIELDS: unknown[] = [DefaultAppsField, OpenInToolsField, CommandLineField];
 /** 左侧的次序：常用的在前。没列出的排在最后。 */
-const ORDER = ['appearance', 'system', 'keymap', 'confirmation', 'editor', 'lang', 'diff', 'sdk', 'git', 'commit', 'changelists', 'shelf', 'log', 'mappings', 'opening', 'mcp'];
+const ORDER = ['appearance', 'system', 'keymap', 'confirmation', 'editor', 'lang', 'diff', 'languages', 'sdk', 'git', 'commit', 'changelists', 'shelf', 'log', 'mappings', 'opening', 'mcp'];
 const place = (p: Page) => (ORDER.indexOf(p.id) + 1 || ORDER.length + 1);
 
 /** 每次调用重新生成，文案随当前语言。 */
@@ -92,6 +93,7 @@ export function settingsPages(): Page[] {
       ],
     },
     { id: 'lang', title: tr('Code Intelligence', '代码理解'), parent: editor, component: LangPage, paths: [], keywords: ['LSP language server Go to definition completion Java TypeScript Python Go Rust gopls rust-analyzer jdtls ty', tr('language server completion', '语言服务器 跳转 补全')] },
+    { id: 'languages', title: tr('Languages', '语言'), parent: tr('Build and Run', '构建与运行'), component: LanguagesPage, paths: [], keywords: ['Java Maven Gradle JavaScript TypeScript Node.js Python Go Rust', tr('turn off hide', '关闭 隐藏')] },
     { id: 'sdk', title: 'SDK', parent: tr('Build and Run', '构建与运行'), component: SdkPage, paths: [], keywords: ['JDK Java Maven Gradle Node.js Python Go Rust virtualenv'] },
     {
       id: 'opening', title: tr('Opening Files', '打开方式'), parent: tools, keywords: ['ChatGPT Codex PATH peekide', tr('Open with external editor command line', '右键菜单 命令行 外部编辑器 默认程序')],

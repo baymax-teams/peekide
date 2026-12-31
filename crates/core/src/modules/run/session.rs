@@ -211,6 +211,7 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
     // 先全部检查一遍，免得组合里前几个已经启动、后面的才报缺东西。
     // 这时还不能停旧的：用户在询问里点了取消，原来在跑的应当接着跑。
     for (item, ..) in &plan {
+        crate::languages::check(eng, &item.config)?;
         if !o.install && !o.ignore_dependencies {
             check_dependencies(eng, p, &item.config).await?;
         }

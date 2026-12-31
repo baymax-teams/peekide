@@ -6,6 +6,7 @@ pub mod servers;
 
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError, RpcResult};
+use crate::languages;
 use crate::modules::ext;
 use crate::modules::files::index::Owner;
 use crate::modules::search::symbols;
@@ -82,7 +83,12 @@ struct Target {
 }
 
 fn enabled(eng: &Engine, s: Server) -> bool {
-    eng.settings.get().languages.servers.iter().any(|x| x == s.id())
+    let l = eng.settings.get().languages;
+    l.servers.iter().any(|x| x == s.id()) && !turned_off(s, &l.off)
+}
+/// 这种语言整个关掉了。
+fn turned_off(s: Server, off: &[String]) -> bool {
+    !off.is_empty() && languages::of_server(s).is_some_and(|l| off.iter().any(|o| o == l))
 }
 
 /// 某个项目里准不准启动。有的服务器会执行项目自带的程序与构建脚本
@@ -488,6 +494,30 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             eng.emit("lang.changed", json!({}));
             Ok(Json::Null)
         }
+        // 整种语言打开或关掉。
+        "lang.turn" => {
+            #[derive(Deserialize)]
+            struct A {
+                language: String,
+                on: bool,
+            }
+            let a: A = rpc::args(a)?;
+            if !languages::known(&a.language) {
+                return Err(RpcError::invalid(format!("Unknown language {}", a.language)));
+            }
+            let mut off = languages::off(eng);
+            off.retain(|x| *x != a.language);
+            if !a.on {
+                off.push(a.language.clone());
+            }
+            let next = eng.settings.patch(json!({"languages": {"off": off}}))?;
+            stop_where(eng, |k| languages::of_server(k.1) == Some(&a.language)).await;
+            eng.emit("settings.changed", serde_json::to_value(next)?);
+            for e in ["lang.changed", "sdk.changed"] {
+                eng.emit(e, json!({}));
+            }
+            Ok(Json::Null)
+        }
         // 用户对“要不要在这个项目里使用”的回答。
         "lang.allow" => {
             #[derive(Deserialize)]
@@ -653,7 +683,7 @@ async fn status(eng: &Arc<Engine>, p: &Arc<Project>, all: bool) -> RpcResult {
     let kinds = tokio::task::spawn_blocking(move || ext::sdks_of(&ext::projects(&q))).await.map_err(|e| RpcError::internal(e.to_string()))?;
     // 由清单说明的，项目用得上或者打开过才列。
     let more = ext::all().iter().flat_map(|e| e.manifest.servers.iter().map(move |s| (&e.manifest, s))).filter(|(m, s)| kinds.contains(&m.programs[&s.program].sdk.as_str())).map(|(_, s)| Server::Declared(&s.id));
-    let on = eng.settings.get().languages.servers;
+    let (on, off) = (eng.settings.get().languages.servers, languages::off(eng));
     let opened = ext::all().iter().flat_map(|e| &e.manifest.servers).filter(|s| on.contains(&s.id)).map(|s| Server::Declared(&s.id));
     let mut list = OWN.to_vec();
     for s in more.chain(opened) {
@@ -661,6 +691,7 @@ async fn status(eng: &Arc<Engine>, p: &Arc<Project>, all: bool) -> RpcResult {
             list.push(s);
         }
     }
+    list.retain(|s| !turned_off(*s, &off));
     let asked: Vec<_> = list.iter().map(|&s| {
         let (eng, p) = (eng.clone(), p.clone());
         let on = enabled(&eng, s);

@@ -3,7 +3,7 @@
   "id": "peekide.flutter",
   "version": "0.1.0",
   "name": "Flutter",
-  "description": { "en": "Run, hot reload and test Flutter apps.", "zh": "运行、热重载和测试 Flutter 应用。" },
+  "description": { "en": "Run, hot reload, debug and test Flutter apps", "zh": "运行、热重载、调试和测试 Flutter 应用" },
   "author": "PeekIDE",
   "license": "Apache-2.0",
 

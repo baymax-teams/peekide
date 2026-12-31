@@ -6,6 +6,7 @@ import { refreshWindows, useAppWindows } from '@/app/window';
 import { saveAllDocuments } from '@/features/history/fileDocument';
 import { without } from '@/host';
 import { tr } from '@/i18n';
+import { languages } from '@/state/languages';
 import { activateToolWindow, useLayout } from '@/state/layout';
 import { beforeLeave } from '@/state/leave';
 import type { LeaveKind } from '@/state/leave';
@@ -80,6 +81,12 @@ export async function reloadRuns() {
     if (useProject.getState().project?.id === project) notifyError(tr('Cannot Read Run Configurations', '无法读取运行配置'), e);
   }
 }
+
+/** 这个项目里已经有的、建议过的类型。 */
+export const usedTypes = () => {
+  const { configs, suggestions } = useRuns.getState();
+  return [...configs, ...(suggestions ?? [])].map((c) => c.type);
+};
 
 export async function discover() {
   const project = useProject.getState().project?.id;
@@ -185,6 +192,10 @@ export async function start(target: Target, options: StartOptions = {}): Promise
         });
         if (!r) return false;
         options = { ...options, ...(r === 'extra' ? { ignoreDependencies: true } : { install: true }) };
+      } else if (err.code === 'languageOff') {
+        const title = languages().find((l) => l.id === d.language)?.title ?? d.language;
+        if (!(await confirm({ title: tr(`${title} Is Turned Off`, `${title} 已关闭`), message: tr(`“${d.name}” needs ${title}, which you turned off in Settings.`, `“${d.name}”要用到 ${title}，你在设置里把它关掉了。`), okText: tr('Turn On and Run', '打开并运行') }))) return false;
+        await rpc('lang.turn', { language: d.language, on: true });
       } else if (err.code === 'untrustedSdk') {
         if (!(await confirmSdk(d as { kind: string; path: string }))) return false;
       } else if (err.code === 'choiceNeeded') {

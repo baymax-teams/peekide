@@ -119,6 +119,11 @@ struct ImportArgs {
     names: Option<Vec<String>>,
 }
 
+/// 不是关掉的语言的。
+fn shown(c: &config::Config, off: &[String]) -> bool {
+    off.is_empty() || crate::languages::of_run(&c.target).is_none_or(|l| off.iter().all(|o| o != l))
+}
+
 pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
     match cmd {
         "run.list" => {
@@ -211,21 +216,23 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
         }
         "run.discover" => {
             let p = eng.project(&rpc::args::<ProjectArgs>(a)?.project)?;
-            rpc::ok(tokio::task::spawn_blocking(move || discover::suggest(&p.path).into_iter().chain(declared::suggest(&p)).collect::<Vec<_>>()).await.map_err(|e| RpcError::internal(e.to_string()))?)
+            let off = crate::languages::off(eng);
+            rpc::ok(tokio::task::spawn_blocking(move || discover::suggest(&p.path).into_iter().chain(declared::suggest(&p)).filter(|s| shown(&s.config, &off)).collect::<Vec<_>>()).await.map_err(|e| RpcError::internal(e.to_string()))?)
         }
         "run.forFile" | "run.gutter" => {
             let a: FileArgs = rpc::args(a)?;
             let p = eng.project(&a.project)?;
             check_root(&p, &a.file.root)?;
             let path = crate::util::join_repo_path(&a.file.root, &a.file.path)?;
+            let off = crate::languages::off(eng);
             if cmd == "run.forFile" {
-                return rpc::ok(discover::for_file(&path, &p.path));
+                return rpc::ok(discover::for_file(&path, &p.path).filter(|c| shown(c, &off)));
             }
             let text = match a.text {
                 Some(t) => t,
                 None => std::fs::read_to_string(&path)?,
             };
-            Ok(discover::gutter(&path, &p.path, &text).into_iter().map(|(line, config)| json!({"line": line, "config": config})).collect())
+            Ok(discover::gutter(&path, &p.path, &text).into_iter().filter(|(_, c)| shown(c, &off)).map(|(line, config)| json!({"line": line, "config": config})).collect())
         }
         "run.choices" => {
             let a: ChoiceArgs = rpc::args(a)?;

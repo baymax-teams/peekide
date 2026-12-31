@@ -7,6 +7,7 @@ import { addFileExtension, addFileGutter, addFileMenu } from '@/app/fileHooks';
 import { openFiles } from '@/features/history/target';
 import { chosenConfig, isLive, start, stop, useRuns } from '@/features/run/store';
 import { tr } from '@/i18n';
+import { useLanguagesOff } from '@/state/languages';
 import { activateToolWindow, useLayout } from '@/state/layout';
 import { useProject } from '@/state/project';
 import { registerToolWindow } from '@/state/toolWindows';
@@ -28,7 +29,10 @@ registerToolWindow({
   shortcut: { mac: 'Mod+5', win: 'Alt+5' }, useDot, component: DebugView,
 });
 addFileGutter(useBreakpointGutter);
-addFileExtension(({ file, rev }) => useMemo(() => (rev || !debugLanguage(file.path) ? null : debugExtension({ root: file.root, path: file.path })), [file.root, file.path, rev]));
+addFileExtension(({ file, rev }) => {
+  const off = useLanguagesOff();
+  return useMemo(() => (rev || !debugLanguage(file.path) ? null : debugExtension({ root: file.root, path: file.path })), [file.root, file.path, rev, off]);
+});
 
 const hasProject = () => !!useProject.getState().project;
 const phase = () => currentSession()?.phase;

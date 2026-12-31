@@ -9,6 +9,7 @@ import { editConfig } from '@/features/run/editor';
 import { start } from '@/features/run/store';
 import { tr } from '@/i18n';
 import { services } from '@/services';
+import { languageOn } from '@/state/languages';
 import { notifyError } from '@/state/notifications';
 import { keepPerProject, useProject } from '@/state/project';
 import { getSettings, setUiState } from '@/state/settings';
@@ -36,7 +37,7 @@ export const useMaven = create<State>(() => ({ project: null, modules: [], profi
 const register = () =>
   registerToolWindow({
     id: 'maven', title: () => 'Maven', icon: 'twMaven_20', edge: 'right', order: 10, component: MavenView, detachable: {},
-    available: (p) => useMaven.getState().project === p.id && useMaven.getState().modules.length > 0,
+    available: (p) => useMaven.getState().project === p.id && useMaven.getState().modules.length > 0 && languageOn('java'),
   });
 
 /** 0.7.3 及以前存在界面状态里，后端看不到；第一次读到时搬过去。页面由别的程序提供时，它可能不许用这个命令。 */
