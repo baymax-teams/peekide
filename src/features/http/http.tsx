@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { rpc, toRpcError } from '@/api/client';
 import type { FileId, HttpResponse } from '@/api/contract';
 import type { FileContext } from '@/app/fileHooks';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { openEditor } from '@/state/layout';
@@ -144,7 +145,7 @@ function ResponseTab() {
         {tab === 'headers' ? (
           <CodeEditor value={r.headers.map(([k, v]) => `${k}: ${v}`).join('\n')} readOnly lineNumbers={false} ariaLabel={tr('Headers', '响应头')} />
         ) : body === null ? (
-          <Banner type="info" actions={[{ text: tr('Show File', '显示文件'), run: () => void rpc('app.revealInFileManager', { path: r.file }) }]}>{tr('The content is binary or too large to show. It was saved to a file.', '内容是二进制或过大，没有显示，已存成文件。')}</Banner>
+          <Banner type="info" actions={without('desktop') ? [] : [{ text: tr('Show File', '显示文件'), run: () => void rpc('app.revealInFileManager', { path: r.file }) }]}>{tr('The content is binary or too large to show. It was saved to a file.', '内容是二进制或过大，没有显示，已存成文件。')}</Banner>
         ) : body === '' ? (
           <div className="secondary httpr-empty">{tr('The response has no content', '响应没有内容')}</div>
         ) : (

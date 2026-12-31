@@ -22,6 +22,12 @@ it('快捷键看浏览器，路径与文件名看项目所在的系统', async (
   expect(await on(MAC)).toMatchObject({ isMac: true, isWindows: false, ignoresCase: true, projectPlatform: 'macos' });
 });
 
+it('主菜单只有桌面版的 Mac 由系统提供', async () => {
+  expect((await on(MAC)).hasSystemMenu).toBe(true);
+  expect((await on(MAC, 'linux')).hasSystemMenu).toBe(false);
+  expect((await on(WINDOWS)).hasSystemMenu).toBe(false);
+});
+
 it('下载 Git 的链接给的是服务器那种系统的', async () => {
   await on(MAC, 'windows');
   const openExternal = vi.fn();

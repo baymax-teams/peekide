@@ -1,0 +1,56 @@
+name: PeekIDE Flutter
+
+# 用真的 Flutter 走一遍：认项目、找 SDK、列设备、运行、热重载、停止、跑测试。改了 modules/ext 或 run/declared.rs 之后手动运行。
+# 平时的流水线用会回显的假 SDK，三个系统都跑，见 crates/core/tests/ext.rs。
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Flutter version
+        default: 3.50.4
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS desktop, os: macos-latest, device: macos }
+          - { name: iOS simulator, os: macos-latest, device: ios }
+          - { name: Linux desktop, os: ubuntu-latest, device: linux }
+          - { name: Windows desktop, os: windows-latest, device: windows }
+    env:
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      PEEKIDE_DEVICE: ${{ matrix.device }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: flutter
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev xvfb
+      - name: Get Flutter
+        run: |
+          git clone -q --depth 1 -b "${{ inputs.version }}" https://github.com/flutter/flutter "$RUNNER_TEMP/flutter"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+          echo "FLUTTER_ROOT=$RUNNER_TEMP/flutter" >> "$GITHUB_ENV"
+      - name: Start a simulator
+        if: matrix.device == 'ios'
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if 'iPhone' in d['name']))")
+          xcrun simctl boot "$id" && xcrun simctl bootstatus "$id"
+      - name: Run a real app
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} cargo test -p peekide-core --test ext -- --ignored --nocapture a_real_app

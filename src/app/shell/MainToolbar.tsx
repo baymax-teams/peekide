@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { tr } from '@/i18n';
-import { isMac } from '@/platform';
+import { hasSystemMenu } from '@/platform';
 import { useProject } from '@/state/project';
 import { IconButton, Toolbar, cx, tip, useActionViews } from '@/ui';
 import { runAction } from '@/actions/registry';
@@ -19,9 +19,9 @@ import { dragWindow, titleBarMenu } from './titlebar';
 export function TitleBar({ children, className, top = true }: { children?: ReactNode; className?: string; top?: boolean }) {
   const fullscreen = useWindowState((s) => s.fullscreen);
   return (
-    <header className={cx('titlebar', className, isMac && top && !fullscreen && 'titlebar-mac')} onMouseDown={dragWindow} onContextMenu={titleBarMenu}>
+    <header className={cx('titlebar', className, hasSystemMenu && top && !fullscreen && 'titlebar-mac')} onMouseDown={dragWindow} onContextMenu={titleBarMenu}>
       {children}
-      {!isMac && top && <WindowControls />}
+      {!hasSystemMenu && top && <WindowControls />}
     </header>
   );
 }
@@ -34,11 +34,11 @@ export function MainToolbar() {
   const tabs = useProjectTabsShown();
   // 两个都要先取出来：写进 `||` 里，前一个变了，后一个 hook 就时有时无，界面会整个出错。
   const menu = useMenuMode();
-  const above = tabs || (menu === 'separate' && !isMac);
+  const above = tabs || (menu === 'separate' && !hasSystemMenu);
   useEffect(alignWindowButtons, [above]);
   const toolbar = (
     <TitleBar top={!above}>
-      {!isMac && !above && <MainMenuButton />}
+      {!hasSystemMenu && !above && <MainMenuButton />}
       <ProjectWidget />
       <div className="titlebar-branch" data-branch-widget>{dirty ? Branch && <Branch /> : <NoRepository />}</div>
       <OperationButtons />
@@ -51,7 +51,7 @@ export function MainToolbar() {
   if (!above) return toolbar;
   return (
     <>
-      <TitleBar className={tabs ? 'titlebar-tabs' : 'titlebar-menu'}>{!isMac && <MainMenuButton />}{tabs && <ProjectTabs />}<span className="titlebar-space" /></TitleBar>
+      <TitleBar className={tabs ? 'titlebar-tabs' : 'titlebar-menu'}>{!hasSystemMenu && <MainMenuButton />}{tabs && <ProjectTabs />}<span className="titlebar-space" /></TitleBar>
       {toolbar}
     </>
   );

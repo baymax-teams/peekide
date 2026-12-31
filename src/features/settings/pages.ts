@@ -8,7 +8,7 @@ import { ConfirmationsField, ColumnsField, GitExecutableField, MappingsPage, Pro
 import { menuModeNames } from '@/app/menu';
 import { KeymapPage } from './KeymapPage';
 import type { Page } from './schema';
-import { isMac, isWindows } from '@/platform';
+import { hasSystemMenu, isMac, isWindows } from '@/platform';
 
 const DESKTOP_PATHS = ['appearance.externalEditor', 'appearance.openFilesIn', 'appearance.openWith', 'appearance.folderMenu', 'appearance.commandLine', 'ui.update.autoCheck', 'git.executable'];
 const DESKTOP_FIELDS: unknown[] = [DefaultAppsField, OpenInToolsField, CommandLineField];
@@ -33,7 +33,7 @@ export function settingsPages(): Page[] {
             { kind: 'select', path: 'appearance.language', label: tr('Language:', '语言：'), options: [{ value: 'system', label: followText() }, { value: 'zh', label: '简体中文' }, { value: 'en', label: 'English' }] },
             { kind: 'number', path: 'appearance.uiFontSize', label: tr('Interface font size:', '界面字号：'), min: 9, max: 24 },
             // macOS 的菜单在系统菜单栏里，没有这一项。
-            ...(isMac ? [] : [{ kind: 'select' as const, path: 'ui.shell.mainMenu' as const, label: tr('Main menu:', '主菜单：'), options: menuModeNames().map(([value, label]) => ({ value, label })) }]),
+            ...(hasSystemMenu ? [] : [{ kind: 'select' as const, path: 'ui.shell.mainMenu' as const, label: tr('Main menu:', '主菜单：'), options: menuModeNames().map(([value, label]) => ({ value, label })) }]),
             { kind: 'check', path: 'appearance.compactMode', label: tr('Compact mode', '紧凑模式'), comment: tr('UI elements take up less screen space', '界面元素占用更少的屏幕空间') },
             { kind: 'check', path: 'ui.shell.projectColors', label: tr('Use project colors in main toolbar', '在主工具栏使用项目颜色'), comment: tr('Distinguish projects with the toolbar gradient at a glance', '用工具栏的渐变色一眼区分项目') },
           ],

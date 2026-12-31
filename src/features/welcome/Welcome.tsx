@@ -17,7 +17,7 @@ import { cancelClone, removeClone, startClone, useClones } from '@/features/clon
 import type { CloneJob } from '@/features/clone/clones';
 import { without } from '@/host';
 import { followText, tr } from '@/i18n';
-import { isMac } from '@/platform';
+import { hasSystemMenu } from '@/platform';
 import { services } from '@/services';
 import { patchSettings, useSettings } from '@/state/settings';
 import { useTasks } from '@/state/tasks';
@@ -39,7 +39,7 @@ export function Welcome() {
   return (
     <div className="welcome">
       <TitleBar className="welcome-title">
-        {!isMac && <MainMenuButton />}
+        {!hasSystemMenu && <MainMenuButton />}
         <span className="welcome-title-text">{tr('Welcome to PeekIDE', '欢迎使用 PeekIDE')}</span>
       </TitleBar>
       <div className="welcome-body">

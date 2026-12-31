@@ -364,3 +364,70 @@ async fn test_results_say_where_each_test_is() {
     x.env.ok("run.remove", json!({"session": s})).await;
     assert!(!dir.exists());
 }
+
+/// 真的 Flutter：建一个应用，找到 SDK，列设备、运行、热重载、热重启、停止、跑测试。
+/// PEEKIDE_DEVICE 是设备编号，或者它的平台开头几个字，例如 `ios`。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Flutter (FLUTTER_ROOT) and a device (PEEKIDE_DEVICE)"]
+async fn a_real_app_is_run_reloaded_and_tested() {
+    let root = PathBuf::from(std::env::var_os("FLUTTER_ROOT").expect("FLUTTER_ROOT"));
+    let device = std::env::var("PEEKIDE_DEVICE").expect("PEEKIDE_DEVICE");
+    let x = X::new().await;
+    let exe = root.join(if cfg!(windows) { "bin/flutter.bat" } else { "bin/flutter" });
+    let made = std::process::Command::new(exe).args(["create", "--project-name", "demo", "apps/demo"]).current_dir(&x.dir).status().unwrap();
+    assert!(made.success());
+    let found = x.env.ok("ext.list", json!({"project": x.id})).await["projects"].take();
+    assert_eq!(found[0]["dir"], "apps/demo", "{found}");
+    let r = x.env.ok("sdk.project", json!({"project": x.id})).await["resolved"].take();
+    println!("sdk: {}", r.as_array().unwrap().iter().find(|r| r["kind"] == "flutter").unwrap());
+
+    let c = x.env.ok("run.discover", json!({"project": x.id})).await[0].take();
+    let list = x.env.ok("run.choices", json!({"project": x.id, "config": c, "field": "device"})).await;
+    println!("devices: {list}");
+    let d = list.as_array().unwrap().iter().find(|d| d["value"] == device.as_str() || d["note"].as_str().is_some_and(|n| n.starts_with(&device))).unwrap_or_else(|| panic!("no {device}"));
+    x.env.ok("run.choose", json!({"project": x.id, "config": c, "field": "device", "value": d["value"], "text": d["text"]})).await;
+
+    let started = std::time::Instant::now();
+    let s = x.start(&c).await.unwrap();
+    // 第一次要编译整个应用，手机的模拟器更慢。
+    let until = async |what: &str, from: usize| {
+        let began = std::time::Instant::now();
+        loop {
+            let (text, all) = (x.text(&s).await, x.env.ok("run.list", json!({"project": x.id})).await["sessions"].take());
+            let me = all.as_array().unwrap().iter().find(|i| i["id"] == s).unwrap().clone();
+            if me["phase"] == what || text.get(from..).is_some_and(|t| t.contains(what)) {
+                return began.elapsed();
+            }
+            assert!(me["phase"] != "exited" && began.elapsed().as_secs() < 1200, "waiting for {what}: {me}\n{text}");
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+    };
+    until("ready", usize::MAX).await;
+    println!("ready after {:?}", started.elapsed());
+    let main = x.dir.join("apps/demo/lib/main.dart");
+    let text = std::fs::read_to_string(&main).unwrap();
+    std::fs::write(&main, text.replace("Flutter Demo Home Page", "Changed")).unwrap();
+    for (id, said) in [("reload", "Reloaded "), ("restart", "Restarted application")] {
+        let from = x.text(&s).await.len();
+        x.env.ok("run.control", json!({"session": s, "id": id})).await;
+        println!("{id}: {:?}", until(said, from).await);
+    }
+    let t = std::time::Instant::now();
+    x.env.ok("run.stop", json!({"session": s})).await;
+    let end = x.exited(&s).await;
+    println!("stopped after {:?}: {}", t.elapsed(), end["exitCode"]);
+    assert_eq!((&end["exitCode"], &end["error"]), (&json!(0), &Value::Null), "{}", x.text(&s).await);
+
+    std::fs::write(&main, text).unwrap();
+    let s = x.start(&json!({"name": "t", "type": "flutterTest", "cwd": "apps/demo"})).await.unwrap();
+    for _ in 0..3000 {
+        let all = x.env.ok("run.list", json!({"project": x.id})).await["sessions"].take();
+        if all.as_array().unwrap().iter().any(|i| i["id"] == s && i["phase"] == "exited") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let v = x.env.ok("run.tests", json!({"session": s})).await;
+    println!("tests: {v}");
+    assert_eq!((&v[0]["cases"][0]["status"], &v[0]["cases"][0]["at"]["file"]["path"]), (&json!("passed"), &json!("apps/demo/test/widget_test.dart")), "{}", x.text(&s).await);
+}

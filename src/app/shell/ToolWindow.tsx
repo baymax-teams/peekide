@@ -8,7 +8,7 @@ import { IconButton, Tabs, cx, openContextMenu, openMenuAt } from '@/ui';
 import type { MenuEntry, TabItem } from '@/ui';
 import { TabContentContext } from '../toolWindowContext';
 import { panelId, useViewMode } from '@/state/viewMode';
-import { isMac } from '@/platform';
+import { hasSystemMenu } from '@/platform';
 import { edgeOf, hideToolWindow, setViewMode, useActiveToolWindow, viewModeText, viewModesFor } from '../toolWindows';
 import { useWindowState } from '../window';
 import { returnToMain } from '../panelWindows';
@@ -94,7 +94,7 @@ export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectT
       }}
     >
       <header
-        className={cx('tw-header', alone && isMac && !fullscreen && 'titlebar-mac')}
+        className={cx('tw-header', alone && hasSystemMenu && !fullscreen && 'titlebar-mac')}
         onPointerDown={layer === 'float' ? (e) => moveFloat(id, e) : undefined}
         onMouseDown={alone ? dragWindow : undefined}
         onDoubleClick={(e) => alone || (e.target as Element).closest('button, .tab') || toggleMaximized(id)}
@@ -109,7 +109,7 @@ export function ToolWindow({ id, title, shown, style, tabs, activeTab, onSelectT
           {!alone && growable && <IconButton icon={maximized ? 'shrink' : 'grow'} text={sizeText} shortcut={shortcutText('toolWindow.maximize')} onClick={() => toggleMaximized(id)} />}
           {!alone && <IconButton icon="hide" text={tr('Hide', '隐藏')} shortcut={getAction('toolWindow.hideActive') && shortcutText('toolWindow.hideActive')} onClick={() => hideToolWindow(id)} />}
         </div>
-        {alone && !isMac && <WindowControls />}
+        {alone && !hasSystemMenu && <WindowControls />}
       </header>
       <div className="tw-content">
         {ids.map((t) =>

@@ -5,7 +5,7 @@ import { tr } from '@/i18n';
 import { useLayout } from '@/state/layout';
 import { Button, Icon, tip } from '@/ui';
 import { MainMenuButton } from './MainMenuButton';
-import { isMac } from '@/platform';
+import { hasSystemMenu } from '@/platform';
 import { fileOf, switchToProject } from '../loose';
 import { displayPath, joinPath } from '../paths';
 import { setWindowTitle } from '../window';
@@ -37,7 +37,7 @@ export function FileWindow() {
   return (
     <div className="shell shell-files">
       <TitleBar>
-        {!isMac && <MainMenuButton />}
+        {!hasSystemMenu && <MainMenuButton />}
         <span className="files-path ellipsis" {...tip(path ? displayPath(path) : '')}>{file ? displayPath(file.root) : 'PeekIDE'}</span>
         <span className="titlebar-space" />
         {owner && (

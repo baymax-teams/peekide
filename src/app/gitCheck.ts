@@ -1,6 +1,7 @@
 /** 检查 git 可执行文件：缺失、过旧或被 Xcode 许可拦住时给出修复入口，修复后自动收起提示。 */
 import { rpc } from '@/api/client';
 import type { GitInfo } from '@/api/contract';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { projectPlatform } from '@/platform';
 import { services } from '@/services';
@@ -27,7 +28,8 @@ export function gitProblem(git: GitInfo): Pick<NotificationInput, 'title' | 'con
     return {
       title: tr('Git is not installed', '未安装 Git'),
       content: tr('Command Line Tools for Xcode are missing.', '缺少 Xcode 命令行工具。'),
-      actions: [{ text: tr('Install…', '安装…'), keepOpen: true, run: async () => void (await rpc('app.installCommandLineTools', {})) }, download(), configure()],
+      // 安装窗口开在服务器上，看网页的人看不到。
+      actions: [...(without('desktop') ? [] : [{ text: tr('Install…', '安装…'), keepOpen: true, run: async () => void (await rpc('app.installCommandLineTools', {})) }]), download(), configure()],
     };
   if (/no such file|cannot find the (file|path)|not found|os error [23]\b/i.test(error)) return { title: tr('Git is not installed', '未安装 Git'), content: git.path, actions: [download(), configure()] };
   return { title: tr('Cannot Run Git', '无法运行 Git'), content: error, actions: [configure(), download()] };

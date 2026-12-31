@@ -3,7 +3,7 @@
  */
 import { getAction } from '@/actions/registry';
 import { tr } from '@/i18n';
-import { isMac } from '@/platform';
+import { hasSystemMenu, isMac } from '@/platform';
 import { formatShortcut } from '@/actions/registry';
 import { useLayout } from '@/state/layout';
 import type { MenuEntry, MenuItem, MenuSubmenu } from '@/ui';
@@ -93,13 +93,13 @@ function activeEditorMenu(): MenuSubmenu {
 export function mainMenu(): TopMenu[] {
   const file = currentFile();
   const menus: (TopMenu | false)[] = [
-    isMac && {
+    hasSystemMenu && {
       id: 'app', text: 'PeekIDE',
       items: ['app.about', ...only(['app.checkUpdates']), '-', 'app.settings', '-', system('Services', tr('Services', '服务')), '-', system('Hide', tr('Hide PeekIDE', '隐藏 PeekIDE')), system('HideOthers', tr('Hide Others', '隐藏其他')), system('ShowAll', tr('Show All', '全部显示')), '-', 'app.quit'],
     },
     {
       id: 'file', text: tr('File', '文件'),
-      items: only(['app.newWindow', 'project.open', 'project.importFromIde', 'project.clone', 'project.init', recent(), 'project.close', '-', 'file.saveAll', 'file.localHistory', '-', !isMac && 'app.settings', 'app.reload', '-', 'app.exit']),
+      items: only(['app.newWindow', 'project.open', 'project.importFromIde', 'project.clone', 'project.init', recent(), 'project.close', '-', 'file.saveAll', 'file.localHistory', '-', !hasSystemMenu && 'app.settings', 'app.reload', '-', 'app.exit']),
     },
     {
       id: 'edit', text: tr('Edit', '编辑'),
@@ -123,7 +123,7 @@ export function mainMenu(): TopMenu[] {
         { text: tr('Tool Windows', '工具窗口'), submenu: only(availableToolWindows().map((d) => `toolWindow.${d.id}`)) },
         {
           text: tr('Appearance', '外观'),
-          submenu: only(['view.fullscreen', 'view.compact', '-', 'view.zoomIn', 'view.zoomOut', 'view.zoomReset', '-', 'view.editorFontUp', 'view.editorFontDown', '-', 'view.statusBar', !isMac && menuModes()]),
+          submenu: only(['view.fullscreen', 'view.compact', '-', 'view.zoomIn', 'view.zoomOut', 'view.zoomReset', '-', 'view.editorFontUp', 'view.editorFontDown', '-', 'view.statusBar', !hasSystemMenu && menuModes()]),
         },
         '-',
         ...only(['diff.compareWithClipboard']),
@@ -157,10 +157,10 @@ export function mainMenu(): TopMenu[] {
         'window.minimize', 'window.zoom', '-', 'window.next', 'window.previous', '-',
         { text: tr('Active Tool Window', '活动工具窗口'), submenu: only(['toolWindow.hideActive', 'toolWindow.hideAll', 'toolWindow.last', 'toolWindow.maximize', '-', { text: tr('View Mode', '视图模式'), submenu: VIEW_MODES.map((m) => ({ action: `toolWindow.mode.${m}`, text: viewModeText(m) })) }, '-', 'toolWindow.stretchLeft', 'toolWindow.stretchRight', 'toolWindow.stretchTop', 'toolWindow.stretchBottom']) },
         { text: tr('Editor Tabs', '编辑器标签'), submenu: only(['tab.next', 'tab.previous', 'tab.list', '-', 'tab.close', 'tab.closeOthers', 'tab.closeAll']) },
-        isMac && '-', isMac && system('BringAllToFront', tr('Bring All to Front', '前置全部窗口')),
+        hasSystemMenu && '-', hasSystemMenu && system('BringAllToFront', tr('Bring All to Front', '前置全部窗口')),
       ]),
     },
-    { id: 'help', text: tr('Help', '帮助'), items: only(['app.findAction', 'app.keymap', '-', 'app.showLog', 'app.showDataDir', !isMac && '-', !isMac && 'app.checkUpdates', !isMac && 'app.about']) },
+    { id: 'help', text: tr('Help', '帮助'), items: only(['app.findAction', 'app.keymap', '-', 'app.showLog', 'app.showDataDir', !hasSystemMenu && '-', !hasSystemMenu && 'app.checkUpdates', !hasSystemMenu && 'app.about']) },
   ];
   return menus.filter((m): m is TopMenu => !!m);
 }
