@@ -12,7 +12,7 @@ export interface HostPage {
   platform: 'macos' | 'windows' | 'linux';
   /** 服务器上的家目录，用于把路径显示成 `~`。 */
   home?: string;
-  /** features 下的目录名（terminal、http、lang、update），以及 mcp 和 desktop（窗口、外部程序等只有桌面上才有意义的）。 */
+  /** features 下的目录名（terminal、http、lang、update），以及 mcp、desktop（窗口、外部程序等只有桌面上才有意义的）、trust（这个人不能信任仓库自带的设置）。 */
   without: readonly string[];
 }
 

@@ -1,6 +1,7 @@
 /** 仓库自带的配置会让 git 执行命令时，打开前请用户确认；后端在确认之前不会对它运行 git。 */
 import { RpcError, rpc, toRpcError } from '@/api/client';
 import type { ProjectInfo, UntrustedRepository } from '@/api/contract';
+import { without } from '@/host';
 import { tr } from '@/i18n';
 import { notify, notifyError, removeNotification } from '@/state/notifications';
 import { useProject } from '@/state/project';
@@ -45,7 +46,7 @@ export async function withTrust<T>(run: () => Promise<T>): Promise<T> {
       return await run();
     } catch (e) {
       const err = toRpcError(e);
-      if (err.code !== 'untrustedConfig') throw e;
+      if (err.code !== 'untrustedConfig' || without('trust')) throw e;
       if (!(await ask(err.details.repositories, tr('Trust and Open', '信任并打开'), tr("Don't Open", '不打开')))) throw new RpcError({ code: 'canceled', message: err.message });
     }
   }
@@ -64,12 +65,15 @@ export function initTrustWatch() {
     shown = id;
     if (!id) return removeNotification(KEY);
     const p = s.project!;
+    const roots = list.map((r) => displayPath(r.root)).join('\n');
+    // 看网页的人没有权限信任它时，不给点了会被拒绝的按钮。
+    const may = !without('trust');
     notify({
       type: 'warning',
       key: KEY,
       title: tr('Untrusted Repository Found', '发现不受信任的仓库'),
-      content: list.map((r) => displayPath(r.root)).join('\n'),
-      actions: [{ text: tr('Review…', '查看…'), run: () => review(p, list) }],
+      content: may ? roots : `${tr('These repositories come with settings that run commands. An administrator has to deal with them:', '这些仓库带有会执行命令的设置，要由管理员处理：')}\n${roots}`,
+      actions: may ? [{ text: tr('Review…', '查看…'), run: () => review(p, list) }] : [],
     });
   });
 }
