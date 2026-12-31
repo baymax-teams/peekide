@@ -70,7 +70,7 @@
 
 - **專案直接帶過來**：在 IDEA、PyCharm、GoLand、WebStorm 等裡開啟過的專案，挑一個就能開啟，SDK、Maven 設定與執行設定一併帶過來
 - **幾個專案一起開**：各開各的視窗，或者放在一個視窗裡用分頁切換。換走以後程式接著跑，開啟的檔案、游標和終端機都留著
-- **視窗隨你擺**：工具視窗可以停靠、自動收起、浮動；尋找、執行、終端機、Git、Maven 還能放進獨立視窗，擺到另一塊螢幕上
+- **視窗隨你擺**：工具視窗可以停靠、自動收起、浮動，也能放大到佔滿中間；尋找、執行、終端機、Git、Maven 還能放進獨立視窗，擺到另一塊螢幕上
 - **從哪裡都能開啟**：系統的「開啟方式」、`peekide 檔案:行號` 命令、`peekide://` 連結。單個檔案用小視窗開啟，點一下就能換成開啟整個專案
 - **各個系統上都順手**：介面遵循 Apple 設計規範，在 Windows、macOS、Linux 上一樣乾淨；深淺兩套主題；簡體中文與英文介面；快速鍵可以自己改
 
@@ -118,7 +118,7 @@ cargo test -p peekide-core
 
 ## 目前狀態
 
-這是早期版本（0.7.2）。每次變更都會在 Windows、macOS、Linux 上自動測試，Intel 與 ARM 都涵蓋；日常使用目前主要在 Windows 11（x64）上。Windows ARM 上還不能偵錯 Rust。遇到問題歡迎提 [Issue](https://github.com/baymax-teams/peekide/issues)。
+這是早期版本（0.7.3）。每次變更都會在 Windows、macOS、Linux 上自動測試，Intel 與 ARM 都涵蓋；日常使用目前主要在 Windows 11（x64）上。Windows ARM 上還不能偵錯 Rust。遇到問題歡迎提 [Issue](https://github.com/baymax-teams/peekide/issues)。
 
 ## 授權條款
 

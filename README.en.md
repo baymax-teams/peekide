@@ -70,7 +70,7 @@ You don't need to launch a whole memory-hungry IDE for that. You need its Git wi
 
 - **Bring your projects along**: pick a project you have opened in IDEA, PyCharm, GoLand, WebStorm and others, and it opens with its SDKs, Maven settings and run configurations
 - **Several projects at once**: in windows of their own, or as tabs in one window. Programs keep running while you are elsewhere, and your files, cursor positions and terminals are there when you return
-- **Arrange it your way**: dock tool windows, let them hide or float, or give Find, Run, Terminal, Git and Maven a window of their own on another screen
+- **Arrange it your way**: dock tool windows, let them hide or float, maximize them over the editor, or give Find, Run, Terminal, Git and Maven a window of their own on another screen
 - **Opens from anywhere**: pick PeekIDE under “Open with”, run `peekide file:line`, or follow a `peekide://` link. A single file opens in a small window, and one click opens its project
 - **At home on every system**: a calm interface that follows the Apple design guidelines on Windows, macOS and Linux alike; light and dark themes; English and Simplified Chinese; a keymap you can change
 
@@ -118,7 +118,7 @@ Built with Tauri 2, Rust, React and TypeScript.
 
 ## Status
 
-This is an early release (0.7.2). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Rust cannot be debugged on Windows for ARM yet. Bug reports are welcome in [Issues](https://github.com/baymax-teams/peekide/issues).
+This is an early release (0.7.3). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Rust cannot be debugged on Windows for ARM yet. Bug reports are welcome in [Issues](https://github.com/baymax-teams/peekide/issues).
 
 ## License
 

@@ -3080,7 +3080,7 @@ dependencies = [
 
 [[package]]
 name = "peekide"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "arboard",
  "objc2-app-kit",
@@ -3107,7 +3107,7 @@ dependencies = [
 
 [[package]]
 name = "peekide-core"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -3143,7 +3143,7 @@ dependencies = [
 
 [[package]]
 name = "peekide-devserver"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "axum",
  "peekide-core",
@@ -3155,7 +3155,7 @@ dependencies = [
 
 [[package]]
 name = "peekide-server"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "axum",
  "peekide-core",
