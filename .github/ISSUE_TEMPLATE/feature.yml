@@ -1,0 +1,41 @@
+name: 功能建议 / Feature request
+description: 想要新功能，或觉得哪里不好用 / Something new or something better
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        一个 issue 只提一件事。先说遇到的情况，再说想要的功能，这样更容易找到合适的做法。
+
+        One idea per issue, in Chinese or English. Describe the situation first, then the feature.
+  - type: checkboxes
+    id: before
+    attributes:
+      label: 提交之前 / Before you submit
+      options:
+        - label: 搜索过，没有相同的 issue / I searched and found no existing issue
+          required: true
+  - type: textarea
+    id: doing
+    attributes:
+      label: 我在做什么 / What I am doing
+      placeholder: 例如：同时开着几个后端服务调试 / e.g. debugging several services at once
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 现在哪里不方便 / What gets in the way
+    validations:
+      required: true
+  - type: textarea
+    id: wish
+    attributes:
+      label: 希望怎样 / What I would like
+      description: 有草图或别的软件的截图也可以放上来。 / Sketches and pictures are welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: 目前的替代办法 / What I do for now

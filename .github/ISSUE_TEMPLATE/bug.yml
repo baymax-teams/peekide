@@ -1,0 +1,84 @@
+name: 问题反馈 / Bug report
+description: 用着不对、报错、崩溃 / Something is broken
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        一个 issue 只写一件事。写得越清楚，处理得越快：AI 会直接读这里的内容来定位和修改。
+        标题写清“在哪里、做什么、出了什么问题”，例如“Maven 窗口勾选 Profile 后，运行 Java 程序没有生效”。
+
+        One problem per issue, in Chinese or English. Clear reports are fixed sooner, because AI agents work directly from this text.
+  - type: checkboxes
+    id: before
+    attributes:
+      label: 提交之前 / Before you submit
+      options:
+        - label: 搜索过，没有相同的 issue / I searched and found no existing issue
+          required: true
+        - label: 文字、日志和截图里没有密码、密钥、内网地址、公司或客户信息 / No passwords, keys, internal addresses or company data in the text, logs or pictures
+          required: true
+  - type: textarea
+    id: version
+    attributes:
+      label: 版本和系统 / Version and system
+      description: 点“帮助 → 关于 PeekIDE → 复制并关闭”，粘贴到这里。macOS 在左上角的 PeekIDE 菜单里。 / Help → About PeekIDE → Copy and Close, then paste here. On macOS it is in the PeekIDE menu.
+      placeholder: |
+        PeekIDE 0.7.3
+        Windows · Git 2.52.0
+    validations:
+      required: true
+  - type: input
+    id: project
+    attributes:
+      label: 项目类型 / Kind of project
+      placeholder: 例如 Maven 多模块，JDK 21 / e.g. multi-module Maven, JDK 21
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重现步骤 / Steps to reproduce
+      description: 从打开项目写起，一步一条，让别人照着做能看到同样的问题。 / Start from opening the project, one step per line.
+      placeholder: |
+        1. 打开一个 Maven 项目
+        2. 在“Maven”窗口里勾选 test
+        3. 运行项目
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果 / What happens
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望结果 / What should happen
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: 是否每次都出现 / How often
+      options:
+        - 每次 / Every time
+        - 有时 / Sometimes
+        - 只出现过一次 / Only once
+    validations:
+      required: true
+  - type: input
+    id: since
+    attributes:
+      label: 从哪个版本开始 / Since which version
+      placeholder: 不清楚可以不填 / Leave empty if unknown
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错文字或日志 / Error text or log
+      description: 请粘贴文字，不要只发截图。日志用“帮助”菜单里的“显示日志”可以找到。 / Paste text rather than a picture. Show Log is in the Help menu.
+      render: text
+  - type: textarea
+    id: pictures
+    attributes:
+      label: 截图 / Pictures
+      description: 界面问题请配截图，圈出位置。直接拖进来或粘贴。 / For problems with the interface. Drag or paste them here.
