@@ -18,8 +18,9 @@ export async function start(page, dir, file) {
     gutter: async (n) => {
       // 调试窗口打开后编辑器变矮，靠下的行可能被挡住。
       await line(n).scrollIntoViewIfNeeded();
-      const b = await line(n).boundingBox();
-      const g = await editor.locator('.dbg-gutter').first().boundingBox();
+      let b, g;
+      // 编辑器正好重画时量不到位置，再量一次。
+      await until(async () => ([b, g] = [await line(n).boundingBox(), await editor.locator('.dbg-gutter').first().boundingBox()]) && b && g, `line ${n} drawn`, 8000);
       await page.mouse.click(g.x + 7, b.y + b.height / 2);
     },
     stop: (n) => until(async () => (await editor.locator('.dbg-line').count()) && (await line(n).evaluate((e) => e.classList.contains('dbg-line'))), `stopped at ${n}`, 25000),
