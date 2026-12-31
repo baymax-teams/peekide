@@ -77,9 +77,8 @@
 
 /* 选了哪台设备要一直看得见，名字太长就截断。 */
 .run-choice {
-  flex: 0 1 auto;
-  min-width: 40px;
-  max-width: 160px;
+  flex: none;
+  max-width: 140px;
 }
 
 /* 窄的时候让位给右边的按钮；Java 的那一份控制台开头也写着，右键菜单里可以换。 */
