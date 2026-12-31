@@ -47,7 +47,7 @@ it('由清单说明的语言和类型：问登记表，不写死', () => {
   const run = { name: 'Demo', icon: null, project: null, summary: null, ready: null, controls: [], gutter: [], results: null };
   const fields = [{ key: 'mode', kind: 'select' as const, label: 'Mode', more: false, ask: false, options: ['debug', 'release'] }];
   expect([debugLanguage('a/x.dem'), canDebug({ type: 'demo' } as any)]).toEqual([null, false]);
-  setExtensions([{ id: 'a.demo', version: '1', name: 'Demo', description: '', icons: {}, files: [], projects: [], sdks: [], tests: [], skipped: [], debuggers: [{ id: 'dem', name: 'Dem', files: ['*.dem'] }], runs: [{ ...run, type: 'demo', fields, debug: { if: 'mode', is: ['debug'] } }, { ...run, type: 'demoTest', fields: [], debug: { is: [] } }, { ...run, type: 'plain', fields: [], debug: null }] }]);
+  setExtensions([{ id: 'a.demo', version: '1', name: 'Demo', description: '', icons: {}, files: [], projects: [], sdks: [], tests: [], skipped: [], debuggers: [{ id: 'dem', name: 'Dem', files: ['*.dem'] }], servers: [], runs: [{ ...run, type: 'demo', fields, debug: { if: 'mode', is: ['debug'] } }, { ...run, type: 'demoTest', fields: [], debug: { is: [] } }, { ...run, type: 'plain', fields: [], debug: null }] }]);
   expect([debugLanguage('a/x.dem'), debugLanguage('a/x.py'), debugLanguage('a/x.txt')]).toEqual(['dem', 'python', null]);
   expect([{ type: 'demo' }, { type: 'demo', mode: 'release' }, { type: 'demoTest' }, { type: 'plain' }].map((c) => canDebug(c as any))).toEqual([true, false, true, false]);
   setExtensions([]);

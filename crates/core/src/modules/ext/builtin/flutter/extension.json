@@ -7,7 +7,7 @@
   "author": "PeekIDE",
   "license": "Apache-2.0",
 
-  "parts": { "files": 1, "projects": 1, "sdks": 1, "programs": 1, "runs": 1, "tests": 1, "debuggers": 1 },
+  "parts": { "files": 1, "projects": 1, "sdks": 1, "programs": 1, "runs": 1, "tests": 1, "debuggers": 1, "servers": 1 },
   "needs": ["projects", "sdks", "programs", "runs"],
 
   "files": [{ "id": "dart", "name": "Dart", "match": ["*.dart"], "icon": "icons/dart.svg" }],
@@ -44,9 +44,19 @@
     },
     "dart": {
       "sdk": "flutter", "file": { "windows": "bin/cache/dart-sdk/bin/dart.exe", "default": "bin/cache/dart-sdk/bin/dart" },
-      "for": { "en": "debug your app", "zh": "调试你的应用" }
+      "for": { "en": "debug and understand your code", "zh": "调试、理解你的代码" }
     }
   },
+
+  "servers": [
+    {
+      "id": "dart", "name": "Dart", "title": "Dart Analysis Server", "files": ["*.dart"], "watch": ["pubspec.yaml", "analysis_options.yaml", "package_config.json"],
+      "language": "dart", "program": "dart", "args": ["language-server", "--protocol=lsp"],
+      "options": { "onlyAnalyzeProjectsWithOpenFiles": true, "suggestFromUnimportedLibraries": true },
+      "config": { "dart": { "showTodos": false } },
+      "about": { "en": "Comes with Flutter. Takes 0.4 to 1.1 GB of memory", "zh": "随 Flutter 提供，约占 0.4～1.1 GB 内存" }
+    }
+  ],
 
   "debuggers": [
     {

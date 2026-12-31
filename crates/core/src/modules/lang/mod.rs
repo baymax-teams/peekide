@@ -6,6 +6,7 @@ pub mod servers;
 
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError, RpcResult};
+use crate::modules::ext;
 use crate::modules::files::index::Owner;
 use crate::modules::search::symbols;
 use crate::rpc;
@@ -15,7 +16,7 @@ use client::Client;
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
-use servers::{Found, Server, ALL};
+use servers::{Found, Server, OWN};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -98,7 +99,7 @@ fn set_consent(p: &Project, s: Server, allow: bool) -> Result<()> {
     util::write_atomic(&file, &serde_json::to_vec_pretty(&v)?)
 }
 
-async fn found(eng: &Arc<Engine>, p: &Project, s: Server) -> Option<Found> {
+async fn found(eng: &Arc<Engine>, p: &Arc<Project>, s: Server) -> Option<Found> {
     let key = (p.id.clone(), s);
     if let Some(f) = eng.state.get::<Cache>().0.lock().get(&key) {
         return f.clone();
@@ -256,7 +257,7 @@ fn clients_at(eng: &Engine, root: &Path) -> Vec<Arc<Client>> {
 }
 /// 这个服务器关心的文件：它那种语言的，以及说明工程结构的。
 fn concerns(s: Server, p: &Path) -> bool {
-    Server::of(p) == Some(s) || matches!(p.file_name().and_then(|n| n.to_str()), Some("pom.xml" | "package.json" | "tsconfig.json" | "jsconfig.json" | "go.mod" | "Cargo.toml" | "build.gradle" | "pyproject.toml"))
+    Server::of(p) == Some(s) || matches!(p.file_name().and_then(|n| n.to_str()), Some("pom.xml" | "package.json" | "tsconfig.json" | "jsconfig.json" | "go.mod" | "Cargo.toml" | "build.gradle" | "pyproject.toml")) || matches!(s, Server::Declared(id) if ext::server(id).is_some_and(|(_, x)| p.file_name().is_some_and(|n| x.watch.iter().any(|w| **w == *n))))
 }
 
 /// 磁盘上的文件变了，告诉正在运行的服务器。`paths` 相对于 `root`。
@@ -648,12 +649,24 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
 async fn status(eng: &Arc<Engine>, p: &Arc<Project>, all: bool) -> RpcResult {
     let mut out = vec![];
     // 问版本要启动程序，几种一起问。
-    let asked = ALL.map(|s| {
+    let q = p.clone();
+    let kinds = tokio::task::spawn_blocking(move || ext::sdks_of(&ext::projects(&q))).await.map_err(|e| RpcError::internal(e.to_string()))?;
+    // 由清单说明的，项目用得上或者打开过才列。
+    let more = ext::all().iter().flat_map(|e| e.manifest.servers.iter().map(move |s| (&e.manifest, s))).filter(|(m, s)| kinds.contains(&m.programs[&s.program].sdk.as_str())).map(|(_, s)| Server::Declared(&s.id));
+    let on = eng.settings.get().languages.servers;
+    let opened = ext::all().iter().flat_map(|e| &e.manifest.servers).filter(|s| on.contains(&s.id)).map(|s| Server::Declared(&s.id));
+    let mut list = OWN.to_vec();
+    for s in more.chain(opened) {
+        if !list.contains(&s) {
+            list.push(s);
+        }
+    }
+    let asked: Vec<_> = list.iter().map(|&s| {
         let (eng, p) = (eng.clone(), p.clone());
         let on = enabled(&eng, s);
         tokio::spawn(async move { if on || all { (on, found(&eng, &p, s).await, s.lacks(&eng).await) } else { (on, None, None) } })
-    });
-    for (s, x) in ALL.into_iter().zip(asked) {
+    }).collect();
+    for (s, x) in list.into_iter().zip(asked) {
         let (on, f, lacks) = x.await.map_err(|e| RpcError::internal(e.to_string()))?;
         let (client, starting, error) = {
             let all = eng.state.get::<Slots>();

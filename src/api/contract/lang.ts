@@ -2,7 +2,9 @@ import type { FileId } from './changes';
 import type { ProjectId, TaskArg } from './common';
 import type { SymbolKind } from './search';
 
-export type LangServer = 'java' | 'typescript' | 'python' | 'go' | 'rust';
+export type OwnLangServer = 'java' | 'typescript' | 'python' | 'go' | 'rust';
+/** 自带的几种，或者扩展清单里某个服务器的编号。 */
+export type LangServer = OwnLangServer | (string & {});
 
 export interface LangStatus {
   server: LangServer;
@@ -16,9 +18,9 @@ export interface LangStatus {
   state: 'off' | 'missing' | 'ask' | 'denied' | 'idle' | 'starting' | 'busy' | 'ready' | 'failed';
   /** source：project 项目自带，system 本机已装，app 装在应用目录里。 */
   found: { version: string; path: string; source: 'project' | 'system' | 'app' } | null;
-  /** 安装或运行还缺什么。 */
-  lacks: 'jdk21' | 'node' | 'python' | 'go' | 'rustup' | null;
-  /** 安装时执行的命令或下载地址。 */
+  /** 安装或运行还缺什么；由清单说明的，是缺的那种 SDK 的编号。 */
+  lacks: 'jdk21' | 'node' | 'python' | 'go' | 'rustup' | (string & {}) | null;
+  /** 安装时执行的命令或下载地址；随 SDK 提供、不用另装的为空。 */
   plan: string;
   progress: string | null;
   /** 占用的内存，字节。 */

@@ -383,3 +383,83 @@ async fn a_start_that_is_no_longer_wanted_leaves_nothing_behind() {
     tokio::time::sleep(Duration::from_secs(3)).await;
     servers_become(0, "启动途中关了项目").await;
 }
+
+const APP: &str = "name: shop\nenvironment:\n  sdk: ^3.9.0\ndependencies:\n  flutter:\n    sdk: flutter\n";
+
+/// 由扩展清单说明的服务器：项目用得上才列，随 SDK 走，照清单启动，问设置时答得出来。用一份假的。
+#[tokio::test(flavor = "multi_thread")]
+async fn a_declared_server_comes_with_its_sdk() {
+    let node = std::process::Command::new("node").args(["-p", "process.execPath"]).output().unwrap();
+    let node = String::from_utf8(node.stdout).unwrap();
+    let plain = L::new("dart", &[("a.txt", "")]).await;
+    let all = plain.env.ok("lang.status", json!({"project": plain.id, "all": true})).await;
+    assert!(all.as_array().unwrap().iter().all(|s| s["server"] != "dart"), "{all}");
+
+    const SERVER: &str = r#"
+let buf = Buffer.alloc(0), asked = null, said = {};
+const send = (m) => { const b = JSON.stringify({ jsonrpc: '2.0', ...m }); process.stdout.write(`Content-Length: ${Buffer.byteLength(b)}\r\n\r\n${b}`); };
+process.stdin.on('data', (d) => {
+  buf = Buffer.concat([buf, d]);
+  for (;;) {
+    const i = buf.indexOf('\r\n\r\n'); if (i < 0) return;
+    const n = +/Content-Length: (\d+)/i.exec(buf.subarray(0, i))[1]; if (buf.length < i + 4 + n) return;
+    const m = JSON.parse(buf.subarray(i + 4, i + 4 + n)); buf = buf.subarray(i + 4 + n);
+    if (m.method === 'initialize') { said.options = m.params.initializationOptions; send({ id: m.id, result: { capabilities: { definitionProvider: true, hoverProvider: true, textDocumentSync: 1 } } }); }
+    else if (m.method === 'initialized') send({ id: 'c', method: 'workspace/configuration', params: { items: [{ section: 'dart' }] } });
+    else if (m.id === 'c') asked = m.result;
+    else if (m.method === 'textDocument/didOpen') said.language = m.params.textDocument.languageId;
+    else if (m.method === 'textDocument/definition') send({ id: m.id, result: asked && [{ uri: m.params.textDocument.uri, range: { start: { line: 1, character: 5 }, end: { line: 1, character: 8 } } }] });
+    else if (m.method === 'textDocument/hover') send({ id: m.id, result: { contents: { kind: 'plaintext', value: JSON.stringify({ asked, ...said, args: process.argv.slice(2) }) } } });
+    else if (m.id !== undefined) send({ id: m.id, result: null });
+    else if (m.method === 'exit') process.exit(0);
+  }
+});
+"#;
+    let main = "void main() => add();\nvoid add() {}\n";
+    let l = L::new("dart", &[("app/pubspec.yaml", APP), ("app/lib/main.dart", main), ("app/.fvm/flutter_sdk/version", "3.50.4"), ("app/.fvm/flutter_sdk/packages/flutter_tools/x", ""), ("app/.fvm/flutter_sdk/bin/flutter", ""), ("app/.fvm/flutter_sdk/bin/flutter.bat", "")]).await;
+    // 没有服务器程序的 SDK：还没下载，如实说没有。
+    assert!(l.status().await["found"].is_null());
+    let bin = native(l.dir.clone(), "app/.fvm/flutter_sdk/bin/cache/dart-sdk/bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    if cfg!(windows) {
+        // 清单里写的是 `dart.exe language-server`：换成 Node，它会去运行工作目录里的 `language-server.js`。
+        std::fs::copy(node.trim(), bin.join("dart.exe")).unwrap();
+        std::fs::write(l.dir.join("language-server.js"), SERVER).unwrap();
+    } else {
+        std::fs::write(bin.join("server.js"), SERVER).unwrap();
+        std::fs::write(bin.join("dart"), "#!/bin/sh\nexec node \"$(dirname \"$0\")/server.js\" \"$@\"\n").unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(bin.join("dart"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    }
+    l.env.ok("lang.restart", json!({"server": "dart"})).await;
+    let s = l.status().await;
+    assert_eq!((&s["state"], &s["found"]["version"], &s["found"]["source"], &s["plan"]), (&json!("off"), &json!("3.50.4"), &json!("project"), &json!("")), "{s}");
+    l.enable().await;
+    assert_eq!(l.definition("app/lib/main.dart", "=> §add").await, "main.dart: void add() {}");
+    let said = l.env.ok("lang.hover", l.find("app/lib/main.dart", "=> §add")).await["markdown"].as_str().unwrap().to_string();
+    for part in ["\"language\":\"dart\"", "showTodos", "onlyAnalyzeProjectsWithOpenFiles", "--protocol=lsp"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+}
+
+/// 真的 Dart 服务器。
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs Flutter (FLUTTER_ROOT)"]
+async fn a_real_app_is_understood() {
+    let root = PathBuf::from(std::env::var_os("FLUTTER_ROOT").expect("FLUTTER_ROOT"));
+    let main = "import 'package:flutter/widgets.dart';\n\nclass Cart {\n  final items = <String>['a'];\n  int count() => items.length;\n}\n\nvoid main() {\n  final cart = Cart();\n  print(cart.count());\n  runApp(Text('x'));\n}\n";
+    let l = L::new("dart", &[("app/pubspec.yaml", APP), ("app/lib/main.dart", main)]).await;
+    let exe = root.join(if cfg!(windows) { "bin/flutter.bat" } else { "bin/flutter" });
+    assert!(std::process::Command::new(exe).args(["pub", "get"]).current_dir(l.dir.join("app")).status().unwrap().success());
+    println!("{}", l.status().await);
+    l.enable().await;
+    let t = Instant::now();
+    assert_eq!(l.definition("app/lib/main.dart", "cart.§count()").await, "main.dart: int count() => items.length;");
+    println!("first answer after {:?}", t.elapsed());
+    assert!(l.definition("app/lib/main.dart", "§Text('x')").await.starts_with("external text.dart: "));
+    l.complete("app/lib/main.dart", &main.replace("cart.count()", "cart.§"), "", "items").await;
+    l.complete("app/lib/main.dart", &main.replace("print(cart.count());", "FutureBuil§"), "FutureBuil", "FutureBuilder").await;
+    let uses = l.until("lang.references", &l.find("app/lib/main.dart", "class §Cart"), |v| v.as_array().is_some_and(|a| !a.is_empty())).await;
+    assert!(uses.as_array().unwrap().iter().any(|u| u["line"] == 8), "{uses}");
+    println!("{}", l.status().await);
+}

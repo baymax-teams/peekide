@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const FORMAT: u32 = 1;
 const SYSTEM: &str = if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" };
 /// 认得的能力与版本。
-const PARTS: [(&str, u32); 7] = [("files", 1), ("projects", 1), ("sdks", 1), ("programs", 1), ("runs", 1), ("tests", 1), ("debuggers", 1)];
+const PARTS: [(&str, u32); 8] = [("files", 1), ("projects", 1), ("sdks", 1), ("programs", 1), ("runs", 1), ("tests", 1), ("debuggers", 1), ("servers", 1)];
 /// 配置里公共的、以及由主程序给出的名字，扩展的字段不能重名：否则能借“启动前任务”之类塞进别的命令。
 const RESERVED: [&str; 23] = [
     "id", "name", "type", "folder", "cwd", "env", "envFile", "inheritEnv", "port", "autoPort", "url", "openUrl", "before", "allowParallel", "terminal", "stopTimeout", "encoding", "temporary", "shell",
@@ -289,6 +289,31 @@ pub struct Exceptions {
     pub uncaught: Vec<String>,
 }
 
+/// 语言服务器：随 SDK 自带，说语言服务器协议（LSP），走标准输入输出。
+#[derive(Debug, Clone, Deserialize)]
+pub struct LanguageServer {
+    pub id: String,
+    /// 语言的名字。
+    pub name: String,
+    /// 程序的名字。
+    pub title: String,
+    pub files: Vec<String>,
+    /// 说明工程结构的文件，变了也要告诉它。
+    #[serde(default)]
+    pub watch: Vec<String>,
+    /// 协议里的 `languageId`。
+    pub language: String,
+    pub program: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    #[serde(default)]
+    pub options: Value,
+    #[serde(default)]
+    pub config: Value,
+    /// 一句话说明，占多少内存之类。
+    pub about: Text,
+}
+
 /// 这种运行类型怎样调试：照常启动，多带几个参数让它先停着，再把调试器附加上去。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Debug {
@@ -384,6 +409,7 @@ pub struct Manifest {
     pub runs: Vec<RunKind>,
     pub tests: Vec<TestRule>,
     pub debuggers: Vec<Debugger>,
+    pub servers: Vec<LanguageServer>,
     /// 这个主程序用不了的部分。
     pub skipped: Vec<String>,
 }
@@ -419,6 +445,7 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
         runs: part(&v, "runs", known("runs"))?,
         tests: part(&v, "tests", known("tests"))?,
         debuggers: part(&v, "debuggers", known("debuggers"))?,
+        servers: part(&v, "servers", known("servers"))?,
         id: h.id,
         version: h.version,
         name: h.name,
@@ -502,6 +529,11 @@ fn check(m: &Manifest) -> Result<(), String> {
         }
         if let Some(f) = p.file.all().into_iter().find(|f| !inside(f)) {
             return Err(format!("program {n}: “{f}” must be a relative path"));
+        }
+    }
+    for s in &m.servers {
+        if !name(&s.id) || crate::modules::lang::servers::OWN.iter().any(|o| o.id() == s.id) || !m.programs.contains_key(&s.program) || s.args.iter().any(|a| a.contains("${")) {
+            return Err(format!("server “{}”: the name is taken, or bad program or args", s.id));
         }
     }
     for d in &m.debuggers {

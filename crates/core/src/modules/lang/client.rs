@@ -91,7 +91,7 @@ pub fn language_id(p: &Path) -> &'static str {
         "go" => "go",
         "rs" => "rust",
         "java" => "java",
-        _ => "plaintext",
+        _ => crate::modules::ext::server_for(p).map_or("plaintext", |s| &s.language),
     }
 }
 

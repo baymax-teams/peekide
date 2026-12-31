@@ -4,20 +4,21 @@ import { rpc } from '@/api/client';
 import type { LangStatus } from '@/api/contract';
 import { host } from '@/host';
 import { tr } from '@/i18n';
+import { declaredSdk, declaredServer, extText } from '@/state/extensions';
 import { notifyError } from '@/state/notifications';
 import { currentProject, useProject } from '@/state/project';
 import { Button, Checkbox, EmptyState, Spinner, confirm, tip } from '@/ui';
 import { allowServer, installServer, languageName, reloadLang, useLang, watchAll } from './store';
 import './lang.css';
 
-const LACKS = (): Record<NonNullable<LangStatus['lacks']>, string> => ({
+const LACKS = (): Record<string, string> => ({
   jdk21: tr('Needs JDK 21 or later to run. Your project can keep using its own JDK. Add one on the SDK page', '需要 JDK 21 以上才能运行，项目仍用自己的 JDK。可以在“SDK”页添加'),
   node: tr('Needs Node.js', '需要 Node.js'),
   python: tr('Needs Python', '需要 Python'),
   go: tr('Needs Go', '需要 Go'),
   rustup: tr('Needs rustup', '需要 rustup'),
 });
-const ABOUT = (): Record<LangStatus['server'], string> => ({
+const ABOUT = (): Record<string, string> => ({
   java: tr('About 1 GB of memory. Imports the whole Maven or Gradle project the first time', '约占 1 GB 内存，第一次要导入整个 Maven 或 Gradle 项目'),
   typescript: tr('Part of TypeScript 7. Uses the one in the project when there is one', '随 TypeScript 7 提供，项目里有就用项目的'),
   python: tr('By Astral. Finds packages in the environment chosen for the project', 'Astral 出品，能找到项目所选环境里的包'),
@@ -89,13 +90,14 @@ function Row({ s }: { s: LangStatus }) {
   };
   const toggle = (enabled: boolean) =>
     act(async () => {
-      if (enabled && !s.found && !(await install())) return;
+      if (enabled && !s.found && s.plan && !(await install())) return;
       await rpc('lang.setEnabled', { server: s.server, enabled, project: currentProject().id });
     });
-  const lacks = s.lacks && (!s.found || s.lacks === 'jdk21') ? LACKS()[s.lacks] : null;
+  const sdk = s.lacks && declaredSdk(s.lacks)?.title;
+  const lacks = s.lacks && (!s.found || s.lacks === 'jdk21') ? (LACKS()[s.lacks] ?? tr(`Needs ${sdk}. Add one on the SDK page`, `需要 ${sdk}，可以在“SDK”页添加`)) : null;
   return (
     <div className="lang-row">
-      <Checkbox checked={s.enabled} disabled={busy || (!s.enabled && !!lacks)} onChange={(v) => void toggle(v)} comment={ABOUT()[s.server]}>{name}</Checkbox>
+      <Checkbox checked={s.enabled} disabled={busy || (!s.enabled && !!lacks)} onChange={(v) => void toggle(v)} comment={ABOUT()[s.server] ?? extText(declaredServer(s.server)?.about ?? '')}>{name}</Checkbox>
       <div className="lang-side">
         <span className={s.state === 'failed' ? 'set-error' : 'secondary'} {...tip(s.found?.path ?? '')}>
           {busy ? <Spinner /> : null} {[s.found ? `${[s.program, s.found.version].filter(Boolean).join(' ')} · ${SOURCE()[s.found.source]}` : `${s.program} · ${tr('not installed', '没有安装')}`, s.found && stateText(s), s.memory && size(s.memory)].filter(Boolean).join(' · ')}
@@ -104,7 +106,7 @@ function Row({ s }: { s: LangStatus }) {
           {s.enabled && (s.state === 'failed' || s.state === 'ready' || s.state === 'busy') && <Button variant="link" disabled={busy} onClick={() => void act(() => rpc('lang.restart', { server: s.server }))}>{tr('Restart', '重新启动')}</Button>}
           {(s.state === 'ask' || s.state === 'denied') && <Button variant="link" disabled={busy} onClick={() => void act(() => allowServer(s, true))}>{tr('Use in This Project', '在此项目中使用')}</Button>}
           {s.enabled && ['idle', 'starting', 'busy', 'ready', 'failed'].includes(s.state) && <Button variant="link" disabled={busy} onClick={() => void act(() => allowServer(s, false))}>{tr('Not in This Project', '此项目不用')}</Button>}
-          {s.enabled && !s.found && !lacks && <Button variant="link" disabled={busy} onClick={() => void act(install)}>{tr('Install…', '安装…')}</Button>}
+          {s.enabled && !s.found && !lacks && s.plan && <Button variant="link" disabled={busy} onClick={() => void act(install)}>{tr('Install…', '安装…')}</Button>}
           {s.found?.source === 'app' && <Button variant="link" disabled={busy} onClick={() => void act(async () => { if (s.enabled) await rpc('lang.setEnabled', { server: s.server, enabled: false }); await rpc('lang.uninstall', { server: s.server }); })}>{tr('Remove', '移除')}</Button>}
         </span>
       </div>

@@ -10,7 +10,7 @@ import { useProject } from '@/state/project';
 import { LangProgress } from './LangProgress';
 import { semanticSource } from './complete';
 import { langHover } from './hover';
-import { MAX_DOC, askConsent, inferable, initLang, placeAt, served, useLang } from './store';
+import { MAX_DOC, askConsent, inferable, initLang, placeAt, served, serverOf, useLang } from './store';
 
 /** 文件打开着的时候让服务器知道它；关掉时释放。 */
 const attach = (file: FileId) =>
@@ -36,7 +36,7 @@ const attach = (file: FileId) =>
 
 addFileExtension(({ file, rev }) =>
   useMemo(() => {
-    if (rev || !inferable(file.path)) return null;
+    if (rev || (!inferable(file.path) && !serverOf(file.path))) return null;
     const f = { root: file.root, path: file.path };
     return [semantic.of(semanticSource(f)), langHover(f), attach(f)];
   }, [file.root, file.path, rev]),

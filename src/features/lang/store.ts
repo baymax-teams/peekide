@@ -2,8 +2,9 @@
 import type { EditorState } from '@codemirror/state';
 import { create } from 'zustand';
 import { on, rpc } from '@/api/client';
-import type { FileId, LangPlace, LangServer, LangStatus } from '@/api/contract';
+import type { FileId, LangPlace, LangServer, LangStatus, OwnLangServer } from '@/api/contract';
 import { tr } from '@/i18n';
+import { declaredServer, declaredServerOf } from '@/state/extensions';
 import { notify, notifyError } from '@/state/notifications';
 import { currentProject, keepStore, useProject } from '@/state/project';
 import { settled } from '@/state/settled';
@@ -13,14 +14,15 @@ import { runTask } from '@/state/tasks';
 export const useLang = create<{ servers: LangStatus[]; loaded: boolean; all: boolean }>(() => ({ servers: [], loaded: false, all: false }));
 keepStore(useLang);
 
-const FILES: [RegExp, LangServer][] = [
+const FILES: [RegExp, OwnLangServer][] = [
   [/\.java$/i, 'java'],
   [/\.[cm]?[jt]sx?$/i, 'typescript'],
   [/\.pyi?$/i, 'python'],
   [/\.go$/i, 'go'],
   [/\.rs$/i, 'rust'],
 ];
-export const serverOf = (path: string): LangServer | null => FILES.find(([re]) => re.test(path))?.[1] ?? null;
+const own = (path: string) => FILES.find(([re]) => re.test(path))?.[1];
+export const serverOf = (path: string): LangServer | null => own(path) ?? declaredServerOf(path) ?? null;
 export const statusOf = (path: string) => {
   const s = serverOf(path);
   return s ? useLang.getState().servers.find((x) => x.server === s) : undefined;
@@ -56,7 +58,7 @@ export function askConsent(path: string) {
 }
 
 /** 内置的推断认得的语言，比有服务器的多一种 Kotlin。 */
-export const inferable = (path: string) => !!serverOf(path) || /\.kts?$/i.test(path);
+export const inferable = (path: string) => !!own(path) || /\.kts?$/i.test(path);
 
 export function placeAt(file: FileId, state: EditorState, pos: number): LangPlace {
   const l = state.doc.lineAt(pos);
@@ -76,7 +78,8 @@ export async function reloadLang() {
   if (servers && mine === turn && useProject.getState().project?.id === project) useLang.setState({ servers, loaded: true, all });
 }
 
-export const languageName = (s: LangServer) => ({ java: 'Java', typescript: 'JavaScript / TypeScript', python: 'Python', go: 'Go', rust: 'Rust' })[s];
+const NAMES: Record<string, string> = { java: 'Java', typescript: 'JavaScript / TypeScript', python: 'Python', go: 'Go', rust: 'Rust' };
+export const languageName = (s: LangServer) => NAMES[s] ?? declaredServer(s)?.name ?? s;
 
 export async function installServer(s: LangStatus): Promise<boolean> {
   try {

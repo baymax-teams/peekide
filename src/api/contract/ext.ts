@@ -50,6 +50,8 @@ export interface Extension {
   sdks: { id: string; name: ExtText; icon: string | null }[];
   tests: { files: string[]; project: string | null; run: string }[];
   debuggers: { id: string; name: string; files: string[] }[];
+  /** 语言服务器；name 是语言的名字。 */
+  servers: { id: string; name: string; files: string[]; about: ExtText }[];
   /** 这个版本用不了的部分。 */
   skipped: string[];
 }

@@ -5,9 +5,10 @@ import { Decoration, EditorView, ViewPlugin } from '@codemirror/view';
 import type { DecorationSet } from '@codemirror/view';
 import { rpc } from '@/api/client';
 import type { FileId, LangTarget, SymbolHit } from '@/api/contract';
-import { placeAt, served } from '@/features/lang/store';
+import { inferable, languageName, placeAt, served, serverOf } from '@/features/lang/store';
 import { tr } from '@/i18n';
 import { isMac } from '@/platform';
+import { services } from '@/services';
 import { notify, notifyError } from '@/state/notifications';
 
 import { choose } from '@/ui';
@@ -80,6 +81,13 @@ export async function goToDefinition(file: FileId, view: EditorView, pos = view.
       if (t) jump(t.file, t.line, t.column, t.external);
       return;
     }
+  }
+  const server = serverOf(file.path);
+  if (server && !inferable(file.path) && !served(file.path)) {
+    // 没有内置的推断，只能靠语言服务器。
+    const name = languageName(server);
+    notify({ key: 'definition', content: tr(`Turn on code understanding for ${name} to go to definitions`, `要先打开 ${name} 的代码理解才能跳到定义`), actions: [{ text: tr('Settings…', '设置…'), run: () => services.openSettings('lang') }] });
+    return;
   }
   let list: SymbolHit[];
   try {

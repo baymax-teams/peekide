@@ -8,7 +8,7 @@ use crate::engine::{Engine, Project};
 use crate::error::{RpcError, RpcResult};
 use crate::modules::files::index;
 use crate::rpc;
-use manifest::{Debugger, Manifest, ProjectKind, RunKind, SdkKind};
+use manifest::{Debugger, LanguageServer, Manifest, ProjectKind, RunKind, SdkKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -51,6 +51,15 @@ pub fn run_kind(kind: &str) -> Option<(&'static Manifest, &'static RunKind)> {
 pub fn debugger_for(path: &str) -> Option<&'static Debugger> {
     let name = path.rsplit('/').next()?;
     all().iter().flat_map(|e| &e.manifest.debuggers).find(|d| d.files.iter().any(|f| manifest::matches(f, name)))
+}
+
+pub fn server(id: &str) -> Option<(&'static Manifest, &'static LanguageServer)> {
+    all().iter().find_map(|e| Some((&e.manifest, e.manifest.servers.iter().find(|s| s.id == id)?)))
+}
+/// 这个文件归哪个语言服务器管。
+pub fn server_for(path: &Path) -> Option<&'static LanguageServer> {
+    let name = path.file_name()?.to_str()?;
+    all().iter().flat_map(|e| &e.manifest.servers).find(|s| s.files.iter().any(|f| manifest::matches(f, name)))
 }
 
 /// 由清单说明的 SDK。
@@ -149,6 +158,7 @@ fn shown(e: &Extension) -> Value {
         "projects": m.projects.iter().map(|p| json!({"id": p.id, "name": p.name, "icon": p.icon})).collect::<Vec<_>>(),
         "sdks": m.sdks.iter().map(|s| json!({"id": s.id, "name": s.name, "icon": s.icon})).collect::<Vec<_>>(),
         "debuggers": m.debuggers.iter().map(|d| json!({"id": d.id, "name": d.name, "files": d.files})).collect::<Vec<_>>(),
+        "servers": m.servers.iter().map(|s| json!({"id": s.id, "name": s.name, "files": s.files, "about": s.about})).collect::<Vec<_>>(),
         "tests": m.tests.iter().map(|t| json!({"files": t.files, "project": t.project, "run": t.run})).collect::<Vec<_>>(),
     })
 }

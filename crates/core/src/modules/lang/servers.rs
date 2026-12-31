@@ -1,6 +1,7 @@
 //! 各语言的服务器：到哪里找、怎样启动、怎样安装。
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
+use crate::modules::ext;
 use crate::modules::sdk::{self, version, Kind, Sdk};
 use crate::proc::{ask, environment, find_program, set_env};
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Server {
     Typescript,
@@ -19,8 +20,19 @@ pub enum Server {
     Go,
     Rust,
     Java,
+    /// 由扩展清单说明的，这是它的编号。
+    #[serde(untagged)]
+    Declared(&'static str),
 }
-pub const ALL: [Server; 5] = [Server::Java, Server::Typescript, Server::Python, Server::Go, Server::Rust];
+impl<'de> Deserialize<'de> for Server {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        let known = OWN.into_iter().find(|x| x.id() == s).or_else(|| ext::server(&s).map(|(_, x)| Self::Declared(&x.id)));
+        known.ok_or_else(|| serde::de::Error::custom(format!("unknown server “{s}”")))
+    }
+}
+/// 主程序自己认识的。
+pub const OWN: [Server; 5] = [Server::Java, Server::Typescript, Server::Python, Server::Go, Server::Rust];
 
 /// JDT LS 的版本与文件名。1.62 起里面的 Eclipse 模块要 JDK 25 才能启动（官方说明仍写着 21），
 /// 1.61 是能在 JDK 21 上运行的最后一版，支持到 Java 26 的项目。
@@ -65,7 +77,7 @@ impl Server {
             "go" => Self::Go,
             "rs" => Self::Rust,
             "java" => Self::Java,
-            _ => return None,
+            _ => Self::Declared(&ext::server_for(path)?.id),
         })
     }
     pub fn id(self) -> &'static str {
@@ -75,6 +87,7 @@ impl Server {
             Self::Go => "go",
             Self::Rust => "rust",
             Self::Java => "java",
+            Self::Declared(id) => id,
         }
     }
     pub fn program(self) -> &'static str {
@@ -84,6 +97,7 @@ impl Server {
             Self::Go => "gopls",
             Self::Rust => "rust-analyzer",
             Self::Java => "Eclipse JDT LS",
+            Self::Declared(id) => ext::server(id).map_or(id, |(_, s)| &s.title),
         }
     }
     pub fn home(self, eng: &Engine) -> PathBuf {
@@ -93,11 +107,12 @@ impl Server {
             Self::Go => "gopls",
             Self::Rust => "rust-analyzer",
             Self::Java => "jdtls",
+            Self::Declared(id) => id,
         })
     }
 
     /// `trusted`：用户同意过在这个项目里用它。
-    pub async fn find(self, eng: &Arc<Engine>, p: &Project, trusted: bool) -> Option<Found> {
+    pub async fn find(self, eng: &Arc<Engine>, p: &Arc<Project>, trusted: bool) -> Option<Found> {
         let home = self.home(eng);
         let env = environment(true, []);
         match self {
@@ -143,6 +158,10 @@ impl Server {
                 let version = std::fs::read_to_string(home.join("VERSION")).ok()?.trim().to_string();
                 Some(Found { version, path: jar, source: "app" })
             }
+            Self::Declared(id) => {
+                let (sdk, path) = declared(eng, p, id).await?;
+                Some(Found { version: sdk.version, source: if path.starts_with(&p.path) { "project" } else { "system" }, path })
+            }
         }
     }
 
@@ -154,10 +173,15 @@ impl Server {
             Self::Python => tool(eng, Kind::Python).await.is_none().then_some("python"),
             Self::Go => tool(eng, Kind::Go).await.is_none().then_some("go"),
             Self::Rust => find_program(OsStr::new("rustup"), &eng.data_dir, &environment(true, [])).is_none().then_some("rustup"),
+            Self::Declared(id) => {
+                let (m, s) = ext::server(id)?;
+                let sdk = &m.programs[&s.program].sdk;
+                tool(eng, Kind::named(sdk)).await.is_none().then_some(sdk)
+            }
         }
     }
 
-    pub async fn launch(self, eng: &Arc<Engine>, p: &Project, f: &Found) -> Result<Launch> {
+    pub async fn launch(self, eng: &Arc<Engine>, p: &Arc<Project>, f: &Found) -> Result<Launch> {
         let mut env = environment(true, []);
         let mut l = Launch { program: f.path.clone(), args: vec![], env: vec![], options: Json::Null, config: Json::Null, logs: None };
         match self {
@@ -186,6 +210,13 @@ impl Server {
                 let jdk = jdk21(eng).await.ok_or_else(|| RpcError::new("needsJdk21", "Eclipse JDT LS needs JDK 21 or later to run"))?;
                 java(eng, p, &jdk, &f.path, &mut l).await?;
             }
+            Self::Declared(id) => {
+                let (_, s) = ext::server(id).ok_or_else(|| RpcError::internal("no server"))?;
+                if let Some((sdk, _)) = declared(eng, p, id).await {
+                    sdk.apply(&mut env);
+                }
+                (l.args, l.options, l.config) = (s.args.iter().map(OsString::from).collect(), s.options.clone(), s.config.clone());
+            }
         }
         l.env = env;
         Ok(l)
@@ -199,6 +230,7 @@ impl Server {
             Self::Go => "go install golang.org/x/tools/gopls@latest",
             Self::Rust => "rustup component add rust-analyzer",
             Self::Java => "https://download.eclipse.org/jdtls/milestones",
+            Self::Declared(_) => "",
         }
     }
 
@@ -251,11 +283,25 @@ impl Server {
                 return run(&up, &["component", "add", "rust-analyzer"], &eng.data_dir, &env, say).await;
             }
             Self::Java => jdtls(tmp, &env, say).await?,
+            // 随 SDK 提供，没有就是没装 SDK。
+            Self::Declared(_) => return Err(RpcError::new("unsupported", "It comes with the SDK")),
         }
         let _ = std::fs::remove_dir_all(&home);
         crate::util::replace_file(tmp, &home)?;
         Ok(())
     }
+}
+
+/// 由清单说明的服务器随哪份 SDK 走，程序在哪里。项目里有几个工程时按第一个来。
+async fn declared(eng: &Arc<Engine>, p: &Arc<Project>, id: &str) -> Option<(Sdk, PathBuf)> {
+    let (m, s) = ext::server(id)?;
+    let program = &m.programs[&s.program];
+    let q = p.clone();
+    let found = tokio::task::spawn_blocking(move || ext::projects(&q)).await.ok()?;
+    let dir = found.iter().find(|f| ext::sdks_of(std::slice::from_ref(f)).contains(&program.sdk.as_str())).map_or(&p.path, |f| &f.path);
+    let sdk = sdk::resolve(eng, p, dir, Kind::named(&program.sdk), None).await.ok()?.sdk?;
+    let path = program.file.here().split('/').fold(sdk.home.clone(), |d, n| d.join(n));
+    path.is_file().then_some((sdk, path))
 }
 
 /// 第一个能用的。`trusted` 为假时不运行项目里带来的程序，只说有这么一份。

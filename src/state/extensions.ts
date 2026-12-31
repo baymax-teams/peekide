@@ -57,6 +57,12 @@ export function declaredDebugger(path: string): string | undefined {
   const name = baseName(path);
   return all.flatMap((e) => e.debuggers).find((d) => d.files.some((f) => matchesName(f, name)))?.id;
 }
+/** 由清单说明的语言服务器：按编号，或者按它管的文件找。 */
+export const declaredServer = (id: string) => all.flatMap((e) => e.servers).find((s) => s.id === id);
+export function declaredServerOf(path: string): string | undefined {
+  const name = baseName(path);
+  return all.flatMap((e) => e.servers).find((s) => s.files.some((f) => matchesName(f, name)))?.id;
+}
 /** 由清单说明的类型能不能断点调试，与后端一致。 */
 export function declaredDebuggable(c: Omit<RunConfig, 'id'>): boolean {
   const r = declaredRun(c.type);
