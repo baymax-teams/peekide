@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const FORMAT: u32 = 1;
 const SYSTEM: &str = if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" };
 /// 认得的能力与版本。
-const PARTS: [(&str, u32); 6] = [("files", 1), ("projects", 1), ("sdks", 1), ("programs", 1), ("runs", 1), ("tests", 1)];
+const PARTS: [(&str, u32); 7] = [("files", 1), ("projects", 1), ("sdks", 1), ("programs", 1), ("runs", 1), ("tests", 1), ("debuggers", 1)];
 /// 配置里公共的、以及由主程序给出的名字，扩展的字段不能重名：否则能借“启动前任务”之类塞进别的命令。
 const RESERVED: [&str; 23] = [
     "id", "name", "type", "folder", "cwd", "env", "envFile", "inheritEnv", "port", "autoPort", "url", "openUrl", "before", "allowParallel", "terminal", "stopTimeout", "encoding", "temporary", "shell",
@@ -265,6 +265,49 @@ pub struct Results {
     pub again: Option<String>,
 }
 
+/// 附加到运行中的程序上的调试器：说调试适配器协议（DAP），走标准输入输出。
+#[derive(Debug, Clone, Deserialize)]
+pub struct Debugger {
+    pub id: String,
+    pub name: String,
+    /// 能在哪些文件里打断点。
+    pub files: Vec<String>,
+    pub program: String,
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// 附加时给它的参数。里面的文字可以用 `${address}`、`${cwd}`。
+    pub attach: Map<String, Value>,
+    #[serde(default)]
+    pub exceptions: Exceptions,
+}
+/// “捕获的”“未捕获的”异常各对应它的哪几个筛选项。
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Exceptions {
+    #[serde(default)]
+    pub caught: Vec<String>,
+    #[serde(default)]
+    pub uncaught: Vec<String>,
+}
+
+/// 这种运行类型怎样调试：照常启动，多带几个参数让它先停着，再把调试器附加上去。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Debug {
+    /// `debuggers` 里的编号。
+    #[serde(skip_serializing)]
+    pub with: String,
+    /// 加在最后的参数。
+    #[serde(default, skip_serializing)]
+    pub args: Vec<String>,
+    /// 从输出里认出地址，第 1 组。
+    #[serde(skip_serializing)]
+    pub address: String,
+    /// 这一栏是这些值时才能调试。
+    #[serde(rename = "if", default, skip_serializing_if = "Option::is_none")]
+    pub field: Option<String>,
+    #[serde(default)]
+    pub is: Vec<String>,
+}
+
 /// 写出去的是界面要用的部分。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunKind {
@@ -301,6 +344,8 @@ pub struct RunKind {
     pub gutter: Vec<Gutter>,
     #[serde(default)]
     pub results: Option<Results>,
+    #[serde(default)]
+    pub debug: Option<Debug>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -338,6 +383,7 @@ pub struct Manifest {
     pub programs: BTreeMap<String, Program>,
     pub runs: Vec<RunKind>,
     pub tests: Vec<TestRule>,
+    pub debuggers: Vec<Debugger>,
     /// 这个主程序用不了的部分。
     pub skipped: Vec<String>,
 }
@@ -372,6 +418,7 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
         programs: part(&v, "programs", known("programs"))?,
         runs: part(&v, "runs", known("runs"))?,
         tests: part(&v, "tests", known("tests"))?,
+        debuggers: part(&v, "debuggers", known("debuggers"))?,
         id: h.id,
         version: h.version,
         name: h.name,
@@ -392,6 +439,24 @@ fn part<T: DeserializeOwned + Default>(v: &Value, name: &str, known: bool) -> Re
 /// 扩展包里和 SDK 里的位置：只能是往下的相对路径。
 fn inside(path: &str) -> bool {
     !path.is_empty() && !path.starts_with(['/', '\\', '~']) && !path.contains(':') && !path.contains("${") && path.split(['/', '\\']).all(|s| s != "..")
+}
+
+/// 只认 `*`。
+pub fn matches(pattern: &str, name: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let Some(mut rest) = name.strip_prefix(parts.next().unwrap_or_default()) else { return false };
+    let mut parts = parts.peekable();
+    if parts.peek().is_none() {
+        return rest.is_empty();
+    }
+    while let Some(x) = parts.next() {
+        if parts.peek().is_none() {
+            return rest.ends_with(x);
+        }
+        let Some(i) = rest.find(x) else { return false };
+        rest = &rest[i + x.len()..];
+    }
+    true
 }
 
 /// 文字里用到的变量名，`${x:默认}` 只取 x。
@@ -437,6 +502,15 @@ fn check(m: &Manifest) -> Result<(), String> {
         }
         if let Some(f) = p.file.all().into_iter().find(|f| !inside(f)) {
             return Err(format!("program {n}: “{f}” must be a relative path"));
+        }
+    }
+    for d in &m.debuggers {
+        if !name(&d.id) || !m.programs.contains_key(&d.program) || d.args.iter().any(|a| a.contains("${")) {
+            return Err(format!("debugger “{}”: bad id, program or args", d.id));
+        }
+        let texts = d.attach.values().filter_map(Value::as_str);
+        if let Some(v) = texts.flat_map(variables).find(|v| !["address", "cwd"].contains(&v.as_str())) {
+            return Err(format!("debugger {}: unknown variable “{v}”", d.id));
         }
     }
     let mut kinds = BTreeSet::new();
@@ -532,6 +606,15 @@ fn check_run(m: &Manifest, r: &RunKind) -> Result<(), String> {
     for c in &r.controls {
         if let Some(f) = &c.field {
             field(f)?;
+        }
+    }
+    if let Some(d) = &r.debug {
+        if !m.debuggers.iter().any(|x| x.id == d.with) || d.args.iter().any(|a| a.contains("${")) {
+            return Err(format!("debug: no debugger “{}”, or bad args", d.with));
+        }
+        d.field.iter().try_for_each(|f| field(f))?;
+        if regex::Regex::new(&d.address).map_err(|e| format!("debug: {e}"))?.captures_len() < 2 {
+            return Err("debug: address needs a group".into());
         }
     }
     for s in &r.suggest {

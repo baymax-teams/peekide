@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import type { DebugVar } from '@/api/contract';
 import { inlineValues, pathAt } from './editor';
-import { canDebug } from './store';
+import { setExtensions } from '@/state/extensions';
+import { canDebug, debugLanguage } from './store';
 import { buildVars, flatten } from './variables';
 
 const v = (name: string, value: string, o: Partial<DebugVar> = {}): DebugVar => ({ name, value, type: 'T', kind: 'local', ...o });
@@ -40,4 +41,14 @@ it('哪些配置能调试', () => {
   const c = (o: any) => canDebug(o);
   expect([c({ type: 'node' }), c({ type: 'python' }), c({ type: 'npm', script: 'dev' }), c({ type: 'npm', command: 'test' }), c({ type: 'go' }), c({ type: 'go', command: 'test' }), c({ type: 'cargo' }), c({ type: 'cargo', command: 'test' }), c({ type: 'cargo', command: 'clippy' }), c({ type: 'shell' })]).toEqual([true, true, true, true, true, true, true, true, false, false]);
   expect([c({ type: 'java' }), c({ type: 'npm', command: 'install' }), c({ type: 'maven', goals: ['clean', 'test'] }), c({ type: 'maven', goals: ['clean'] }), c({ type: 'maven', goals: ['org.x:spring-boot:run'] }), c({ type: 'gradle', tasks: [':app:bootRun'] }), c({ type: 'gradle', tasks: ['build'] })]).toEqual([true, false, true, false, true, true, false]);
+});
+
+it('由清单说明的语言和类型：问登记表，不写死', () => {
+  const run = { name: 'Demo', icon: null, project: null, summary: null, ready: null, controls: [], gutter: [], results: null };
+  const fields = [{ key: 'mode', kind: 'select' as const, label: 'Mode', more: false, ask: false, options: ['debug', 'release'] }];
+  expect([debugLanguage('a/x.dem'), canDebug({ type: 'demo' } as any)]).toEqual([null, false]);
+  setExtensions([{ id: 'a.demo', version: '1', name: 'Demo', description: '', icons: {}, files: [], projects: [], sdks: [], tests: [], skipped: [], debuggers: [{ id: 'dem', name: 'Dem', files: ['*.dem'] }], runs: [{ ...run, type: 'demo', fields, debug: { if: 'mode', is: ['debug'] } }, { ...run, type: 'demoTest', fields: [], debug: { is: [] } }, { ...run, type: 'plain', fields: [], debug: null }] }]);
+  expect([debugLanguage('a/x.dem'), debugLanguage('a/x.py'), debugLanguage('a/x.txt')]).toEqual(['dem', 'python', null]);
+  expect([{ type: 'demo' }, { type: 'demo', mode: 'release' }, { type: 'demoTest' }, { type: 'plain' }].map((c) => canDebug(c as any))).toEqual([true, false, true, false]);
+  setExtensions([]);
 });

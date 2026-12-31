@@ -36,7 +36,7 @@ pub enum Scope {
     /// 直接列出来。
     List,
     /// 收成一项，用这个名字，点开再取。
-    Group(&'static str),
+    Group(String),
     Skip,
 }
 
@@ -49,6 +49,16 @@ pub trait Dialect: Send + Sync {
     /// 调试器是程序的父进程，断开连接会让程序一起结束。
     fn hosts(&self) -> bool {
         false
+    }
+
+    /// 线程各跑各的：停一个，别的照常；暂停要指明是哪一个。
+    fn own_pace(&self) -> bool {
+        false
+    }
+
+    /// 单步一次走一行。为假的，一行里每个调用都会停一次，由我们接着走到换行。
+    fn by_line(&self) -> bool {
+        true
     }
 
     /// 断点 → 请求里的一项。
@@ -94,12 +104,24 @@ pub trait Dialect: Send + Sync {
 struct State {
     /// 断点编号 → (调试器给的编号, 实际行)。
     points: HashMap<String, (i64, Option<i32>)>,
+    /// 事件里说的实际行。可能抢在 `points` 记下之前到。
+    late: HashMap<i64, Option<i32>>,
     /// 停着的线程；None 表示在运行。
     stopped: Option<u64>,
     /// 停下期间各线程的栈帧编号，按需取得。
     frames: HashMap<u64, Vec<i64>>,
     /// 运行到光标处用的临时断点。
     temp: Option<i64>,
+    stride: Option<Stride>,
+}
+
+/// 正在走的一步，见 [`Dialect::by_line`]。
+#[derive(Clone)]
+struct Stride {
+    command: String,
+    from: Json,
+    /// 最多再走几次：一行写完的循环，走多少次都还在这一行。
+    left: u32,
 }
 
 pub struct Conn {
@@ -133,18 +155,41 @@ pub struct Opening {
     pub args: Json,
 }
 
+/// 连上调试器，得到一条连接和开始的请求。
+pub type Link = Fut<'static, (Arc<Dap>, Events, Opening)>;
+
+/// 在 `host:port` 上听着的调试器；`limit`：程序可能还没启动好，最多等多久。
+fn port_link(host: String, port: u16, open: Opening, limit: Duration) -> Link {
+    Box::pin(async move {
+        let end = tokio::time::Instant::now() + limit;
+        loop {
+            match TcpStream::connect((&*host, port)).await {
+                Ok(s) => {
+                    let (dap, events) = Dap::tcp(s);
+                    return Ok((dap, events, open));
+                }
+                Err(e) if tokio::time::Instant::now() > end => return Err(RpcError::new("noConnection", format!("Cannot connect to {host}:{port}: {e}"))),
+                Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
+            }
+        }
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn start(eng: &Arc<Engine>, project: &str, origin: Option<Origin>, title: String, host: String, port: u16, how: Arc<dyn Dialect>, open: Opening) -> Arc<Session> {
-    let launched = origin.is_some();
-    let base = Base::new(eng, project, origin, title, format!("{host}:{port}"), how.lang());
+    let limit = if origin.is_some() { CONNECT } else { Duration::from_secs(5) };
+    start_over(eng, project, origin, title, format!("{host}:{port}"), how, port_link(host, port, open, limit))
+}
+
+pub fn start_over(eng: &Arc<Engine>, project: &str, origin: Option<Origin>, title: String, address: String, how: Arc<dyn Dialect>, link: Link) -> Arc<Session> {
+    let base = Base::new(eng, project, origin, title, address, how.lang());
     let s = Arc::new(Session { base, how, me: Default::default(), conns: Default::default(), next: AtomicU64::new(1), released: Default::default(), pausing: Default::default(), exit: Default::default() });
     *s.me.lock() = Arc::downgrade(&s);
     session::register(eng, s.clone());
     let me = s.clone();
     tokio::spawn(async move {
-        let limit = if launched { CONNECT } else { Duration::from_secs(5) };
         let r = async {
-            let c = me.join(&host, port, open, limit).await?;
+            let c = me.join(link).await?;
             c.closed.cancelled().await;
             // 主进程先退出时，子进程可能还在被调试。
             while !me.conns.lock().is_empty() {
@@ -233,6 +278,16 @@ pub async fn locate(how: &dyn Dialect, c: &Conn, frame: i64, path: &str) -> Resu
 }
 
 impl Conn {
+    /// 停在哪个函数、哪一行、第几层。
+    async fn spot(&self, tid: u64) -> Result<Json> {
+        let r = self.dap.call("stackTrace", json!({"threadId": tid, "startFrame": 0, "levels": 1})).await?;
+        let f = &r["stackFrames"][0];
+        Ok(json!([f["name"], f["source"]["path"], f["line"], r["totalFrames"]]))
+    }
+    /// 断点实际在哪一行。
+    pub fn bound(&self, id: &str) -> Option<i32> {
+        self.st.lock().points.get(id).and_then(|p| p.1)
+    }
     fn thread(&self, tid: u64) -> u64 {
         self.id << TID | tid
     }
@@ -276,19 +331,11 @@ impl Session {
 
     /// 子进程的连接由父进程的连接引出，装箱以免类型互相包含。
     fn join_child(self: Arc<Self>, host: String, port: u16, open: Opening) -> Fut<'static, Arc<Dap>> {
-        Box::pin(async move { self.join(&host, port, open, Duration::from_secs(5)).await })
+        Box::pin(async move { self.join(port_link(host, port, open, Duration::from_secs(5))).await })
     }
 
-    async fn join(self: &Arc<Self>, host: &str, port: u16, open: Opening, limit: Duration) -> Result<Arc<Dap>> {
-        let end = tokio::time::Instant::now() + limit;
-        let stream = loop {
-            match TcpStream::connect((host, port)).await {
-                Ok(s) => break s,
-                Err(e) if tokio::time::Instant::now() > end => return Err(RpcError::new("noConnection", format!("Cannot connect to {host}:{port}: {e}"))),
-                Err(_) => tokio::time::sleep(Duration::from_millis(50)).await,
-            }
-        };
-        let (dap, mut events) = Dap::new(stream);
+    async fn join(self: &Arc<Self>, link: Link) -> Result<Arc<Dap>> {
+        let (dap, mut events, open) = link.await?;
         let c = Arc::new(Conn { id: self.next.fetch_add(1, Relaxed), name: Default::default(), dap: dap.clone(), st: Default::default(), files: Default::default(), syncing: Default::default(), leaves: AtomicBool::new(!self.how.hosts()) });
         // 别的服务也可能在听这个端口，等不到应答。
         let hello = dap.call("initialize", json!({"clientID": "peekide", "adapterID": self.how.adapter(), "linesStartAt1": true, "columnsStartAt1": true, "pathFormat": "path", "supportsVariableType": true, "supportsRunInTerminalRequest": true}));
@@ -352,10 +399,16 @@ impl Session {
                 }
                 "breakpoint" => {
                     let (id, line) = (b["breakpoint"]["id"].as_i64(), b["breakpoint"]["line"].as_i64());
+                    let line = line.filter(|_| b["breakpoint"]["verified"] == true).map(|l| l as i32 - 1);
+                    let Some(id) = id else { continue };
                     let mut st = c.st.lock();
-                    if let Some(p) = st.points.values_mut().find(|p| Some(p.0) == id) {
-                        p.1 = line.filter(|_| b["breakpoint"]["verified"] == true).map(|l| l as i32 - 1);
-                        drop(st);
+                    st.late.insert(id, line);
+                    let mut known = false;
+                    for p in st.points.values_mut().filter(|p| p.0 == id) {
+                        (p.1, known) = (line, true);
+                    }
+                    drop(st);
+                    if known {
                         self.base.changed();
                     }
                 }
@@ -370,6 +423,19 @@ impl Session {
                             }
                         }
                     });
+                }
+                // 线程没了，停在它上面的那一次也就过去了，例如重新启动应用。
+                "thread" if b["reason"] == "exited" => {
+                    let Some(tid) = b["threadId"].as_u64() else { continue };
+                    {
+                        let mut st = c.st.lock();
+                        if st.stopped == Some(tid) {
+                            st.stopped = None;
+                            st.frames.clear();
+                        }
+                    }
+                    self.base.drop_threads(|t| t == c.thread(tid));
+                    self.base.changed();
                 }
                 "exited" if self.how.hosts() => *self.exit.lock() = b["exitCode"].as_i64().map(|c| c as i32),
                 "terminated" | "exited" => {
@@ -411,19 +477,22 @@ impl Session {
         if self.released.load(Relaxed) {
             return c.dap.call("continue", json!({"threadId": tid})).await.map(drop);
         }
+        let stride = c.st.lock().stride.take().filter(|s| b["reason"] == "step" && s.left > 0);
+        if let Some(s) = stride {
+            if c.spot(tid).await? == s.from {
+                let command = s.command.clone();
+                c.st.lock().stride = Some(Stride { left: s.left - 1, ..s });
+                return c.dap.call(&command, json!({"threadId": tid})).await.map(drop);
+            }
+        }
         let ids: Vec<i64> = b["hitBreakpointIds"].as_array().into_iter().flatten().filter_map(|i| i.as_i64()).collect();
-        let (mine, temp) = {
+        let mine = {
             let mut st = c.st.lock();
             st.stopped = Some(tid);
             st.frames.clear();
-            let temp = st.temp.take();
             // “运行到光标处”的那一行恰好有断点时，两者是同一个编号。
-            let mine = st.points.iter().find(|p| ids.contains(&p.1.0) && Some(p.1.0) != temp).map(|p| p.0.clone());
-            (mine, temp)
+            st.points.iter().find(|p| ids.contains(&p.1.0) && Some(p.1.0) != st.temp).map(|p| p.0.clone())
         };
-        if temp.is_some() {
-            self.sync_conn(c).await?;
-        }
         let point = match mine {
             Some(id) => points::get(&*self.base.project()?).breakpoints.into_iter().find(|b| b.id == id),
             None => None,
@@ -438,6 +507,11 @@ impl Session {
             c.st.lock().stopped = None;
             return c.dap.call("continue", json!({"threadId": tid})).await.map(drop);
         };
+        // 途中经过不该停的地方，不能把光标处的那一个撤掉。
+        let temp = c.st.lock().temp.take();
+        if temp.is_some() {
+            self.sync_conn(c).await?;
+        }
         self.base.halt(c.thread(tid), true, reason);
         Ok(())
     }
@@ -488,6 +562,7 @@ impl Session {
         }
         let mut found = HashMap::new();
         let mut temp = None;
+        c.st.lock().late.clear();
         for (path, list) in &files {
             let mut want: Vec<Json> = list.iter().map(|b| self.how.request(b)).collect();
             let here = extra.filter(|e| e.0 == path);
@@ -507,12 +582,26 @@ impl Session {
                 }
             }
             if here.is_some() {
-                temp = same.map_or(got.last(), |i| got.get(i)).filter(|g| g["verified"] == true).and_then(|g| g["id"].as_i64());
+                temp = same.map_or(got.last(), |i| got.get(i)).and_then(|g| Some((g["id"].as_i64()?, g["verified"] == true)));
             }
         }
         *c.files.lock() = files.into_iter().filter(|f| !f.1.is_empty()).map(|f| f.0).collect();
-        c.st.lock().points = found;
-        Ok(temp)
+        {
+            let mut st = c.st.lock();
+            for p in found.values_mut() {
+                p.1 = p.1.or_else(|| st.late.get(&p.0).copied().flatten());
+            }
+            st.points = found;
+        }
+        let Some((id, sure)) = temp else { return Ok(None) };
+        // 有的先答应下来，落实了再用事件通知；这一行没有代码就一直等不到。
+        for _ in 0..if sure || self.how.by_line() { 0 } else { 50 } {
+            if c.st.lock().late.get(&id).is_some_and(Option::is_some) {
+                return Ok(Some(id));
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        Ok(sure.then_some(id))
     }
 
     // ── 查看 ──
@@ -565,7 +654,7 @@ impl Session {
             let Some(reference) = s["variablesReference"].as_u64().map(|r| r.to_string()) else { continue };
             match self.how.scope(s["name"].as_str().unwrap_or_default()) {
                 Scope::List => out = self.list(&c, &reference, "local").await?,
-                Scope::Group(name) => out.push(Var { name: name.into(), kind: "scope", reference: Some(reference), ..Default::default() }),
+                Scope::Group(name) => out.push(Var { name, kind: "scope", reference: Some(reference), ..Default::default() }),
                 Scope::Skip => {}
             }
         }
@@ -609,9 +698,14 @@ impl Session {
         self.go_on(&c, tid, command).await
     }
     async fn go_on(&self, c: &Conn, tid: u64, command: &str) -> Result<()> {
+        let stride = match command {
+            "next" | "stepIn" if !self.how.by_line() => Some(Stride { command: command.into(), from: c.spot(tid).await?, left: 20 }),
+            _ => None,
+        };
         self.base.take_stop();
         {
             let mut st = c.st.lock();
+            st.stride = stride;
             st.stopped = None;
             st.frames.clear();
         }
@@ -632,7 +726,7 @@ impl Debugger for Session {
         self.base.live().then(|| json!({"popFrames": false, "hotSwap": false, "version": ""}))
     }
     fn bound_line(&self, id: &str) -> Option<i32> {
-        self.conns.lock().iter().find_map(|c| c.st.lock().points.get(id).and_then(|p| p.1))
+        self.conns.lock().iter().find_map(|c| c.bound(id))
     }
     fn sync(&self) -> Fut<'_, ()> {
         Box::pin(async {
@@ -654,9 +748,20 @@ impl Debugger for Session {
     fn pause(&self) -> Fut<'_, ()> {
         Box::pin(async {
             let all = self.conns.lock().clone();
-            for c in all.iter().filter(|c| c.st.lock().stopped.is_none()) {
+            for c in all.iter() {
+                // 恰好在处理一次不给用户看的停下，等它放行；这一下不能丢。
+                for _ in 0..100 {
+                    if c.st.lock().stopped.is_none() || self.base.current(None).is_ok() {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+                if c.st.lock().stopped.is_some() {
+                    continue;
+                }
                 self.pausing.store(true, Relaxed);
-                c.dap.call("pause", json!({"threadId": 1})).await?;
+                let first = if self.how.own_pace() { c.dap.call("threads", json!({})).await?["threads"][0]["id"].as_u64() } else { None };
+                c.dap.call("pause", json!({"threadId": first.unwrap_or(1)})).await?;
             }
             Ok(())
         })
@@ -734,11 +839,13 @@ impl Debugger for Session {
             let mut v = vec![];
             for c in &all {
                 let Ok(r) = c.dap.call("threads", json!({})).await else { continue };
+                let stopped = c.st.lock().stopped;
                 for t in r["threads"].as_array().into_iter().flatten() {
-                    let id = c.thread(t["id"].as_u64().unwrap_or(0));
+                    let tid = t["id"].as_u64().unwrap_or(0);
+                    let (id, suspended) = (c.thread(tid), if self.how.own_pace() { stopped == Some(tid) } else { stopped.is_some() });
                     let name = t["name"].as_str().unwrap_or_default();
                     let name = if all.len() > 1 { format!("{name} · {}", c.name.lock()) } else { name.to_string() };
-                    v.push(json!({"id": id.to_string(), "name": name, "state": "running", "suspended": c.st.lock().stopped.is_some(), "current": Some(id) == current}));
+                    v.push(json!({"id": id.to_string(), "name": name, "state": "running", "suspended": suspended, "current": Some(id) == current}));
                 }
             }
             Ok(Json::Array(v))

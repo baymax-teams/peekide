@@ -275,6 +275,10 @@ function TerminalPaneView({ session: s, visible, hidden }: { session: RunSession
   );
 }
 
+/** 应用自己的按钮，例如热重载。 */
+export const appControls = (s: RunSession): ToolbarItem[] =>
+  isLive(s) ? (declaredRun(s.config.type)?.controls ?? []).filter((c) => s.controls?.includes(c.id)).map((c) => ({ icon: c.icon, text: extText(c.name), disabled: s.phase !== 'ready', run: () => guard(control(s, c.id)) })) : [];
+
 function SessionHead({ session: s, items }: { session: RunSession; items?: ToolbarItem[] }) {
   const live = isLive(s);
   const java = live && (s.config.type === 'java' || s.config.type === 'jar');
@@ -287,7 +291,7 @@ function SessionHead({ session: s, items }: { session: RunSession; items?: Toolb
         items={[
           { icon: live ? 'rerun' : 'run', text: live ? tr('Rerun', '重新运行') : tr('Run', '运行'), run: () => void restart(s) },
           { icon: 'stopSquare', text: s.phase === 'stopping' ? tr('Force Stop', '强制停止') : tr('Stop', '停止'), disabled: !live, run: () => void stop([s]) },
-          ...(live ? (declaredRun(s.config.type)?.controls ?? []).filter((c) => s.controls?.includes(c.id)).map((c) => ({ icon: c.icon, text: extText(c.name), disabled: s.phase !== 'ready', run: () => guard(control(s, c.id)) })) : []),
+          ...appControls(s),
           ...(java ? [{ icon: 'showAsTree', text: tr('Thread Dump', '线程转储'), run: () => guard(dump()) }] : []),
         ]}
       />

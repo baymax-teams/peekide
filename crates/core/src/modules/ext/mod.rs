@@ -8,7 +8,7 @@ use crate::engine::{Engine, Project};
 use crate::error::{RpcError, RpcResult};
 use crate::modules::files::index;
 use crate::rpc;
-use manifest::{Manifest, ProjectKind, RunKind, SdkKind};
+use manifest::{Debugger, Manifest, ProjectKind, RunKind, SdkKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -45,6 +45,12 @@ pub fn all() -> &'static [Extension] {
 /// 由清单说明的运行类型。
 pub fn run_kind(kind: &str) -> Option<(&'static Manifest, &'static RunKind)> {
     all().iter().find_map(|e| Some((&e.manifest, e.manifest.runs.iter().find(|r| r.kind == kind)?)))
+}
+
+/// 这个文件里能不能用某个扩展的调试器打断点。
+pub fn debugger_for(path: &str) -> Option<&'static Debugger> {
+    let name = path.rsplit('/').next()?;
+    all().iter().flat_map(|e| &e.manifest.debuggers).find(|d| d.files.iter().any(|f| manifest::matches(f, name)))
 }
 
 /// 由清单说明的 SDK。
@@ -142,6 +148,7 @@ fn shown(e: &Extension) -> Value {
         "id": m.id, "version": m.version, "name": m.name, "description": m.description, "skipped": m.skipped, "icons": e.icons, "files": m.files, "runs": m.runs,
         "projects": m.projects.iter().map(|p| json!({"id": p.id, "name": p.name, "icon": p.icon})).collect::<Vec<_>>(),
         "sdks": m.sdks.iter().map(|s| json!({"id": s.id, "name": s.name, "icon": s.icon})).collect::<Vec<_>>(),
+        "debuggers": m.debuggers.iter().map(|d| json!({"id": d.id, "name": d.name, "files": d.files})).collect::<Vec<_>>(),
         "tests": m.tests.iter().map(|t| json!({"files": t.files, "project": t.project, "run": t.run})).collect::<Vec<_>>(),
     })
 }

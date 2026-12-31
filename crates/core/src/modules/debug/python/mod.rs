@@ -147,7 +147,7 @@ impl Dialect for Python {
     fn scope(&self, name: &str) -> Scope {
         match name {
             "Locals" => Scope::List,
-            "Globals" => Scope::Group("module"),
+            "Globals" => Scope::Group("module".into()),
             _ => Scope::Skip,
         }
     }

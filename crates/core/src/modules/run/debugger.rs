@@ -6,6 +6,7 @@ use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
 use crate::helper::RELAY_FLAG;
 use crate::modules::debug::{self, go, python, rust, Launch};
+use crate::modules::ext;
 use crate::modules::sdk::Kind;
 use crate::ports;
 use serde_json::json;
@@ -23,6 +24,7 @@ pub fn debuggable(t: &Target) -> bool {
         Target::Cargo { command, .. } => command.as_deref().is_none_or(|c| matches!(c.trim(), "" | "run" | "r" | "test" | "t")),
         Target::Maven { goals, .. } => any(goals, &|g| matches!(g, "test" | "package" | "verify" | "install" | "integration-test" | "surefire:test") || g.ends_with("spring-boot:run")),
         Target::Gradle { tasks, .. } => any(tasks, &|t| matches!(t.rsplit(':').next(), Some("test" | "run" | "bootRun"))),
+        Target::Declared { kind, fields } => ext::run_kind(kind).is_some_and(|(_, r)| r.debug.as_ref().is_some_and(|d| d.field.as_ref().is_none_or(|f| r.holds(f, &d.is, fields)))),
         _ => false,
     }
 }
@@ -140,6 +142,9 @@ pub fn launch(eng: &Engine, c: &Config, tool: Option<PathBuf>) -> Result<(Launch
             _ => Launch::Python { port, debugpy: tool },
         };
         return Ok((how, Some(held)));
+    }
+    if matches!(c.target, Target::Declared { .. }) {
+        return Ok((Launch::Declared(Default::default()), None));
     }
     if matches!(c.target, Target::Node { .. } | Target::Npm { .. }) {
         return Ok((debug::Launch::node(eng)?, None));

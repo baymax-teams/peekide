@@ -84,7 +84,7 @@ export async function editValue(n: VarNode): Promise<boolean> {
 /** 一组变量的名字；闭包后面可能跟着函数名。 */
 function scopeName(name: string): string {
   const [kind, ...rest] = name.split(' ');
-  const known: Record<string, string> = { closure: tr('closure', '闭包'), module: tr('module', '模块'), class: tr('classes', '类'), entries: tr('entries', '各项'), prototype: tr('prototype', '原型') };
+  const known: Record<string, string> = { closure: tr('closure', '闭包'), module: tr('module', '模块'), class: tr('classes', '类'), entries: tr('entries', '各项'), prototype: tr('prototype', '原型'), Globals: tr('globals', '全局变量'), Exceptions: tr('exception', '异常') };
   return [known[kind] ?? kind, ...rest].join(' ');
 }
 

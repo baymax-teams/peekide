@@ -503,7 +503,7 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
         st.debug_port = how.as_ref().and_then(|h| h.jvm());
     });
     if let Some(l) = &how {
-        debug::begin(eng, &p.id, l, debug::session::Origin { run: s.id.clone(), out: s.out.clone() }, s.config.name.clone());
+        debug::begin(eng, &p.id, l, debug::session::Origin { run: s.id.clone(), out: s.out.clone() }, s.config.name.clone(), from);
     }
     if let Some(port) = s.port.filter(|_| !s.any_port) {
         let (eng, s, proc) = (eng.clone(), s.clone(), proc.clone());
@@ -691,10 +691,10 @@ pub fn stop(eng: &Arc<Engine>, s: &Arc<Session>, force: bool) {
             p.kill();
         } else if s.debug {
             // 停在断点上时收到信号也动不了，先放开。
-            let (eng, id, grace) = (eng.clone(), s.id.clone(), s.grace());
+            let (eng, s) = (eng.clone(), s.clone());
             tokio::spawn(async move {
-                debug::let_go(&eng, &id).await;
-                p.stop(grace);
+                debug::let_go(&eng, &s.id).await;
+                leave(&s, p, s.grace(), listening);
             });
         } else {
             leave(s, p, s.grace(), listening);

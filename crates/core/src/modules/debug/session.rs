@@ -49,6 +49,8 @@ pub struct Stop {
 
 struct State {
     phase: Phase,
+    /// 连上过。
+    attached: bool,
     error: Option<RpcError>,
     seq: u64,
     stop: Option<Stop>,
@@ -57,7 +59,7 @@ struct State {
 }
 
 /// 用什么语言的规则调试。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Lang {
     Java,
@@ -65,6 +67,17 @@ pub enum Lang {
     Python,
     Go,
     Rust,
+    /// 由扩展清单说明的，这是它的编号。
+    #[serde(untagged)]
+    Declared(&'static str),
+}
+/// 界面只会给出自带的几种：由清单说明的只能从运行配置开始调试。
+impl<'de> serde::Deserialize<'de> for Lang {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let s = String::deserialize(d)?;
+        let own = [Self::Java, Self::Node, Self::Python, Self::Go, Self::Rust];
+        own.into_iter().find(|l| json!(l) == s.as_str()).ok_or_else(|| serde::de::Error::custom(format!("unknown language “{s}”")))
+    }
 }
 impl Lang {
     /// 断点所在的文件归哪种语言管。
@@ -76,7 +89,7 @@ impl Lang {
             "py" | "pyw" => Self::Python,
             "go" => Self::Go,
             "rs" => Self::Rust,
-            _ => return None,
+            _ => Self::Declared(&crate::modules::ext::debugger_for(path)?.id),
         })
     }
 }
@@ -107,7 +120,7 @@ impl Base {
         let (run, out) = origin.map(|o| (o.run, o.out)).unzip();
         Self {
             id: util::random_id(), project: project.into(), run, title, address, lang, eng: Arc::downgrade(eng), out,
-            st: Mutex::new(State { phase: Phase::Connecting, error: None, seq: 0, stop: None, queue: Default::default(), log: Default::default() }),
+            st: Mutex::new(State { phase: Phase::Connecting, attached: false, error: None, seq: 0, stop: None, queue: Default::default(), log: Default::default() }),
             end: CancellationToken::new(),
         }
     }
@@ -149,6 +162,7 @@ impl Base {
     /// 已经连上，程序在运行。
     pub fn connected(&self) {
         let mut st = self.st.lock();
+        st.attached = true;
         if st.phase == Phase::Connecting {
             st.phase = Phase::Running;
         }
@@ -407,7 +421,7 @@ pub fn info(s: &dyn Debugger) -> Json {
     let (b, caps) = (s.base(), s.capabilities());
     let st = b.st.lock();
     json!({
-        "id": b.id, "run": b.run, "title": b.title, "address": b.address, "language": b.lang, "phase": st.phase, "error": st.error, "capabilities": caps,
+        "id": b.id, "run": b.run, "title": b.title, "address": b.address, "language": b.lang, "phase": st.phase, "attached": st.attached, "error": st.error, "capabilities": caps,
         "stop": st.stop.as_ref().map(|s| json!({"seq": s.seq, "thread": s.thread.to_string(), "whole": s.whole, "reason": s.reason})),
         "log": if b.out.is_none() { st.log.iter().cloned().collect::<Vec<_>>() } else { vec![] },
     })

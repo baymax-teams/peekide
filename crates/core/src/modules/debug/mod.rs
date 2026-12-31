@@ -1,5 +1,6 @@
 //! 断点调试。Java 与 Node.js 直接使用各自的调试协议，Python、Go、Rust 经由 DAP。
 pub mod dap;
+pub mod declared;
 pub mod go;
 pub mod java;
 pub mod node;
@@ -212,7 +213,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 Lang::Node => node::attach(eng, &p.id, title, host, a.port),
                 Lang::Python => python::start(eng, &p.id, None, title, host, a.port),
                 Lang::Go => go::start(eng, &p.id, None, title, host, a.port),
-                Lang::Rust => return Err(RpcError::new("unsupported", "Not supported for this language")),
+                Lang::Rust | Lang::Declared(_) => return Err(RpcError::new("unsupported", "Not supported for this language")),
             };
             Ok(session::info(&*s))
         }
@@ -398,6 +399,8 @@ pub enum Launch {
     Go { port: u16, dlv: std::path::PathBuf },
     /// 由 CodeLLDB 启动。要启动什么，编译之后才知道。
     Rust { port: u16, adapter: std::path::PathBuf, open: parking_lot::Mutex<Option<dap::Opening>> },
+    /// 照常启动，再附加上去。用哪个调试器，拼命令时才知道。
+    Declared(parking_lot::Mutex<Option<declared::Adapter>>),
 }
 impl Launch {
     pub fn node(eng: &Engine) -> Result<Self> {
@@ -419,8 +422,8 @@ impl Launch {
         }
     }
 }
-/// 程序已经启动，连上去。
-pub fn begin(eng: &Arc<Engine>, project: &str, launch: &Launch, origin: Origin, title: String) {
+/// 程序已经启动，连上去。`from`：它的输出从哪里开始。
+pub fn begin(eng: &Arc<Engine>, project: &str, launch: &Launch, origin: Origin, title: String, from: u64) {
     match launch {
         Launch::Jvm(port) => drop(java::start(eng, project, Some(origin), title, "127.0.0.1".into(), *port)),
         Launch::Node { dir, .. } => drop(node::start(eng, project, origin, title, dir.clone())),
@@ -428,6 +431,11 @@ pub fn begin(eng: &Arc<Engine>, project: &str, launch: &Launch, origin: Origin, 
         Launch::Rust { port, open, .. } => {
             if let Some(open) = open.lock().take() {
                 rust::start(eng, project, origin, title, *port, open);
+            }
+        }
+        Launch::Declared(adapter) => {
+            if let Some(a) = adapter.lock().take() {
+                declared::start(eng, project, origin, title, a, from);
             }
         }
         Launch::Go { port, .. } => drop(go::start(eng, project, Some(origin), title, "127.0.0.1".into(), *port)),

@@ -7,7 +7,7 @@
   "author": "PeekIDE",
   "license": "Apache-2.0",
 
-  "parts": { "files": 1, "projects": 1, "sdks": 1, "programs": 1, "runs": 1, "tests": 1 },
+  "parts": { "files": 1, "projects": 1, "sdks": 1, "programs": 1, "runs": 1, "tests": 1, "debuggers": 1 },
   "needs": ["projects", "sdks", "programs", "runs"],
 
   "files": [{ "id": "dart", "name": "Dart", "match": ["*.dart"], "icon": "icons/dart.svg" }],
@@ -41,8 +41,20 @@
     "flutter": {
       "sdk": "flutter", "file": { "windows": "bin/flutter.bat", "default": "bin/flutter" },
       "for": { "en": "run and test your app, list devices", "zh": "运行、测试你的应用，列出设备" }
+    },
+    "dart": {
+      "sdk": "flutter", "file": { "windows": "bin/cache/dart-sdk/bin/dart.exe", "default": "bin/cache/dart-sdk/bin/dart" },
+      "for": { "en": "debug your app", "zh": "调试你的应用" }
     }
   },
+
+  "debuggers": [
+    {
+      "id": "dart", "name": "Dart", "files": ["*.dart"], "program": "dart", "args": ["debug_adapter"],
+      "attach": { "vmServiceUri": "${address}", "cwd": "${cwd}", "evaluateToStringInDebugViews": true, "evaluateGettersInDebugViews": false },
+      "exceptions": { "caught": ["All"], "uncaught": ["Unhandled"] }
+    }
+  ],
 
   "runs": [
     {
@@ -80,6 +92,7 @@
         { "id": "reload", "name": { "en": "Hot Reload", "zh": "热重载" }, "icon": "hotSwap", "if": "mode", "is": ["debug"], "send": "r\n" },
         { "id": "restart", "name": { "en": "Hot Restart", "zh": "热重启" }, "icon": "hotRestart", "if": "mode", "is": ["debug"], "send": "R\n" }
       ],
+      "debug": { "with": "dart", "if": "mode", "is": ["debug"], "args": ["--start-paused"], "address": "VM Service .*(https?://\\S+)" },
       "suggest": [{ "file": "lib/main.dart", "name": "${project}" }],
       "gutter": [
         {
@@ -105,7 +118,8 @@
         { "all": "toolArgs" },
         { "if": "path", "add": ["${path}"] }
       ],
-      "results": { "format": "dart-json", "file": "${out}/tests.json", "again": "test" }
+      "results": { "format": "dart-json", "file": "${out}/tests.json", "again": "test" },
+      "debug": { "with": "dart", "args": ["--start-paused"], "address": "VM service .*(https?://\\S+)" }
     }
   ],
 

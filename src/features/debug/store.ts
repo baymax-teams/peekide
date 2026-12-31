@@ -1,12 +1,13 @@
 /** 断点与调试会话的前端镜像，以及控制命令。 */
 import { create } from 'zustand';
 import { on, rpc, toRpcError } from '@/api/client';
-import type { BreakpointState, DebugAt, DebugFrame, DebugLanguage, DebugSession, ExceptionPoint, FileId, RunConfig } from '@/api/contract';
+import type { BreakpointState, DebugAt, DebugFrame, DebugLanguage, DebugSession, ExceptionPoint, FileId, OwnDebugLanguage, RunConfig } from '@/api/contract';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { fileKey } from '@/state/changes';
 import { activateToolWindow, setToolWindowVisible, useLayout } from '@/state/layout';
 import { notify, notifyError } from '@/state/notifications';
+import { declaredDebuggable, declaredDebugger } from '@/state/extensions';
 import { currentProject, keepStore, useProject } from '@/state/project';
 import { settled } from '@/state/settled';
 import { confirm } from '@/ui';
@@ -61,7 +62,7 @@ async function loadPoints() {
   useDebug.setState(edits === watchEdits && !savingWatches ? { ...points, watches } : points);
 }
 
-const LANGUAGES: [RegExp, DebugLanguage][] = [
+const LANGUAGES: [RegExp, OwnDebugLanguage][] = [
   [/\.(java|kt|groovy|scala)$/i, 'java'],
   [/\.[cm]?[jt]sx?$/i, 'node'],
   [/\.pyw?$/i, 'python'],
@@ -69,7 +70,7 @@ const LANGUAGES: [RegExp, DebugLanguage][] = [
   [/\.rs$/i, 'rust'],
 ];
 /** 文件归哪种语言的调试器管；不能打断点的为 null。 */
-export const debugLanguage = (path: string): DebugLanguage | null => LANGUAGES.find(([re]) => re.test(path))?.[1] ?? null;
+export const debugLanguage = (path: string): DebugLanguage | null => LANGUAGES.find(([re]) => re.test(path))?.[1] ?? declaredDebugger(path) ?? null;
 
 /** 正在生效的断点改动。刚删掉断点就按继续时要等它，否则程序又停在同一处。 */
 let changing: Promise<unknown> = Promise.resolve();
@@ -150,10 +151,10 @@ export async function showThread(thread: string, navigate: boolean) {
   try {
     const { frames, total } = await rpc('debug.frames', { session: s.id, stop: seq, thread });
     if (currentSession()?.stop?.seq !== seq) return;
-    // 停在库代码里时先给看自己的代码；异常抛出处、单步的位置除外。Go 与 Rust 的 panic 总是停在运行时里。
+    // 停在库代码里时先给看自己的代码；异常抛出处、单步的位置除外。Go 与 Rust 的 panic 总是停在运行时里，由清单说明的也不知道会停在哪。
     const own = frames.findIndex((f) => f.file);
     const { kind } = s.stop.reason;
-    const frame = (kind === 'pause' || (kind === 'exception' && (s.language === 'go' || s.language === 'rust'))) && own > 0 ? own : 0;
+    const frame = (kind === 'pause' || (kind === 'exception' && !['java', 'node', 'python'].includes(s.language))) && own > 0 ? own : 0;
     useDebug.setState((x) => ({ thread, frames, total, frame, version: x.version + 1 }));
     if (navigate) openFrame(frames[frame] ?? null);
   } catch (e) {
@@ -244,6 +245,7 @@ export const onRestart = (f: typeof restartRun) => void (restartRun = f);
 /** 可以断点调试的配置，与后端的判断一致。 */
 export function canDebug(c: Omit<RunConfig, 'id'>): boolean {
   if (c.type === 'java' || c.type === 'jar' || c.type === 'node' || c.type === 'python' || c.type === 'go') return true;
+  if (declaredDebuggable(c)) return true;
   if (c.type === 'cargo') return ['', 'run', 'r', 'test', 't'].includes(String(c.command ?? '').trim());
   if (c.type === 'npm') return ['', 'run', 'test', 'start', 'exec'].includes(String(c.command ?? '').trim());
   if (c.type === 'maven') return ((c.goals ?? []) as string[]).some((g) => ['test', 'package', 'verify', 'install', 'integration-test', 'surefire:test'].includes(g) || g.endsWith('spring-boot:run'));

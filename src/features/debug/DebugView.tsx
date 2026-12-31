@@ -4,7 +4,7 @@ import { pressed } from '@/actions/listKeys';
 import { rpc } from '@/api/client';
 import type { DebugAt, DebugFrame, DebugSession, DebugThread, DebugVar, RunSession } from '@/api/contract';
 import { useTabActive } from '@/app/toolWindowContext';
-import { SessionConsole } from '@/features/run/RunView';
+import { SessionConsole, appControls } from '@/features/run/RunView';
 import { useRuns } from '@/features/run/store';
 import { tr } from '@/i18n';
 import { services } from '@/services';
@@ -51,6 +51,7 @@ export function DebugView() {
             { action: 'debug.executionPoint' }, { action: 'debug.stepOver' }, { action: 'debug.stepInto' }, { action: 'debug.stepOut' }, { action: 'debug.runToCursor' }, { action: 'debug.evaluate' },
             '-',
             ...(session.language === 'java' ? [{ action: 'debug.hotSwap' }] : []),
+            ...(run ? appControls(run) : []),
             { icon: 'viewBreakpoints', text: tr('View Breakpoints…', '查看断点…'), run: () => void showBreakpoints() },
             { icon: 'muteBreakpoints', text: tr('Mute Breakpoints', '忽略全部断点'), checked: s.muted, run: () => void setMuted(!s.muted) },
           ]}
@@ -72,10 +73,10 @@ export function DebugView() {
   );
 }
 
-/** 编译、准备期间，或者没能启动的：调试器还没接上，先看程序自己的输出。正在调试别的时不打断。 */
+/** 编译、准备期间，或者没能启动的：调试器还没接上，先看程序自己的输出。正在调试别的时不打断。有的先启动、边编译边等，也算。 */
 export function notAttached(runs: readonly RunSession[], sessions: readonly DebugSession[], current: DebugSession | null): RunSession | undefined {
-  if (current && current.phase !== 'ended') return undefined;
-  const last = runs.filter((r) => r.debug && !sessions.some((d) => d.run === r.id)).sort((a, b) => b.started - a.started)[0];
+  if (current && current.phase !== 'ended' && current.phase !== 'connecting') return undefined;
+  const last = runs.filter((r) => r.debug && !sessions.some((d) => d.run === r.id && (d.attached || d.error))).sort((a, b) => b.started - a.started)[0];
   const shown = current && runs.find((r) => r.id === current.run);
   return last && !(shown && shown.started > last.started) ? last : undefined;
 }
@@ -114,7 +115,7 @@ function Frames({ session }: { session: DebugSession }) {
   if (!seq) return <div className="dbg-frames" />;
   const menu = (f: DebugFrame): MenuEntry[] => [
     { text: tr('Drop Frame', '丢弃这一帧'), disabled: !session.capabilities?.popFrames || f.index >= total - 1, run: () => control.popFrame(f.index) },
-    { text: tr('Copy Stack', '复制调用栈'), icon: 'copy', run: () => services.copyToClipboard(frames.map((x) => `\tat ${x.class}.${x.method}(${x.source ?? 'Unknown Source'}${x.line === undefined ? '' : `:${x.line + 1}`})`).join('\n')) },
+    { text: tr('Copy Stack', '复制调用栈'), icon: 'copy', run: () => services.copyToClipboard(frames.map((x) => `\tat ${x.class && `${x.class}.`}${x.method}(${x.source ?? 'Unknown Source'}${x.line === undefined ? '' : `:${x.line + 1}`})`).join('\n')) },
   ];
   return (
     <div className="dbg-frames">
@@ -136,7 +137,7 @@ function Frames({ session }: { session: DebugSession }) {
               openMenuAt({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }, () => menu(f));
             }}
           >
-            <span className="ellipsis">{f.method}{f.line === undefined ? '' : `:${f.line + 1}`}, {f.class}</span>
+            <span className="ellipsis">{f.method}{f.line === undefined ? '' : `:${f.line + 1}`}{f.class && `, ${f.class}`}</span>
             {f.source && <span className="secondary">{f.source}</span>}
           </div>
         ))}

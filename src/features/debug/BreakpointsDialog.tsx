@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { pressed } from '@/actions/listKeys';
 import { rpc, toRpcError } from '@/api/client';
-import type { BreakpointState, DebugLanguage, ExceptionPoint } from '@/api/contract';
+import type { BreakpointState, OwnDebugLanguage, ExceptionPoint } from '@/api/contract';
 import { tr } from '@/i18n';
 import { services } from '@/services';
 import { openDialog } from '@/state/dialogs';
@@ -17,7 +17,7 @@ import { breakpointIcon } from './editor';
 import { debugLanguage, describeBreakpoint, removePoints, saveBreakpoint, useDebug } from './store';
 import './debug.css';
 
-const LOGS: Record<DebugLanguage, string> = { java: '"i=" + i', node: '`i=${i}`', python: 'f"i={i}"', go: 'i', rust: 'i' };
+const LOGS: Record<string, string> = { java: '"i=" + i', node: '`i=${i}`', python: 'f"i={i}"', go: 'i', rust: 'i' };
 
 function Fields({ value: b, onChange, autoFocus }: { value: BreakpointState; onChange: (b: BreakpointState) => void; autoFocus?: boolean }) {
   const language = debugLanguage(b.file.path) ?? 'java';
@@ -27,7 +27,7 @@ function Fields({ value: b, onChange, autoFocus }: { value: BreakpointState; onC
       <label>{tr('Condition:', '条件：')}</label>
       <TextField value={b.condition ?? ''} width="100%" mono autoFocus={autoFocus} placeholder="order.qty > 10" aria-label={tr('Condition:', '条件：')} onChange={(condition) => onChange({ ...b, condition: condition || undefined })} />
       <label>{tr('Log instead of stopping:', '不停下，只输出：')}</label>
-      <TextField value={b.log ?? ''} width="100%" mono placeholder={LOGS[language]} aria-label={tr('Log instead of stopping:', '不停下，只输出：')} onChange={(log) => onChange({ ...b, log: log || undefined })} />
+      <TextField value={b.log ?? ''} width="100%" mono placeholder={LOGS[language] ?? 'i'} aria-label={tr('Log instead of stopping:', '不停下，只输出：')} onChange={(log) => onChange({ ...b, log: log || undefined })} />
       <label>{tr('Stop from hit number:', '从第几次命中起停下：')}</label>
       <TextField value={b.hits ? String(b.hits) : ''} width={90} inputMode="numeric" aria-label={tr('Stop from hit number:', '从第几次命中起停下：')} onChange={(v) => /^\d{0,6}$/.test(v) && onChange({ ...b, hits: Number(v) || undefined })} />
       {language === 'java' && <Checkbox checked={!!b.threadOnly} comment={tr('Other threads keep running', '其他线程继续运行')} onChange={(threadOnly) => onChange({ ...b, threadOnly: threadOnly || undefined })}>{tr('Suspend this thread only', '只挂起当前线程')}</Checkbox>}
@@ -166,7 +166,7 @@ export const showBreakpoints = () => openDialog(AllDialog, {});
 // ── 附加 ──
 
 /** 各语言惯用的端口与启动办法。Rust 没有让程序等着附加的惯例。 */
-type Attachable = Exclude<DebugLanguage, 'rust'>;
+type Attachable = Exclude<OwnDebugLanguage, 'rust'>;
 const HOW: Record<Attachable, { title: string; port: string; command: string }> = {
   java: { title: 'Java', port: '5005', command: 'java -agentlib:jdwp=transport=dt_socket,server=y,suspend=n,address=127.0.0.1:5005 …' },
   node: { title: 'Node.js', port: '9229', command: 'node --inspect=127.0.0.1:9229 …' },

@@ -4,7 +4,8 @@ use super::config::{Config, Target};
 use super::discover::{make, Suggestion};
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
-use crate::modules::ext::manifest::{fill, Control, Field, FieldKind, Manifest, RunKind};
+use crate::modules::ext::manifest::{fill, matches, Control, Field, FieldKind, Manifest, RunKind};
+use crate::modules::debug::{declared::Adapter, Launch};
 use crate::modules::ext::{self, Found};
 use crate::modules::sdk::{self, Kind};
 use crate::proc::{self, Output, Stream};
@@ -124,7 +125,13 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config, out: &Path) -> Result<Co
     }
     let text = |p: &Path| p.to_string_lossy().into_owned();
     let given = BTreeMap::from([("out", text(out)), ("cwd", text(&ctx.cwd)), ("sdkHome", ctx.sdk_home.as_deref().map(text).unwrap_or_default()), ("app", "PeekIDE".to_string())]);
-    let args = r.arguments(&filled, &given).into_iter().map(OsString::from).collect();
+    let mut args: Vec<OsString> = r.arguments(&filled, &given).into_iter().map(OsString::from).collect();
+    if let (Some(Launch::Declared(slot)), Some(d)) = (ctx.debug.clone().as_deref(), &r.debug) {
+        args.extend(d.args.iter().map(OsString::from));
+        let how = m.debuggers.iter().find(|x| x.id == d.with).ok_or_else(|| RpcError::internal("no debugger"))?;
+        let program = program(ctx, m, r, fields, &how.program).await?;
+        *slot.lock() = Some(Adapter { how, program, cwd: ctx.cwd.clone(), env: ctx.env.clone(), address: &d.address });
+    }
     Ok(Command::new(exe, args, ctx))
 }
 
@@ -210,24 +217,6 @@ pub fn controls(c: &Config) -> Vec<&'static Control> {
 fn rel(p: &Path, base: &Path) -> String {
     p.strip_prefix(base).unwrap_or(p).to_string_lossy().replace('\\', "/")
 }
-/// 只认 `*`。
-fn matches(pattern: &str, name: &str) -> bool {
-    let mut parts = pattern.split('*');
-    let Some(mut rest) = name.strip_prefix(parts.next().unwrap_or_default()) else { return false };
-    let mut parts = parts.peekable();
-    if parts.peek().is_none() {
-        return rest.is_empty();
-    }
-    while let Some(x) = parts.next() {
-        if parts.peek().is_none() {
-            return rest.ends_with(x);
-        }
-        let Some(i) = rest.find(x) else { return false };
-        rest = &rest[i + x.len()..];
-    }
-    true
-}
-
 /// 类型、字段和工程所在的目录，合成一项配置。
 fn config(r: &RunKind, name: String, dir: &str, fields: &BTreeMap<String, String>, value: impl Fn(&str) -> Option<String>) -> Config {
     let mut v: Fields = fields.iter().map(|(k, t)| (k.clone(), json!(fill(t, &value)))).filter(|(_, v)| v != "").collect();

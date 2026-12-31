@@ -31,7 +31,9 @@ export type StopReason =
   | { kind: 'exception'; class: string; message: string; caught: boolean }
   | { kind: 'step' | 'goto' | 'pause' };
 
-export type DebugLanguage = 'java' | 'node' | 'python' | 'go' | 'rust';
+export type OwnDebugLanguage = 'java' | 'node' | 'python' | 'go' | 'rust';
+/** 自带的几种，或者扩展清单里某个调试器的编号。 */
+export type DebugLanguage = OwnDebugLanguage | (string & {});
 export interface DebugSession {
   id: string;
   language: DebugLanguage;
@@ -40,6 +42,8 @@ export interface DebugSession {
   title: string;
   address: string;
   phase: 'connecting' | 'running' | 'suspended' | 'ended';
+  /** 连上过；没有的话程序可能还在编译，或者没编译过。 */
+  attached: boolean;
   error: { code: string; message: string } | null;
   capabilities: { popFrames: boolean; hotSwap: boolean; version: string } | null;
   /** seq 每停一次加一；程序恢复后，旧的 seq 会得到 code=resumed。 */

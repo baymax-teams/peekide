@@ -34,6 +34,8 @@ export interface ExtRun {
   gutter: { files: string[]; not: string[] }[];
   /** 有它才取测试结果；again 是重跑其中几个时，名字拼成正则写进哪一栏。 */
   results: { format: string; again?: string } | null;
+  /** 有它才能断点调试；`if` 那一栏的值要在 `is` 里，`is` 为空时有值就行。 */
+  debug: { if?: string; is: string[] } | null;
 }
 export interface Extension {
   id: string;
@@ -47,6 +49,7 @@ export interface Extension {
   projects: { id: string; name: ExtText; icon: string | null }[];
   sdks: { id: string; name: ExtText; icon: string | null }[];
   tests: { files: string[]; project: string | null; run: string }[];
+  debuggers: { id: string; name: string; files: string[] }[];
   /** 这个版本用不了的部分。 */
   skipped: string[];
 }

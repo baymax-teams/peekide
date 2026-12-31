@@ -1,7 +1,7 @@
 /** 由清单说明的语言和框架：有哪些、当前项目里认出了哪些工程。这里和后端一样，不按名字区分是哪一种。 */
 import { create } from 'zustand';
 import { on, rpc } from '@/api/client';
-import type { ExtRun, ExtText, Extension, FoundProject } from '@/api/contract';
+import type { ExtRun, ExtText, Extension, FoundProject, RunConfig } from '@/api/contract';
 import { tr } from '@/i18n';
 import { setFileIcons } from '@/ui/Icon';
 import { keepStore, useProject } from './project';
@@ -50,6 +50,21 @@ export function maybeRunnable(path: string): boolean {
   const name = baseName(path);
   const any = (list: string[]) => list.some((m) => matchesName(m, name));
   return all.some((e) => e.runs.some((r) => r.gutter.some((g) => any(g.files) && !any(g.not))) || e.tests.some((t) => any(t.files)));
+}
+
+/** 这个文件由哪个扩展的调试器管。 */
+export function declaredDebugger(path: string): string | undefined {
+  const name = baseName(path);
+  return all.flatMap((e) => e.debuggers).find((d) => d.files.some((f) => matchesName(f, name)))?.id;
+}
+/** 由清单说明的类型能不能断点调试，与后端一致。 */
+export function declaredDebuggable(c: Omit<RunConfig, 'id'>): boolean {
+  const r = declaredRun(c.type);
+  if (!r?.debug) return false;
+  const { if: key, is } = r.debug;
+  if (!key) return true;
+  const value = String(c[key] ?? '').trim() || r.fields.find((f) => f.key === key)?.options?.[0] || '';
+  return is.length ? is.includes(value) : !!value;
 }
 
 async function load() {

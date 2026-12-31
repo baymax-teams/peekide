@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
+import { debug, start } from './debug-lib.mjs';
 import { action, button, dialog, env, open as openPage, setup, shot, teardown, temp, until } from './shell-lib.mjs';
 
 before(setup);
@@ -23,6 +24,9 @@ if (a[0] === 'devices') {
 } else {
   console.log('ARGS ' + JSON.stringify(a));
   setTimeout(() => console.log('Flutter run key commands.'), 400);
+  if (a.includes('--start-paused')) {
+    const s = require('http').createServer((q, r) => (console.log('GOT ' + q.url), r.end())).listen(0, '127.0.0.1', () => console.log('A Dart VM Service on Pixel 9 is available at: http://127.0.0.1:' + s.address().port + '/x=/'));
+  }
   process.stdin.on('data', (d) => {
     const k = d.toString().trim();
     console.log('KEY ' + k + ' ' + fs.readFileSync('lib/main.dart', 'utf8').split('\\n')[0]);
@@ -43,6 +47,19 @@ const sdk = (at) => ({
   [`${at}/packages/flutter_tools/x`]: '',
   [`${at}/bin/cache/flutter.version.json`]: '{"frameworkVersion":"3.50.4","channel":"stable"}',
 });
+// 调试适配器与后端的用例共用一份。Windows 上清单写的是 dart.exe：换成 Node，它会去运行工作目录里的 debug_adapter.js。
+const ADAPTER = fs.readFileSync(new URL('../../crates/core/tests/data/debug-adapter.js', import.meta.url), 'utf8');
+function addDebugger(dir) {
+  const app = path.join(dir, 'apps/shop'), bin = path.join(app, '.fvm/flutter_sdk/bin/cache/dart-sdk/bin');
+  fs.mkdirSync(bin, { recursive: true });
+  if (process.platform === 'win32') {
+    fs.copyFileSync(process.execPath, path.join(bin, 'dart.exe'));
+    fs.writeFileSync(path.join(app, 'debug_adapter.js'), ADAPTER);
+  } else {
+    fs.writeFileSync(path.join(bin, 'adapter.js'), ADAPTER);
+    fs.writeFileSync(path.join(bin, 'dart'), '#!/bin/sh\nexec node "$(dirname "$0")/adapter.js" "$@"\n', { mode: 0o755 });
+  }
+}
 const APP = 'name: shop\ndependencies:\n  flutter:\n    sdk: flutter\n';
 // 行号与样例 dart-tests.json 对得上。
 const TESTS = `import 'package:flutter_test/flutter_test.dart';
@@ -126,6 +143,41 @@ test('陌生的 SDK 先问，选设备，热重载前先保存，停止时自己
     await option(page, 'Windows').click();
     await page.getByRole('button', { name: 'Rerun' }).last().waitFor();
   }));
+
+test('断点调试：行号旁加断点，停下看变量，单步，停着时照样能热重载', () => {
+  const code = ['// first', 'void main() {', ...Array.from({ length: 30 }, (_, i) => `  long.add(${i + 3});`), '}', ''].join('\n');
+  return withApp('ext 调试', { 'apps/shop/lib/main.dart': code }, async ({ page, dir, id, row, text }) => {
+    addDebugger(dir);
+    await row('shop').waitFor({ timeout: 15000 });
+    const d = await start(page, dir, 'apps/shop/lib/main.dart');
+    await d.gutter(10);
+    await until(async () => (await env().rpc('debug.points', { project: id })).breakpoints.length === 1, 'set');
+    await env().rpc('sdk.approve', { path: path.join(dir, 'apps/shop/.fvm/flutter_sdk') });
+    await env().rpc('run.save', { project: id, shared: false, config: { id: '', name: 'shop', type: 'flutter', cwd: 'apps/shop' } });
+    await page.locator('[data-run-widget]').getByText('shop').first().waitFor();
+    await d.line(1).click();
+    await debug(page);
+    await option(page, 'Pixel 9').click();
+    await d.stop(10);
+    await d.value('long').getByText('"abc…"').waitFor();
+    await d.win.getByText('Globals').or(d.win.getByText('globals')).first().waitFor();
+    await d.win.getByRole('option', { name: /asynchronous gap/ }).waitFor();
+    await shot(page, 'ext-debug');
+    await action(page, 'debug.stepOver');
+    await d.stop(11);
+    // 停着时热重载、停止都用应用自己的办法。
+    const [s] = (await env().rpc('run.list', { project: id })).sessions;
+    const said = async () => (await env().rpc('run.read', { session: s.id, from: 0 })).chunks.map((c) => c.text).join('');
+    await page.getByRole('button', { name: 'Hot Reload' }).first().click();
+    await until(async () => (await said()).includes('KEY r '), 'reloaded', 10000);
+    await d.gutter(20);
+    await action(page, 'debug.resume');
+    await d.stop(20);
+    await env().rpc('run.stop', { session: s.id });
+    await until(async () => (await env().rpc('run.list', { project: id })).sessions[0].exitCode === 0, 'left by itself', 10000);
+    assert.match(await said(), /KEY q /);
+  });
+});
 
 test('测试：行号旁运行，失败的点开到那一行，只重跑失败的', () => {
   const sample = path.resolve('crates/core/tests/data/dart-tests.json');
