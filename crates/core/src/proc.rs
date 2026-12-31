@@ -183,6 +183,10 @@ impl Output {
     pub fn text(&self) -> String {
         self.text_since(0)
     }
+    /// 只要其中一路。
+    pub fn only(&self, stream: Stream) -> String {
+        self.ring.lock().chunks.iter().filter(|(_, c)| c.stream == stream).map(|(_, c)| c.text.as_str()).collect()
+    }
 }
 
 pub struct Spec {

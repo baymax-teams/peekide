@@ -175,3 +175,145 @@ async fn a_new_kind_is_looked_for_after_an_upgrade() {
     let own: Value = serde_json::from_slice(&std::fs::read(data.join("sdks.json")).unwrap()).unwrap();
     assert_eq!((&own["scanned"], own["known"].as_array().unwrap().len()), (&json!(5), 1));
 }
+
+/// 假的 SDK 里放一个能跑的程序：把收到的参数和输入原样打出来，像真的那样等按键。
+fn runnable(x: &X, name: &str) -> PathBuf {
+    let home = x.env.root_dir().join("sdks").join(name);
+    sdk(&home, "3.50.4");
+    let script = r#"
+const fs = require('fs'), path = require('path');
+const a = process.argv.slice(2);
+console.log('ARGS ' + JSON.stringify(a) + ' CWD ' + path.basename(process.cwd()));
+if (a[0] === 'devices') {
+  console.error('Mirror in use');
+  console.log(fs.readdirSync('.').length ? '[]' : JSON.stringify([{ id: 'windows', name: 'Windows', targetPlatform: 'windows-x64' }, { id: 'web', name: 'Web 服务' }], null, 2));
+} else if (a[0] === 'run') {
+  setTimeout(() => process.stdout.write('Flutter run key'), 100);
+  setTimeout(() => process.stdout.write(' commands.\n'), 200);
+  process.stdin.on('data', (d) => {
+    const s = d.toString();
+    console.log('KEY ' + JSON.stringify(s));
+    if (s.trim() === 'q') process.exit(0);
+  });
+}
+"#
+    .replace("console.log('ARGS ' + JSON", "if (a[0] !== 'devices') console.log('ARGS ' + JSON");
+    std::fs::write(home.join("bin/fake.js"), script).unwrap();
+    std::fs::write(home.join("bin/flutter.bat"), "@node \"%~dp0fake.js\" %*\r\n").unwrap();
+    std::fs::write(home.join("bin/flutter"), "#!/bin/sh\nexec node \"$(dirname \"$0\")/fake.js\" \"$@\"\n").unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(home.join("bin/flutter"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    home
+}
+impl X {
+    async fn text(&self, session: &Value) -> String {
+        let p = self.env.ok("run.read", json!({"session": session, "from": 0})).await;
+        p["chunks"].as_array().unwrap().iter().filter(|c| c["stream"] != "info").map(|c| c["text"].as_str().unwrap()).collect::<String>().replace("\r\n", "\n")
+    }
+    async fn phase(&self, session: &Value, phase: &str) -> Value {
+        for _ in 0..400 {
+            let all = self.env.ok("run.list", json!({"project": self.id})).await["sessions"].take();
+            let s = all.as_array().unwrap().iter().find(|s| s["id"] == *session).unwrap().clone();
+            if s["phase"] == phase {
+                return s;
+            }
+            assert!(s["phase"] != "exited", "{s}\n{}", self.text(session).await);
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("never {phase}");
+    }
+    async fn start(&self, config: &Value) -> peekide_core::error::Result<Value> {
+        Ok(self.env.rpc("run.start", json!({"project": self.id, "config": config})).await?["sessions"][0].clone())
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn runs_follow_the_manifest() {
+    let x = X::new().await;
+    x.write("apps/shop/pubspec.yaml", &app("shop"));
+    x.write("apps/shop/lib/main.dart", "import 'x';\n\nvoid main() {}\n");
+    x.write("apps/shop/lib/dev/main_dev.dart", "Future<void> main() async {}\n");
+    x.write("apps/desk/pubspec.yaml", &app("desk"));
+    x.write("apps/desk/lib/main.dart", "void main() {}");
+    x.write("tool/a.dart", "void main() {}");
+    // 建议：每个工程一份，入口不写，因为就是缺省的那个。
+    let list = x.env.ok("run.discover", json!({"project": x.id})).await;
+    let shop = json!({"name": "shop", "type": "flutter", "cwd": "apps/shop", "source": "apps/shop/lib/main.dart"});
+    assert_eq!(list, json!([{"name": "desk", "type": "flutter", "cwd": "apps/desk", "source": "apps/desk/lib/main.dart"}, shop]));
+    // 行号旁的按钮：主入口与建议是同一份配置；不在工程里的文件没有。
+    let gutter = async |f: &str| x.env.ok("run.gutter", json!({"project": x.id, "file": {"root": x.dir, "path": f}})).await;
+    assert_eq!(gutter("apps/shop/lib/main.dart").await, json!([{"line": 2, "config": {"name": "shop", "type": "flutter", "cwd": "apps/shop"}}]));
+    let dev = json!({"name": "main_dev.dart", "type": "flutter", "cwd": "apps/shop", "target": "apps/shop/lib/dev/main_dev.dart"});
+    assert_eq!(gutter("apps/shop/lib/dev/main_dev.dart").await, json!([{"line": 0, "config": dev}]));
+    assert_eq!(gutter("tool/a.dart").await, json!([]));
+    assert_eq!(x.env.ok("run.forFile", json!({"project": x.id, "file": {"root": x.dir, "path": "apps/shop/lib/dev/main_dev.dart"}})).await, dev);
+
+    // 陌生位置的 SDK：列设备也要先问，这时什么都没有运行。
+    let home = runnable(&x, "own sdk");
+    let mut c = dev.clone();
+    c["sdk"] = json!(home);
+    for cmd in ["run.choices", "run.start"] {
+        let e = x.env.rpc(cmd, json!({"project": x.id, "config": c, "field": "device"})).await.unwrap_err();
+        assert_eq!(e.code, "untrustedSdk", "{e:?}");
+    }
+    x.env.ok("sdk.approve", json!({"path": home})).await;
+    // 没选设备就不启动；选过之后，这个工程的别的配置也用它。
+    let e = x.start(&c).await.unwrap_err();
+    assert_eq!((e.code.as_str(), &e.details.as_ref().unwrap()["field"]), ("choiceNeeded", &json!("device")));
+    let v = x.env.ok("run.choices", json!({"project": x.id, "config": c, "field": "device"})).await;
+    assert_eq!(v, json!([{"value": "windows", "text": "Windows", "note": "windows-x64"}, {"value": "web", "text": "Web 服务"}]));
+    x.env.ok("run.choose", json!({"project": x.id, "config": c, "field": "device", "value": "web", "text": "Web 服务"})).await;
+
+    c["toolArgs"] = json!(["--dart-define=A=x y"]);
+    c["flavor"] = json!("dev");
+    let s = x.start(&c).await.unwrap();
+    let info = x.phase(&s, "ready").await;
+    assert_eq!((&info["choices"][0]["text"], &info["controls"]), (&json!("Web 服务"), &json!(["reload", "restart"])));
+    let text = x.text(&s).await;
+    assert!(text.contains(r#"ARGS ["run","-d","web","--flavor","dev","--dart-define=A=x y","--target","lib/dev/main_dev.dart"] CWD shop"#), "{text}");
+    for (id, key) in [("reload", r#"KEY "r\n""#), ("restart", r#"KEY "R\n""#)] {
+        x.env.ok("run.control", json!({"session": s, "id": id})).await;
+        for n in 0.. {
+            if x.text(&s).await.contains(key) {
+                break;
+            }
+            assert!(n < 100, "{}", x.text(&s).await);
+            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        }
+    }
+    assert!(x.env.rpc("run.control", json!({"session": s, "id": "other"})).await.is_err());
+    // 停止时先请它自己退出，退出代码是它自己的。
+    let t = std::time::Instant::now();
+    x.env.ok("run.stop", json!({"session": s})).await;
+    let end = x.exited(&s).await;
+    assert!(end["exitCode"] == 0 && end["error"].is_null() && t.elapsed().as_secs() < 3 && x.text(&s).await.contains(r#"KEY "q\n""#), "{end}");
+    let e = x.env.rpc("run.control", json!({"session": s, "id": "reload"})).await.unwrap_err();
+    assert_eq!(e.code, "notRunning");
+
+    // 发布模式不能热重载；配置里写死的设备优先于选过的。
+    let s = x.start(&json!({"name": "r", "type": "flutter", "cwd": "apps/shop", "mode": "release", "device": "windows", "sdk": home})).await.unwrap();
+    let info = x.phase(&s, "ready").await;
+    assert_eq!((&info["controls"], &info["choices"]), (&json!([]), &json!([])));
+    assert!(x.text(&s).await.contains(r#"["run","-d","windows","--release"]"#));
+    x.env.ok("run.stop", json!({"session": s, "force": true})).await;
+    x.exited(&s).await;
+    // 另一个工程没有选过。
+    let e = x.start(&json!({"name": "d", "type": "flutter", "cwd": "apps/desk", "sdk": home})).await.unwrap_err();
+    assert_eq!(e.code, "choiceNeeded");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn single_tests_are_offered() {
+    let x = X::new().await;
+    x.write("pubspec.yaml", &app("shop"));
+    x.write("test/cart_test.dart", "import 'x';\nvoid main() {\n  group('购物车 (a+b)', () {\n    testWidgets(\"adds 'one' item\", (t) async {});\n    // test('no', () {});\n    test('$dynamic', () {});\n  });\n}\n");
+    let v = x.env.ok("run.gutter", json!({"project": x.id, "file": {"root": x.dir, "path": "test/cart_test.dart"}})).await;
+    let c = |line: usize, name: &str, test: Value| {
+        let mut c = json!({"name": name, "type": "flutterTest", "path": "test/cart_test.dart"});
+        if test != Value::Null {
+            c["test"] = test;
+        }
+        json!({"line": line, "config": c})
+    };
+    assert_eq!(v, json!([c(1, "cart_test.dart", Value::Null), c(2, "购物车 (a+b)", json!("购物车 .a.b.")), c(3, "adds 'one' item", json!("adds .one. item$"))]));
+}

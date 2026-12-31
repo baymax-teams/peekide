@@ -71,7 +71,7 @@
       "args": ["run", { "set": "tool" }, { "if": "target", "add": ["--target", "${target}"] }],
       "summary": "${target:lib/main.dart}",
       "ready": "Flutter run key commands",
-      "stop": { "send": "q\n", "leave": ["adb"] },
+      "stop": { "send": "q\n" },
       "controls": [
         { "id": "reload", "name": { "en": "Hot Reload", "zh": "热重载" }, "icon": "hotSwap", "if": "mode", "is": ["debug"], "send": "r\n" },
         { "id": "restart", "name": { "en": "Hot Restart", "zh": "热重启" }, "icon": "rerun", "if": "mode", "is": ["debug"], "send": "R\n" }
@@ -108,9 +108,13 @@
   "tests": [
     {
       "files": ["*_test.dart"], "project": "flutter", "run": "flutterTest", "escape": "regex",
-      "whole": { "path": "${file}" },
-      "lines": ["^\\s*(?:test|testWidgets|group)\\(\\s*r?'([^'\\\\$]+)'\\s*,", "^\\s*(?:test|testWidgets|group)\\(\\s*r?\"([^\"\\\\$]+)\"\\s*,"],
-      "one": { "path": "${file}", "test": "${1}" }
+      "whole": { "line": "^\\s*(?:void\\s+|Future<void>\\s+)?main\\s*\\(", "fields": { "path": "${file}" } },
+      "one": [
+        { "line": "^\\s*(?:test|testWidgets)\\(\\s*r?'([^'\\\\$]+)'\\s*,", "fields": { "path": "${file}", "test": "${1}$" } },
+        { "line": "^\\s*(?:test|testWidgets)\\(\\s*r?\"([^\"\\\\$]+)\"\\s*,", "fields": { "path": "${file}", "test": "${1}$" } },
+        { "line": "^\\s*group\\(\\s*r?'([^'\\\\$]+)'\\s*,", "fields": { "path": "${file}", "test": "${1}" } },
+        { "line": "^\\s*group\\(\\s*r?\"([^\"\\\\$]+)\"\\s*,", "fields": { "path": "${file}", "test": "${1}" } }
+      ]
     }
   ]
 }

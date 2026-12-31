@@ -3,6 +3,7 @@ pub mod build;
 mod cargo;
 pub mod config;
 mod debugger;
+pub mod declared;
 pub mod discover;
 mod golang;
 pub mod import;
@@ -89,6 +90,22 @@ struct FileArgs {
     project: String,
     file: FileId,
     text: Option<String>,
+}
+#[derive(Deserialize)]
+struct ChoiceArgs {
+    project: String,
+    config: Config,
+    field: String,
+    /// 下面两样只在记住选择时有；空的表示忘掉。
+    #[serde(default)]
+    value: String,
+    #[serde(default)]
+    text: String,
+}
+#[derive(Deserialize)]
+struct ControlArgs {
+    session: String,
+    id: String,
 }
 #[derive(Deserialize)]
 struct TrustArgs {
@@ -193,8 +210,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
         }
         "run.discover" => {
             let p = eng.project(&rpc::args::<ProjectArgs>(a)?.project)?;
-            let dir = p.path.clone();
-            rpc::ok(tokio::task::spawn_blocking(move || discover::suggest(&dir)).await.map_err(|e| RpcError::internal(e.to_string()))?)
+            rpc::ok(tokio::task::spawn_blocking(move || discover::suggest(&p.path).into_iter().chain(declared::suggest(&p)).collect::<Vec<_>>()).await.map_err(|e| RpcError::internal(e.to_string()))?)
         }
         "run.forFile" | "run.gutter" => {
             let a: FileArgs = rpc::args(a)?;
@@ -209,6 +225,20 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 None => std::fs::read_to_string(&path)?,
             };
             Ok(discover::gutter(&path, &p.path, &text).into_iter().map(|(line, config)| json!({"line": line, "config": config})).collect())
+        }
+        "run.choices" => {
+            let a: ChoiceArgs = rpc::args(a)?;
+            rpc::ok(declared::choices(eng, &eng.project(&a.project)?, &a.config, &a.field).await?)
+        }
+        "run.choose" => {
+            let a: ChoiceArgs = rpc::args(a)?;
+            declared::choose(&*eng.project(&a.project)?, &a.config, declared::Chosen { field: a.field, value: a.value, text: a.text })?;
+            Ok(Value::Null)
+        }
+        "run.control" => {
+            let a: ControlArgs = rpc::args(a)?;
+            session::get(eng, &a.session)?.control(&a.id)?;
+            Ok(Value::Null)
         }
         "run.trust" => {
             let a: TrustArgs = rpc::args(a)?;

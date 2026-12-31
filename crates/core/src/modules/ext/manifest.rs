@@ -204,9 +204,6 @@ pub struct Stop {
     /// 先往输入写这个，请它自己退出。
     #[serde(default)]
     pub send: Option<String>,
-    /// 停止时不结束的常驻程序，写程序名，不带扩展名。
-    #[serde(default)]
-    pub leave: Vec<String>,
 }
 
 /// 运行中的按钮：点了就往程序的输入写一段。
@@ -295,12 +292,17 @@ pub struct TestRule {
     /// 名字要按正则写进去：字母、数字、空格以外的换成 `.`，也就不用管命令行怎么转义。
     #[serde(default)]
     pub escape: Option<String>,
-    pub whole: BTreeMap<String, String>,
-    /// 第 1 组是测试名。
+    /// 整个文件。
+    pub whole: Line,
+    /// 单独一个测试或一组测试，第 1 组是名字。
     #[serde(default)]
-    pub lines: Vec<String>,
-    #[serde(default)]
-    pub one: BTreeMap<String, String>,
+    pub one: Vec<Line>,
+}
+/// 匹配这一行时，配置里填什么。
+#[derive(Debug, Clone, Deserialize)]
+pub struct Line {
+    pub line: String,
+    pub fields: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone)]
@@ -429,14 +431,12 @@ fn check(m: &Manifest) -> Result<(), String> {
     }
     for t in &m.tests {
         let r = m.runs.iter().find(|r| r.kind == t.run).ok_or_else(|| format!("tests: no run “{}”", t.run))?;
-        for (f, v) in t.whole.iter().chain(&t.one) {
-            own(r, f, v, &["file", "1"]).map_err(|e| format!("tests: {e}"))?;
+        for l in std::iter::once(&t.whole).chain(&t.one) {
+            regex("tests", &l.line)?;
+            l.fields.iter().try_for_each(|(f, v)| own(r, f, v, &["file", "1"])).map_err(|e| format!("tests: {e}"))?;
         }
         if t.escape.as_deref().is_some_and(|e| e != "regex") {
             return Err("tests: unknown escape".into());
-        }
-        for l in &t.lines {
-            regex("tests", l)?;
         }
     }
     Ok(())
@@ -597,7 +597,7 @@ mod tests {
                 {"key": "more", "kind": "args", "label": "x"}, {"key": "sdk", "kind": "sdk", "sdk": "zig", "label": "x"}],
                 "sets": {"s": [{"if": "mode", "is": ["fast"], "add": ["-O", "${mode}"]}, {"all": "more"}]},
                 "args": ["build", {"set": "s"}, {"if": "target", "add": ["${target}", "${out}/x"]}]}],
-            "tests": [{"files": ["*.zig"], "run": "someone.zig/run", "whole": {"target": "${file}"}}]
+            "tests": [{"files": ["*.zig"], "run": "someone.zig/run", "whole": {"line": "x", "fields": {"target": "${file}"}}}]
         });
         change(&mut v);
         parse(&v.to_string())
@@ -625,7 +625,7 @@ mod tests {
     #[test]
     fn a_manifest_cannot_reach_beyond_what_it_declares() {
         let bad: [(&str, Box<dyn FnOnce(&mut Value)>); 12] = [
-            ("not a field", Box::new(|v| v["tests"][0]["whole"] = json!({"before": "x"}))),
+            ("not a field", Box::new(|v| v["tests"][0]["whole"]["fields"] = json!({"before": "x"}))),
             ("not a field", Box::new(|v| v["runs"][0]["gutter"] = json!([{"files": ["*"], "line": "x", "fields": {"env": "${file}"}}]))),
             ("taken", Box::new(|v| v["runs"][0]["fields"][0]["key"] = "before".into())),
             ("taken", Box::new(|v| v["runs"][0]["type"] = "shell".into())),
@@ -636,7 +636,7 @@ mod tests {
             ("no sdk", Box::new(|v| v["programs"]["zig"]["sdk"] = "other".into())),
             ("must start with", Box::new(|v| v["sdks"][0]["find"] = json!({"dirs": ["/opt/*"]}))),
             ("sdk", Box::new(|v| drop(v["runs"][0]["fields"].as_array_mut().unwrap().pop()))),
-            ("regex", Box::new(|v| v["tests"][0]["lines"] = json!(["(a)\\1"]))),
+            ("regex", Box::new(|v| v["tests"][0]["whole"]["line"] = "(a)\\1".into())),
         ];
         for (what, change) in bad {
             let e = with(change).unwrap_err();

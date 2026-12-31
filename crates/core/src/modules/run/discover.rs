@@ -258,6 +258,9 @@ pub fn suggest(project: &Path) -> Vec<Suggestion> {
 
 /// 运行某个文件的配置；不是可以运行的文件时返回 None。
 pub fn for_file(path: &Path, project: &Path) -> Option<Config> {
+    if let Some(c) = super::declared::for_file(path, project) {
+        return Some(c);
+    }
     let r = rel(path, project);
     let name = path.file_name()?.to_string_lossy().into_owned();
     let ext = path.extension()?.to_string_lossy().to_lowercase();
@@ -333,6 +336,7 @@ pub fn gutter(path: &Path, project: &Path, text: &str) -> Vec<(usize, Config)> {
     };
     let mut v: Vec<(usize, Config)> = line.and_then(|l| Some((l, for_file(path, project)?))).into_iter().collect();
     v.extend(super::tests_in::find(path, project, text));
+    v.extend(super::declared::gutter(path, project, text));
     v
 }
 

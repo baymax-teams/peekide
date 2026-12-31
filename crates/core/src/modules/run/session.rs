@@ -1,7 +1,7 @@
 //! 运行中的配置：依次执行启动前任务、准备步骤与主程序，跟踪状态，负责停止。
 use super::build::{self, package_manager, upward, Command, Context};
 use super::config::{self, Config, Item, Step, Target};
-use super::{cargo, debugger, golang};
+use super::{cargo, debugger, declared, golang};
 use super::java;
 use crate::engine::{Engine, Project};
 use crate::error::{Result, RpcError};
@@ -49,6 +49,8 @@ struct State {
     debug_port: Option<u16>,
     /// 用到的 SDK 与选它的依据，每种语言一份。
     sdks: Vec<Resolved>,
+    /// 用户临时选的，例如哪台设备。
+    choices: Vec<declared::Chosen>,
 }
 
 pub struct Session {
@@ -92,12 +94,30 @@ impl Session {
             "id": self.id, "configId": self.config.id, "name": self.config.name, "config": self.config, "shared": self.shared, "group": self.group,
             "phase": s.phase, "pid": s.pid, "port": self.port, "url": self.url, "debug": self.debug, "debugPort": s.debug_port,
             "exitCode": s.code, "error": s.error, "started": self.started, "ended": s.ended, "command": s.command, "sdks": s.sdks,
+            "choices": s.choices, "controls": declared::controls(&self.config).iter().map(|c| &c.id).collect::<Vec<_>>(),
         })
     }
     pub fn write(&self, data: &[u8]) {
         if let Some(p) = &*self.current.lock() {
             p.write(data);
         }
+    }
+    /// 主程序现在听不听按键。启动前任务期间、还没准备好时，写进去的会丢掉或者被别的程序收到。
+    fn listening(&self) -> bool {
+        match self.phase() {
+            Phase::Ready => true,
+            Phase::Running => declared::ready(&self.config).is_none(),
+            _ => false,
+        }
+    }
+    /// 点了清单里说明的按钮。
+    pub fn control(&self, id: &str) -> Result<()> {
+        let c = declared::controls(&self.config).into_iter().find(|c| c.id == id).ok_or_else(|| RpcError::invalid(format!("Unknown control {id}")))?;
+        if !self.listening() {
+            return Err(RpcError::new("notRunning", "The program is not running"));
+        }
+        self.write(c.send.as_bytes());
+        Ok(())
     }
     pub fn close_input(&self) {
         if let Some(p) = &*self.current.lock() {
@@ -194,6 +214,7 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
         if !o.install && !o.ignore_dependencies {
             check_dependencies(eng, p, &item.config).await?;
         }
+        declared::check(eng, p, &item.config).await?;
         if o.debug && !o.install_debugger {
             debugger::check(eng, p, &item.config).await?;
         }
@@ -239,7 +260,7 @@ pub async fn start(eng: &Arc<Engine>, p: &Arc<Project>, item: Item, o: Options) 
             debug,
             started: util::now_ms(),
             out: Default::default(),
-            st: Mutex::new(State { phase: Phase::Preparing, pid: None, code: None, error: None, ended: None, command: String::new(), debug_port: None, sdks: vec![] }),
+            st: Mutex::new(State { phase: Phase::Preparing, pid: None, code: None, error: None, ended: None, command: String::new(), debug_port: None, sdks: vec![], choices: vec![] }),
             current: Default::default(),
             stop: CancellationToken::new(),
             config: item.config,
@@ -424,6 +445,9 @@ async fn launch(eng: &Arc<Engine>, s: &Arc<Session>, cmd: Command) -> Result<Arc
 
 /// 说明用了哪份 SDK。JDK 选错时编译往往卡住或报看不懂的错，因此在第一条命令之前就写进控制台。
 fn report(eng: &Engine, s: &Session, ctx: &mut Context<'_>) {
+    if !ctx.chosen.is_empty() {
+        s.st.lock().choices = std::mem::take(&mut ctx.chosen);
+    }
     let new: Vec<Resolved> = std::mem::take(&mut ctx.used).into_iter().filter(|r| !s.st.lock().sdks.contains(r)).collect();
     if new.is_empty() {
         return;
@@ -465,6 +489,7 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
     if let Some(l) = &how {
         s.out.hide(l.noise());
     }
+    let from = s.out.end();
     let proc = launch(eng, s, cmd).await?;
     s.update(eng, |st| {
         if st.phase == Phase::Preparing {
@@ -493,6 +518,27 @@ async fn drive(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, o: &Option
             }
         });
     }
+    if let Some(words) = declared::ready(&s.config) {
+        let (eng, s, proc) = (eng.clone(), s.clone(), proc.clone());
+        tokio::spawn(async move {
+            let (mut at, mut tail) = (from, String::new());
+            while proc.exit().is_none() && s.phase() == Phase::Running {
+                let page = s.out.wait(at, Duration::from_secs(20), || proc.exit().is_some()).await;
+                at = page.next;
+                tail.extend(page.chunks.iter().filter(|c| c.stream == Stream::Out).map(|c| c.text.as_str()));
+                if tail.contains(words) {
+                    return s.update(&eng, |st| {
+                        if st.phase == Phase::Running {
+                            st.phase = Phase::Ready;
+                        }
+                    });
+                }
+                // 这句话可能分两次才到齐。
+                let keep = tail.char_indices().rev().nth(words.len()).map_or(0, |x| x.0);
+                tail.drain(..keep);
+            }
+        });
+    }
     let code = proc.wait().await.code;
     // 还没连上就退出的，调试不必再等。
     Ok(debug::ended(eng, &s.id).or(code))
@@ -504,6 +550,9 @@ async fn assemble(eng: &Arc<Engine>, s: &Arc<Session>, ctx: &mut Context<'_>, c:
         Some(debug::Launch::Go { port, dlv }) => return golang::debug(eng, s, ctx, c, dlv, *port, &debugger::scratch(eng, &s.id)?).await,
         Some(debug::Launch::Rust { port, adapter, open }) => return cargo::debug(eng, s, ctx, c, adapter, *port, open, &debugger::scratch(eng, &s.id)?).await,
         _ => {}
+    }
+    if let Target::Declared { .. } = &c.target {
+        return declared::command(ctx, c, &scratch(eng, &s.id)).await;
     }
     if let Target::Maven { update_snapshots: true, .. } = &c.target {
         java::forget(&ctx.eng.data_dir, &ctx.cwd);
@@ -600,12 +649,29 @@ async fn service(eng: &Arc<Engine>, p: &Arc<Project>, s: &Arc<Session>, item: It
     Ok(())
 }
 
+/// 请程序退出：能用它自己的办法就先用，不行再发信号；一共不超过 `grace`。
+fn leave(s: &Session, p: Arc<Proc>, grace: Duration, listening: bool) {
+    let Some(word) = declared::farewell(&s.config).filter(|_| listening) else { return p.stop(grace) };
+    p.write(word.as_bytes());
+    tokio::spawn(async move {
+        if tokio::time::timeout(grace / 2, p.wait()).await.is_err() {
+            p.stop(grace / 2);
+        }
+    });
+}
+
+/// 这次运行专用的目录，例如放测试结果。
+fn scratch(eng: &Engine, id: &str) -> PathBuf {
+    eng.data_dir.join("tmp").join("run").join(id)
+}
+
 /// 请求停止。已经在停止时再次请求（或 `force`）就立即强制结束。
 pub fn stop(eng: &Arc<Engine>, s: &Arc<Session>, force: bool) {
     if s.ended() {
         return;
     }
     let again = s.stop.is_cancelled();
+    let listening = s.listening();
     s.stop.cancel();
     s.update(eng, |st| {
         // 它可能恰好在这一刻自己退出了，不能再改回“正在停止”。
@@ -625,7 +691,7 @@ pub fn stop(eng: &Arc<Engine>, s: &Arc<Session>, force: bool) {
                 p.stop(grace);
             });
         } else {
-            p.stop(s.grace());
+            leave(s, p, s.grace(), listening);
         }
     }
     if s.linked && !again {
@@ -676,9 +742,10 @@ pub fn remove(eng: &Engine, id: &str) {
 pub async fn shutdown(eng: &Engine) {
     let live: Vec<_> = all(eng).into_iter().filter(|s| !s.ended()).collect();
     for s in &live {
+        let listening = s.listening();
         s.stop.cancel();
-        if let Some(p) = &*s.current.lock() {
-            p.stop(Duration::from_secs(3));
+        if let Some(p) = s.current.lock().clone() {
+            leave(s, p, Duration::from_secs(3), listening);
         }
     }
     for _ in 0..100 {

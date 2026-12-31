@@ -91,6 +91,12 @@ pub fn projects(p: &Project) -> Vec<Found> {
     out
 }
 
+/// 这个目录是不是清单里的某种工程。
+pub fn at(kind: &str, dir: &Path, project: &Path) -> Option<Found> {
+    let kind = all().iter().flat_map(|e| &e.manifest.projects).find(|k| k.id == kind)?;
+    found(kind, &dir.join(&kind.file), project)
+}
+
 fn found(kind: &'static ProjectKind, file: &Path, project: &Path) -> Option<Found> {
     // 文件表按小写查，这里要一模一样。
     if file.file_name()? != kind.file.as_str() || std::fs::metadata(file).ok()?.len() > MAX_SIZE {

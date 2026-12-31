@@ -84,6 +84,10 @@ pub struct Context<'a> {
     pub debug: Option<Arc<Launch>>,
     /// 选用过的 SDK，由会话取走展示。
     pub used: Vec<sdk::Resolved>,
+    /// 用户临时选的，例如哪台设备，同样由会话展示。
+    pub chosen: Vec<super::declared::Chosen>,
+    /// 由清单说明的 SDK 装在哪里。
+    pub sdk_home: Option<PathBuf>,
 }
 
 impl<'a> Context<'a> {
@@ -110,7 +114,7 @@ impl<'a> Context<'a> {
             None => None,
         };
         let cwd = c.cwd.as_deref().filter(|d| !d.trim().is_empty()).map(|d| Vars { project: &project.path, port, env: &env }.path(d)).unwrap_or_else(|| project.path.clone());
-        Ok(Self { eng, project, cwd, env, port, encoding, terminal: c.terminal, debug, used: vec![] })
+        Ok(Self { eng, project, cwd, env, port, encoding, terminal: c.terminal, debug, used: vec![], chosen: vec![], sdk_home: None })
     }
 
     /// JVM 的调试端口。
@@ -194,7 +198,7 @@ pub fn package_manager(dir: &Path, project: &Path) -> &'static str {
 pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
     let cwd = ctx.cwd.clone();
     match &c.target {
-        Target::Java { .. } | Target::Compound { .. } => Err(RpcError::internal("Not a plain command")),
+        Target::Java { .. } | Target::Compound { .. } | Target::Declared { .. } => Err(RpcError::internal("Not a plain command")),
         Target::Jar { jar, sdk, vm_args, args, utf8 } => {
             if jar.trim().is_empty() {
                 return Err(missing("jar"));
@@ -362,7 +366,6 @@ pub async fn command(ctx: &mut Context<'_>, c: &Config) -> Result<Command> {
             }
             shell_command(ctx, command, shell.as_deref())
         }
-        Target::Declared { kind, .. } => Err(RpcError::new("unknownRunType", format!("This version of PeekIDE does not know the type “{kind}”")).with(json!({"type": kind}))),
     }
 }
 
