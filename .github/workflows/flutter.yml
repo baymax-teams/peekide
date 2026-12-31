@@ -1,6 +1,6 @@
 name: PeekIDE Flutter
 
-# 用真的 Flutter 走一遍：认项目、找 SDK、列设备、运行、热重载、停止、跑测试。改了 modules/ext 或 run/declared.rs 之后手动运行。
+# 用真的 Flutter 走一遍：认项目、找 SDK、列设备、运行、热重载、停止、跑测试、断点调试。改了 modules/ext、run/declared.rs 或 debug/declared.rs 之后手动运行。
 # 平时的流水线用会回显的假 SDK，三个系统都跑，见 crates/core/tests/ext.rs。
 on:
   workflow_dispatch:
@@ -54,3 +54,5 @@ jobs:
           xcrun simctl boot "$id" && xcrun simctl bootstatus "$id"
       - name: Run a real app
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} cargo test -p peekide-core --test ext -- --ignored --nocapture a_real_app
+      - name: Debug a real app
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} cargo test -p peekide-core --test debug_declared -- --ignored --nocapture a_real_app
