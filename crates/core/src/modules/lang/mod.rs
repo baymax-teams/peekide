@@ -421,6 +421,13 @@ struct Item {
     deprecated: bool,
 }
 
+/// 名字右边的说明。同一句可能放在两个字段里，也可能一份完整、一份把参数写成“…”，都只要一份。
+fn detail(i: &Json) -> String {
+    let get = |v: &Json| v.as_str().unwrap_or_default().trim().to_string();
+    let (short, place, full) = (get(&i["labelDetails"]["detail"]), get(&i["labelDetails"]["description"]), get(&i["detail"]));
+    let twice = !full.is_empty() && (short == full || short.contains('…'));
+    [if twice { String::new() } else { short }, place, full].into_iter().filter(|d| !d.is_empty()).collect::<Vec<_>>().join("  ")
+}
 fn items(v: &Json, typed: &str, keep: &mut Vec<Json>) -> (Vec<Item>, bool) {
     let list = v["items"].as_array().or(v.as_array()).cloned().unwrap_or_default();
     let defaults = &v["itemDefaults"]["editRange"];
@@ -441,7 +448,7 @@ fn items(v: &Json, typed: &str, keep: &mut Vec<Json>) -> (Vec<Item>, bool) {
         .map(|(_, _, i)| {
             let label = i["label"].as_str().unwrap_or_default();
             let text = i["textEditText"].as_str().or(i["insertText"].as_str()).unwrap_or(label);
-            let detail = [&i["labelDetails"]["detail"], &i["labelDetails"]["description"], &i["detail"]].into_iter().filter_map(|d| d.as_str()).map(str::trim).filter(|d| !d.is_empty()).collect::<Vec<_>>().join("  ");
+            let detail = detail(&i);
             let item = Item {
                 id: keep.len(),
                 label: label.into(),
@@ -741,6 +748,16 @@ async fn status(eng: &Arc<Engine>, p: &Arc<Project>, all: bool) -> RpcResult {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn details_are_not_repeated() {
+        let d = |short: &str, place: &str, full: &str| detail(&json!({"labelDetails": {"detail": short, "description": place}, "detail": full}));
+        assert_eq!(d("List<Item>", "", "List<Item>"), "List<Item>");
+        assert_eq!(d("(…) → dynamic", "a.dart", "(Invocation i) → dynamic"), "a.dart  (Invocation i) → dynamic");
+        assert_eq!(d("(as Iterator)", "", "fn next()"), "(as Iterator)  fn next()");
+        assert_eq!(d("(…)", "", ""), "(…)");
+        assert_eq!(detail(&json!({"detail": "x"})), "x");
+    }
 
     #[test]
     fn members_of_decompiled_classes_are_found_by_name() {
