@@ -83,7 +83,7 @@ test('只要求打开项目；选目录时请用户多授权一个，直接进�
     await pick();
     await button(page, 'Authorize a Folder…').click();
     await dialog(page).getByText('src', { exact: true }).waitFor();
-    assert.equal(await dialog(page).getByLabel('Folder').getAttribute('placeholder'), 'Shared folders');
+    assert.equal(await dialog(page).getByLabel('Folder', { exact: true }).getAttribute('placeholder'), 'Shared folders');
     await shot(page, 'hosted-grant');
   });
 });
