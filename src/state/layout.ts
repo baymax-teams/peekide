@@ -160,8 +160,8 @@ export function showEditors() {
   if (maximized) useLayout.setState({ maximized: null, yielded: { id: maximized, before: editors.map((e) => e.id) } });
 }
 
-export function openEditor(tab: EditorTab) {
-  showEditors();
+export function openEditor(tab: EditorTab, quiet = false) {
+  if (!quiet) showEditors();
   useLayout.setState((s) => {
     const same = s.editors.findIndex((e) => e.id === tab.id);
     let editors: EditorTab[];

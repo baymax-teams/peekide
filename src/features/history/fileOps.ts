@@ -27,9 +27,35 @@ const failed = (title: string, e: unknown) => {
   notifyError(title, err.code === 'alreadyExists' ? new Error(tr(`“${err.details?.path}” already exists`, `“${err.details?.path}”已存在`)) : err);
 };
 
-/** 建好后选中它；由文件树登记。 */
-let reveal: (f: FileId) => void = () => {};
-export const onCreated = (f: (file: FileId) => void) => void (reveal = f);
+/** 留意用户有没有新的点击或按键。 */
+export function untilInput(then?: () => void) {
+  let over = false;
+  const stop = () => ['pointerdown', 'keydown'].forEach((t) => window.removeEventListener(t, note, true));
+  const note = () => {
+    over = true;
+    stop();
+    then?.();
+  };
+  ['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, note, true));
+  return { over: () => over, stop };
+}
+
+/** 建好、改名之后让文件树显示它，select 为真时选中；由文件树登记。 */
+let show: (f: FileId, select: boolean) => void = () => {};
+export const onCreated = (f: (file: FileId, select: boolean) => void) => void (show = f);
+
+/**
+ * 做完之后在文件树里选中 file；act 返回 false 表示没做成。磁盘通知可能比结果先到，用户已经在新的列表里点了别的，
+ * 这时不能把选中抢回来：接着按删除就会删错。
+ */
+async function thenSelect(file: FileId, act: () => Promise<unknown>) {
+  const input = untilInput();
+  try {
+    if ((await act()) !== false) show(file, !input.over());
+  } finally {
+    input.stop();
+  }
+}
 
 export async function newFile(dir: FileId, directory: boolean) {
   const title = directory ? tr('New Directory', '新建目录') : tr('New File', '新建文件');
@@ -47,18 +73,26 @@ export async function newJava(dir: FileId, kind: JavaKind) {
 
 async function createAt(file: FileId, title: string, o: { directory?: boolean; text?: string }) {
   try {
-    await rpc('files.create', { project: currentProject().id, file, ...o });
+    await thenSelect(file, async () => {
+      await rpc('files.create', { project: currentProject().id, file, ...o });
+      if (!o.directory) services.openFile({ ref: { kind: 'worktree', ...file } });
+    });
   } catch (e) {
-    return failed(title, e);
+    failed(title, e);
   }
-  if (!o.directory) services.openFile({ ref: { kind: 'worktree', ...file } });
-  reveal(file);
 }
 
 interface OpenTab {
   id: string;
   file: FileId;
   line?: number;
+}
+/** 改名后换成新标签的那一个成了当前标签：不是用户要看它，文件树不用跟着选中。 */
+let replaced: string | null = null;
+export function justReplaced(tab: string | null) {
+  const yes = replaced !== null && replaced === tab;
+  replaced = null;
+  return yes;
 }
 /** 受影响的已打开文件。关闭时会先保存；有保存不了的就返回 null，操作作罢。 */
 async function closeTabs(items: readonly FileId[]): Promise<OpenTab[] | null> {
@@ -75,7 +109,8 @@ async function closeTabs(items: readonly FileId[]): Promise<OpenTab[] | null> {
   return out;
 }
 function reopen(tabs: readonly OpenTab[], map: (f: FileId) => FileId) {
-  for (const t of tabs) services.openFile({ ref: { kind: 'worktree', ...map(t.file) } });
+  // 焦点留在用户手上的地方，多半是文件树：标签抢走的话，接着按删除会删掉正文里的字。
+  for (const t of tabs) services.openFile({ ref: { kind: 'worktree', ...map(t.file) }, quiet: true });
 }
 
 /** 改名或移动；打开着的文件跟着换到新位置。 */
@@ -89,16 +124,19 @@ async function move(title: string, pairs: { from: Item; to: FileId }[]): Promise
   };
   const pick = ({ root, path }: FileId): FileId => ({ root, path });
   let ok = true;
-  try {
-    await rpc('files.move', { project: currentProject().id, items: pairs.map((p) => ({ from: pick(p.from), to: pick(p.to) })) });
-  } catch (e) {
-    ok = false;
-    failed(title, e);
-  }
-  reopen(tabs, ok ? moved : (f) => f);
-  // 重新打开会把每个都激活一遍，最后回到原来那个。
-  if (active && useLayout.getState().editors.some((e) => e.id === active)) activateEditor(active);
-  if (ok) reveal(pairs[pairs.length - 1].to);
+  await thenSelect(pairs[pairs.length - 1].to, async () => {
+    try {
+      await rpc('files.move', { project: currentProject().id, items: pairs.map((p) => ({ from: pick(p.from), to: pick(p.to) })) });
+    } catch (e) {
+      ok = false;
+      failed(title, e);
+    }
+    reopen(tabs, ok ? moved : (f) => f);
+    // 重新打开会把每个都激活一遍，最后回到原来那个。
+    if (active && useLayout.getState().editors.some((e) => e.id === active)) activateEditor(active);
+    if (tabs.length) replaced = useLayout.getState().activeEditor;
+    return ok;
+  });
   return ok;
 }
 
@@ -155,8 +193,7 @@ export async function paste(dir: FileId) {
       taken.add(name.toLowerCase());
       return { from: { root: i.root, path: i.path }, to: { root: dir.root, path: under(dir.path, name) } };
     });
-    await rpc('files.copy', { project, items: pairs });
-    reveal(pairs[pairs.length - 1].to);
+    await thenSelect(pairs[pairs.length - 1].to, () => rpc('files.copy', { project, items: pairs }));
   } catch (e) {
     failed(tr('Paste', '粘贴'), e);
   }

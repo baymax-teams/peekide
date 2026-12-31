@@ -180,7 +180,7 @@ function Content({ id, file, rev, go, focus, annotate, payload, text, readOnly, 
     // 被忽略的文件改了没有通知，切到这个标签时重新读一次。
     if (!rev) void openDocument(file).load();
   });
-  useEffect(() => handle?.focus(), [focus]);
+  useEffect(() => void (focus !== undefined && handle?.focus()), [focus]);
   const moveLines = () => {
     if (!handle || !status || readOnly || rev) return null;
     const { state } = handle.view;
@@ -262,7 +262,7 @@ function Content({ id, file, rev, go, focus, annotate, payload, text, readOnly, 
       showWhitespace={showWhitespace}
       extensions={extensions}
       ariaLabel={rev ? `${file.path} (${shortHash(rev)})` : file.path}
-      autoFocus
+      autoFocus={focus !== undefined}
       onReady={setHandle}
       onContextMenu={(e) => {
         e.preventDefault();

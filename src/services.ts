@@ -64,7 +64,7 @@ export interface Services {
   /** 若已打开预览标签则更新它，否则什么都不做（选择变化时调用）。 */
   updateDiffPreview(req: DiffRequest): void;
   /** 打开单个文件（可编辑的工作区文件或某版本只读）。line、column 从 0 起。annotate 为真时直接显示注解。 */
-  openFile(req: { ref: Extract<ContentRef, { kind: 'worktree' | 'revision' }>; line?: number; column?: number; annotate?: boolean; /** 项目之外的文件，只能看。 */ external?: boolean }): void;
+  openFile(req: { ref: Extract<ContentRef, { kind: 'worktree' | 'revision' }>; line?: number; column?: number; annotate?: boolean; /** 项目之外的文件，只能看。 */ external?: boolean; /** 不要焦点，也不让放大的工具窗口让位：用户没有要看它，只是标签要换一个。 */ quiet?: boolean }): void;
   /** 显示没提交的改动，或 AI 这一轮的（round）。within 限定文件或目录，line 从 0 起。 */
   showChanges(req: { round?: boolean; within?: FileId; line?: number }): Promise<void>;
   /**

@@ -28,7 +28,7 @@ import type { DragPayload, NodeView, TreeHandle } from '@/ui/tree';
 import { comparePair, gitSubmenu, twoFiles } from './fileMenu';
 import { openDirectoryCompare } from './compare';
 import { javaPackage } from './fileNames';
-import { canMove, copyItems, deleteItems, moveTo, newFile, newJava, onCreated, parentOf, paste, renameItem, useFileClipboard } from './fileOps';
+import { canMove, copyItems, deleteItems, justReplaced, moveTo, newFile, newJava, onCreated, parentOf, paste, renameItem, untilInput, useFileClipboard } from './fileOps';
 import { buildTree, FileTreeSource, isDirectory, nodeId } from './fileTree';
 import type { FileNode } from './fileTree';
 import { shortHash } from './format';
@@ -74,19 +74,6 @@ export async function browseRevision(root: Root, rev: string) {
 }
 
 const project = { source: new FileTreeSource(null), state: new TreeState() };
-
-/** 留意用户有没有新的点击或按键。 */
-function untilInput(then?: () => void) {
-  let over = false;
-  const stop = () => ['pointerdown', 'keydown'].forEach((t) => window.removeEventListener(t, note, true));
-  const note = () => {
-    over = true;
-    stop();
-    then?.();
-  };
-  ['pointerdown', 'keydown'].forEach((t) => window.addEventListener(t, note, true));
-  return { over: () => over, stop };
-}
 
 let revealFile: ((f: FileId, focus: boolean) => Promise<void>) | null = null;
 
@@ -279,7 +266,10 @@ function ProjectTree({ active }: { active: boolean }) {
   useEffect(() => {
     revealFile = reveal;
     // 新建、改名之后磁盘通知还没到，先把所在目录重读一遍。
-    onCreated((f) => void reveal(f, true, source.load(f.root, parentOf(f.path), true)));
+    onCreated((f, select) => {
+      const ready = source.load(f.root, parentOf(f.path), true);
+      if (select) void reveal(f, true, ready);
+    });
     return () => {
       revealFile = null;
       onCreated(() => {});
@@ -288,7 +278,7 @@ function ProjectTree({ active }: { active: boolean }) {
   const clipboard = useFileClipboard();
   const activeEditor = useLayout((s) => s.activeEditor);
   useEffect(() => {
-    if (!follow || !active) return;
+    if (justReplaced(activeEditor) || !follow || !active) return;
     const f = currentFile();
     if (f && !state.selected.has(fileKey(f))) void reveal(f);
   }, [activeEditor, follow, active]);

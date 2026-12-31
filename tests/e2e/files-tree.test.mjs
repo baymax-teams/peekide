@@ -136,11 +136,44 @@ test('改键之后项目树跟着变，菜单上写的也是新的键', () =>
     await page.keyboard.press('F8');
     await fill('c.txt');
     await until(() => has('c.txt') && !has('a.txt'), 'renamed');
+    // 改名后要重新排序，等列表排好再点，免得点到挪过来的那一行。
+    await row('c.txt').waitFor();
+    await row('a.txt').waitFor({ state: 'detached' });
     await keymap(undefined);
     await row('b.txt').click();
     await page.keyboard.press('Delete');
     await dialog(page).getByText('b.txt').first().waitFor();
     await page.keyboard.press('Escape');
+  }));
+
+test('改名的结果还没回来，用户就点了别的文件：选中不会被抢回去', () =>
+  withTree('树 抢选中', { 'src/x.txt': 'x\n', 'a.txt': 'a\n', 'b.txt': 'b\n' }, async ({ page, row, fill }) => {
+    // 磁盘通知先到，文件树已经是新的；结果晚一步。
+    let late;
+    await page.route('**/rpc', async (route) => {
+      if (route.request().postDataJSON()?.cmd !== 'files.move') return route.continue();
+      const response = await route.fetch();
+      await new Promise((r) => (late = r));
+      await route.fulfill({ response });
+    });
+    const rename = async (from, to) => {
+      await row(from).click();
+      await page.keyboard.press('F2');
+      await fill(to);
+      await row(to).waitFor();
+      await row('b.txt').click();
+      late();
+      await page.waitForTimeout(700);
+      await page.keyboard.press('Delete');
+      await dialog(page).getByText('b.txt').first().waitFor();
+      await page.keyboard.press('Escape');
+      await dialog(page).waitFor({ state: 'detached' });
+    };
+    await rename('a.txt', 'c.txt');
+    // 开着标签的文件改名后会重新打开，也不抢。
+    await row('c.txt').dblclick();
+    await page.locator('[data-editor-area] .cm-content').waitFor();
+    await rename('c.txt', 'd.txt');
   }));
 
 test('复制粘贴、剪切粘贴、拖动、删除到回收站', () =>
