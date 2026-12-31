@@ -25,7 +25,8 @@ export const languages = (): Language[] => [
 
 const NONE: readonly string[] = [];
 const off = () => useSettingsStore.getState().settings?.languages.off ?? NONE;
-export const useLanguagesOff = () => useSettingsStore((s) => s.settings?.languages.off ?? NONE);
+/** 关掉了哪些，逗号隔开。用文字：设置里别的项一变，数组就换成新的，跟着它的编辑器扩展会白白重建。 */
+export const useLanguagesOff = () => useSettingsStore((s) => (s.settings?.languages.off ?? NONE).join());
 /** 这种运行类型的语言没有关掉；命令、组合不属于哪种语言。 */
 export const runTypeOn = (type: string) => !off().length || !languages().some((l) => l.runs.includes(type) && off().includes(l.id));
 /** 调试器、语言服务器的编号 → 它所属的语言。 */

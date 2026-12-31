@@ -8,7 +8,7 @@ import { notifyError } from '@/state/notifications';
 import { Checkbox } from '@/ui';
 
 export function LanguagesPage() {
-  const off = useLanguagesOff();
+  const off = useLanguagesOff().split(',');
   const [busy, setBusy] = useState<string | null>(null);
   const turn = async (l: Language, on: boolean) => {
     setBusy(l.id);

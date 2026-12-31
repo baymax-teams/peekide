@@ -11,7 +11,9 @@ import { createFixture, isolatedGitEnv } from './fixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
-const freePort = () =>
+/** Chrome 不肯打开的端口（ERR_UNSAFE_PORT），只列系统可能分到的。 */
+const UNSAFE = new Set([1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080]);
+const anyPort = () =>
   new Promise((res, rej) => {
     const s = net.createServer();
     s.once('error', rej);
@@ -20,6 +22,12 @@ const freePort = () =>
       s.close(() => res(port));
     });
   });
+const freePort = async () => {
+  for (;;) {
+    const port = await anyPort();
+    if (!UNSAFE.has(port)) return port;
+  }
+};
 
 export async function startEnv(opts = {}) {
   const dir = fs.realpathSync(opts.dir ? (fs.mkdirSync(opts.dir, { recursive: true }), opts.dir) : fs.mkdtempSync(path.join(os.tmpdir(), 'peekide-e2e-')));
