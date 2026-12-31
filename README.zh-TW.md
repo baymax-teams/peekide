@@ -51,12 +51,13 @@
 
 ### 執行與偵錯
 
-- **執行設定**：Java 主類別、JAR、Maven、Gradle、npm（含 yarn、pnpm、bun）、Node.js、Python、Go、Cargo、Shell 指令，以及一次啟動多個的複合設定。可自動找出，可從 `.idea`、`.vscode`、`.claude` 匯入，也可點 `main` 或測試旁的圖示直接執行
+- **執行設定**：Java 主類別、JAR、Maven、Gradle、npm（含 yarn、pnpm、bun）、Node.js、Python、Go、Cargo、Flutter、Shell 指令，以及一次啟動多個的複合設定。可自動找出，可從 `.idea`、`.vscode`、`.claude` 匯入，也可點 `main` 或測試旁的圖示直接執行
 - **中斷點偵錯**：支援 Java、Node.js（JavaScript 與 TypeScript）、Python、Go 和 Rust；條件、記錄與例外中斷點；逐步執行、呼叫堆疊、變數、監看和求值；npm 指令碼與子行程。Java 可熱替換；除 Rust 外都能附加到執行中的程式
 - **資料看成表格**：偵錯 Python、JavaScript 時，DataFrame、陣列、字典清單可以打開成表格
 - **主控台**：點堆疊跳到原始碼，摺疊框架堆疊，連接埠就緒提示，Maven 與 Gradle 的測試結果，執行緒傾印，查看連接埠被誰佔用
 - **Maven**：生命週期、Profile、略過測試、離線模式、更新相依套件、相依樹
-- **SDK**：自動找出已安裝的 JDK、Maven、Gradle、Node.js、Python、Go 和 Rust，每個專案可以各選各的版本
+- **Flutter**：執行、熱重載、熱重啟和測試，選好的裝置會記住；認得 FVM，每個專案用自己的版本
+- **SDK**：自動找出已安裝的 JDK、Maven、Gradle、Node.js、Python、Go、Rust 和 Flutter，每個專案可以各選各的版本
 
 ### 編輯與尋找
 
@@ -118,7 +119,7 @@ cargo test -p peekide-core
 
 ## 目前狀態
 
-這是早期版本（0.7.3）。每次變更都會在 Windows、macOS、Linux 上自動測試，Intel 與 ARM 都涵蓋；日常使用目前主要在 Windows 11（x64）上。Windows ARM 上還不能偵錯 Rust。遇到問題歡迎提 [Issue](https://github.com/baymax-teams/peekide/issues)。
+這是早期版本（0.7.4）。每次變更都會在 Windows、macOS、Linux 上自動測試，Intel 與 ARM 都涵蓋；日常使用目前主要在 Windows 11（x64）上。Windows ARM 上還不能偵錯 Rust。遇到問題歡迎提 [Issue](https://github.com/baymax-teams/peekide/issues)。
 
 ## 授權條款
 

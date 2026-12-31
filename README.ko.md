@@ -51,12 +51,13 @@
 
 ### 실행과 디버깅
 
-- **실행 구성**: Java 메인 클래스, JAR, Maven, Gradle, npm(yarn, pnpm, bun 포함), Node.js, Python, Go, Cargo, 셸 명령, 여러 개를 한 번에 시작하는 복합 구성. 자동으로 찾고, `.idea`, `.vscode`, `.claude`에서 가져오거나, `main`이나 테스트 옆 아이콘으로 바로 실행
+- **실행 구성**: Java 메인 클래스, JAR, Maven, Gradle, npm(yarn, pnpm, bun 포함), Node.js, Python, Go, Cargo, Flutter, 셸 명령, 여러 개를 한 번에 시작하는 복합 구성. 자동으로 찾고, `.idea`, `.vscode`, `.claude`에서 가져오거나, `main`이나 테스트 옆 아이콘으로 바로 실행
 - **디버거**: Java, Node.js(JavaScript와 TypeScript), Python, Go, Rust 지원. 조건부, 로그, 예외 중단점. 단계별 실행, 호출 스택, 변수, 조사식, 식 계산. npm 스크립트와 자식 프로세스. Java는 핫스왑을 지원하고, Rust를 제외한 언어는 실행 중인 프로그램에도 연결할 수 있습니다
 - **데이터를 표로 보기**: Python과 JavaScript를 디버깅할 때 DataFrame, 배열, 딕셔너리 목록을 표로 열 수 있습니다
 - **콘솔**: 스택 트레이스에서 소스로 이동, 프레임워크 프레임 접기, 포트 준비 표시, Maven과 Gradle 테스트 결과, 스레드 덤프, 포트를 쓰는 프로세스 확인
 - **Maven**: 수명 주기, 프로필, 테스트 건너뛰기, 오프라인 모드, 의존성 업데이트, 의존성 트리
-- **SDK**: 설치된 JDK, Maven, Gradle, Node.js, Python, Go, Rust를 자동으로 찾고, 프로젝트마다 버전을 선택
+- **Flutter**: 실행, 핫 리로드, 핫 리스타트, 테스트. 선택한 기기를 기억하고, FVM을 인식해 프로젝트마다 자기 버전을 사용
+- **SDK**: 설치된 JDK, Maven, Gradle, Node.js, Python, Go, Rust, Flutter를 자동으로 찾고, 프로젝트마다 버전을 선택
 
 ### 편집과 찾기
 
@@ -118,7 +119,7 @@ Tauri 2, Rust, React, TypeScript로 만들었습니다.
 
 ## 현재 상태
 
-초기 버전(0.7.3)입니다. 모든 변경은 Windows, macOS, Linux(Intel과 ARM)에서 자동으로 테스트합니다. 일상적인 사용은 지금까지 주로 Windows 11(x64)에서 이루어졌습니다. Windows ARM에서는 아직 Rust를 디버깅할 수 없습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/peekide/issues)에 알려 주세요.
+초기 버전(0.7.4)입니다. 모든 변경은 Windows, macOS, Linux(Intel과 ARM)에서 자동으로 테스트합니다. 일상적인 사용은 지금까지 주로 Windows 11(x64)에서 이루어졌습니다. Windows ARM에서는 아직 Rust를 디버깅할 수 없습니다. 문제가 있으면 [Issues](https://github.com/baymax-teams/peekide/issues)에 알려 주세요.
 
 ## 라이선스
 

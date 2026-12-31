@@ -51,12 +51,13 @@
 
 ### 実行とデバッグ
 
-- **実行構成**: Java のメインクラス、JAR、Maven、Gradle、npm（yarn、pnpm、bun も）、Node.js、Python、Go、Cargo、シェルコマンド、複数をまとめて起動する複合構成。自動検出、`.idea`・`.vscode`・`.claude` からの取り込み、`main` やテストの横のアイコンからの実行に対応
+- **実行構成**: Java のメインクラス、JAR、Maven、Gradle、npm（yarn、pnpm、bun も）、Node.js、Python、Go、Cargo、Flutter、シェルコマンド、複数をまとめて起動する複合構成。自動検出、`.idea`・`.vscode`・`.claude` からの取り込み、`main` やテストの横のアイコンからの実行に対応
 - **デバッガー**: Java、Node.js（JavaScript と TypeScript）、Python、Go、Rust に対応。条件付き、ログ出力、例外のブレークポイント。ステップ実行、呼び出し履歴、変数、ウォッチ、式の評価。npm スクリプトと子プロセス。Java はホットスワップに対応。Rust 以外は実行中のプログラムにも接続できます
 - **データを表で表示**: Python と JavaScript のデバッグ中に、DataFrame、配列、辞書のリストを表として開けます
 - **コンソール**: スタックトレースからソースへの移動、フレームワーク部分の折りたたみ、ポートの準備完了の表示、Maven と Gradle のテスト結果、スレッドダンプ、ポートを使用中のプロセスの確認
 - **Maven**: ライフサイクル、プロファイル、テストのスキップ、オフライン、依存関係の更新、依存関係ツリー
-- **SDK**: インストール済みの JDK、Maven、Gradle、Node.js、Python、Go、Rust を自動検出。プロジェクトごとにバージョンを選択可能
+- **Flutter**: 実行、ホットリロード、ホットリスタート、テスト。選んだデバイスは記憶。FVM に対応し、プロジェクトごとのバージョンを使用
+- **SDK**: インストール済みの JDK、Maven、Gradle、Node.js、Python、Go、Rust、Flutter を自動検出。プロジェクトごとにバージョンを選択可能
 
 ### 編集と検索
 
@@ -118,7 +119,7 @@ Tauri 2、Rust、React、TypeScript で作られています。
 
 ## 現在の状況
 
-これは初期リリース（0.7.3）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。Windows ARM では、まだ Rust のデバッグができません。不具合は [Issues](https://github.com/baymax-teams/peekide/issues) でお知らせください。
+これは初期リリース（0.7.4）です。すべての変更は Windows、macOS、Linux（Intel と ARM）で自動テストしています。日常的な利用は、これまで主に Windows 11（x64）で行っています。Windows ARM では、まだ Rust のデバッグができません。不具合は [Issues](https://github.com/baymax-teams/peekide/issues) でお知らせください。
 
 ## ライセンス
 

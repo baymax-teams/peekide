@@ -51,12 +51,13 @@ You don't need to launch a whole memory-hungry IDE for that. You need its Git wi
 
 ### Run and debug
 
-- **Run configurations**: Java main classes, JARs, Maven, Gradle, npm (also yarn, pnpm and bun), Node.js, Python, Go, Cargo, shell commands, and compounds that start several at once. Found automatically, imported from `.idea`, `.vscode` or `.claude`, or started from the icon beside `main` or a test
+- **Run configurations**: Java main classes, JARs, Maven, Gradle, npm (also yarn, pnpm and bun), Node.js, Python, Go, Cargo, Flutter, shell commands, and compounds that start several at once. Found automatically, imported from `.idea`, `.vscode` or `.claude`, or started from the icon beside `main` or a test
 - **Debugger** for Java, Node.js (JavaScript and TypeScript), Python, Go and Rust: conditional, logging and exception breakpoints; stepping, call stacks, variables, watches and evaluate; npm scripts and child processes. Hot swap for Java, and attach to a running program in every language except Rust
 - **Data as tables**: while debugging Python or JavaScript, open data frames, arrays and lists of records as tables
 - **Console**: links from stack traces to source, folded framework frames, port readiness, Maven and Gradle test results, thread dumps, and finding out what is using a port
 - **Maven**: lifecycle phases, profiles, skip tests, offline mode, updating dependencies and the dependency tree
-- **SDKs**: finds the JDKs, Maven, Gradle, Node.js, Python, Go and Rust you have installed, and lets each project choose its versions
+- **Flutter**: run, hot reload, hot restart and test, with the chosen device remembered. Works with FVM, so each project uses its own version
+- **SDKs**: finds the JDKs, Maven, Gradle, Node.js, Python, Go, Rust and Flutter you have installed, and lets each project choose its versions
 
 ### Edit and find
 
@@ -118,7 +119,7 @@ Built with Tauri 2, Rust, React and TypeScript.
 
 ## Status
 
-This is an early release (0.7.3). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Rust cannot be debugged on Windows for ARM yet. Bug reports are welcome in [Issues](https://github.com/baymax-teams/peekide/issues).
+This is an early release (0.7.4). Every change is tested automatically on Windows, macOS and Linux, on Intel and ARM. Everyday use so far has been mostly on Windows 11 (x64). Rust cannot be debugged on Windows for ARM yet. Bug reports are welcome in [Issues](https://github.com/baymax-teams/peekide/issues).
 
 ## License
 
