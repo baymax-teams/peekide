@@ -41,6 +41,9 @@ struct Slot {
 }
 #[derive(Default)]
 struct Slots(Mutex<HashMap<(String, Server), Slot>>);
+/// 打开着、还没告诉服务器的文件和当时的内容。有的服务器有文件打开着才开始分析，等到第一次提问才说，那一次就答不上来。
+#[derive(Default)]
+struct Opening(Mutex<HashMap<(String, PathBuf), String>>);
 /// 找过的结果；安装、卸载、改设置后清掉。
 #[derive(Default)]
 struct Cache(Mutex<HashMap<(String, Server), Option<Found>>>);
@@ -196,6 +199,10 @@ async fn boot(eng: &Arc<Engine>, p: &Arc<Project>, s: Server, off: CancellationT
     };
     changed();
     let Some(c) = c else { return };
+    let waiting: Vec<_> = eng.state.get::<Opening>().0.lock().extract_if(|(q, f), _| *q == p.id && Server::of(f) == Some(s)).collect();
+    for ((_, f), text) in waiting {
+        c.open(&f, &text);
+    }
     // 闲置一段时间就停掉；意外退出的记一次。
     loop {
         tokio::select! {
@@ -252,6 +259,7 @@ async fn stop_where(eng: &Engine, f: impl Fn(&(String, Server)) -> bool) {
     while set.join_next().await.is_some() {}
 }
 pub async fn close_project(eng: &Engine, project: &str) {
+    eng.state.get::<Opening>().0.lock().retain(|(p, _), _| p != project);
     stop_where(eng, |k| k.0 == project).await;
 }
 pub async fn shutdown(eng: &Engine) {
@@ -580,6 +588,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             }
             let a: A = rpc::args(a)?;
             let path = util::join_repo_path(&a.file.root, &a.file.path)?;
+            eng.state.get::<Opening>().0.lock().remove(&(a.project.clone(), path.clone()));
             if let Some(s) = Server::of(&path) {
                 if let Some(c) = eng.state.get::<Slots>().0.lock().get(&(a.project, s)).and_then(|s| s.client.clone()) {
                     c.close(&path);
@@ -592,8 +601,13 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Json) -> RpcResult {
             let a: Place = rpc::args(a)?;
             let p = eng.project(&a.project)?;
             let path = a.path()?;
+            // 先记下：它可能正在启动，起来以后由 `boot` 告诉它。
+            let key = (p.id.clone(), path.clone());
+            eng.state.get::<Opening>().0.lock().insert(key.clone(), util::to_lf(&a.text).into_owned());
             if let Some(c) = ready(eng, &p, &path, Duration::ZERO).await {
-                c.sync(&path, &util::to_lf(&a.text));
+                if let Some(text) = eng.state.get::<Opening>().0.lock().remove(&key) {
+                    c.sync(&path, &text);
+                }
             }
             Ok(Json::Null)
         }

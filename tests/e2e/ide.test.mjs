@@ -304,7 +304,7 @@ test('设置的分组：外观只管外观，其余各归其位', () =>
   open(async (page) => {
     await action(page, 'app.settings');
     await dialog(page).getByText('Compact mode').waitFor();
-    assert.deepEqual(await nav(page), ['Appearance & Behavior', 'Appearance', 'System', 'Keymap', 'Confirmation', 'Editor', 'Font and Scrolling', 'Code Intelligence', 'Diff & Merge', 'Build and Run', 'SDK', 'Version Control', 'Git', 'Commit', 'Changelists', 'Shelf', 'Log', 'Directory Mappings', 'Tools', 'Opening Files', 'AI Access']);
+    assert.deepEqual(await nav(page), ['Appearance & Behavior', 'Appearance', 'System', 'Keymap', 'Confirmation', 'Editor', 'Font and Scrolling', 'Code Intelligence', 'Diff & Merge', 'Build and Run', 'Languages', 'SDK', 'Version Control', 'Git', 'Commit', 'Changelists', 'Shelf', 'Log', 'Directory Mappings', 'Tools', 'Opening Files', 'AI Access']);
     await shot(page, 'settings-appearance');
     const go = (name) => dialog(page).getByRole('treeitem', { name, exact: true }).click();
     await go('System');

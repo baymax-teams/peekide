@@ -352,6 +352,12 @@ impl Client {
             }
         }
     }
+    /// 它还不知道这个文件时才说；这期间问过话的，它手里的已经更新。
+    pub fn open(&self, path: &Path, text: &str) {
+        if !self.st.lock().docs.contains_key(path) {
+            self.sync(path, text);
+        }
+    }
     pub fn close(&self, path: &Path) {
         if self.st.lock().docs.remove(path).is_some() {
             self.notify("textDocument/didClose", json!({"textDocument": {"uri": to_uri(path)}}));
