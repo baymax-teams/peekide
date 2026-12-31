@@ -147,6 +147,8 @@ test('语言服务器：在设置里打开，补全与自动导入、悬停、�
         throw x;
       });
 
+    // 还没起来时用内置的推断顶着，答不出泛型。
+    await until(async () => (await env().rpc('lang.status', { project: id })).find((x) => x.server === 'typescript').state === 'ready', 'ready', 30000);
     // 泛型推出来的成员。
     await e.goto('main.ts', 3, 0);
     await page.keyboard.type('got[0].', { delay: 30 });

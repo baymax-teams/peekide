@@ -168,7 +168,8 @@ describe('搁置', () => {
       await row(page, 'Clash').click();
       await page.keyboard.press(`${mod}+Shift+u`);
       await dialog(page).getByText('order.ts').waitFor();
-      await dialog(page).getByText('Remove successfully applied files from the shelf').click();
+      // 记着上次的选择，可能已经勾着。
+      await dialog(page).getByRole('checkbox', { name: 'Remove successfully applied files from the shelf' }).setChecked(true);
       await button(page, 'Unshelve Changes').click();
       await button(page, 'Accept Right').click();
       await until(() => firstLine() === '// shelved' && !read(F).includes('// mine'), 'accepted theirs');
