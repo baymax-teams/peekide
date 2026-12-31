@@ -103,8 +103,21 @@ test('语言服务器：在设置里打开，补全与自动导入、悬停、�
 
     // 自动导入。
     await e.goto('other.ts', 1, 0);
+    // 在流水线上偶尔等不到：把服务器每次怎么回答的留下来。
+    const said = [];
+    const note = async (r) => {
+      const q = r.url().endsWith('/rpc') && r.request().postDataJSON();
+      if (!q || !/^lang\.(open|complete)$/.test(q.cmd)) return;
+      const t = r.request().timing(), a = JSON.parse(await r.text()).ok;
+      said.push(`${q.cmd} ${q.args.file.path} “${q.args.typed ?? ''}” ${Math.round(t.responseEnd)}ms → ${a?.items ? `${a.items.length}${a.incomplete ? ' incomplete' : ''} ${a.items.slice(0, 3).map((i) => i.label)}` : a}`);
+    };
+    page.on('response', note);
     await page.keyboard.type('inSto', { delay: 40 });
-    await until(async () => (await e.options()).includes('inStock'), 'auto import candidate');
+    await until(async () => (await e.options()).includes('inStock'), 'auto import candidate').catch((x) => {
+      x.message += `\n${said.join('\n')}`;
+      throw x;
+    });
+    page.off('response', note);
     await page.waitForTimeout(150);
     await shot(page, 'lang-import');
     await page.keyboard.press('Enter');
