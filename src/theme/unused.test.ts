@@ -9,7 +9,7 @@ const code = list('src', /\.tsx?$/);
 it('每个图标都有地方用', () => {
   const all = [...new Set(fs.readdirSync('src/ui/icons').filter((f) => f.endsWith('.svg')).map((f) => f.replace(/(_dark)?\.svg$/, '')))];
   // 名字写在引号里，或者是对象的键；也有拼出来的（`checkBox${…}`、`${名字}Inactive`），按写死的那几段去对。
-  const used = names(/['"`]([\w-]+)['"`]|(\b\w+)\s*:/g, code + list('crates/core/src', /\.rs$/));
+  const used = names(/['"`]([\w-]+)['"`]|(\b\w+)\s*:/g, code + list('crates/core/src', /\.rs$|extension\.json$/));
   const built = [...names(/`((?:\w|\$\{(?:[^`{}]|\{[^{}]*\})*\})+)`/g, code)].filter((t) => /\$\{/.test(t) && /[A-Za-z]{4}/.test(t.replace(/\$\{.*?\}/g, ' ')));
   const like = built.map((t) => new RegExp(`^${t.replace(/\$\{(?:[^`{}]|\{[^{}]*\})*\}/g, '\\w*')}$`));
   for (const n of all) if (like.some((r) => r.test(n))) used.add(n);
