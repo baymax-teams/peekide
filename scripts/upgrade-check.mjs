@@ -38,8 +38,9 @@ async function download(name) {
       fs.writeFileSync(to, Buffer.from(await r.arrayBuffer()));
       return to;
     } catch (e) {
-      if (i === 4) throw e;
-      await sleep(5000);
+      // 流水线机器连 GitHub 有时断上一两分钟（0.7.3 的正式打包就碰到过）。
+      if (i === 7) throw e;
+      await sleep(Math.min(60_000, 5000 * 2 ** (i - 1)));
     }
   }
 }
