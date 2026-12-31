@@ -65,6 +65,29 @@ test('打开文件：启动前攒下的、当前项目里的、别的项目里�
   });
 });
 
+test('只要求打开项目；选目录时请用户多授权一个，直接进到那里', hosted, () => {
+  const [one, two] = [make('授权 一'), make('授权 二')];
+  return open(async (page) => {
+    await host(page, [{ project: one }]);
+    await page.reload();
+    await until(async () => (await project(page).catch(() => '')) === one, 'the waiting project', 20000);
+    await page.evaluate((f) => window.host.open(f), { project: two });
+    await until(async () => (await project(page)) === two, 'the next project', 20000);
+    const pick = () => page.evaluate(async () => void (await import('/src/app/pickers.ts')).pickDirectory({ title: 'Pick One' }));
+    // 那个程序没有这个本事时没有按钮。
+    await pick();
+    await dialog(page).getByText('Pick One').waitFor();
+    assert.equal(await button(page, 'Authorize a Folder…').count(), 0);
+    await button(page, 'Cancel').click();
+    await page.evaluate((dir) => Object.assign(window.peekideHost, { grant: async () => [dir], places: 'Shared folders' }), two);
+    await pick();
+    await button(page, 'Authorize a Folder…').click();
+    await dialog(page).getByText('src', { exact: true }).waitFor();
+    assert.equal(await dialog(page).getByLabel('Folder').getAttribute('placeholder'), 'Shared folders');
+    await shot(page, 'hosted-grant');
+  });
+});
+
 test('页面消失时还没存的编辑交出去；放弃的、存过的不交', hosted, () => {
   const dir = make('没存的');
   return open(async (page) => {
