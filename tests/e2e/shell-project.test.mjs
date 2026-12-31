@@ -154,6 +154,19 @@ test('自带可执行配置的仓库：列出命令，拒绝不打开，信任�
     await page.locator('.welcome').waitFor();
   }));
 
+test('项目菜单选中一项就收起，不留在对话框后面', () =>
+  open(async (page) => {
+    const popup = page.locator('.plist-text:visible');
+    for (const name of ['Clone Repository…', 'New Repository…']) {
+      await page.locator('[data-project-widget]').click();
+      await popup.filter({ hasText: name }).first().click();
+      await dialog(page).waitFor();
+      assert.equal(await popup.count(), 0, name);
+      await page.keyboard.press('Escape');
+      await dialog(page).waitFor({ state: 'detached' });
+    }
+  }, { project: shop() }));
+
 test('克隆：校验、浅克隆、失败重试、取消后清理', () =>
   open(async (page) => {
     const to = temp('clone 目标');

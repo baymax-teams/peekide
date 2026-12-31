@@ -70,6 +70,7 @@ function ProjectPopup({ anchor, onClose }: { anchor: Element; onClose: () => voi
       minWidth={360}
       onClose={onClose}
       onChoose={(v) => {
+        onClose();
         if ('action' in v) runActionLater(v.action);
         else if ('window' in v) void focusWindow(v.window);
         else void openProjectPath(v.path);

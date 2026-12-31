@@ -88,6 +88,22 @@ test('输入命令、点输出里的文件、新标签、收起再打开内容�
     await until(async () => (await page.locator('.terms-bar [role=tab]').count()) === 1, 'closed on exit', 15000);
   }));
 
+test('写满一行时，最后一个字完整地在画面里', () =>
+  withProject('终端 满行', async ({ page, text }) => {
+    await page.keyboard.press('Alt+F12');
+    await until(async () => /[>$#]\s*$/m.test(await text()), 'prompt', 15000);
+    await page.keyboard.type(`node -e "process.stdout.write('W'.repeat(process.stdout.columns)+String.fromCharCode(10))"`);
+    await page.keyboard.press('Enter');
+    await until(async () => /W{60,}/.test(await text()), 'a full line', 15000);
+    const [right, edge] = await page.evaluate(() => {
+      const row = [...document.querySelectorAll('.xterm-rows > div')].find((r) => /^W{60,}\s*$/.test(r.textContent));
+      const range = document.createRange();
+      range.selectNodeContents(row);
+      return [range.getBoundingClientRect().right, document.querySelector('.xterm-screen').getBoundingClientRect().right];
+    });
+    assert.ok(right <= edge + 0.5, `the line ends at ${right}, the screen at ${edge}`);
+  }));
+
 test('配置选了在终端中运行：可以直接输入，程序认得出终端', () =>
   withProject('终端 运行', async ({ page, dir, text }) => {
     const { id } = await env().rpc('project.open', { path: dir });

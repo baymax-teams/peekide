@@ -33,9 +33,11 @@
   outline: none;
 }
 
+/* 界面整体的字距会让终端量错字宽，写满一行时最后一个字被切掉。 */
 .term {
   width: 100%;
   height: 100%;
+  letter-spacing: 0;
 }
 
 .term .xterm-viewport {

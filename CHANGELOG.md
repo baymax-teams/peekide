@@ -2,6 +2,16 @@
 
 Each version has an English part and, after the divider, the same in Chinese. The app shows this text when it offers an update.
 
+## 0.7.5
+
+- Fixed: in the terminal, the last character of a full line was partly cut off
+- Fixed: the project menu stayed open behind the dialog after choosing Open, Clone Repository or New Repository
+
+---
+
+- 修复：终端里写满一行时，最后一个字被切掉一部分
+- 修复：在项目菜单里点“打开…”“克隆仓库…”“新建仓库…”之后，菜单留在对话框后面不收起
+
 ## 0.7.4
 
 - Flutter: apps found in the project can be run with one click. Choose the device once and it is remembered on this computer; Hot Reload and Hot Restart are in the header of the console and save your files first. Tests can be started from the icon beside them, results open at the right line, and failed ones can be run again on their own. The SDK is found automatically, also when FVM picks one for each project; one that came with a project is only run after you agree. Debugging and completion for Dart are to follow
