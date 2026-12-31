@@ -75,7 +75,7 @@
         { "file": "${out}/browser/Local State", "text": "{\"password_manager\":{\"os_password_blank\":false,\"os_password_last_changed\":\"15746918400000000\"}}" }
       ],
       "ready": "Flutter run key commands",
-      "stop": { "send": "q\n" },
+      "stop": { "send": "q\n", "within": 30 },
       "controls": [
         { "id": "reload", "name": { "en": "Hot Reload", "zh": "热重载" }, "icon": "hotSwap", "if": "mode", "is": ["debug"], "send": "r\n" },
         { "id": "restart", "name": { "en": "Hot Restart", "zh": "热重启" }, "icon": "hotRestart", "if": "mode", "is": ["debug"], "send": "R\n" }

@@ -187,6 +187,10 @@ pub fn ready(c: &Config) -> Option<&'static str> {
 pub fn farewell(c: &Config) -> Option<&'static str> {
     of(c)?.1.stop.send.as_deref()
 }
+/// 它自己退出最多要几秒。
+pub fn patience(c: &Config) -> Option<u32> {
+    of(c)?.1.stop.within
+}
 /// 测试结果写在哪里。`out` 与拼命令时的是同一个目录。
 pub fn results(c: &Config, out: &Path) -> Option<PathBuf> {
     Some(inside(out, &of(c)?.1.results.as_ref()?.file))

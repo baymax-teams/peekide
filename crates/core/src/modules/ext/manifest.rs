@@ -216,6 +216,9 @@ pub struct Stop {
     /// 先往输入写这个，请它自己退出。
     #[serde(default)]
     pub send: Option<String>,
+    /// 它自己退出最多要几秒；没写就按平常的宽限时间。
+    #[serde(default)]
+    pub within: Option<u32>,
 }
 
 /// 运行中的按钮：点了就往程序的输入写一段。

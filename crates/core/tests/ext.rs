@@ -314,19 +314,19 @@ async fn runs_follow_the_manifest() {
     assert_eq!(e.code, "choiceNeeded");
 }
 
-/// 手机上的应用停得慢：它正在自己收尾时不能再发信号去催，催了就变成异常退出。
+/// 手机上的应用停得慢，在 iOS 模拟器上量到过 22 秒：它正在自己收尾时不能再发信号去催，催了就变成异常退出。
 #[tokio::test(flavor = "multi_thread")]
 async fn a_slow_goodbye_is_not_interrupted() {
     let x = X::new().await;
     x.write("pubspec.yaml", &app("shop"));
     let home = runnable(&x, "sdk");
     x.env.ok("sdk.add", json!({"path": home})).await;
-    let s = x.start(&json!({"name": "s", "type": "flutter", "device": "phone", "env": {"SLOW": "6500"}})).await.unwrap();
+    let s = x.start(&json!({"name": "s", "type": "flutter", "device": "phone", "env": {"SLOW": "11000"}})).await.unwrap();
     x.phase(&s, "ready").await;
     let t = std::time::Instant::now();
     x.env.ok("run.stop", json!({"session": s})).await;
     let end = x.exited(&s).await;
-    assert!(end["exitCode"] == 0 && t.elapsed().as_millis() > 6000, "{:?} {end}", t.elapsed());
+    assert!(end["exitCode"] == 0 && t.elapsed().as_millis() > 10_500, "{:?} {end}", t.elapsed());
 }
 
 #[tokio::test(flavor = "multi_thread")]

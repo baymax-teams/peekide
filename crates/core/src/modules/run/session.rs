@@ -150,7 +150,7 @@ impl Session {
         if o.status.success() && text.contains("Full thread dump") { Ok(text) } else { Err(RpcError::new("dumpFailed", crate::util::decode_text(&o.stderr).text.trim().to_string())) }
     }
     fn grace(&self) -> Duration {
-        let d = if matches!(self.config.target, Target::Java { .. } | Target::Jar { .. }) { GRACE_JAVA } else { GRACE };
+        let d = if matches!(self.config.target, Target::Java { .. } | Target::Jar { .. }) { GRACE_JAVA } else { declared::patience(&self.config).unwrap_or(GRACE) };
         Duration::from_secs(self.config.stop_timeout.unwrap_or(d).into())
     }
     fn update(&self, eng: &Engine, f: impl FnOnce(&mut State)) {
