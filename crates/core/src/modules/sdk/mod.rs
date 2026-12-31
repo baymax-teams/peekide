@@ -16,8 +16,7 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     Java,
     Maven,
@@ -26,8 +25,62 @@ pub enum Kind {
     Python,
     Go,
     Rust,
+    /// 由扩展的清单说明，值是清单里的编号。
+    Declared(&'static str),
 }
+/// 主程序自己认识的。
 pub const KINDS: [Kind; 7] = [Kind::Java, Kind::Maven, Kind::Gradle, Kind::Node, Kind::Python, Kind::Go, Kind::Rust];
+
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Java => "java",
+            Self::Maven => "maven",
+            Self::Gradle => "gradle",
+            Self::Node => "node",
+            Self::Python => "python",
+            Self::Go => "go",
+            Self::Rust => "rust",
+            Self::Declared(id) => id,
+        }
+    }
+    /// 登记表里没有的也认：可能是更新的版本写下的，读到时不能把整个文件当成坏的。
+    pub fn named(name: &str) -> Self {
+        static OTHERS: Mutex<Vec<&'static str>> = Mutex::new(vec![]);
+        if let Some(k) = KINDS.into_iter().find(|k| k.name() == name) {
+            return k;
+        }
+        if let Some(k) = crate::modules::ext::sdk_kind(name) {
+            return Self::Declared(&k.id);
+        }
+        let mut others = OTHERS.lock();
+        let id = others.iter().copied().find(|n| *n == name).unwrap_or_else(|| {
+            let n: &'static str = Box::leak(name.to_string().into_boxed_str());
+            others.push(n);
+            n
+        });
+        Self::Declared(id)
+    }
+    /// 清单里的说明；内置的、登记表里没有的为 None。
+    fn declared(self) -> Option<&'static crate::modules::ext::manifest::SdkKind> {
+        if let Self::Declared(id) = self { crate::modules::ext::sdk_kind(id) } else { None }
+    }
+}
+impl Serialize for Kind {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        s.serialize_str(self.name())
+    }
+}
+impl<'de> Deserialize<'de> for Kind {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        Ok(Self::named(&String::deserialize(d)?))
+    }
+}
+
+/// 现在能找的全部种类：内置的，加上登记表里的。
+pub fn kinds() -> Vec<Kind> {
+    KINDS.into_iter().chain(crate::modules::ext::all().iter().flat_map(|e| &e.manifest.sdks).map(|s| Kind::Declared(&s.id))).collect()
+}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -78,11 +131,15 @@ impl Sdk {
                     set_env(env, OsStr::new("RUSTUP_TOOLCHAIN"), n.into());
                 }
             }
+            Kind::Declared(_) => {
+                let dirs: Vec<PathBuf> = self.kind.declared().into_iter().flat_map(|k| &k.path).map(|d| self.home.join(d)).collect();
+                prepend_path(env, &dirs);
+            }
         }
     }
 }
 
-/// 存于应用数据目录的 sdks.json。
+/// 存于应用数据目录的 sdks.json；清单里说明的种类另存 sdks-ext.json：旧版本遇到不认识的种类会把整个文件当成坏的。
 #[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 struct Table {
@@ -98,6 +155,31 @@ struct Table {
     /// 主程序的修改时间；没变就不必再问版本。
     stamps: BTreeMap<String, u64>,
     scanned: i64,
+    /// 已经找过的、由清单说明的种类。新加的种类不在里面，要补找一次。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    seen: Vec<Kind>,
+    /// 用户同意运行的、不在清单里的位置（真实路径）。只是允许运行，不会因此被别的项目自动选上。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    approved: Vec<PathBuf>,
+}
+impl Table {
+    /// 分成两份：主程序自己认识的，和由清单说明的。
+    fn split(mut self) -> (Self, Self) {
+        let ext = |k: &Kind| matches!(k, Kind::Declared(_));
+        let (manual, own_manual) = std::mem::take(&mut self.manual).into_iter().partition(|(k, _)| ext(k));
+        let (defaults, own_defaults) = std::mem::take(&mut self.defaults).into_iter().partition(|(k, _)| ext(k));
+        let (environment, own_environment) = std::mem::take(&mut self.environment).into_iter().partition(|(k, _)| ext(k));
+        let (known, own_known) = std::mem::take(&mut self.known).into_iter().partition(|s| ext(&s.kind));
+        let other = Self { manual, defaults, environment, known, seen: std::mem::take(&mut self.seen), approved: std::mem::take(&mut self.approved), ..Self::default() };
+        (Self { manual: own_manual, defaults: own_defaults, environment: own_environment, known: own_known, ..self }, other)
+    }
+    fn join(mut self, o: Self) -> Self {
+        self.manual.extend(o.manual);
+        self.defaults.extend(o.defaults);
+        self.environment.extend(o.environment);
+        self.known.extend(o.known);
+        Self { seen: o.seen, approved: o.approved, ..self }
+    }
 }
 
 #[derive(Default)]
@@ -109,12 +191,16 @@ struct State {
 fn file(eng: &Engine) -> PathBuf {
     eng.data_dir.join("sdks.json")
 }
+fn ext_file(eng: &Engine) -> PathBuf {
+    eng.data_dir.join("sdks-ext.json")
+}
 
 fn table(eng: &Engine) -> Result<Table> {
     let st = eng.state.get::<State>();
     let mut t = st.table.lock();
     if t.is_none() {
-        *t = Some(util::read_json(&file(eng))?.unwrap_or_default());
+        let own: Table = util::read_json(&file(eng))?.unwrap_or_default();
+        *t = Some(own.join(util::read_json(&ext_file(eng))?.unwrap_or_default()));
     }
     Ok(t.clone().unwrap_or_default())
 }
@@ -125,7 +211,9 @@ fn update<R>(eng: &Engine, f: impl FnOnce(&mut Table) -> R) -> Result<R> {
     let mut t = st.table.lock();
     let mut next = t.clone().unwrap_or_default();
     let r = f(&mut next);
-    util::write_atomic(&file(eng), &serde_json::to_vec_pretty(&next)?)?;
+    let (own, ext) = next.clone().split();
+    util::write_atomic(&ext_file(eng), &serde_json::to_vec_pretty(&ext)?)?;
+    util::write_atomic(&file(eng), &serde_json::to_vec_pretty(&own)?)?;
     *t = Some(next);
     drop(t);
     eng.emit("sdk.changed", json!({}));
@@ -144,14 +232,20 @@ fn sorted(mut v: Vec<Sdk>) -> Vec<Sdk> {
 
 /// 重新寻找本机全部 SDK。各语言并行，版本没有变化的不再启动程序询问。
 pub async fn scan(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
+    scan_kinds(eng, kinds()).await
+}
+
+/// 只找这几种，其余的保持原样。
+async fn scan_kinds(eng: &Arc<Engine>, which: Vec<Kind>) -> Result<Vec<Sdk>> {
     let st = eng.state.get::<State>();
     let _g = st.scanning.lock().await;
     let old = table(eng)?;
+    let kinds = which.clone();
     let (found, environment) = tokio::task::spawn_blocking(move || {
         let env = detect::Env::current();
-        let preferred: BTreeMap<Kind, PathBuf> = KINDS.iter().filter_map(|k| Some((*k, detect::preferred(*k, &env)?))).collect();
+        let preferred: BTreeMap<Kind, PathBuf> = kinds.iter().filter_map(|k| Some((*k, detect::preferred(*k, &env)?))).collect();
         let found = std::thread::scope(|s| {
-            let jobs: Vec<_> = KINDS
+            let jobs: Vec<_> = kinds
                 .iter()
                 .map(|kind| {
                     let (old, env) = (&old, &env);
@@ -169,7 +263,8 @@ pub async fn scan(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
                                 .map(|(h, source)| {
                                     s.spawn(move || {
                                         let at = stamp(*kind, &h);
-                                        let same = old.known.iter().find(|k| k.kind == *kind && k.home == h && at != 0 && old.stamps.get(&k.id) == Some(&at));
+                                        // 清单里说明的只读文件就知道版本，而且原地升级时主程序不变，每次都重新读。
+                                        let same = old.known.iter().find(|k| kind.declared().is_none() && k.kind == *kind && k.home == h && at != 0 && old.stamps.get(&k.id) == Some(&at));
                                         let (version, vendor) = match same {
                                             Some(k) => (k.version.clone(), k.vendor.clone()),
                                             None => detect::describe(*kind, &h)?,
@@ -190,18 +285,51 @@ pub async fn scan(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
     .await
     .map_err(|e| RpcError::internal(e.to_string()))?;
     update(eng, |t| {
-        t.stamps = found.iter().map(|(s, at)| (s.id.clone(), *at)).collect();
-        t.known = sorted(found.into_iter().map(|f| f.0).collect());
-        t.environment = environment;
-        t.scanned = util::now_ms();
+        let others = |k: &Kind| !which.contains(k);
+        t.known.retain(|s| others(&s.kind));
+        t.environment.retain(|k, _| others(k));
+        t.stamps.retain(|id, _| t.known.iter().any(|s| s.id == *id));
+        t.stamps.extend(found.iter().map(|(s, at)| (s.id.clone(), *at)));
+        t.known.extend(found.into_iter().map(|f| f.0));
+        t.known = sorted(std::mem::take(&mut t.known));
+        t.environment.extend(environment);
+        t.seen.extend(which.iter().filter(|k| matches!(k, Kind::Declared(_)) && !t.seen.contains(k)).copied().collect::<Vec<_>>());
+        if KINDS.iter().all(|k| which.contains(k)) {
+            t.scanned = util::now_ms();
+        }
         t.known.clone()
     })
 }
 
-/// 已知的 SDK；从未扫描过时先扫描一次。
+/// 已知的 SDK；从未扫描过时先扫描一次，升级后新增的种类补找一次。
 pub async fn known(eng: &Arc<Engine>) -> Result<Vec<Sdk>> {
     let t = table(eng)?;
-    if t.scanned == 0 { scan(eng).await } else { Ok(t.known) }
+    let new: Vec<Kind> = kinds().into_iter().filter(|k| matches!(k, Kind::Declared(_)) && !t.seen.contains(k)).collect();
+    let mut all = if t.scanned == 0 {
+        scan(eng).await?
+    } else if !new.is_empty() {
+        scan_kinds(eng, new).await?
+    } else {
+        t.known
+    };
+    // 登记表里没有的种类留在文件里，但用不上。
+    all.retain(|s| KINDS.contains(&s.kind) || s.kind.declared().is_some());
+    for s in all.iter_mut().filter(|s| s.kind.declared().is_some()) {
+        if let Some((version, vendor)) = detect::describe_quietly(s.kind, &s.home) {
+            (s.version, s.vendor) = (version, vendor);
+        }
+    }
+    Ok(all)
+}
+
+/// 清单里说明的 SDK 要登记过、或者用户同意过，才能运行：仓库可以把位置指到自己带来的程序上。
+pub fn allowed(eng: &Engine, s: &Sdk) -> Result<()> {
+    let t = table(eng)?;
+    let same = |p: &PathBuf| crate::modules::project::roots::same_path(p, &s.home);
+    if s.kind.declared().is_none() || t.known.iter().any(|k| k.kind == s.kind && same(&k.home)) || t.approved.iter().any(same) {
+        return Ok(());
+    }
+    Err(RpcError::new("untrustedSdk", format!("{} has not been confirmed", s.home.display())).with(json!({"kind": s.kind, "path": s.home})))
 }
 
 pub(crate) fn identify(kind: Option<Kind>, path: &Path) -> Result<(Kind, PathBuf)> {
@@ -214,8 +342,9 @@ pub(crate) fn identify(kind: Option<Kind>, path: &Path) -> Result<(Kind, PathBuf
     // Windows 上 Python 就放在安装目录下，虚拟环境的 Scripts 看起来也像一个：先看它的上一级。
     let up = |d: &PathBuf| d.file_name().is_some_and(|n| n.eq_ignore_ascii_case("Scripts") || n == "bin").then(|| d.parent().map(Path::to_path_buf)).flatten();
     let dirs: Vec<PathBuf> = dirs.into_iter().flat_map(|d| [up(&d), Some(d)]).flatten().collect();
+    let all = kinds();
     for d in dirs {
-        for k in KINDS.iter().filter(|k| kind.is_none_or(|x| x == **k)) {
+        for k in all.iter().filter(|k| kind.is_none_or(|x| x == **k)) {
             if let Some(p) = detect::main_program(*k, &d) {
                 return Ok((*k, detect::clean(&detect::real_home(*k, &d, &p))));
             }
@@ -271,15 +400,28 @@ pub async fn adopt_for_project(eng: &Arc<Engine>, p: &Project, kind: Kind, home:
         }
     };
     choices.insert(kind, sdk.home.to_string_lossy().into_owned());
-    util::write_atomic(&project_file(p), &serde_json::to_vec_pretty(&choices)?)?;
+    save_choices(p, &choices)?;
     Ok(Some(sdk))
 }
 
 fn project_file(p: &Project) -> PathBuf {
     p.data_dir.join("sdk.json")
 }
+/// 同 [`Table`]，清单里说明的种类另存一份。
+fn ext_project_file(p: &Project) -> PathBuf {
+    p.data_dir.join("sdk-ext.json")
+}
 fn project_choices(p: &Project) -> Result<BTreeMap<Kind, String>> {
-    Ok(util::read_json(&project_file(p))?.unwrap_or_default())
+    let mut all: BTreeMap<Kind, String> = util::read_json(&project_file(p))?.unwrap_or_default();
+    all.extend(util::read_json::<BTreeMap<Kind, String>>(&ext_project_file(p))?.unwrap_or_default());
+    Ok(all)
+}
+fn save_choices(p: &Project, all: &BTreeMap<Kind, String>) -> Result<()> {
+    let (ext, own): (BTreeMap<_, _>, BTreeMap<_, _>) = all.iter().partition(|(k, _)| matches!(k, Kind::Declared(_)));
+    if !ext.is_empty() || ext_project_file(p).exists() {
+        util::write_atomic(&ext_project_file(p), &serde_json::to_vec_pretty(&ext)?)?;
+    }
+    util::write_atomic(&project_file(p), &serde_json::to_vec_pretty(&own)?)
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -299,8 +441,7 @@ impl Resolved {
     pub fn require(self) -> Result<Sdk> {
         let (kind, spec, origin) = (self.kind, self.spec, self.origin);
         self.sdk.ok_or_else(|| {
-            let name = serde_json::to_value(kind).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
-            RpcError::new("sdkMissing", format!("No suitable {name} SDK{}", spec.as_deref().map(|s| format!(" for {s}")).unwrap_or_default())).with(json!({"kind": kind, "spec": spec, "origin": origin}))
+            RpcError::new("sdkMissing", format!("No suitable {} SDK{}", kind.name(), spec.as_deref().map(|s| format!(" for {s}")).unwrap_or_default())).with(json!({"kind": kind, "spec": spec, "origin": origin}))
         })
     }
 }
@@ -340,6 +481,13 @@ pub async fn resolve(eng: &Arc<Engine>, p: &Project, dir: &Path, kind: Kind, exp
             }
         }
     }
+    if let Some(k) = kind.declared() {
+        // 项目里指向 SDK 的链接，由版本管理工具建立。
+        if let Some((rel, home)) = up.iter().find_map(|d| detect::linked(k, d)) {
+            let sdk = of().find(|s| crate::modules::project::roots::same_path(&s.home, &home)).cloned().or_else(|| detect::describe_quietly(kind, &home).map(|(v, n)| detect::make(kind, home, v, n, "detected")));
+            return Ok(Resolved { kind, sdk, spec: None, origin: rel });
+        }
+    }
     if let Some((file, spec)) = up.iter().find_map(|d| version::declared(kind, d)) {
         // 项目文件里写的绝对路径只认已经登记过的：不能凭一个文件就去运行、去连别处的程序。
         if Path::new(&spec).is_absolute() {
@@ -371,6 +519,10 @@ struct IdArgs {
     id: String,
 }
 #[derive(Deserialize)]
+struct ApproveArgs {
+    path: PathBuf,
+}
+#[derive(Deserialize)]
 struct DefaultArgs {
     kind: Kind,
     id: Option<String>,
@@ -395,6 +547,16 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
         "sdk.add" => {
             let a: AddArgs = rpc::args(a)?;
             rpc::ok(add(eng, a.kind, &a.path)?)
+        }
+        // 用户看过位置，同意运行。
+        "sdk.approve" => {
+            let path = rpc::args::<ApproveArgs>(a)?.path;
+            update(eng, |t| {
+                if !t.approved.contains(&path) {
+                    t.approved.push(path);
+                }
+            })?;
+            Ok(Value::Null)
         }
         "sdk.remove" => {
             let id = rpc::args::<IdArgs>(a)?.id;
@@ -441,7 +603,10 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 None => p.path.clone(),
             };
             let mut v = vec![];
-            for k in KINDS {
+            // 清单里说明的，项目里有那种工程才列。
+            let q = p.clone();
+            let used = tokio::task::spawn_blocking(move || crate::modules::ext::sdks_of(&crate::modules::ext::projects(&q))).await.map_err(|e| RpcError::internal(e.to_string()))?;
+            for k in KINDS.into_iter().chain(used.into_iter().map(Kind::Declared)) {
                 v.push(resolve(eng, &p, &dir, k, None).await?);
             }
             Ok(json!({"resolved": v, "choices": project_choices(&p)?}))
@@ -454,7 +619,7 @@ pub async fn dispatch(eng: &Arc<Engine>, cmd: &str, a: Value) -> RpcResult {
                 Some(s) => c.insert(a.kind, s),
                 None => c.remove(&a.kind),
             };
-            util::write_atomic(&project_file(&p), &serde_json::to_vec_pretty(&c)?)?;
+            save_choices(&p, &c)?;
             eng.emit("sdk.changed", json!({}));
             Ok(Value::Null)
         }

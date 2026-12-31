@@ -8,7 +8,7 @@ use crate::engine::{Engine, Project};
 use crate::error::{RpcError, RpcResult};
 use crate::modules::files::index;
 use crate::rpc;
-use manifest::{Manifest, ProjectKind, RunKind};
+use manifest::{Manifest, ProjectKind, RunKind, SdkKind};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -45,6 +45,23 @@ pub fn all() -> &'static [Extension] {
 /// 由清单说明的运行类型。
 pub fn run_kind(kind: &str) -> Option<(&'static Manifest, &'static RunKind)> {
     all().iter().find_map(|e| Some((&e.manifest, e.manifest.runs.iter().find(|r| r.kind == kind)?)))
+}
+
+/// 由清单说明的 SDK。
+pub fn sdk_kind(id: &str) -> Option<&'static SdkKind> {
+    all().iter().find_map(|e| e.manifest.sdks.iter().find(|s| s.id == id))
+}
+/// 这些子项目用到哪几种 SDK。
+pub fn sdks_of(found: &[Found]) -> Vec<&'static str> {
+    let mut out = vec![];
+    for m in all().iter().map(|e| &e.manifest) {
+        for r in m.runs.iter().filter(|r| found.iter().any(|f| Some(f.kind) == r.project.as_deref())) {
+            if let Some(p) = m.programs.get(&r.program).filter(|p| !out.contains(&p.sdk.as_str())) {
+                out.push(&p.sdk);
+            }
+        }
+    }
+    out
 }
 
 /// 在项目里认出的一个子项目。

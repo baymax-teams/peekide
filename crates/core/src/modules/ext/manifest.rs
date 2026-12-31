@@ -106,6 +106,20 @@ pub struct SdkKind {
     pub path: Vec<String>,
     #[serde(default)]
     pub find: Find,
+    /// 项目文件里写着要用哪个版本。
+    #[serde(default)]
+    pub declares: Vec<VersionFrom>,
+}
+impl VersionFrom {
+    /// 从 `dir` 下的文件里读出来；`json` 是最外层的一个键。
+    pub fn read(&self, dir: &std::path::Path) -> Option<String> {
+        let t = std::fs::read_to_string(dir.join(&self.file)).ok()?;
+        let v = match &self.json {
+            Some(k) => serde_json::from_str::<Value>(t.trim_start_matches('\u{feff}')).ok()?[k].as_str()?.to_string(),
+            None => t.lines().next()?.to_string(),
+        };
+        Some(v.trim().to_string()).filter(|v| !v.is_empty())
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -383,7 +397,7 @@ fn check(m: &Manifest) -> Result<(), String> {
     }
     for s in &m.sdks {
         icon(&s.icon)?;
-        let files = s.proof.iter().flat_map(BySystem::all).chain(s.version.iter().chain(&s.note).map(|v| v.file.as_str())).chain(s.path.iter().map(String::as_str)).chain(s.find.project.iter().map(String::as_str));
+        let files = s.proof.iter().flat_map(BySystem::all).chain(s.version.iter().chain(&s.note).chain(&s.declares).map(|v| v.file.as_str())).chain(s.path.iter().map(String::as_str)).chain(s.find.project.iter().map(String::as_str));
         if let Some(f) = files.into_iter().find(|f| !inside(f)) {
             return Err(format!("sdk {}: “{f}” must be a relative path", s.id));
         }

@@ -1,6 +1,7 @@
 //! 在本机寻找各语言的 SDK：从环境变量、PATH 和惯用目录出发，再扫描每个命中目录的同级目录。
 //! 解压安装的 SDK 不会登记在注册表里，但几乎总是并排放在一起。
 use super::{Kind, Sdk};
+use crate::modules::ext::manifest::SdkKind;
 use crate::platform;
 use std::collections::BTreeSet;
 use std::ffi::OsString;
@@ -86,6 +87,34 @@ fn expand(v: &str) -> String {
     out + rest
 }
 
+/// PATH 里可能的文件名。
+fn on_path(k: &SdkKind) -> Vec<String> {
+    let ends: &[&str] = if cfg!(windows) { &[".exe", ".bat", ".cmd"] } else { &[""] };
+    k.find.on_path.iter().flat_map(|n| ends.iter().map(move |e| format!("{n}{e}"))).collect()
+}
+
+/// 清单里写的安装位置：`~/` 开头，或 `${env:名字}/` 开头；一段写成 `*` 表示其中的每个目录。
+fn places(pattern: &str, env: &Env) -> Vec<PathBuf> {
+    let start = match pattern.strip_prefix("~/") {
+        Some(rest) => dirs::home_dir().map(|h| (h, rest)),
+        None => pattern.strip_prefix("${env:").and_then(|p| p.split_once("}/")).and_then(|(n, rest)| {
+            let v = env.var(n)?;
+            // `C:` 只是盘符，要加上分隔符才是它的根目录。
+            Some((if v.to_string_lossy().ends_with(':') { v.join(std::path::MAIN_SEPARATOR_STR) } else { v }, rest))
+        }),
+    };
+    let Some((base, rest)) = start.filter(|(b, _)| b.is_absolute() || cfg!(windows) && b.has_root()) else { return vec![] };
+    rest.split('/').fold(vec![base], |at, s| if s == "*" { at.iter().flat_map(|d| children(d)).collect() } else { at.into_iter().map(|d| d.join(s)).collect() })
+}
+
+/// 项目目录里指向 SDK 的位置，返回写法与真实路径。
+pub fn linked(k: &SdkKind, dir: &Path) -> Option<(String, PathBuf)> {
+    k.find.project.iter().find_map(|rel| {
+        let p = dir.join(rel);
+        p.is_dir().then(|| (rel.clone(), crate::modules::project::roots::real_path(&p)))
+    })
+}
+
 /// 用户在环境变量里选定的那一份：平时在终端里敲命令用的就是它。
 pub fn preferred(kind: Kind, env: &Env) -> Option<PathBuf> {
     let vars: &[&str] = match kind {
@@ -95,6 +124,10 @@ pub fn preferred(kind: Kind, env: &Env) -> Option<PathBuf> {
         Kind::Go => &["GOROOT"],
         _ => &[],
     };
+    let declared = kind.declared();
+    let own: Vec<String> = declared.map(on_path).unwrap_or_default();
+    let own: Vec<&str> = own.iter().map(String::as_str).collect();
+    let vars: Vec<&str> = vars.iter().copied().chain(declared.into_iter().flat_map(|k| &k.find.env).map(String::as_str)).collect();
     let from_vars = vars.iter().filter_map(|n| env.var(n));
     let names: &[&str] = match kind {
         Kind::Java => &["java", "java.exe"],
@@ -104,6 +137,7 @@ pub fn preferred(kind: Kind, env: &Env) -> Option<PathBuf> {
         Kind::Python => &["python3", "python", "python.exe"],
         Kind::Go => &["go", "go.exe"],
         Kind::Rust => &[],
+        Kind::Declared(_) => &own,
     };
     let from_path = env.path().into_iter().filter(|d| !is_stub(d) && names.iter().any(|n| d.join(n).is_file())).map(|d| if d.file_name().is_some_and(|n| n.eq_ignore_ascii_case("bin") || n.eq_ignore_ascii_case("scripts")) { d.parent().unwrap_or(&d).to_path_buf() } else { d });
     // Java 以 JAVA_HOME 为准：Windows 的安装程序会往 PATH 最前面塞自己的 java.exe。
@@ -136,6 +170,10 @@ fn candidates(kind: Kind, env: &Env) -> Vec<PathBuf> {
         Kind::Python => from_path(&["python3", "python"]),
         Kind::Go => from_path(&[&go]),
         Kind::Rust => {}
+        Kind::Declared(_) => {
+            let names = kind.declared().map(on_path).unwrap_or_default();
+            from_path(&names.iter().map(String::as_str).collect::<Vec<_>>());
+        }
     }
     let vars: &[&str] = match kind {
         Kind::Java => &["JAVA_HOME", "JDK_HOME"],
@@ -215,6 +253,13 @@ fn candidates(kind: Kind, env: &Env) -> Vec<PathBuf> {
             v.extend(mise("go"));
         }
         Kind::Rust => v.extend(children(&env.var("RUSTUP_HOME").unwrap_or_else(|| home.join(".rustup")).join("toolchains"))),
+        Kind::Declared(id) => {
+            let find = kind.declared().map(|k| &k.find);
+            v.extend(find.into_iter().flat_map(|f| &f.env).filter_map(|n| env.var(n)));
+            v.extend(find.into_iter().flat_map(|f| &f.dirs).flat_map(|d| places(d, env)));
+            v.extend(mise(id));
+            v.extend(children(&home.join(".asdf/installs").join(id)));
+        }
     }
     v.retain(|p| main_program(kind, p).is_some());
     if kind == Kind::Python {
@@ -243,6 +288,11 @@ pub fn main_program(kind: Kind, home: &Path) -> Option<PathBuf> {
         Kind::Python => has("bin/python3").or_else(|| has("bin/python")),
         Kind::Go => has("VERSION").and_then(|_| has(&format!("bin/go{EXE}"))),
         Kind::Rust => has(&format!("bin/rustc{EXE}")).and_then(|_| has(&format!("bin/cargo{EXE}"))),
+        // 第一样是主程序，其余的在就行。
+        Kind::Declared(_) => {
+            let proof = &kind.declared()?.proof;
+            proof.iter().all(|p| home.join(p.here()).exists()).then(|| has(proof[0].here())).flatten()
+        }
     }
 }
 
@@ -321,6 +371,11 @@ fn ask(kind: Kind, home: &Path, run: fn(&Path, &[&str]) -> Option<String>) -> Op
         Kind::Rust => {
             let name = home.file_name()?.to_string_lossy().into_owned();
             Some((word(run(&program, &["-V"])?, 1)?, Some(name)))
+        }
+        // 只读文件。刚取下来、还没运行过的读不到版本，照样能用。
+        Kind::Declared(_) => {
+            let k = kind.declared()?;
+            Some((k.version.iter().find_map(|v| v.read(home)).unwrap_or_default(), k.note.as_ref().and_then(|v| v.read(home))))
         }
     }
 }

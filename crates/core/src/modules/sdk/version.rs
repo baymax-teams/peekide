@@ -95,7 +95,8 @@ pub fn choose<'a>(kind: Kind, spec: &str, list: impl Iterator<Item = &'a Sdk>) -
             None => l.into_iter().filter(|s| spec.starts_with(|c: char| c.is_ascii_digit()) && satisfies(kind, spec, &s.version)).max_by(|a, b| compare(kind, &a.version, &b.version)),
         };
     }
-    let ok: Vec<&Sdk> = list.filter(|s| satisfies(kind, spec, &s.version)).collect();
+    // 清单里说明的可以按渠道名选，例如 `stable`。
+    let ok: Vec<&Sdk> = list.filter(|s| (matches!(kind, Kind::Declared(_)) && s.vendor.as_deref() == Some(spec)) || satisfies(kind, spec, &s.version)).collect();
     let newest = |l: &[&'a Sdk]| l.iter().copied().max_by(|a, b| compare(kind, &a.version, &b.version));
     if let (Some(min), Kind::Java) = (spec.strip_suffix('+'), kind) {
         let major = numbers(kind, min).first().copied();
@@ -118,6 +119,7 @@ pub fn declared(kind: Kind, dir: &std::path::Path) -> Option<(String, String)> {
         Kind::Rust => "rust",
         Kind::Maven => "maven",
         Kind::Gradle => "gradle",
+        Kind::Declared(id) => id,
     };
     let sdkman = || found(".sdkmanrc", read(".sdkmanrc").and_then(|t| t.lines().find_map(|l| Some(l.trim().strip_prefix(tool)?.trim_start().strip_prefix('=')?.trim().to_string()))));
     let tools = || {
@@ -184,6 +186,7 @@ pub fn declared(kind: Kind, dir: &std::path::Path) -> Option<(String, String)> {
             channel().or_else(tools).or_else(mise)
         }
         Kind::Maven | Kind::Gradle => sdkman().or_else(tools).or_else(mise),
+        Kind::Declared(_) => kind.declared().into_iter().flat_map(|k| &k.declares).find_map(|v| found(&v.file, v.read(dir))).or_else(tools).or_else(mise),
     }
 }
 

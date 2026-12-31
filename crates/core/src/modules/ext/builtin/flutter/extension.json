@@ -30,9 +30,10 @@
       "find": {
         "onPath": ["flutter"],
         "env": ["FLUTTER_ROOT"],
-        "dirs": ["~/flutter", "~/development/flutter", "~/fvm/versions/*", "~/fvm/default", "${env:FVM_CACHE_PATH}/versions/*"],
+        "dirs": ["~/flutter", "~/develop/flutter", "~/development/flutter", "~/snap/flutter/common/flutter", "${env:SystemDrive}/flutter", "${env:SystemDrive}/src/flutter", "~/fvm/versions/*", "~/fvm/default", "${env:FVM_CACHE_PATH}/versions/*"],
         "project": [".fvm/flutter_sdk"]
-      }
+      },
+      "declares": [{ "file": ".fvmrc", "json": "flutter" }, { "file": ".fvm/fvm_config.json", "json": "flutterSdkVersion" }]
     }
   ],
 
