@@ -52,19 +52,19 @@
 ### 运行与调试
 
 - **运行配置**：Java 主类、JAR、Maven、Gradle、npm（含 yarn、pnpm、bun）、Node.js、Python、Go、Cargo、Flutter、Shell 命令，以及一次启动多个的复合配置。可自动发现，可从 `.idea`、`.vscode`、`.claude` 导入，也可点 `main` 或测试旁的图标直接运行
-- **断点调试**：支持 Java、Node.js（JavaScript 与 TypeScript）、Python、Go 和 Rust；条件断点、日志断点、异常断点；单步、调用栈、变量、监视和求值；npm 脚本与子进程。Java 可热替换；除 Rust 外都能附加到正在运行的程序
+- **断点调试**：支持 Java、Node.js（JavaScript 与 TypeScript）、Python、Go、Rust 和 Flutter；条件断点、日志断点、异常断点；单步、调用栈、变量、监视和求值；npm 脚本与子进程。Java 可热替换；除 Rust 和 Flutter 外都能附加到正在运行的程序
 - **数据看成表格**：调试 Python、JavaScript 时，DataFrame、数组、字典列表可以打开成表格
 - **控制台**：点堆栈跳到源码，折叠框架堆栈，端口就绪提示，Maven 与 Gradle 的测试结果，线程转储，查看端口被谁占用
 - **Maven**：生命周期、Profile、跳过测试、离线模式、更新依赖、依赖树
-- **Flutter**：运行、热重载、热重启和测试，选好的设备会记住；认得 FVM，每个项目用自己的版本
-- **SDK**：自动找到已安装的 JDK、Maven、Gradle、Node.js、Python、Go、Rust 和 Flutter，每个项目可以各选各的版本
+- **Flutter**：运行、热重载、热重启、断点调试和测试，选好的设备会记住；认得 FVM，每个项目用自己的版本
+- **SDK**：自动找到已安装的 JDK、Maven、Gradle、Node.js、Python、Go、Rust 和 Flutter，每个项目可以各选各的版本；用不着的语言可以关掉
 
 ### 编辑与查找
 
 - **轻量编辑器**：语法高亮、折叠、大纲、Markdown 预览、自动保存；可新建、移动、删除文件的文件树
 - **本地历史**：没提交的版本也会留 10 天，改错了、删错了可以找回来
 - **搜索**：全文搜索与替换；按名称打开文件、类和方法
-- **代码理解**：顺着源码里的类型跳到对的定义、查用法、补全成员。想要完全准确，可以为 Java、TypeScript、Python、Go、Rust 打开语言服务器：默认关闭，你要用时才安装，闲置自动停掉
+- **代码理解**：顺着源码里的类型跳到对的定义、查用法、补全成员。想要完全准确，可以为 Java、TypeScript、Python、Go、Rust、Dart 打开语言服务器：默认关闭，你要用时才安装，闲置自动停掉
 - **终端与 HTTP 请求**：内置终端；直接发送 `.http` 文件里的请求，支持多套环境
 
 ### 用着顺手
@@ -119,7 +119,7 @@ cargo test -p peekide-core
 
 ## 当前状态
 
-这是早期版本（0.7.4）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。Windows ARM 上还不能调试 Rust。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/peekide/issues)。
+这是早期版本（0.7.5）。每次改动都会在 Windows、macOS、Linux 上自动测试，Intel 与 ARM 都覆盖；日常使用目前主要在 Windows 11（x64）上。Windows ARM 上还不能调试 Rust。遇到问题欢迎提 [Issue](https://github.com/baymax-teams/peekide/issues)。
 
 ## 许可证
 
